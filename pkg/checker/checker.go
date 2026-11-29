@@ -365,14 +365,6 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		if ts, ok := stmt.(*ast.TrickStmt); ok {
 			c.info.TrickTypes[ts.Name] = types.TrickType{Name: ts.Name}
 		}
-		if fn, ok := stmt.(*ast.FuncStmt); ok {
-			ft := c.funcSignatureType(fn)
-			c.info.FuncTypes[fn.Name] = ft
-			c.define(fn.Name, ft)
-			if fn.Pure {
-				c.pureFuncs[fn.Name] = true
-			}
-		}
 	}
 
 	// Check for collisions between import names and top-level definitions
@@ -473,6 +465,26 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 		if !changed {
 			break
+		}
+	}
+
+	// Function signatures are recorded only now: a parameter or return type
+	// that names a breed would otherwise capture the placeholder it had in the
+	// first pass, before its underlying type was resolved, and the alias would
+	// stop being interchangeable with the type it stands for.
+	declaredFuncs := map[string]bool{}
+	for _, stmt := range prog.Stmts {
+		if fn, ok := stmt.(*ast.FuncStmt); ok {
+			if declaredFuncs[fn.Name] {
+				c.addError(fn.Token.Pos, "Function %s is already declared", fn.Name)
+			}
+			declaredFuncs[fn.Name] = true
+			ft := c.funcSignatureType(fn)
+			c.info.FuncTypes[fn.Name] = ft
+			c.define(fn.Name, ft)
+			if fn.Pure {
+				c.pureFuncs[fn.Name] = true
+			}
 		}
 	}
 
@@ -1564,6 +1576,15 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			if len(e.Args) != len(kt.Fields) {
 				c.addError(e.Token.Pos, "%s expects %d fields but got %d",
 					ident.Name, len(kt.Fields), len(e.Args))
+			} else {
+				for i, a := range e.Args {
+					argType := c.info.ExprTypes[a]
+					ft := kt.Fields[i].Type
+					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !ft.Equals(argType) {
+						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s",
+							kt.Fields[i].Name, ident.Name, ft, argType)
+					}
+				}
 			}
 			return kt
 		}

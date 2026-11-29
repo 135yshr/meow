@@ -1,0 +1,15 @@
+# A breed is interchangeable with its original type in parameters and returns.
+breed Num = int
+breed Label = string
+meow dbl(n Num) Num {
+  bring n * 2
+}
+meow mk() Num {
+  bring 5
+}
+meow tag(s Label) Label {
+  bring s + "!"
+}
+nyan x int = mk()
+nyan y Num = 3
+nya(dbl(4), dbl(y), x, tag("hi"))
