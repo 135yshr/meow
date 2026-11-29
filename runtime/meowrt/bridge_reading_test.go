@@ -204,7 +204,7 @@ func TestAPointerToANumberIsReadAndKeptAndReadAgain(t *testing.T) {
 	}
 	// And into a call taking anything it is the text, not an address.
 	got = meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, made)
-	if got.String() != "default" && got.String() != "nyan" {
+	if got.String() != "nyan" {
 		t.Errorf("into any: got %q", got.String())
 	}
 }
