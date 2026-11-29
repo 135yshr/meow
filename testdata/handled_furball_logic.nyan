@@ -1,0 +1,6 @@
+# A Furball that gag has already caught is an ordinary, falsy value, so the
+# short-circuiting operators treat it like one instead of passing it on.
+nyan e = gag(paw() { hiss("a") })
+nya(e || "alt")
+nya(is_furball(e && "never"))
+nya(!e)

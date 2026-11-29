@@ -1945,7 +1945,7 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 // when the left one does not already decide the result. A Furball on the left
 // always propagates, as meow.And / meow.Or do.
 func shortCircuit(l, r, stop string) string {
-	return fmt.Sprintf("func() meow.Value { var __l meow.Value = %s; if _, __f := __l.(*meow.Furball); __f || %s { return __l }; return %s }()", l, stop, r)
+	return fmt.Sprintf("func() meow.Value { var __l meow.Value = %s; if _, __f := meow.AsFurball(__l); __f || %s { return __l }; return %s }()", l, stop, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {

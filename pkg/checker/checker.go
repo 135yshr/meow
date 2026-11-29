@@ -505,17 +505,19 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 
 	declaredFuncs := map[string]bool{}
 	for _, stmt := range prog.Stmts {
-		if fn, ok := stmt.(*ast.FuncStmt); ok {
-			if declaredFuncs[fn.Name] {
-				c.addError(fn.Token.Pos, "Function %s is already declared", fn.Name)
-			}
-			declaredFuncs[fn.Name] = true
-			ft := c.funcSignatureType(fn)
-			c.info.FuncTypes[fn.Name] = ft
-			c.define(fn.Name, ft)
-			if fn.Pure {
-				c.pureFuncs[fn.Name] = true
-			}
+		fn, ok := stmt.(*ast.FuncStmt)
+		if !ok {
+			continue
+		}
+		if declaredFuncs[fn.Name] {
+			c.addError(fn.Token.Pos, "Function %s is already declared", fn.Name)
+		}
+		declaredFuncs[fn.Name] = true
+		ft := c.funcSignatureType(fn)
+		c.info.FuncTypes[fn.Name] = ft
+		c.define(fn.Name, ft)
+		if fn.Pure {
+			c.pureFuncs[fn.Name] = true
 		}
 	}
 
