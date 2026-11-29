@@ -1035,12 +1035,7 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 		patternVal := interp.evalExpr(p.Value, env)
 		return meowrt.MatchValue(subject, patternVal)
 	case *ast.RangePattern:
-		lowLit, lowOk := p.Low.(*ast.IntLit)
-		highLit, highOk := p.High.(*ast.IntLit)
-		if !lowOk || !highOk {
-			return false
-		}
-		return meowrt.MatchRange(subject, lowLit.Value, highLit.Value)
+		return meowrt.MatchRangeValue(subject, interp.evalExpr(p.Low, env), interp.evalExpr(p.High, env))
 	default:
 		return false
 	}

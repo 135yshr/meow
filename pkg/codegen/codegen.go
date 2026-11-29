@@ -1004,7 +1004,7 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	var b strings.Builder
 	subject := g.boxValue(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n", subject))
+	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
@@ -2317,7 +2317,7 @@ func (g *Generator) genCatch(e *ast.CatchExpr) string {
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	var b strings.Builder
 	subject := g.genExpr(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n", subject))
+	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
@@ -2435,9 +2435,7 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	case *ast.LiteralPattern:
 		return fmt.Sprintf("meow.MatchValue(%s, %s)", subject, g.genExpr(p.Value))
 	case *ast.RangePattern:
-		low := p.Low.(*ast.IntLit).Value
-		high := p.High.(*ast.IntLit).Value
-		return fmt.Sprintf("meow.MatchRange(%s, %d, %d)", subject, low, high)
+		return fmt.Sprintf("meow.MatchRangeValue(%s, %s, %s)", subject, g.genExpr(p.Low), g.genExpr(p.High))
 	case *ast.WildcardPattern:
 		return "true"
 	default:

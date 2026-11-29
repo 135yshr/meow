@@ -1887,6 +1887,11 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		// A member read, a call and a subscript follow any operand, and a
 		// native-typed one is unboxed inside a typed function (#153).
 		"postfix_chains",
+		// && and || answer the left operand without evaluating the right one;
+		// a Go keyword is a fine name; a peek range takes any bounds.
+		"short_circuit",
+		"go_keyword_idents",
+		"peek_patterns",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))
