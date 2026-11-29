@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime/debug"
 	"sort"
@@ -21,6 +22,7 @@ import (
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/token"
 )
 
 // Compiler orchestrates the compilation pipeline.
@@ -287,7 +289,11 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 			}
 			return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
 		}
-		prog.Stmts = append(prog.Stmts, part.Stmts...)
+		stmts := part.Stmts
+		if len(prog.Stmts) > 0 {
+			stmts = dropRepeatedTypeDecls(prog.Stmts, stmts)
+		}
+		prog.Stmts = append(prog.Stmts, stmts...)
 	}
 	filename := test.name
 
@@ -902,4 +908,77 @@ func modulePath(content string) string {
 		}
 	}
 	return ""
+}
+
+// dropRepeatedTypeDecls removes from a test file the type declarations
+// (kitty, breed, collar, pose) that its companion already made exactly as
+// written. A test file often restates the types it exercises; a declaration
+// that differs is kept, so the checker reports the clash.
+func dropRepeatedTypeDecls(earlier, stmts []ast.Stmt) []ast.Stmt {
+	seen := map[string]string{}
+	for _, st := range earlier {
+		if name, shape, ok := typeDeclShape(st); ok {
+			seen[name] = shape
+		}
+	}
+	kept := stmts[:0:0]
+	for _, st := range stmts {
+		if name, shape, ok := typeDeclShape(st); ok && seen[name] == shape {
+			continue
+		}
+		kept = append(kept, st)
+	}
+	return kept
+}
+
+// typeDeclShape names a type declaration and renders it without positions, so
+// that two declarations written in different files can be compared.
+func typeDeclShape(st ast.Stmt) (name, shape string, ok bool) {
+	switch d := st.(type) {
+	case *ast.KittyStmt:
+		name = d.Name
+	case *ast.BreedStmt:
+		name = d.Name
+	case *ast.CollarStmt:
+		name = d.Name
+	case *ast.TrickStmt:
+		name = d.Name
+	default:
+		return "", "", false
+	}
+	var b strings.Builder
+	writeShape(&b, reflect.ValueOf(st))
+	return name, b.String(), true
+}
+
+// writeShape renders a value's contents, following pointers and interfaces and
+// leaving out token positions.
+func writeShape(b *strings.Builder, v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			b.WriteString("nil")
+			return
+		}
+		writeShape(b, v.Elem())
+	case reflect.Struct:
+		if v.Type() == reflect.TypeFor[token.Position]() {
+			return
+		}
+		b.WriteString(v.Type().String() + "{")
+		for i := range v.NumField() {
+			writeShape(b, v.Field(i))
+			b.WriteString(",")
+		}
+		b.WriteString("}")
+	case reflect.Slice:
+		b.WriteString("[")
+		for i := range v.Len() {
+			writeShape(b, v.Index(i))
+			b.WriteString(",")
+		}
+		b.WriteString("]")
+	default:
+		fmt.Fprintf(b, "%v", v)
+	}
 }

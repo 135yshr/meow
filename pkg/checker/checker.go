@@ -364,7 +364,26 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	}
 
 	// First pass: register type/function names as placeholders
+	declaredTypes := map[string]bool{}
 	for _, stmt := range prog.Stmts {
+		var typeName string
+		var typePos token.Position
+		switch s := stmt.(type) {
+		case *ast.BreedStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.CollarStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.KittyStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.TrickStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		}
+		if typeName != "" {
+			if declaredTypes[typeName] {
+				c.addError(typePos, "Type %s is already declared", typeName)
+			}
+			declaredTypes[typeName] = true
+		}
 		if bs, ok := stmt.(*ast.BreedStmt); ok {
 			c.info.AliasTypes[bs.Name] = types.AliasType{Name: bs.Name, Underlying: types.AnyType{}}
 		}
