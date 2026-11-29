@@ -1896,6 +1896,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"typed_div_zero",
 		"pose_types",
 		"ident_collisions",
+		// Function types: paw(int) int on parameters, returns, fields and poses.
+		"func_types",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))

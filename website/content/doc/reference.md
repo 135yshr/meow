@@ -88,6 +88,21 @@ meow add(a int, b int) int {
 }
 ```
 
+Function types — `paw(param types) return type`, the way a lambda's head is written:
+
+```meow
+meow twice(f paw(int) int, x int) int {
+  bring f(f(x))
+}
+
+meow adder(n int) paw(int) int {
+  bring paw(x int) { x + n }
+}
+
+nya(twice(adder(3), 1))   # => 7
+breed Pred = paw(int) bool
+```
+
 Go-style grouped parameter types — parameters without a type receive the type of the next parameter with a type:
 
 ```meow

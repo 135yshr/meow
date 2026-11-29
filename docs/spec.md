@@ -194,8 +194,36 @@ requirement without repeating the type — in `meow add(a, b int)`, `a` takes th
 type of the next parameter that has one.
 
 ```ebnf
-TypeExpr = type_keyword | identifier .
+TypeExpr     = type_keyword | identifier | FuncTypeExpr .
+FuncTypeExpr = "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ TypeExpr ] .
 ```
+
+A function type is written the way a lambda's head is: `paw`, the parameter
+types in parentheses, and the return type. It can stand anywhere a type can —
+a parameter, a return type, a binding, a kitty field, a pose method, or a
+`breed` — so a higher-order function can say what it takes and what it gives:
+
+```meow
+breed Pred = paw(int) bool
+
+meow twice(f paw(int) int, x int) int { bring f(f(x)) }
+meow adder(n int) paw(int) int { bring paw(x int) { x + n } }
+
+nya(twice(adder(3), 1))         # => 7
+```
+
+The return type may be left out (`paw(string)`), and is then unknown, as a
+lambda's is. A function type is satisfied by any function of the same number
+of parameters whose known types agree with it; a type left unknown on either
+side agrees with anything, so `paw(x) { x + 1 }` is a fine `paw(int) int`.
+Calling a value of a function type checks the arguments against its parameter
+types and has its return type, and a call with too few arguments is a partial
+application, as it is for a `meow`.
+
+A value whose type is known and is not a function cannot be called: writing
+`f furball` or `f litter` for a parameter and then calling `f` is a compile
+error. A kitty field of a function type is called the way a method is,
+`h.run(x)`.
 
 Variable declaration with type:
 

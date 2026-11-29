@@ -194,6 +194,9 @@ func (p *Parser) parseParam() ast.Param {
 }
 
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
+	if p.cur.Type == token.PAW {
+		return p.parseFuncTypeExpr()
+	}
 	tok := p.advance()
 	switch tok.Type {
 	case token.TYPE_INT:
@@ -218,10 +221,50 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	}
 }
 
+// parseFuncTypeExpr reads a function type: paw, the parameter types in
+// parentheses, and the return type when one follows.
+//
+//	paw(int) int
+//	paw(string, paw(int) bool) litter
+//	paw()
+func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
+	tok := p.advance() // consume paw
+	p.expect(token.LPAREN)
+	var params []ast.TypeExpr
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		params = append(params, p.parseTypeExpr())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	var ret ast.TypeExpr
+	if p.isReturnTypeToken() {
+		ret = p.parseTypeExpr()
+	}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+}
+
+// isReturnTypeToken reports whether a function type's return type follows.
+// Only a type can stand there, so a type keyword or paw always is one; a name
+// is one unless it is the next parameter's, which a colon or a type after it
+// would show — and neither can follow a type in any position that takes one.
+func (p *Parser) isReturnTypeToken() bool {
+	switch p.cur.Type {
+	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
+		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW:
+		return true
+	case token.IDENT:
+		return p.isTypeToken()
+	}
+	return false
+}
+
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET:
+		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that

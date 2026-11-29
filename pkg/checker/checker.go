@@ -622,6 +622,12 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		}
 		c.addError(t.Token.Pos, "Unknown type %s", t.Name)
 		return types.AnyType{}
+	case *ast.FuncTypeExpr:
+		params := make([]types.Type, len(t.Params))
+		for i, p := range t.Params {
+			params[i] = c.resolveTypeExpr(p)
+		}
+		return types.FuncType{Params: params, Return: c.resolveTypeExpr(t.Return)}
 	default:
 		return types.AnyType{}
 	}
@@ -1673,6 +1679,16 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		if ft, ok := types.Unwrap(c.lookup(ident.Name)).(types.FuncType); ok {
 			return c.checkFuncCall(e, ft, ident.Name)
 		}
+		// A binding whose type is known and is not a function cannot be
+		// called. This used to be left to the running program, which said
+		// "not callable" there — and a parameter written `f furball` or
+		// `f litter` to stand for a function went unremarked until then.
+		if c.bound(ident.Name) {
+			if t := c.lookup(ident.Name); !types.IsAny(types.Unwrap(t)) {
+				c.addError(e.Token.Pos, "%s is %s, not a function, and cannot be called", ident.Name, t)
+				return types.AnyType{}
+			}
+		}
 	}
 
 	// Handle member call (e.g. c.show())
@@ -1712,6 +1728,22 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			methods := c.info.LearnImpls[typeName]
 			ft, ok := methods[member.Member]
 			if !ok {
+				// A field holding a function is called the way a method is.
+				if kt, isKitty := c.completeType(objType).(types.KittyType); isKitty {
+					for _, f := range kt.Fields {
+						if f.Name != member.Member {
+							continue
+						}
+						switch ft := types.Unwrap(f.Type).(type) {
+						case types.FuncType:
+							return c.checkFuncCall(e, ft, typeName+"."+member.Member)
+						case types.AnyType:
+							return types.AnyType{}
+						}
+						c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, f.Type)
+						return types.AnyType{}
+					}
+				}
 				c.addError(e.Token.Pos, "%s has no method %s", typeName, member.Member)
 				return types.AnyType{}
 			}
@@ -1736,6 +1768,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	fnType := c.inferExpr(e.Fn)
 	if ft, ok := types.Unwrap(fnType).(types.FuncType); ok {
 		return c.checkFuncCall(e, ft, "")
+	}
+	if _, isIdent := e.Fn.(*ast.Ident); !isIdent && !types.IsAny(types.Unwrap(fnType)) {
+		c.addError(e.Token.Pos, "cannot call a value of type %s: it is not a function", fnType)
 	}
 	return types.AnyType{}
 }

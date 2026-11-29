@@ -99,29 +99,44 @@ type FuncType struct {
 	Return Type
 }
 
+// String writes a function type the way a program writes one: paw(int) bool.
+// An unknown return type is left out, as it is written.
 func (f FuncType) String() string {
-	s := "("
+	s := "paw("
 	for i, p := range f.Params {
 		if i > 0 {
 			s += ", "
 		}
 		s += p.String()
 	}
-	s += ") " + f.Return.String()
+	s += ")"
+	if f.Return != nil && !IsAny(f.Return) {
+		s += " " + f.Return.String()
+	}
 	return s
 }
 
+// Equals reports whether two function types agree. A parameter or return
+// type that is unknown on either side agrees with anything, as an unknown list
+// element does: `paw(x) { x * 2 }` is a fine `paw(int) int`.
 func (f FuncType) Equals(t Type) bool {
-	o, ok := t.(FuncType)
+	o, ok := Unwrap(t).(FuncType)
 	if !ok || len(f.Params) != len(o.Params) {
 		return false
 	}
 	for i := range f.Params {
-		if !f.Params[i].Equals(o.Params[i]) {
+		if !gradualEquals(f.Params[i], o.Params[i]) {
 			return false
 		}
 	}
-	return f.Return.Equals(o.Return)
+	return gradualEquals(f.Return, o.Return)
+}
+
+func gradualEquals(a, b Type) bool {
+	if a == nil || b == nil || IsAny(a) || IsAny(b) {
+		return true
+	}
+	return a.Equals(b)
 }
 
 // KittyFieldType represents a field in a kitty type.
