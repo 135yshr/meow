@@ -814,6 +814,12 @@ itself rather than as what it read as is also what keeps what the reading does
 not say: a `time.Time` goes to the next call down to the nanosecond, not down to
 the second its text gives.
 
+A method is found by the spelling Go gives it, or by one differing only in its
+capitals when that names exactly one method — `request_uri` reaches
+`RequestURI`. A method that wants a pointer can be called on a record held by
+value, as Go allows on a variable: it is called on a copy, and the value the
+program holds is left as it was.
+
 Only what was read remembers. A basket a program wrote itself remembers nothing
 and is built into the record as before, and a value that is all there — a plain
 string, a plain number — remembers nothing either, since there is nothing more
@@ -825,6 +831,26 @@ it, or by a method called on it — so after such a call the two say different
 things: the Go value has moved on and the basket still holds what was read. The
 basket is not wrong when that happens; it is what was there to read at the time,
 which is the only thing an unchanging value can be.
+
+Some things are held where they would otherwise be read wrongly:
+
+- A whole number past what an `Int` can say — a `uint64` above 9223372036854775807,
+  as `hash/fnv` and `strconv.ParseUint` give — is held, and shows as
+  `<uint64 18446744073709551615>`. It goes back into a call asking for a
+  `uint64` exactly as it came, and nothing else can be done with it, which is
+  better than a number that has quietly turned negative.
+- A record with no field to read and methods to call — a `decimal.Decimal`, a
+  `netip.Addr` — is held, and shows as what it says of itself. Read, it would
+  have been an empty basket, equal to every other.
+- A record met a second time while it is being read is held rather than read
+  again, and nothing is read more than 64 levels down. Go values point back at
+  themselves — a node and its parent, a syntax tree — and reading them without
+  an end would be the end of the program. What is held is still the Go value, so
+  it can be called on and handed on.
+- A pointer to a plain number or text is read as that number or text, and
+  remembers the pointer. Handed back to a call it is the pointer, so it sees
+  what is there now; `.deref()` reads it again. `flag.String` is used by
+  keeping what it gave, calling `Parse`, then `name.deref()`.
 
 A method with nothing of its own to say gives back a fresh reading of what it
 was called on, so the doing has somewhere to show. Go writes a great many such
@@ -858,8 +884,11 @@ nab go "github.com/aws/aws-sdk-go-v2/aws/arn@v1.32.0"
 ```
 
 A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets the
-plain Go value behind the Meow one, a litter arriving as a slice and a basket as
-a map. An interface with methods is another matter: only something held from Go
+plain Go value behind the Meow one: what was read out of Go arrives as the Go
+value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
+and `x509` is given a real key), and what a program wrote itself arrives as a
+plain one, a litter as a slice and a basket as a map. A litter of bytes —
+`to_bytes` makes one — arrives as a `[]byte`. An interface with methods is another matter: only something held from Go
 can satisfy one.
 
 ```meow
@@ -869,6 +898,20 @@ nab go "encoding/json" tag j
 nya(fmt.sprintf("%s has %d", "nyan", 4))
 nya(to_string(j.marshal({"name": "nyan"})))   # => {"name":"nyan"}
 ```
+
+A package named and never called is still imported, for what its `init` does,
+as Go's `import _` does — a SQL driver or an image format is named for nothing
+else:
+
+```meow
+nab go "image/png"        # registers the format; nothing here calls it
+```
+
+A function that takes a context is given one that lasts thirty seconds from the
+call, and that does not end when the call returns, so what comes back holding it
+— `exec.CommandContext`, a request — can be used after. Field names that end in
+a plural after capitals keep it with the word: `URIs` is `uris`, `RootCAs` is
+`root_cas`.
 
 Generics, channels, and functions taking functions are not reached this way. A
 Go package is also out of reach in the playground, which has no Go toolchain —
