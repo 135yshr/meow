@@ -103,7 +103,7 @@ func (g *Generator) hoistNestedFuncs(body []ast.Stmt) string {
 		// nil dereference. _ = name because Go rejects a variable that is only
 		// ever assigned, and a nested function nothing calls is still valid.
 		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewFurball(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
-			fn.Name, fn.Name, fn.Name)
+			goIdent(fn.Name), fn.Name, goIdent(fn.Name))
 	}
 	return b.String()
 }
@@ -122,7 +122,7 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s = meow.NewFuncWithArity(%q, %d, func(args ...meow.Value) meow.Value {\n\t%s\n",
-		fn.Name, fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
+		goIdent(fn.Name), fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -602,7 +602,7 @@ func (g *Generator) genGlobalDecls() string {
 		// name never gets this far — the checker refuses it (#161).
 		fmt.Fprintf(&b,
 			"var %s meow.Value = meow.NewFurball(\"Hiss! %s is used before it is bound, nya~\")\n",
-			name, name)
+			goIdent(name), name)
 	}
 	b.WriteString("\n")
 	return b.String()
@@ -688,12 +688,12 @@ func (g *Generator) genFuncDecl(fn *ast.FuncStmt) string {
 	params := make([]string, len(fn.Params))
 	names := make([]string, len(fn.Params))
 	for i, p := range fn.Params {
-		params[i] = p.Name + " meow.Value"
+		params[i] = goIdent(p.Name) + " meow.Value"
 		names[i] = p.Name
 	}
 	defer g.enterBoxedScope(names...)()
 	defer g.enterNestedScope()()
-	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", fn.Name, strings.Join(params, ", "))
+	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", goIdent(fn.Name), strings.Join(params, ", "))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -729,10 +729,10 @@ func (g *Generator) genTypedFuncDecl(fn *ast.FuncStmt) string {
 	var b strings.Builder
 	params := make([]string, len(fn.Params))
 	for i, p := range fn.Params {
-		params[i] = p.Name + " " + goTypeString(ft.Params[i])
+		params[i] = goIdent(p.Name) + " " + goTypeString(ft.Params[i])
 		g.bindNativeVar(p.Name, ft.Params[i])
 	}
-	fmt.Fprintf(&b, "func %s(%s) %s {\n", fn.Name, strings.Join(params, ", "), goTypeString(ft.Return))
+	fmt.Fprintf(&b, "func %s(%s) %s {\n", goIdent(fn.Name), strings.Join(params, ", "), goTypeString(ft.Return))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -791,11 +791,11 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
-		code := fmt.Sprintf("var %s %s = %s", s.Name, goTypeString(t), g.genTypedExpr(s.Value))
+		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), g.genTypedExpr(s.Value))
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
-	code := fmt.Sprintf("var %s meow.Value = %s", s.Name, g.genExpr(s.Value))
+	code := fmt.Sprintf("var %s meow.Value = %s", goIdent(s.Name), g.genExpr(s.Value))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }
@@ -891,7 +891,7 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 	g.bindNativeVar(s.Var, types.IntType{})
 	if startCode != "" && endType != nil && !types.IsAny(endType) {
 		fmt.Fprintf(&b, "for %s := %s; %s %s %s; %s++ {\n",
-			s.Var, startCode, s.Var, cmp, g.genTypedExpr(s.End), s.Var)
+			goIdent(s.Var), startCode, goIdent(s.Var), cmp, g.genTypedExpr(s.End), goIdent(s.Var))
 	} else {
 		startExpr := "meow.NewInt(0)"
 		if s.Start != nil {
@@ -899,8 +899,8 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 		}
 		fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
 			startExpr, cmp, g.boxValue(s.End))
-		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", s.Var)
-		fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", goIdent(s.Var))
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	}
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	b.WriteString("}")
@@ -943,9 +943,9 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	case *ast.Ident:
 		// Wanted as a native Go value, but stored boxed — unwrap it.
 		if g.heldAsValue(e.Name) && isNativeType(t) {
-			return unboxToNative(e.Name, t)
+			return unboxToNative(goIdent(e.Name), t)
 		}
-		return e.Name
+		return goIdent(e.Name)
 	case *ast.UnaryExpr:
 		return g.genTypedUnary(e)
 	case *ast.BinaryExpr:
@@ -1314,7 +1314,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			for i, a := range e.Args {
 				args[i] = g.genTypedExpr(a)
 			}
-			return fmt.Sprintf("%s(%s)", ident.Name, strings.Join(args, ", "))
+			return fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(args, ", "))
 		}
 	}
 
@@ -1339,7 +1339,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 	// element is a meow.Value even where the checker knows its element type, so
 	// boxing on the type alone would wrap it a second time.
 	if ident, ok := expr.(*ast.Ident); ok && g.heldAsValue(ident.Name) {
-		return ident.Name
+		return goIdent(ident.Name)
 	}
 	t := g.getExprType(expr)
 	if t == nil || types.IsAny(t) {
@@ -1473,7 +1473,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		}
 		code := fmt.Sprintf(
 			bind+"\n\tif __f, __ok := meow.AsFurball(%s); __ok { return __f }",
-			s.Name, g.genExpr(s.Value), s.Name)
+			goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		g.bindNativeVar(s.Name, nil)
 		return code
 	case *ast.ReturnStmt:
@@ -1661,10 +1661,10 @@ func (g *Generator) genRange(s *ast.RangeStmt) string {
 	}
 	fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
 		startExpr, cmp, g.genExpr(s.End))
-	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", s.Var)
+	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", goIdent(s.Var))
 	// The body need not mention the loop variable, and Go rejects an unused
 	// one. The list form already guards this the same way.
-	fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	defer g.enterBoxedScope(s.Var)()
 	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
 	b.WriteString("}")
@@ -1726,14 +1726,14 @@ func (g *Generator) genElementRangeWith(
 		// `purr a, b (x)` binds a litter's index and element, or a basket's key
 		// and value.
 		fmt.Fprintf(&b, "for __a, __b := range meow.RangePair(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", s.IndexVar)
-		fmt.Fprintf(&b, "\t_ = %s\n", s.IndexVar)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", goIdent(s.IndexVar))
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.IndexVar))
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", goIdent(s.Var))
 	} else {
 		fmt.Fprintf(&b, "for __elem := range meow.RangeSolo(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", goIdent(s.Var))
 	}
-	fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	// Both variables hold meow.Value, whatever the enclosing function does.
 	defer g.enterBoxedScope(s.Var, s.IndexVar)()
 	b.WriteString(g.genBlockStmts(s.Body, genStmt))
@@ -1817,7 +1817,7 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 // passing a `s string` parameter to a runtime helper, for instance.
 func (g *Generator) genIdent(e *ast.Ident) string {
 	if t, ok := g.nativeVars[e.Name]; ok {
-		return g.boxNative(e.Name, t)
+		return g.boxNative(goIdent(e.Name), t)
 	}
 	// A function named rather than called is the function itself. A top-level
 	// one is a plain Go function, which nothing taking a meow.Value can be
@@ -1835,7 +1835,7 @@ func (g *Generator) genIdent(e *ast.Ident) string {
 			return code
 		}
 	}
-	return e.Name
+	return goIdent(e.Name)
 }
 
 // namedFunc reports whether an identifier names a top-level meow function
@@ -1892,12 +1892,19 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	case token.GTE:
 		return fmt.Sprintf("meow.GreaterEqual(%s, %s)", l, r)
 	case token.AND:
-		return fmt.Sprintf("meow.And(%s, %s)", l, r)
+		return shortCircuit(l, r, "!__l.IsTruthy()")
 	case token.OR:
-		return fmt.Sprintf("meow.Or(%s, %s)", l, r)
+		return shortCircuit(l, r, "__l.IsTruthy()")
 	default:
 		return fmt.Sprintf("/* unsupported op: %v */", e.Op)
 	}
+}
+
+// shortCircuit builds a boxed && / || that evaluates the right operand only
+// when the left one does not already decide the result. A Furball on the left
+// always propagates, as meow.And / meow.Or do.
+func shortCircuit(l, r, stop string) string {
+	return fmt.Sprintf("func() meow.Value { var __l meow.Value = %s; if _, __f := __l.(*meow.Furball); __f || %s { return __l }; return %s }()", l, stop, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
@@ -2044,7 +2051,7 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 						nativeArgs[i] = unboxToNative(args[i], ft.Params[i])
 					}
 				}
-				call := fmt.Sprintf("%s(%s)", ident.Name, strings.Join(nativeArgs, ", "))
+				call := fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(nativeArgs, ", "))
 				return boxNativeCall(call, ft.Return)
 			}
 		} else {
@@ -2054,12 +2061,12 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 			// identifier absent from FuncTypes is a runtime value that requires
 			// meow.Call for dispatch.
 			if argStr != "" {
-				return fmt.Sprintf("meow.Call(%s, %s)", ident.Name, argStr)
+				return fmt.Sprintf("meow.Call(%s, %s)", goIdent(ident.Name), argStr)
 			}
-			return fmt.Sprintf("meow.Call(%s)", ident.Name)
+			return fmt.Sprintf("meow.Call(%s)", goIdent(ident.Name))
 		}
 	}
-	return fmt.Sprintf("%s(%s)", ident.Name, argStr)
+	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)
 }
 
 func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
@@ -2160,7 +2167,7 @@ func (g *Generator) genPartialCall(fnName string, ft types.FuncType, suppliedArg
 			callArgs = append(callArgs,
 				unboxToNative(fmt.Sprintf("args[%d]", i), ft.Params[len(suppliedArgs)+i]))
 		}
-		call := fmt.Sprintf("%s(%s)", fnName, strings.Join(callArgs, ", "))
+		call := fmt.Sprintf("%s(%s)", goIdent(fnName), strings.Join(callArgs, ", "))
 		boxed := boxNativeCall(call, ft.Return)
 
 		capture := strings.Join(captureLines, "\n\t")
@@ -2187,7 +2194,7 @@ func (g *Generator) genPartialCall(fnName string, ft types.FuncType, suppliedArg
 	for i := range remaining {
 		callArgs = append(callArgs, fmt.Sprintf("args[%d]", i))
 	}
-	call := fmt.Sprintf("%s(%s)", fnName, strings.Join(callArgs, ", "))
+	call := fmt.Sprintf("%s(%s)", goIdent(fnName), strings.Join(callArgs, ", "))
 
 	capture := strings.Join(captureLines, "\n\t")
 	if capture != "" {
@@ -2243,8 +2250,8 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 func (g *Generator) genLambdaParamBindings(params []ast.Param) string {
 	var lines []string
 	for i, p := range params {
-		lines = append(lines, fmt.Sprintf("%s := args[%d]", p.Name, i))
-		lines = append(lines, fmt.Sprintf("_ = %s", p.Name))
+		lines = append(lines, fmt.Sprintf("%s := args[%d]", goIdent(p.Name), i))
+		lines = append(lines, fmt.Sprintf("_ = %s", goIdent(p.Name)))
 	}
 	return strings.Join(lines, "\n\t")
 }
@@ -2386,8 +2393,8 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 	b.WriteString("\t_ = self\n")
 	// Extract additional params
 	for i, p := range fn.Params {
-		fmt.Fprintf(&b, "\t%s := args[%d]\n", p.Name, i+1)
-		fmt.Fprintf(&b, "\t_ = %s\n", p.Name)
+		fmt.Fprintf(&b, "\t%s := args[%d]\n", goIdent(p.Name), i+1)
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(p.Name))
 	}
 
 	prevInLearn := g.inLearnMethod
