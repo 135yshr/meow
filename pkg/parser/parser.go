@@ -190,7 +190,7 @@ func (p *Parser) parseParam() ast.Param {
 	if p.isTypeToken() {
 		typeAnn = p.parseTypeExpr()
 	}
-	return ast.Param{Name: name.Literal, TypeAnn: typeAnn}
+	return ast.Param{Name: name.Literal, TypeAnn: typeAnn, Pos: name.Pos}
 }
 
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
@@ -308,12 +308,15 @@ func (p *Parser) parseRangeStmt() *ast.RangeStmt {
 	firstName := p.expect(token.IDENT)
 	var indexVar string
 	var varName string
+	varPos, indexPos := firstName.Pos, token.Position{}
 	if p.cur.Type == token.COMMA {
 		// purr i, ch (expr) — two-variable form
 		p.advance() // consume ,
 		secondName := p.expect(token.IDENT)
 		indexVar = firstName.Literal
+		indexPos = firstName.Pos
 		varName = secondName.Literal
+		varPos = secondName.Pos
 	} else {
 		varName = firstName.Literal
 	}
@@ -325,12 +328,12 @@ func (p *Parser) parseRangeStmt() *ast.RangeStmt {
 		end := p.parseExpr(0)
 		p.expect(token.RPAREN)
 		body := p.parseBlock()
-		return &ast.RangeStmt{Token: tok, Var: varName, IndexVar: indexVar, Start: first, End: end, Inclusive: true, Body: body}
+		return &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos, Start: first, End: end, Inclusive: true, Body: body}
 	}
 	// purr i (count) or purr ch (str) — count form or string form
 	p.expect(token.RPAREN)
 	body := p.parseBlock()
-	return &ast.RangeStmt{Token: tok, Var: varName, IndexVar: indexVar, Start: nil, End: first, Inclusive: false, Body: body}
+	return &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos, Start: nil, End: first, Inclusive: false, Body: body}
 }
 
 func (p *Parser) parseFetchStmt() *ast.FetchStmt {

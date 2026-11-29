@@ -74,9 +74,9 @@ func (s *shadowChecker) note(name string, pos token.Position, what string) {
 	}
 }
 
-func (s *shadowChecker) checkParams(params []ast.Param, pos token.Position) {
+func (s *shadowChecker) checkParams(params []ast.Param) {
 	for _, p := range params {
-		s.note(p.Name, pos, "parameter")
+		s.note(p.Name, p.Pos, "parameter")
 	}
 }
 
@@ -87,12 +87,12 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 		s.checkExpr(n.Value)
 	case *ast.FuncStmt:
 		s.note(n.Name, n.Token.Pos, "function")
-		s.checkParams(n.Params, n.Token.Pos)
+		s.checkParams(n.Params)
 		s.checkBlock(n.Body)
 	case *ast.RangeStmt:
-		s.note(n.Var, n.Token.Pos, "loop variable")
+		s.note(n.Var, n.VarPos, "loop variable")
 		if n.IndexVar != "" {
-			s.note(n.IndexVar, n.Token.Pos, "loop variable")
+			s.note(n.IndexVar, n.IndexPos, "loop variable")
 		}
 		s.checkExpr(n.Start)
 		s.checkExpr(n.End)
@@ -113,7 +113,7 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 		// type rather than to the scope, but its parameters are bindings like
 		// any others.
 		for i := range n.Methods {
-			s.checkParams(n.Methods[i].Params, n.Methods[i].Token.Pos)
+			s.checkParams(n.Methods[i].Params)
 			s.checkBlock(n.Methods[i].Body)
 		}
 	}
@@ -131,7 +131,7 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 	}
 	switch e := expr.(type) {
 	case *ast.LambdaExpr:
-		s.checkParams(e.Params, e.Token.Pos)
+		s.checkParams(e.Params)
 		s.checkExpr(e.Body)
 		s.checkBlock(e.Block)
 	case *ast.UnaryExpr:
