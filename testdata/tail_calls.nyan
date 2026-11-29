@@ -64,3 +64,17 @@ meow fact(n int) int {
 }
 nya(fact(10))
 
+
+# A function of no arguments can call itself in tail position too.
+meow settle() int {
+  sniff (yarn) { bring 7 }
+  bring settle()
+}
+nya(settle())
+
+# A parameter may have any name, even one the generated loop uses for itself.
+meow shadow(n int, __tail_n int) int {
+  sniff (n == 0) { bring __tail_n }
+  bring shadow(n - 1, __tail_n + 1)
+}
+nya(shadow(3, 0))

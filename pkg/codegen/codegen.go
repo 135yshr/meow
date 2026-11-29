@@ -806,6 +806,10 @@ func (g *Generator) genTailCall(s *ast.ReturnStmt, genArg func(ast.Expr) string)
 		targets[i] = tailParam(g.tailFn.Params[i].Name)
 		values[i] = genArg(a)
 	}
+	if len(targets) == 0 {
+		// A function of no arguments has nothing to rebind.
+		return "continue __meow_tail"
+	}
 	return fmt.Sprintf("%s = %s\ncontinue __meow_tail", strings.Join(targets, ", "), strings.Join(values, ", "))
 }
 

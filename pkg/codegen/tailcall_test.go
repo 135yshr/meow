@@ -84,3 +84,16 @@ func TestTypedBodyThatCanRunOffItsEndStaysAnError(t *testing.T) {
 		t.Errorf("expected the loop to be left at the end of the body:\n%s", code)
 	}
 }
+
+func TestZeroArgumentTailCallOnlyContinues(t *testing.T) {
+	code := generateTyped(t, `meow settle() int {
+  sniff (yarn) { bring 7 }
+  bring settle()
+}`)
+	if strings.Contains(code, " = \ncontinue") || strings.Contains(code, "\t = ") {
+		t.Errorf("a tail call with no arguments assigns nothing:\n%s", code)
+	}
+	if !strings.Contains(code, "continue __meow_tail") {
+		t.Errorf("expected the loop to continue:\n%s", code)
+	}
+}
