@@ -668,6 +668,11 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		if o.V != nil && ov.Type().AssignableTo(t) {
 			return ov, nil
 		}
+		// A held pointer to a plain kind goes where its pointee is asked for, as
+		// a variable goes where its value is: flag.Duration's answer is a Duration.
+		if o.V != nil && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
+			return ov.Elem(), nil
+		}
 		return reflect.Value{}, fmt.Errorf("cannot read %s as a %s", o.String(), t)
 	}
 	// A function asking for a Meow value is handed it untouched.
