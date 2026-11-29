@@ -939,6 +939,20 @@ pose Showable {
 
 A `pose` is a compile-time construct used for structural type checking. It does not generate runtime code.
 
+A pose name is a type, and may annotate a parameter, a return type or a binding.
+A `kitty` or `collar` is accepted where a pose is expected when its `groom`
+blocks give it every method the pose declares, with the same parameter and
+return types; otherwise the program is rejected (`Cat does not satisfy Showable:
+missing method show`). A method called on a value typed as a pose is looked up
+in the pose.
+
+```meow
+meow display(s Showable) string {
+    bring s.show()
+}
+nya(display(Cat("tama", 2)))
+```
+
 ### Groom Statement
 
 ```ebnf
