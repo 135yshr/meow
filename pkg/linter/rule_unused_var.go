@@ -195,10 +195,6 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 			// not use a variable of that name outside. They are not reported
 			// themselves, as a parameter is not.
 			c.pushScope()
-			for _, b := range ast.PatternBindings(arm.Pattern) {
-				c.define(b.Name, b.Token.Pos)
-				c.markUsed(b.Name)
-			}
 			c.checkPattern(arm.Pattern)
 			if arm.Guard != nil {
 				c.checkExpr(arm.Guard)
@@ -218,10 +214,15 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 	}
 }
 
-// checkPattern visits the expressions a pattern compares against, which use
-// whatever they name.
+// checkPattern visits a pattern in the order it is written: the expressions
+// it compares against use whatever they name at that point, and each binding
+// takes its name from there on, so P(same(x), x) uses an outer x before
+// binding its own.
 func (c *unusedChecker) checkPattern(p ast.Pattern) {
 	switch q := p.(type) {
+	case *ast.BindPattern:
+		c.define(q.Name, q.Token.Pos)
+		c.markUsed(q.Name)
 	case *ast.LiteralPattern:
 		c.checkExpr(q.Value)
 	case *ast.RangePattern:

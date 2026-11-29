@@ -48,15 +48,18 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			if !ok {
 				continue
 			}
-			sum, isVariant := c.info.VariantSum[name]
-			if !isVariant {
-				continue
-			}
-			if first == nil {
+			if sum, isVariant := c.info.VariantSum[name]; isVariant {
 				first = c.info.SumTypes[sum]
-				continue
+				break
 			}
-			c.checkVariantOf(name, arm.Pattern.Pos(), first)
+		}
+		if first != nil {
+			for _, arm := range e.Arms {
+				name, _, ok := c.patternConstructor(arm.Pattern)
+				if ok && name != boolTrue && name != boolFalse {
+					c.checkVariantOf(name, arm.Pattern.Pos(), first)
+				}
+			}
 		}
 	}
 	c.checkExhaustive(e, subjectType)
@@ -123,6 +126,7 @@ func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.
 func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Type) {
 	st, ok := types.Unwrap(want).(types.SumType)
 	if !ok {
+		c.checkConstructorFits(name, pos, want)
 		return
 	}
 	sum, isVariant := c.info.VariantSum[name]
@@ -132,6 +136,34 @@ func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Typ
 		c.addError(pos, "%s is not a variant of %s, so this arm can never match", name, st.Name)
 	case sum != st.Name:
 		c.addError(pos, "%s is a variant of %s, not of %s", name, sum, st.Name)
+	}
+}
+
+// checkConstructorFits reports a constructor pattern matched against a value
+// whose type is known and is not one that constructor builds — Some(_) where
+// an int is matched, Point(_) where a Cat is. A pose is left alone: whether a
+// kitty satisfies one is a question about its methods.
+func (c *Checker) checkConstructorFits(name string, pos token.Position, want types.Type) {
+	w := c.completeType(types.Unwrap(want))
+	if w == nil || types.IsAny(w) {
+		return
+	}
+	if _, isPose := w.(types.TrickType); isPose {
+		return
+	}
+	var built types.Type
+	switch {
+	case c.info.VariantSum[name] != "":
+		built = c.info.SumTypes[c.info.VariantSum[name]]
+	case c.info.CollarTypes[name].Name != "":
+		built = c.info.CollarTypes[name]
+	default:
+		if kt, ok := c.info.KittyTypes[name]; ok {
+			built = kt
+		}
+	}
+	if built != nil && !built.Equals(w) {
+		c.addError(pos, "%s can never match a value of type %s", name, w)
 	}
 }
 
@@ -194,6 +226,9 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		return
 	}
 	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
+		if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
+			missing[0] = shape(ctors[0])
+		}
 		c.addError(e.Token.Pos, "peek does not cover %s; add an arm for it or a _ arm", missing[0])
 	}
 }
@@ -228,30 +263,35 @@ type constructor struct {
 // a column, and nil when the column's values cannot be listed that way.
 //
 // What the column holds decides it when that is known: a sum is its variants,
-// and a bool is yarn and hairball. Otherwise the patterns written there do: a
-// variant stands for every variant of its sum, and a kitty or a collar for
-// itself alone. A bool literal does not, since a field whose type is unknown
-// may hold something other than a bool.
+// a bool is yarn and hairball, and a kitty or a collar is its one
+// constructor. Any other known type — an int, a string — has values no list
+// of constructors covers. When the type is unknown, a variant written there
+// stands for every variant of its sum; a kitty, a collar or a bool literal
+// does not, since a field of unknown type may hold something else entirely.
 func (c *Checker) columnConstructors(rows [][]ast.Pattern, t types.Type) []constructor {
 	switch tt := c.completeType(types.Unwrap(t)).(type) {
 	case types.SumType:
 		return sumConstructors(tt)
 	case types.BoolType:
 		return []constructor{{name: boolTrue}, {name: boolFalse}}
+	case types.KittyType:
+		if sum, isVariant := c.info.VariantSum[tt.Name]; isVariant {
+			return sumConstructors(c.info.SumTypes[sum])
+		}
+		return []constructor{{name: tt.Name, arity: len(tt.Fields)}}
+	case types.CollarType:
+		return []constructor{{name: tt.Name, arity: 1}}
+	case types.AnyType:
+	default:
+		return nil
 	}
 	for _, r := range rows {
 		name, _, ok := c.patternConstructor(r[0])
-		if !ok || name == boolTrue || name == boolFalse {
+		if !ok {
 			continue
 		}
 		if sum, isVariant := c.info.VariantSum[name]; isVariant {
 			return sumConstructors(c.info.SumTypes[sum])
-		}
-		if kt, ok := c.info.KittyTypes[name]; ok {
-			return []constructor{{name: name, arity: len(kt.Fields)}}
-		}
-		if _, ok := c.info.CollarTypes[name]; ok {
-			return []constructor{{name: name, arity: 1}}
 		}
 	}
 	return nil
@@ -326,14 +366,25 @@ func irrefutable(p ast.Pattern) bool {
 // values, one per column, that no row matches, or false when every value is
 // matched by some row. Each row is the patterns of one arm, for the columns
 // still to be looked at, and cols holds what each of those columns holds.
+//
+// A column is split by constructor only when some row names one there; one
+// that holds nothing but wildcards and bindings is set aside as a whole. That
+// is what keeps the walk finite for a sum that holds itself, such as
+// kitty Chain { Link(next: Chain), End }: every split consumes a pattern a
+// row wrote, and there are only so many of those.
 func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, bool) {
 	if len(cols) == 0 {
 		return nil, len(rows) == 0
 	}
+	for _, r := range rows {
+		if allIrrefutable(r) {
+			return nil, false
+		}
+	}
 	ctors := c.columnConstructors(rows, cols[0])
-	if ctors == nil {
-		// Nothing in this column names a constructor, so only a row that
-		// matches anything here can cover it.
+	if ctors == nil || !c.namesConstructorIn(rows) {
+		// Nothing here is taken apart, so only a row that matches anything in
+		// this column can cover it.
 		var rest [][]ast.Pattern
 		for _, r := range rows {
 			if irrefutable(r[0]) {
@@ -344,7 +395,13 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 		if !ok {
 			return nil, false
 		}
-		return append([]string{"_"}, w...), true
+		head := "_"
+		if len(ctors) > 0 && len(rows) > 0 {
+			// Something was written here and none of it covers the column, so
+			// name a value it misses rather than leave it as _.
+			head = shape(ctors[0])
+		}
+		return append([]string{head}, w...), true
 	}
 	for _, k := range ctors {
 		var spec [][]ast.Pattern
@@ -376,4 +433,32 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 		return append([]string{head}, w[k.arity:]...), true
 	}
 	return nil, false
+}
+
+// namesConstructorIn reports whether a row names a constructor in the first
+// column rather than matching anything there.
+func (c *Checker) namesConstructorIn(rows [][]ast.Pattern) bool {
+	for _, r := range rows {
+		if _, _, ok := c.patternConstructor(r[0]); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func allIrrefutable(row []ast.Pattern) bool {
+	for _, p := range row {
+		if !irrefutable(p) {
+			return false
+		}
+	}
+	return true
+}
+
+// shape writes a constructor the way a pattern covering all of it would.
+func shape(k constructor) string {
+	if k.arity == 0 {
+		return k.name
+	}
+	return k.name + "(" + strings.TrimSuffix(strings.Repeat("_, ", k.arity), ", ") + ")"
 }

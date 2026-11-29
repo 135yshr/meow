@@ -110,3 +110,10 @@ meow flag_label(f Flag) string {
   bring peek(f) { Set(yarn) => "on", Set(hairball) => "off", Unset => "unset" }
 }
 nya(flag_label(Set(hairball)))
+
+# A sum may hold itself.
+kitty Chain { Link(next: Chain), End }
+meow chain_len(c Chain) int {
+  bring peek(c) { Link(rest) => 1 + chain_len(rest), End => 0 }
+}
+nya(chain_len(Link(Link(Link(End)))))

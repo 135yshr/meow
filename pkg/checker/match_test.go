@@ -71,6 +71,8 @@ func TestPeekExhaustiveness(t *testing.T) {
 		{"literal field", `nya(peek(Some(1)) { Some(0) => 0, None => 1 })`, "does not cover Some(_)"},
 		{"bool literals against a known sum", `meow f(o Option) int { bring peek(o) { yarn => 1, hairball => 0 } }`, "does not cover Some(_)"},
 		{"bool literals on a field of unknown type", "kitty Flag { Set(on), Unset }\n" + `nya(peek(Set(catnap)) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`, "does not cover Set(_)"},
+		{"recursive sum", "kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { End => 0 } }`, "does not cover Link(_)"},
+		{"kitty in a field of unknown type", "kitty Point { x: int }\n" + `nya(peek(Some(1)) { Some(Point(_)) => 1, None => 0 })`, "does not cover Some(_)"},
 		{"one bool value", "kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Unset => 0 })`, "does not cover Set(hairball)"},
 	}
 	for _, tt := range tests {
@@ -92,6 +94,10 @@ func TestPeekExhaustiveAccepted(t *testing.T) {
 		`nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, Some(_) => 0, None => 0 })`,
 		// A peek that names no variant is not asked to be exhaustive.
 		`nya(peek(3) { 1 => "one" })`,
+		// A sum that holds itself is covered like any other, and checking it
+		// ends.
+		"kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { _ => 0 } }`,
+		"kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { Link(Link(_)) => 2, Link(End) => 1, End => 0 } }`,
 		// Nor is one that takes apart only a kitty or a collar.
 		"kitty Box { value: int }\n" + `nya(peek(Box(2)) { Box(1) => 1 })`,
 		"collar Celsius = int\n" + `nya(peek(Celsius(2)) { Celsius(1) => 1 })`,
@@ -113,6 +119,9 @@ func TestPatternErrors(t *testing.T) {
 		{"other sum, unknown subject", "kitty Color { Red, Green }\n" + `nya(peek(head([])) { Some(x) => 1, Red => 0, _ => 1 })`, "Red is a variant of Color, not of Option"},
 		{"kitty against a known sum", "kitty Box { value: int }\n" + `meow f(o Option) int { bring peek(o) { Box(x) => x } }`, "Box is not a variant of Option"},
 		{"collar against a known sum", "collar Celsius = int\n" + `meow f(o Option) int { bring peek(o) { Celsius(x) => x, _ => 0 } }`, "Celsius is not a variant of Option"},
+		{"kitty beside variants, unknown subject", "kitty Point { x: int }\n" + `nya(paw(o) { peek(o) { Point(_) => 1, Some(_) => 2, None => 3 } }(None))`, "Point is not a variant of Option"},
+		{"variant against a known int", "kitty Flag { Set(on: int), Unset }\n" + `meow f(o Flag) int { bring peek(o) { Set(Some(_)) => 1, _ => 0 } }`, "Some can never match a value of type int"},
+		{"variants do not cover an int field", "kitty Flag { Set(on: int), Unset }\n" + `meow f(o Flag) int { bring peek(o) { Set(Some(_)) => 1, Set(None) => 2, Unset => 0 } }`, "does not cover Set(_)"},
 		{"not a constructor", `nya(peek(3) { Nope(x) => x, _ => 0 })`, "Nope in a pattern is not a kitty, collar or variant"},
 		{"bound twice", "kitty Pair { P(a, b) }\n" + `nya(peek(P(1, 2)) { P(x, x) => x })`, "x is bound twice in one pattern"},
 		{"guard not bool", `nya(peek(Some(1)) { Some(x) sniff (5) => 1, _ => 0 })`, "Guard must be bool"},

@@ -249,3 +249,19 @@ nya(f(Some(5)))`)
 	}
 	t.Errorf("the outer v is never used, got %v", diags)
 }
+
+func TestPatternBindingTakesItsNameWhereItIsWritten(t *testing.T) {
+	// same(x) is written before the arm binds x, so it uses the outer one.
+	diags := lint(t, `kitty Pair { P(first, second) }
+meow same(n int) int { bring n }
+meow f(p Pair) int {
+  nyan x = 1
+  bring peek(p) { P(same(x), x) => x, _ => 0 }
+}
+nya(f(P(1, 1)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" {
+			t.Errorf("the outer x is used by same(x), got %v", d)
+		}
+	}
+}
