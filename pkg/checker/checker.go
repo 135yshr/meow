@@ -364,7 +364,26 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	}
 
 	// First pass: register type/function names as placeholders
+	declaredTypes := map[string]bool{}
 	for _, stmt := range prog.Stmts {
+		var typeName string
+		var typePos token.Position
+		switch s := stmt.(type) {
+		case *ast.BreedStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.CollarStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.KittyStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		case *ast.TrickStmt:
+			typeName, typePos = s.Name, s.Token.Pos
+		}
+		if typeName != "" {
+			if declaredTypes[typeName] {
+				c.addError(typePos, "Type %s is already declared", typeName)
+			}
+			declaredTypes[typeName] = true
+		}
 		if bs, ok := stmt.(*ast.BreedStmt); ok {
 			c.info.AliasTypes[bs.Name] = types.AliasType{Name: bs.Name, Underlying: types.AnyType{}}
 		}
@@ -678,6 +697,21 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 
 	if c.info.LearnImpls[s.TypeName] == nil {
 		c.info.LearnImpls[s.TypeName] = make(map[string]types.FuncType)
+	}
+
+	// A groom written inside a function was not seen by the pass over the top
+	// level, so a pose needs its signatures from here on, visible exactly as
+	// far as LearnImpls is.
+	if c.learnSigs[s.TypeName] == nil {
+		c.learnSigs[s.TypeName] = map[string]types.FuncType{}
+	}
+	for i := range s.Methods {
+		m := &s.Methods[i]
+		ps := make([]types.Type, len(m.Params))
+		for j, p := range m.Params {
+			ps[j] = c.resolveTypeExpr(p.TypeAnn)
+		}
+		c.learnSigs[s.TypeName][m.Name] = types.FuncType{Params: ps, Return: c.resolveTypeExpr(m.ReturnType)}
 	}
 
 	for i := range s.Methods {
@@ -1598,7 +1632,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			} else {
 				argType := c.info.ExprTypes[e.Args[0]]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
-					if !ct.Underlying.Equals(argType) {
+					if !c.assignable(ct.Underlying, argType) {
 						c.addError(e.Token.Pos, "%s expects %s but got %s",
 							ident.Name, ct.Underlying, argType)
 					}

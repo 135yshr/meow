@@ -299,6 +299,13 @@ CallExpr = Expr "(" [ Expr { "," Expr } ] ")" .
 
 Calls a function, lambda, or built-in. Also used to construct `kitty` instances by calling the type name.
 
+Recursion depth: a compiled program recurses as deep as Go's stack allows. The
+interpreter behind the playground bounds it instead of crashing: a call nested
+deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
+deep), nya~`, a Furball that `~>` or `gag` can catch like any other. The limit
+is 250000 calls for the interpreter by default and 10000 in the playground, so
+a deeply recursive program can succeed when compiled and fail there.
+
 ### Lambda Expression
 
 ```ebnf
@@ -441,8 +448,8 @@ risky() ~> paw(err) { handle(err) }  # handler function
 MatchExpr = "peek" "(" Expr ")" "{" { MatchArm } "}" .
 MatchArm  = Pattern "=>" Expr [ "," ] .
 Pattern   = LitPattern | RangePattern | WildcardPattern .
-LitPattern      = Expr .
-RangePattern    = Expr ".." Expr .
+LitPattern      = PrimaryExpr .   (* literal, name, "-" number, "(" Expr ")", plus member / call / subscript suffixes *)
+RangePattern    = PrimaryExpr ".." PrimaryExpr .
 WildcardPattern = "_" .
 ```
 
