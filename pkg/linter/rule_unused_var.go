@@ -191,6 +191,9 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
 		for _, arm := range e.Arms {
+			if arm.Guard != nil {
+				c.checkExpr(arm.Guard)
+			}
 			c.checkExpr(arm.Body)
 		}
 	case *ast.MemberExpr:

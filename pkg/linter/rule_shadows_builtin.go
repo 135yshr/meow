@@ -35,6 +35,12 @@ func (r *ShadowsBuiltinRule) Check(prog *ast.Program, report func(Diagnostic)) {
 	for _, stmt := range prog.Stmts {
 		switch d := stmt.(type) {
 		case *ast.KittyStmt:
+			if d.IsSum() {
+				for _, v := range d.Variants {
+					s.declared[v.Name] = "variant"
+				}
+				continue
+			}
 			s.declared[d.Name] = "kitty"
 		case *ast.CollarStmt:
 			s.declared[d.Name] = "collar"
@@ -160,6 +166,12 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 	case *ast.MatchExpr:
 		s.checkExpr(e.Subject)
 		for _, arm := range e.Arms {
+			for _, b := range ast.PatternBindings(arm.Pattern) {
+				s.note(b.Name, b.Token.Pos, "pattern binding")
+			}
+			if arm.Guard != nil {
+				s.checkExpr(arm.Guard)
+			}
 			s.checkExpr(arm.Body)
 		}
 	case *ast.MemberExpr:

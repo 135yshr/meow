@@ -225,6 +225,9 @@ type Kitty struct {
 	TypeName   string
 	FieldNames []string
 	Fields     map[string]Value
+	// Sum names the sum kitty this value is a variant of, and is empty for a
+	// struct kitty or a collar. TypeName is then the variant's own name.
+	Sum string
 }
 
 // isCollar reports whether k is a collar: a one-field wrapper whose field is
@@ -250,9 +253,31 @@ func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
 	return &Kitty{TypeName: typeName, FieldNames: fieldNames, Fields: fields}
 }
 
+// NewVariant creates a value of one variant of a sum kitty. Like NewKitty it
+// answers with a Furball when the argument count is wrong or an argument is
+// itself a Furball.
+func NewVariant(sum, variant string, fieldNames []string, args ...Value) Value {
+	v := NewKitty(variant, fieldNames, args...)
+	if k, ok := v.(*Kitty); ok {
+		k.Sum = sum
+	}
+	return v
+}
+
 func (k *Kitty) Type() string   { return k.TypeName }
 func (k *Kitty) IsTruthy() bool { return true }
 func (k *Kitty) String() string {
+	if k.Sum != "" {
+		// A variant reads the way it is written: Some(3), None.
+		if len(k.FieldNames) == 0 {
+			return k.TypeName
+		}
+		parts := make([]string, len(k.FieldNames))
+		for i, name := range k.FieldNames {
+			parts[i] = k.Fields[name].String()
+		}
+		return k.TypeName + "(" + strings.Join(parts, ", ") + ")"
+	}
 	parts := make([]string, len(k.FieldNames))
 	for i, name := range k.FieldNames {
 		parts[i] = name + ": " + k.Fields[name].String()

@@ -182,6 +182,9 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 	case *ast.MatchExpr:
 		e.enumExpr(ex.Subject)
 		for _, arm := range ex.Arms {
+			if arm.Guard != nil {
+				e.enumExpr(arm.Guard)
+			}
 			e.enumExpr(arm.Body)
 		}
 	}

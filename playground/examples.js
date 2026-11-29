@@ -96,6 +96,39 @@ purr i (0..5) {
 }`
     },
     {
+        name: "Sum Kitty (Variants)",
+        code: `kitty Shape {
+    Circle(radius: float)
+    Rect(w: float, h: float)
+    Dot
+}
+
+meow area(s Shape) float {
+    bring peek(s) {
+        Circle(r) => 3.14 * r * r
+        Rect(w, h) => w * h
+        Dot => 0.0
+    }
+}
+
+kitty Option {
+    Some(value)
+    None
+}
+
+meow describe(o Option) string {
+    bring peek(o) {
+        Some(n) sniff (n > 10) => "big " + to_string(n)
+        Some(n) => "small " + to_string(n)
+        None => "nothing"
+    }
+}
+
+nya(area(Rect(2.0, 4.0)))
+nya(describe(Some(42)))
+nya(describe(None))`
+    },
+    {
         name: "Error Handling",
         code: `# gag catches errors and returns Furball
 nyan result = gag(paw() { hiss("something broke") })

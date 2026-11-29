@@ -1077,7 +1077,7 @@ func GetMember(recv Value, name string) Value {
 		if held, has := k.Fields[name]; has {
 			return held
 		}
-		if _, groomed := LookupMethod(k.TypeName, name); groomed {
+		if HasMethod(k, name) {
 			return NewFunc(name, func(args ...Value) Value {
 				return DispatchMethod(recv, name, args...)
 			})

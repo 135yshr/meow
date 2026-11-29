@@ -205,3 +205,31 @@ purr i (10) {
 		t.Fatalf("expected no diagnostics for clean code, got %d", len(diags))
 	}
 }
+
+func TestVariableUsedOnlyInAGuardIsUsed(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+meow f(o Option) int {
+  nyan limit = 3
+  bring peek(o) { Some(v) sniff (v > limit) => v, _ => 0 }
+}
+nya(f(Some(5)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" {
+			t.Errorf("unexpected diagnostic: %v", d)
+		}
+	}
+}
+
+func TestPatternBindingShadowingABuiltinIsReported(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+nya(peek(Some("a")) { Some(upper) => upper, None => "" })`)
+	found := false
+	for _, d := range diags {
+		if d.Rule == "shadows-builtin" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a shadows-builtin warning, got %v", diags)
+	}
+}
