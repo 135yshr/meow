@@ -297,6 +297,9 @@ func (g *Generator) EnableCoverage(filename string) {
 
 // Generate produces Go source code from a Program AST.
 func (g *Generator) Generate(prog *ast.Program) (string, error) {
+	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
@@ -361,6 +364,9 @@ func isGeneratedName(name string) bool {
 // It auto-imports the testing package and wraps test_ functions with Run/Report
 // and catwalk_ functions with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
+	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
