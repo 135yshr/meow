@@ -107,7 +107,11 @@ func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
 				break
 			}
 			line := toks[k].Literal
-			// Strip "# " prefix.
+			// Strip "# " prefix. A bare "#" is an empty line, so it survives
+			// editors that strip trailing whitespace.
+			if strings.TrimRight(line, " \t\r") == "#" {
+				line = ""
+			}
 			line = strings.TrimPrefix(line, "# ")
 			lines = append(lines, line)
 		}
@@ -115,7 +119,8 @@ func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
 		if len(lines) > 0 {
 			result[name] = strings.Join(lines, "\n") + "\n"
 		} else {
-			result[name] = "\n"
+			// "# Output:" with nothing under it: the function prints nothing.
+			result[name] = ""
 		}
 	}
 

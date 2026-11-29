@@ -185,6 +185,7 @@ func (g *Generator) enterBoxedScope(names ...string) func() {
 }
 
 type coverBlock struct {
+	file                                          string
 	startLine, startCol, endLine, endCol, numStmt int
 }
 
@@ -446,7 +447,7 @@ func (g *Generator) emitTest() string {
 		if g.coverEnabled {
 			for i, cb := range g.coverBlocks {
 				fmt.Fprintf(&b, "\tmeow_coverage.Register(%q, %d, %d, %d, %d, %d) // block %d\n",
-					g.coverFilename, cb.startLine, cb.startCol, cb.endLine, cb.endCol, cb.numStmt, i)
+					cb.file, cb.startLine, cb.startCol, cb.endLine, cb.endCol, cb.numStmt, i)
 			}
 		}
 		b.WriteString("}\n\n")
@@ -764,6 +765,11 @@ func goTypeString(t types.Type) string {
 }
 
 func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
+	switch stmt.(type) {
+	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt, *ast.RangeStmt, *ast.WhileStmt:
+		// Anything else goes through genStmt, which records its own coverage.
+		return g.coverHit(stmt) + g.located(stmt, g.genTypedStmtInner(stmt))
+	}
 	return g.located(stmt, g.genTypedStmtInner(stmt))
 }
 
@@ -1446,16 +1452,25 @@ func (g *Generator) blockAlwaysReturns(stmts []ast.Stmt) bool {
 }
 
 func (g *Generator) genStmt(stmt ast.Stmt) string {
-	code := g.located(stmt, g.genStmtInner(stmt))
+	return g.coverHit(stmt) + g.located(stmt, g.genStmtInner(stmt))
+}
+
+// coverHit registers stmt as a coverage block and returns the statement that
+// records its execution, or "" when coverage is off.
+func (g *Generator) coverHit(stmt ast.Stmt) string {
 	if !g.coverEnabled {
-		return code
+		return ""
 	}
 	pos := stmt.Pos()
 	endLine, endCol := g.estimateEndPos(stmt)
 	id := len(g.coverBlocks)
-	g.coverBlocks = append(g.coverBlocks, coverBlock{pos.Line, pos.Column, endLine, endCol, 1})
+	file := pos.File
+	if file == "" {
+		file = g.coverFilename
+	}
+	g.coverBlocks = append(g.coverBlocks, coverBlock{file, pos.Line, pos.Column, endLine, endCol, 1})
 	g.markPackageUsed("coverage")
-	return fmt.Sprintf("meow_coverage.Hit(%d)\n%s", id, code)
+	return fmt.Sprintf("meow_coverage.Hit(%d)\n", id)
 }
 
 func (g *Generator) genStmtInner(stmt ast.Stmt) string {

@@ -594,3 +594,20 @@ func TestTossDefaultUserAgent(t *testing.T) {
 		t.Errorf("expected %q, got %q", "meow-http-client/2.0", s.Val)
 	}
 }
+
+func TestBadOptionsAreRefused(t *testing.T) {
+	url := meowrt.NewString("http://localhost/get")
+	cases := map[string]meowrt.Value{
+		"maxBodyBytes must be an Int": meowrt.NewMap(map[string]meowrt.Value{"maxBodyBytes": meowrt.NewString("10")}),
+		"headers must be a Map":       meowrt.NewMap(map[string]meowrt.Value{"headers": meowrt.NewString("x")}),
+		"must be a String":            meowrt.NewMap(map[string]meowrt.Value{"headers": meowrt.NewMap(map[string]meowrt.Value{"X": meowrt.NewInt(5)})}),
+		"unknown option":              meowrt.NewMap(map[string]meowrt.Value{"timeout": meowrt.NewInt(1)}),
+		"options must be a Map":       meowrt.NewInt(3),
+	}
+	for want, opts := range cases {
+		f, ok := meowhttp.Pounce(url, opts).(*meowrt.Furball)
+		if !ok || !strings.Contains(f.Message, want) {
+			t.Errorf("want Furball containing %q, got %v", want, f)
+		}
+	}
+}

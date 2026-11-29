@@ -33,6 +33,7 @@ func parseOptions(args []meowrt.Value, requiredArgs int) ([]meowrt.Value, option
 			}
 			return args[:len(args)-1], o, nil
 		}
+		return nil, opts, fmt.Errorf("options must be a Map, got %s", args[len(args)-1].Type())
 	}
 	return args, opts, nil
 }
@@ -132,25 +133,38 @@ func fullResponse(resp *http.Response, limit int64) meowrt.Value {
 	})
 }
 
-// extractOptions reads option fields from a Map value.
+// extractOptions reads option fields from a Map value. An option of the wrong
+// type, or one that is not known, is an error rather than silently ignored: a
+// dropped maxBodyBytes or header changes what the request does.
 func extractOptions(m *meowrt.Map) (options, error) {
 	opts := options{maxBodyBytes: defaultMaxBodyBytes}
-	if v, found := m.Get("maxBodyBytes"); found {
-		if n, ok := v.(*meowrt.Int); ok {
-			if n.Val <= 0 {
-				return opts, fmt.Errorf("maxBodyBytes must be positive, got %d", n.Val)
-			}
-			opts.maxBodyBytes = n.Val
+	for k := range m.Items {
+		if k != "maxBodyBytes" && k != "headers" {
+			return opts, fmt.Errorf("unknown option %q (known: maxBodyBytes, headers)", k)
 		}
 	}
+	if v, found := m.Get("maxBodyBytes"); found {
+		n, ok := v.(*meowrt.Int)
+		if !ok {
+			return opts, fmt.Errorf("maxBodyBytes must be an Int, got %s", v.Type())
+		}
+		if n.Val <= 0 {
+			return opts, fmt.Errorf("maxBodyBytes must be positive, got %d", n.Val)
+		}
+		opts.maxBodyBytes = n.Val
+	}
 	if v, found := m.Get("headers"); found {
-		if hm, ok := v.(*meowrt.Map); ok {
-			opts.headers = make(map[string]string, len(hm.Items))
-			for k, val := range hm.Items {
-				if s, ok := val.(*meowrt.String); ok {
-					opts.headers[k] = s.Val
-				}
+		hm, ok := v.(*meowrt.Map)
+		if !ok {
+			return opts, fmt.Errorf("headers must be a Map, got %s", v.Type())
+		}
+		opts.headers = make(map[string]string, len(hm.Items))
+		for k, val := range hm.Items {
+			s, ok := val.(*meowrt.String)
+			if !ok {
+				return opts, fmt.Errorf("header %q must be a String, got %s", k, val.Type())
 			}
+			opts.headers[k] = s.Val
 		}
 	}
 	return opts, nil
