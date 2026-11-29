@@ -247,10 +247,10 @@ meow test math_test.nyan
 meow catwalk_greeting() {
   nya("Hello, Nyantyu!")
   nya("Welcome to Meow!")
+  # Output:
+  # Hello, Nyantyu!
+  # Welcome to Meow!
 }
-# Output:
-# Hello, Nyantyu!
-# Welcome to Meow!
 ```
 
 ### Testing error conditions
@@ -288,7 +288,7 @@ nyan product = ProductId(2042)
 
 nya(user)             # => UserId{value: 1001}
 nya(product)          # => ProductId{value: 2042}
-nya(user != product)  # => yarn — different collar types are never equal
+nya(user != product)  # => true — different collar types are never equal
 
 # Extract the raw value when needed
 nya("User #" + to_string(user.value))   # => User #1001

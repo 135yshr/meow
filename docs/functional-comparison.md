@@ -64,7 +64,7 @@ groom Cat {
 
 nyan c = Cat("Nyantyu", 3)
 nya(c.show())       # => Nyantyu (age 3)
-nya(c.is_kitten())  # => hairball
+nya(c.is_kitten())  # => false
 ```
 
 `collar` 型にもメソッドを追加できる。内部値には `self.value` でアクセスする。

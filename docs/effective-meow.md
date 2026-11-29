@@ -321,9 +321,9 @@ meow test_addition() {
 # catwalk_ — checks printed output
 meow catwalk_greeting() {
   nya("Hello, World!")
+  # Output:
+  # Hello, World!
 }
-# Output:
-# Hello, World!
 ```
 
 ### Test organization
@@ -350,7 +350,7 @@ meow test_division_by_zero() {
 
 ### Fuzz testing
 
-Functions with `fuzz_` prefix receive random inputs via `seed()`:
+Functions with `fuzz_` prefix are run by `meow test -fuzz` on generated inputs. `seed(...)` adds fixed inputs to that run, and does nothing outside it:
 
 ```meow
 meow fuzz_addition(a int, b int) {

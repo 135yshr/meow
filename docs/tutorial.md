@@ -462,7 +462,7 @@ nyan nyantyu = Cat("Nyantyu", 3)
 nyan tyako = Cat("Tyako", 0)
 
 nya(nyantyu.show())      # => Nyantyu (age 3)
-nya(tyako.is_kitten())   # => yarn
+nya(tyako.is_kitten())   # => true
 ```
 
 Methods on `collar` types use `self.value` to access the wrapped inner value:
