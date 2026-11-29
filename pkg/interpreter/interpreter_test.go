@@ -1892,6 +1892,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"short_circuit",
 		"go_keyword_idents",
 		"peek_patterns",
+		"breed_signatures",
+		"typed_div_zero",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))

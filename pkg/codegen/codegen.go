@@ -1120,6 +1120,13 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 		}
 	}
 	left, right, native := g.genTypedOperands(e)
+	// Go's own / and % would panic with a bare runtime error on a zero
+	// divisor (or quietly give +Inf for floats), where every boxed path says
+	// "Division by zero". Unless the divisor is a nonzero literal, ask the
+	// runtime operator and unbox its answer.
+	if native && (e.Op == token.SLASH || e.Op == token.PERCENT) && !nonZeroLiteral(e.Right) {
+		native = false
+	}
 	if !native {
 		// Neither side names a Go type. The boxed operators still know what to
 		// do, so use them and unbox once for whatever the result feeds into.
@@ -1158,6 +1165,17 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 		return fmt.Sprintf("(%s || %s)", left, right)
 	}
 	return g.genBinary(e)
+}
+
+// nonZeroLiteral reports whether e is a numeric literal that is not zero.
+func nonZeroLiteral(e ast.Expr) bool {
+	switch l := e.(type) {
+	case *ast.IntLit:
+		return l.Value != 0
+	case *ast.FloatLit:
+		return l.Value != 0
+	}
+	return false
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
