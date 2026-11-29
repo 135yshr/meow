@@ -161,6 +161,11 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 	if _, failed := got.(*Furball); failed || !givesNothingBack(m.Type()) {
 		return got
 	}
+	// The method ran on a copy when the copy is the one that can be addressed,
+	// and it is the copy that changed: the handle held still says what it did.
+	if readAs.CanAddr() {
+		return fromGo(readAs)
+	}
 	return whatItWasCalledOn(recv, readAs)
 }
 
@@ -373,6 +378,17 @@ const maxReadDepth = 64
 type walk struct {
 	seen  map[uintptr]bool
 	depth int
+	// path is the maps and slices being read right now. A container that holds
+	// itself — a map whose value is the map — is met again while it is open.
+	path map[container]bool
+}
+
+// container identifies a map or slice by what it is made of, so that the same
+// one met again is known for the same one.
+type container struct {
+	t reflect.Type
+	p uintptr
+	n int
 }
 
 // first reports whether a pointer has not been met in this reading yet, and
@@ -398,6 +414,18 @@ func fromGoWalk(rv reflect.Value, w *walk) Value {
 				return NewOpaque(rv.Type().String(), rv.Interface())
 			}
 		}
+	}
+	if k := rv.Kind(); (k == reflect.Map || k == reflect.Slice) && rv.IsValid() && rv.Len() > 0 && rv.CanInterface() &&
+		!rv.Type().Implements(valueType) {
+		key := container{t: rv.Type(), p: rv.Pointer(), n: rv.Len()}
+		if w.path[key] {
+			return NewOpaque(rv.Type().String(), rv.Interface())
+		}
+		if w.path == nil {
+			w.path = make(map[container]bool)
+		}
+		w.path[key] = true
+		defer delete(w.path, key)
 	}
 	v := readGo(rv, w)
 	if worthKeeping(rv, v) {
