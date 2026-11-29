@@ -727,6 +727,7 @@ Rules:
   unused-var             Declared variables must be used
   unreachable-code       Code after bring is unreachable
   empty-block            Function/if/while bodies must not be empty
+  shadows-builtin        A binding must not take a builtin's name
 
 Examples:
   meow lint hello.nyan

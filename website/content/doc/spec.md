@@ -272,7 +272,7 @@ nyan token = env.hunt("API_TOKEN")
 sniff (token == catnap) { hiss("API_TOKEN is not set") }
 
 nyan m = {"a": "A"}
-nya(m["missing"] == catnap)   # => yarn
+nya(m["missing"] == catnap)   # => true
 ```
 
 The second is `collar`: any two collars may be compared, even when they are
@@ -285,8 +285,8 @@ their underlying values; two of different names are never equal.
 collar Temperature = int
 collar Humidity = int
 
-nya(Temperature(72) == Temperature(72))   # => yarn
-nya(Temperature(72) == Humidity(72))      # => hairball
+nya(Temperature(72) == Temperature(72))   # => true
+nya(Temperature(72) == Humidity(72))      # => false
 ```
 
 Two different `kitty` types are not excepted: comparing them is an error, as
