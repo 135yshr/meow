@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/format"
@@ -201,8 +202,13 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	c.logger.Debug("building", "output", absOutput)
 	cmd := exec.Command("go", "build", "-o", absOutput, ".")
 	cmd.Dir = tmpDir
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	var buildOut bytes.Buffer
+	cmd.Stderr = &buildOut
+	err = cmd.Run()
+	if buildOut.Len() > 0 {
+		fmt.Fprint(os.Stderr, explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath)))
+	}
+	if err != nil {
 		return fmt.Errorf("Hiss! go build failed, nya~: %w", err)
 	}
 
