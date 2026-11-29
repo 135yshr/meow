@@ -502,7 +502,11 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	for _, name := range fuzzNames {
 		c.logger.Debug("running fuzz", "target", name, "fuzztime", fuzzTime)
 		fmt.Fprintf(os.Stdout, "  --- %s ---\n", name)
-		cmd := exec.Command("go", "test", fmt.Sprintf("-fuzz=^%s$", regexp.QuoteMeta(name)), fmt.Sprintf("-fuzztime=%s", fuzzTime))
+		cmd := exec.Command("go", "test",
+			// -run keeps the other targets' seed corpora out of this run: without
+			// it a failing seed of FuzzB is reported as FuzzA's failure.
+			fmt.Sprintf("-run=^%s$", regexp.QuoteMeta(name)),
+			fmt.Sprintf("-fuzz=^%s$", regexp.QuoteMeta(name)), fmt.Sprintf("-fuzztime=%s", fuzzTime))
 		cmd.Dir = tmpDir
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr

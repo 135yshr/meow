@@ -103,3 +103,12 @@ func TestCatwalkOutputBlocks(t *testing.T) {
 		t.Errorf("unexpected output:\n%s", out)
 	}
 }
+
+// 3-D21: a fuzz parameter that cannot be fuzzed is refused up front.
+func TestFuzzRefusesUnfuzzableParameter(t *testing.T) {
+	src := "meow fuzz_list(xs litter) {\n  seed([1, 2])\n}\n"
+	_, _, _, err := compiler.New(nil).CompileFuzzToGo(src, "x_fuzz.nyan")
+	if err == nil || !strings.Contains(err.Error(), "cannot be fuzzed") {
+		t.Errorf("want a cannot-be-fuzzed error, got %v", err)
+	}
+}
