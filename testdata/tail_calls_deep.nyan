@@ -1,0 +1,17 @@
+# Deep enough that an ordinary recursion overflows Go's stack: each of these
+# ran out of it before self tail calls became loops. The playground's step
+# limit is lower than this, so the file is checked against the compiled
+# program only; tail_calls.nyan covers both backends.
+
+meow count(n int, acc int) int {
+  sniff (n == 0) { bring acc }
+  bring count(n - 1, acc + 1)
+}
+
+meow drain(xs litter, n int) int {
+  sniff (n == 0) { bring len(xs) }
+  bring drain(xs, n - 1)
+}
+
+nya(count(10000000, 0))
+nya(drain([1, 2, 3], 10000000))

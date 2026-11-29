@@ -1,0 +1,66 @@
+# A function that calls itself as the last thing it does runs in constant
+# stack space, compiled and in the playground alike. The interpreter refuses a
+# call nested deeper than 250000, so these go past that.
+
+# typed, accumulator
+meow count(n int, acc int) int {
+  sniff (n == 0) { bring acc }
+  bring count(n - 1, acc + 1)
+}
+nya(count(400000, 0))
+
+# boxed: a litter parameter keeps the function off the native path
+meow drain(xs litter, n int) int {
+  sniff (n == 0) { bring len(xs) }
+  bring drain(xs, n - 1)
+}
+nya(drain([1, 2, 3], 300000))
+
+# a list walked head to tail
+meow sum_list(xs litter, acc int) int {
+  sniff (len(xs) == 0) { bring acc }
+  bring sum_list(tail(xs), acc + head(xs))
+}
+nya(sum_list([1, 2, 3, 4, 5], 0))
+
+# tail call inside purr reaches the function, not the loop
+meow find(n int) int {
+  purr i (3) {
+    sniff (n > 1000000) { bring n }
+    bring find(n * 2 + i)
+  }
+  bring -1
+}
+nya(find(1))
+
+# arguments see the current turn: swap
+meow gcd(a int, b int) int {
+  sniff (b == 0) { bring a }
+  bring gcd(b, a % b)
+}
+nya(gcd(1071, 462))
+
+# closures made on different turns keep their own values
+meow collect(n int, fs litter) litter {
+  sniff (n == 0) { bring fs }
+  bring collect(n - 1, append(fs, paw() { n }))
+}
+nya(lick(collect(3, []), paw(f) { f() }))
+
+# a tail call in one branch, a plain return in the other
+meow countdown(n int) string {
+  sniff (n > 0) {
+    nya(n)
+    bring countdown(n - 1)
+  }
+  bring "liftoff"
+}
+nya(countdown(2))
+
+# not a tail call: still recursion
+meow fact(n int) int {
+  sniff (n <= 1) { bring 1 }
+  bring n * fact(n - 1)
+}
+nya(fact(10))
+

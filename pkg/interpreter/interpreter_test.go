@@ -1896,6 +1896,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"typed_div_zero",
 		"pose_types",
 		"ident_collisions",
+		// A self tail call runs past the depth limit without growing it.
+		"tail_calls",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))
