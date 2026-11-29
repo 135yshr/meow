@@ -199,8 +199,8 @@ func TestAPointerToANumberIsReadAndKeptAndReadAgain(t *testing.T) {
 	if got.String() != "nyan" {
 		t.Errorf("handed on: got %q", got.String())
 	}
-	if got := meowrt.CallMember(made, "deref"); got.String() != "nyan" {
-		t.Errorf("deref: got %q", got.String())
+	if deref := meowrt.CallMember(made, "deref"); deref.String() != "nyan" {
+		t.Errorf("deref: got %q", deref.String())
 	}
 	// And into a call taking anything it is the text, not an address.
 	got = meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, made)
@@ -226,7 +226,7 @@ type certish struct {
 	URIs       []string
 	RootCAs    []string
 	PolicyARNs []string
-	UserId     string
+	UserId     string //nolint:staticcheck // the Go spelling is what the name mapping is tested on
 	HTTPServer string
 	ID         string
 }

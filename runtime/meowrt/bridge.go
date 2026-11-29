@@ -101,7 +101,7 @@ func CallGoMethod(ctx context.Context, recv Value, name string, args ...Value) V
 //
 // A name that differs from a method's only in its capitals — RequestUri for
 // RequestURI — is that method, when only one is.
-func methodOf(target any, name string) (m reflect.Value, readAs reflect.Value, ok bool) {
+func methodOf(target any, name string) (m, readAs reflect.Value, ok bool) {
 	rv := reflect.ValueOf(target)
 	readAs = rv
 	if m = rv.MethodByName(name); m.IsValid() {
@@ -492,6 +492,12 @@ func readGo(rv reflect.Value, w *walk) Value {
 				return NewOpaque(rv.Type().String(), rv.Interface())
 			}
 			return structToMap(el, w)
+		}
+		// A pointer to a plain kind that has methods of its own — a hash, a
+		// counter — is state to call on, not a number to read: read, the calls
+		// would land on a copy. It is held, so they land on the thing itself.
+		if rv.Type().NumMethod() > 0 {
+			return NewOpaque(rv.Type().String(), rv.Interface())
 		}
 		return fromGoWalk(rv.Elem(), w)
 	case reflect.Bool:
