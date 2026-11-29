@@ -224,6 +224,13 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 	defer os.Remove(tmpBin.Name())
 
 	if err := c.Build(nyanPath, tmpBin.Name()); err != nil {
+		// A build that fails because `go` exited non-zero is still a failure to
+		// build. Handed up as it came, it would be taken for the program's own
+		// exit status, which the caller passes through without a word.
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return errors.New(err.Error())
+		}
 		return err
 	}
 
@@ -702,7 +709,12 @@ func runtimeRequirement() (string, bool) {
 		return v, true
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
-		if v, ok := asModuleVersion(bi.Main.Version); ok {
+		// A build made from a checkout is stamped with a version derived from the
+		// commit, which the proxy knows nothing of unless that commit was pushed,
+		// and with +dirty when the tree was modified. Requiring one fails the
+		// build of every program, so such a binary leaves the requirement to be
+		// resolved, as one with no version at all does.
+		if v, ok := asModuleVersion(bi.Main.Version); ok && !isDevelopmentVersion(v) {
 			return v, true
 		}
 		for _, dep := range bi.Deps {
@@ -733,6 +745,16 @@ func asModuleVersion(v string) (string, bool) {
 		return "", false
 	}
 	return v, true
+}
+
+// pseudoVersion matches a version Go derives from a commit, such as
+// v0.0.0-20261123001255-2fa51f44a78d.
+var pseudoVersion = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}(\+|$)`)
+
+// isDevelopmentVersion reports whether a version names a working copy rather
+// than a release: one derived from a commit, or one with local modifications.
+func isDevelopmentVersion(v string) bool {
+	return strings.Contains(v, "+dirty") || pseudoVersion.MatchString(v)
 }
 
 var semverLike = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.\-]+)?(\+[0-9A-Za-z.\-]+)?$`)
