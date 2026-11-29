@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"iter"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -19,6 +20,8 @@ type Lexer struct {
 
 // New creates a new Lexer for the given source.
 func New(input, file string) *Lexer {
+	// A byte order mark is how some editors mark a UTF-8 file; it is not source.
+	input = strings.TrimPrefix(input, "\uFEFF")
 	return &Lexer{
 		input: input,
 		file:  file,
@@ -104,7 +107,7 @@ func (l *Lexer) readNumber() token.Token {
 	isFloat := false
 	for l.pos < len(l.input) {
 		r := l.peek()
-		if r == '.' && l.peekAt(1) != '.' {
+		if r == '.' && unicode.IsDigit(l.peekAt(1)) {
 			if isFloat {
 				break
 			}
