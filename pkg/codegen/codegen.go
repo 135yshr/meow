@@ -424,9 +424,7 @@ func (g *Generator) emitTest() string {
 	for _, name := range g.usedImports(g.testWrapperImports()...) {
 		fmt.Fprintf(&b, "import meow_%s \"%s\"\n", name, g.imports[name])
 	}
-	for _, name := range g.usedGoImports() {
-		fmt.Fprintf(&b, "import go_%s \"%s\"\n", name, g.goImports[name])
-	}
+	g.writeGoImports(&b)
 	b.WriteString("\n")
 
 	if len(g.mutations) > 0 {
@@ -622,9 +620,7 @@ func (g *Generator) emit() string {
 	for _, name := range g.usedImports() {
 		fmt.Fprintf(&b, "import meow_%s \"%s\"\n", name, g.imports[name])
 	}
-	for _, name := range g.usedGoImports() {
-		fmt.Fprintf(&b, "import go_%s \"%s\"\n", name, g.goImports[name])
-	}
+	g.writeGoImports(&b)
 	b.WriteString("\n")
 
 	if len(g.mutations) > 0 {
@@ -1617,17 +1613,23 @@ func (g *Generator) resolveGoImport(name string) (string, bool) {
 	return name, imported
 }
 
-// usedGoImports names the `nab go` packages a selector was actually emitted
-// for, so an import nothing calls is left out.
-func (g *Generator) usedGoImports() []string {
+// writeGoImports writes the `nab go` imports. One a selector was emitted for is
+// imported under its name; one nothing calls is imported for its side effects
+// alone, as Go's `import _` does, since a package's init may be the whole of
+// what it was named for (a SQL driver, an image format).
+func (g *Generator) writeGoImports(b *strings.Builder) {
 	names := make([]string, 0, len(g.goImports))
 	for name := range g.goImports {
-		if g.usedPackages[name] {
-			names = append(names, name)
-		}
+		names = append(names, name)
 	}
 	sort.Strings(names)
-	return names
+	for _, name := range names {
+		if g.usedPackages[name] {
+			fmt.Fprintf(b, "import go_%s \"%s\"\n", name, g.goImports[name])
+		} else {
+			fmt.Fprintf(b, "import _ \"%s\"\n", g.goImports[name])
+		}
+	}
 }
 
 func (g *Generator) genIf(s *ast.IfStmt) string {
