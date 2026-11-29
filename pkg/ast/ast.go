@@ -517,9 +517,13 @@ type RangeStmt struct {
 	Token token.Token
 	// Var is the loop variable name (character in string form, counter in numeric forms).
 	Var string
+	// VarPos is the position of the loop variable identifier.
+	VarPos token.Position
 	// IndexVar is the optional index variable name for the two-variable string form.
 	// Empty string means no index variable was specified.
 	IndexVar string
+	// IndexPos is the position of the index variable identifier (zero when IndexVar is empty).
+	IndexPos token.Position
 	// Start is the range start expression, or nil for the count/string form.
 	Start Expr
 	// End is the upper bound expression (numeric forms) or the string expression (string form).

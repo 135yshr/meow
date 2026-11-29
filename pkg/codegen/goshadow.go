@@ -24,8 +24,8 @@ func (g *Generator) checkGoImportShadowing(prog *ast.Program) error {
 	check := func(pos token.Position, params []ast.Param) {
 		for _, p := range params {
 			if path, ok := imported[p.Name]; ok && found == nil {
-				found = fmt.Errorf("Hiss! parameter '%s' shadows imported package %q; use tag to rename the import (e.g., nab go %q tag %s_pkg) at %s, nya~",
-					p.Name, path, path, p.Name, pos)
+				found = fmt.Errorf("%s: Hiss! parameter '%s' shadows imported package %q; use tag to rename the import (e.g., nab go %q tag %s_pkg), nya~",
+					pos, p.Name, path, path, p.Name)
 			}
 		}
 	}

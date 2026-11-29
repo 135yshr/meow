@@ -32,4 +32,6 @@ func (n *NamedType) typeExprTag()        {}
 type Param struct {
 	Name    string
 	TypeAnn TypeExpr // nil = no type annotation
+	// Pos is the position of the parameter name.
+	Pos token.Position
 }
