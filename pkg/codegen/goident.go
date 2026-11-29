@@ -1,5 +1,9 @@
 package codegen
 
+import "strings"
+
+const kwPrefix = "meow_kw_"
+
 // goReserved holds the names Go would reject — or misread — as the name of a
 // variable, function or parameter, plus the identifiers the generated program
 // itself relies on (`main`, `init`, and the `meow` runtime alias). A Meow
@@ -16,8 +20,10 @@ var goReserved = map[string]bool{
 // goIdent maps a Meow identifier to the name written in the generated Go.
 // Only the emitted text changes; type information stays keyed by Meow names.
 func goIdent(name string) string {
-	if goReserved[name] {
-		return "meow_kw_" + name
+	// A name that already starts with the prefix is escaped too, so that no two
+	// Meow names can come out the same (`main` and `meow_kw_main` would).
+	if goReserved[name] || strings.HasPrefix(name, kwPrefix) {
+		return kwPrefix + name
 	}
 	return name
 }

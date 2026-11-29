@@ -680,6 +680,21 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		c.info.LearnImpls[s.TypeName] = make(map[string]types.FuncType)
 	}
 
+	// A groom written inside a function was not seen by the pass over the top
+	// level, so a pose needs its signatures from here on, visible exactly as
+	// far as LearnImpls is.
+	if c.learnSigs[s.TypeName] == nil {
+		c.learnSigs[s.TypeName] = map[string]types.FuncType{}
+	}
+	for i := range s.Methods {
+		m := &s.Methods[i]
+		ps := make([]types.Type, len(m.Params))
+		for j, p := range m.Params {
+			ps[j] = c.resolveTypeExpr(p.TypeAnn)
+		}
+		c.learnSigs[s.TypeName][m.Name] = types.FuncType{Params: ps, Return: c.resolveTypeExpr(m.ReturnType)}
+	}
+
 	for i := range s.Methods {
 		m := &s.Methods[i]
 
@@ -1598,7 +1613,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			} else {
 				argType := c.info.ExprTypes[e.Args[0]]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
-					if !ct.Underlying.Equals(argType) {
+					if !c.assignable(ct.Underlying, argType) {
 						c.addError(e.Token.Pos, "%s expects %s but got %s",
 							ident.Name, ct.Underlying, argType)
 					}

@@ -1127,13 +1127,16 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			return fmt.Sprintf("meow.%s(%s, %s).IsTruthy()", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
-	left, right, native := g.genTypedOperands(e)
 	// Go's own / and % would panic with a bare runtime error on a zero
 	// divisor (or quietly give +Inf for floats), where every boxed path says
 	// "Division by zero". Unless the divisor is a nonzero literal, ask the
-	// runtime operator and unbox its answer.
-	if native && (e.Op == token.SLASH || e.Op == token.PERCENT) && !nonZeroLiteral(e.Right) {
-		native = false
+	// runtime operator and unbox its answer. That is decided before any operand
+	// is rendered, so nothing is generated twice (a lambda operand's coverage
+	// blocks would otherwise be counted once more, never run).
+	var left, right string
+	native := false
+	if (e.Op != token.SLASH && e.Op != token.PERCENT) || nonZeroLiteral(e.Right) {
+		left, right, native = g.genTypedOperands(e)
 	}
 	if !native {
 		// Neither side names a Go type. The boxed operators still know what to
@@ -1945,7 +1948,10 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 // when the left one does not already decide the result. A Furball on the left
 // always propagates, as meow.And / meow.Or do.
 func shortCircuit(l, r, stop string) string {
-	return fmt.Sprintf("func() meow.Value { var __l meow.Value = %s; if _, __f := meow.AsFurball(__l); __f || %s { return __l }; return %s }()", l, stop, r)
+	// The operands are arguments, not part of the body: the left is evaluated
+	// first, the right only when asked for, and neither is written inside a
+	// scope where a temporary of ours could shadow a name of the program's.
+	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if _, __f := meow.AsFurball(__l); __f || %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {

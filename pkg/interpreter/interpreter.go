@@ -57,6 +57,8 @@ type Interpreter struct {
 	// stop first.
 	depth      int
 	depthLimit int
+	// topLevelFuncs holds the declarations written at the top level.
+	topLevelFuncs map[*ast.FuncStmt]bool
 }
 
 // New creates a new Interpreter that writes output to w.
@@ -67,6 +69,7 @@ func New(w io.Writer) *Interpreter {
 		kittyDefs:        make(map[string]*ast.KittyStmt),
 		collarDefs:       make(map[string]*ast.CollarStmt),
 		funcDefs:         make(map[string]*ast.FuncStmt),
+		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
 		depthLimit:       250_000,
@@ -341,6 +344,9 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 
 func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
 	interp.funcDefs[fn.Name] = fn
+	if env == interp.globals {
+		interp.topLevelFuncs[fn] = true
+	}
 	captured := env
 	fnVal := meowrt.NewFuncWithArity(fn.Name, len(fn.Params), func(args ...meowrt.Value) meowrt.Value {
 		return interp.callUserFunc(fn, args, captured)
@@ -398,17 +404,19 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		interp.execBlock(fn.Body, child)
 	}()
 
-	// Only a call that succeeded goes back to where it was called from. One
-	// that answers with a Furball has failed, and the line it failed on is the
-	// one worth reporting — the same rule the compiled path follows, where a
-	// failure raises before it can restore anything.
-	if _, failed := meowrt.AsFurball(result); !failed {
-		meowrt.Here(caller)
-	}
 	if result == nil {
 		result = meowrt.NewNil()
 	}
-	return interp.checkTypedReturn(fn, result)
+	// Held to its declared type first, so a mismatch is blamed on the line that
+	// returned it; only a call that succeeded goes back to where it was called
+	// from. One that answers with a Furball has failed, and the line it failed
+	// on is the one worth reporting — the same rule the compiled path follows,
+	// where a failure raises before it can restore anything.
+	result = interp.checkTypedReturn(fn, result)
+	if _, failed := meowrt.AsFurball(result); !failed {
+		meowrt.Here(caller)
+	}
+	return result
 }
 
 // checkTypedReturn holds a fully native-typed function to its declared return
@@ -417,6 +425,12 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 // A Furball passes through untouched.
 func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
 	if interp.typeInfo == nil {
+		return result
+	}
+	// Only a top-level function has a typed signature in the compiled program; a
+	// nested one is a boxed closure, and FuncTypes knows just the top-level
+	// declarations — a nested `pick` must not be held to the outer `pick`'s type.
+	if !interp.topLevelFuncs[fn] {
 		return result
 	}
 	ft, ok := interp.typeInfo.FuncTypes[fn.Name]

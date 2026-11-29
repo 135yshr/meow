@@ -1,0 +1,19 @@
+# A source name is never confused with one the generator makes up.
+nyan __l = 7
+nyan __r = 8
+nyan f = paw(v) { v || __l }
+nya(f(catnap))
+nyan g = paw(v) { v && __r }
+nya(g(yarn))
+nyan main = 1
+nyan meow_kw_main = 2
+nya(main, meow_kw_main)
+meow type(x int) int {
+  bring x
+}
+meow meow_kw_type(x int) int {
+  bring x + 10
+}
+nya(type(1), meow_kw_type(1))
+nyan z = 4
+nya(gag(paw() { 1 / (z - 4) }))
