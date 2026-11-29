@@ -1,0 +1,252 @@
+package meowrt_test
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/135yshr/meow/runtime/meowrt"
+)
+
+// tree points back at itself, the way an HTML node or a syntax tree does.
+type tree struct {
+	Name   string
+	Parent *tree
+	Kids   []*tree
+	Next   *tree
+	Prev   *tree
+}
+
+// A value that points back at itself must be read, not followed forever: the
+// stack overflow that followed ended the whole program, and no gag catches it.
+func TestAValueThatPointsBackAtItselfIsRead(t *testing.T) {
+	root := &tree{Name: "root"}
+	var prev *tree
+	for i := range 500 {
+		kid := &tree{Name: fmt.Sprint("kid", i), Parent: root, Prev: prev}
+		if prev != nil {
+			prev.Next = kid
+		}
+		root.Kids = append(root.Kids, kid)
+		prev = kid
+	}
+
+	got := meowrt.CallGo("parse", func() *tree { return root })
+	m, ok := got.(*meowrt.Map)
+	if !ok {
+		t.Fatalf("got %T, want a basket", got)
+	}
+	if m.Items["name"].String() != "root" {
+		t.Errorf("name = %s, want root", m.Items["name"])
+	}
+	// What loops back is held, and is still the same Go value to hand on.
+	kids := m.Items["kids"].(*meowrt.List)
+	first := kids.Items[0].(*meowrt.Map)
+	if _, held := first.Items["parent"].(*meowrt.Opaque); !held {
+		t.Errorf("parent = %T, want it held", first.Items["parent"])
+	}
+	_ = got.String() // printing it must end too
+}
+
+type link struct {
+	N    int
+	Next *link
+}
+
+// A chain deeper than the reading goes is held past that depth rather than
+// followed to the end of the stack.
+func TestAVeryLongChainIsHeldBeyondADepth(t *testing.T) {
+	var head *link
+	for i := range 100000 {
+		head = &link{N: i, Next: head}
+	}
+	got := meowrt.CallGo("chain", func() *link { return head })
+	if _, ok := got.(*meowrt.Map); !ok {
+		t.Fatalf("got %T, want a basket", got)
+	}
+	_ = got.String()
+}
+
+func TestAUint64PastInt64IsNotWrappedAround(t *testing.T) {
+	big := meowrt.CallGo("sum", func() uint64 { return math.MaxUint64 })
+	if strings.Contains(big.String(), "-") || !strings.Contains(big.String(), "18446744073709551615") {
+		t.Fatalf("got %q, want the number it is", big.String())
+	}
+	// Held, it goes back exactly as it came.
+	back := meowrt.CallGo("format", func(u uint64) string { return fmt.Sprint(u) }, big)
+	if back.String() != "18446744073709551615" {
+		t.Errorf("round trip gave %q", back.String())
+	}
+	// A small one is still a plain Int.
+	small := meowrt.CallGo("small", func() uint64 { return 7 })
+	if _, ok := small.(*meowrt.Int); !ok || small.String() != "7" {
+		t.Errorf("got %T %s, want the Int 7", small, small)
+	}
+}
+
+func TestUintptrAndArraysCanBePassed(t *testing.T) {
+	got := meowrt.CallGo("ptr", func(p uintptr) uintptr { return p + 1 }, meowrt.NewInt(4))
+	if got.String() != "5" {
+		t.Errorf("uintptr: got %q", got.String())
+	}
+	list := meowrt.NewList(meowrt.NewInt(127), meowrt.NewInt(0), meowrt.NewInt(0), meowrt.NewInt(1))
+	got = meowrt.CallGo("addr", func(a [4]byte) string { return fmt.Sprint(a[0], a[3]) }, list)
+	if got.String() != "127 1" {
+		t.Errorf("array: got %q", got.String())
+	}
+	got = meowrt.CallGo("addr", func(a [4]byte) string { return "" }, meowrt.NewList(meowrt.NewInt(1)))
+	if _, failed := got.(*meowrt.Furball); !failed {
+		t.Errorf("a list of the wrong length should be a furball, got %s", got)
+	}
+}
+
+// What was read out of Go is handed to a call taking anything as the Go value
+// it was, not as the basket it read as.
+func TestWhatWasReadGoesIntoAnyAsItself(t *testing.T) {
+	u, _ := url.Parse("https://example.com/a")
+	made := meowrt.CallGo("parse", func() *url.URL { return u })
+	got := meowrt.CallGo("type", func(v any) string { return fmt.Sprintf("%T", v) }, made)
+	if got.String() != "*url.URL" {
+		t.Errorf("got %q, want *url.URL", got.String())
+	}
+
+	// And it reaches inside a list of such things.
+	list := meowrt.NewList(made)
+	got = meowrt.CallGo("type", func(v any) string { return fmt.Sprintf("%T", v) }, list)
+	if got.String() != "[]interface {}" {
+		t.Errorf("got %q", got.String())
+	}
+	got = meowrt.CallGo("first", func(v any) string { return fmt.Sprintf("%T", v.([]any)[0]) }, list)
+	if got.String() != "*url.URL" {
+		t.Errorf("element: got %q, want *url.URL", got.String())
+	}
+}
+
+func TestBytesGoIntoAnyAsBytes(t *testing.T) {
+	bs := meowrt.NewList(meowrt.NewByte('h'), meowrt.NewByte('i'))
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprintf("%s|%x", v, v) }, bs)
+	if got.String() != "hi|6869" {
+		t.Errorf("got %q", got.String())
+	}
+}
+
+// meter has a method that wants its address, and fields worth reading.
+type meter struct{ N int }
+
+func (m *meter) Add(n int) int { m.N += n; return m.N }
+func (m *meter) Label() string { return fmt.Sprint("n=", m.N) }
+
+func TestAPointerMethodCanBeCalledOnARecordHeldByValue(t *testing.T) {
+	made := meowrt.CallGo("make", func() meter { return meter{N: 2} })
+	if got := meowrt.CallMember(made, "label"); got.String() != "n=2" {
+		t.Errorf("label: got %q", got.String())
+	}
+	if got := meowrt.CallMember(made, "add", meowrt.NewInt(3)); got.String() != "5" {
+		t.Errorf("add: got %q", got.String())
+	}
+	// A member read rather than called is found the same way.
+	if f := meowrt.GetMember(made, "label"); f.Type() == "Furball" {
+		t.Errorf("reading the member failed: %s", f)
+	}
+}
+
+// vault is all state, no fields: a decimal, an address.
+type vault struct{ n int }
+
+func (v vault) String() string { return fmt.Sprint("vault#", v.n) }
+func (v vault) Size() int      { return v.n }
+
+func TestARecordWithNothingToReadIsHeldWhole(t *testing.T) {
+	made := meowrt.CallGo("make", func() vault { return vault{n: 3} })
+	if _, ok := made.(*meowrt.Opaque); !ok {
+		t.Fatalf("got %T %s, want it held", made, made)
+	}
+	if !strings.Contains(made.String(), "vault#3") {
+		t.Errorf("shows as %q, want what it says of itself", made.String())
+	}
+	if got := meowrt.CallMember(made, "size"); got.String() != "3" {
+		t.Errorf("size: got %q", got.String())
+	}
+	back := meowrt.CallGo("again", func(v vault) int { return v.n }, made)
+	if back.String() != "3" {
+		t.Errorf("round trip gave %q", back.String())
+	}
+}
+
+type spelled struct{ Host string }
+
+func (s *spelled) RequestURI() string { return "/" + s.Host }
+
+func TestAMethodSpelledWithOtherCapitalsIsFound(t *testing.T) {
+	made := meowrt.CallGo("make", func() *spelled { return &spelled{Host: "h"} })
+	if got := meowrt.CallMember(made, "request_uri"); got.String() != "/h" {
+		t.Errorf("got %q", got.String())
+	}
+}
+
+func TestAPointerToANumberIsReadAndKeptAndReadAgain(t *testing.T) {
+	name := "default"
+	made := meowrt.CallGo("string", func() *string { return &name })
+	if made.String() != "default" {
+		t.Fatalf("got %q", made.String())
+	}
+	name = "nyan"
+	// Handed back, it is the very pointer, and a call sees what is there now.
+	got := meowrt.CallGo("read", func(p *string) string { return *p }, made)
+	if got.String() != "nyan" {
+		t.Errorf("handed on: got %q", got.String())
+	}
+	if got := meowrt.CallMember(made, "deref"); got.String() != "nyan" {
+		t.Errorf("deref: got %q", got.String())
+	}
+	// And into a call taking anything it is the text, not an address.
+	got = meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, made)
+	if got.String() != "default" && got.String() != "nyan" {
+		t.Errorf("into any: got %q", got.String())
+	}
+}
+
+// holder keeps the context it was made with, the way a command or a request
+// does, and is used after the call that made it has returned.
+type holder struct{ ctx context.Context }
+
+func (h *holder) Err() error { return h.ctx.Err() }
+
+func TestAContextOutlivesTheCallThatMadeIt(t *testing.T) {
+	made := meowrt.CallGo("hold", func(ctx context.Context) *holder { return &holder{ctx: ctx} })
+	if got := meowrt.CallMember(made, "err"); got.Type() == "Furball" {
+		t.Errorf("the context had ended: %s", got)
+	}
+}
+
+type certish struct {
+	URIs       []string
+	RootCAs    []string
+	PolicyARNs []string
+	UserId     string
+	HTTPServer string
+	ID         string
+}
+
+func TestPluralsAfterCapitalsStayWithTheirWord(t *testing.T) {
+	made := meowrt.CallGo("cert", func() certish {
+		return certish{URIs: []string{"a"}, RootCAs: []string{"b"}, PolicyARNs: []string{"c"}, UserId: "u", HTTPServer: "s", ID: "i"}
+	})
+	m := made.(*meowrt.Map)
+	for _, want := range []string{"uris", "root_cas", "policy_arns", "user_id", "http_server", "id"} {
+		if _, ok := m.Items[want]; !ok {
+			t.Errorf("no %q in %s", want, m)
+		}
+	}
+	// A basket written for it takes the new name, and the old one too.
+	for _, key := range []string{"uris", "ur_is"} {
+		in := meowrt.NewMap(map[string]meowrt.Value{key: meowrt.NewList(meowrt.NewString("z"))})
+		got := meowrt.CallGo("take", func(c certish) string { return strings.Join(c.URIs, ",") }, in)
+		if got.String() != "z" {
+			t.Errorf("%s: got %q", key, got)
+		}
+	}
+}
