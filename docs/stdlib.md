@@ -1131,10 +1131,13 @@ refuse(is_furball(42), "42 should not be a furball")
 ### `seed(values...)`
 
 A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
-`seed(...)` call written directly in the function body adds one fixed input to
-the corpus that `meow test -fuzz` runs the function with; a call nested inside
-a `sniff`, `purr` or other block is not collected. Its arguments are passed to
-the function's parameters in order. Anywhere else (`meow test` without `-fuzz`,
+`seed(...)` call written as a statement of its own directly in the function
+body adds one fixed input to the corpus that `meow test -fuzz` runs the
+function with. A call nested inside a `sniff`, `purr` or other block, or used
+inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
+are passed to the function's parameters in order, and each must be a literal:
+an int, float, string or bool, optionally with a leading `-` on a number. Any
+other expression, such as `seed(1 + 2)`, is read as `0`. Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
 are still evaluated, and it answers with `catnap`, or with the first unhandled
 Furball among them.
