@@ -257,7 +257,11 @@ func Round(x, places Value) Value {
 	if math.IsNaN(val) || math.IsInf(val, 0) {
 		return NewFloat(val)
 	}
-	return NewFloat(roundDecimal(val, int(n)))
+	r := roundDecimal(val, int(n))
+	if r == 0 {
+		r = 0 // a negative zero would print as -0
+	}
+	return NewFloat(r)
 }
 
 // roundDecimal rounds val to places decimal digits, half away from zero.

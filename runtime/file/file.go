@@ -2,6 +2,7 @@ package file
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -27,8 +28,17 @@ func Snoop(path meowrt.Value) meowrt.Value {
 	if err != nil {
 		return furball("%s", err)
 	}
-	return meowrt.NewString(strings.TrimRight(string(data), "\r\n"))
+	// Strip one trailing line terminator, not every trailing blank line.
+	text := string(data)
+	if strings.HasSuffix(text, "\n") {
+		text = strings.TrimSuffix(text, "\n")
+		text = strings.TrimSuffix(text, "\r")
+	}
+	return meowrt.NewString(text)
 }
+
+// maxLineBytes is the longest line Stalk accepts.
+const maxLineBytes = 1024 * 1024
 
 // Stalk reads a file line by line and returns a List of Strings.
 func Stalk(path meowrt.Value) meowrt.Value {
@@ -47,11 +57,20 @@ func Stalk(path meowrt.Value) meowrt.Value {
 
 	var lines []meowrt.Value
 	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	// A line may be up to 1 MiB long; the buffer also has to hold its newline
+	// (and a CR before it), or a line of exactly 1 MiB is refused.
+	scanner.Buffer(make([]byte, 0, 64*1024), maxLineBytes+2)
 	for scanner.Scan() {
-		lines = append(lines, meowrt.NewString(scanner.Text()))
+		text := scanner.Text()
+		if len(text) > maxLineBytes {
+			return furball("stalk %s: a line is longer than 1 MiB", p.Val)
+		}
+		lines = append(lines, meowrt.NewString(text))
 	}
 	if err := scanner.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return furball("stalk %s: a line is longer than 1 MiB", p.Val)
+		}
 		return furball("%s", err)
 	}
 	return meowrt.NewList(lines...)

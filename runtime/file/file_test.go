@@ -1,8 +1,10 @@
 package file_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/runtime/file"
@@ -108,5 +110,38 @@ func TestStalkNonString(t *testing.T) {
 	v := file.Stalk(meowrt.NewInt(42))
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
+	}
+}
+
+func TestSnoopStripsOnlyOneTrailingNewline(t *testing.T) {
+	dir := t.TempDir()
+	for content, want := range map[string]string{"x\r\n\r\n": "x\r\n", "a\n\n\n": "a\n\n", "b\r\n": "b", "c": "c"} {
+		p := filepath.Join(dir, "f")
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s, ok := file.Snoop(meowrt.NewString(p)).(*meowrt.String)
+		if !ok || s.Val != want {
+			t.Errorf("snoop(%q) = %v, want %q", content, s, want)
+		}
+	}
+}
+
+func TestStalkLineLimit(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	line := func(n int) []byte { return append(bytes.Repeat([]byte("a"), n), '\n') }
+	if err := os.WriteFile(p, line(1<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if l, ok := file.Stalk(meowrt.NewString(p)).(*meowrt.List); !ok || l.Len() != 1 {
+		t.Errorf("a line of exactly 1 MiB must be accepted")
+	}
+	if err := os.WriteFile(p, line(1<<20+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, ok := file.Stalk(meowrt.NewString(p)).(*meowrt.Furball)
+	if !ok || !strings.Contains(f.Message, p) || !strings.Contains(f.Message, "1 MiB") {
+		t.Errorf("want a Furball naming the path and limit, got %v", f)
 	}
 }

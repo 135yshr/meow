@@ -1,6 +1,9 @@
 package meowrt
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func handledFurball(msg string) *Furball { return &Furball{Message: msg, Handled: true} }
 
@@ -64,5 +67,22 @@ func TestHigherOrderBuiltinsCheckLambdaArity(t *testing.T) {
 	}
 	if _, ok := Lick(l, one).(*List); !ok {
 		t.Error("matching arity must still work")
+	}
+}
+
+func TestToIntRefusesUnrepresentableFloats(t *testing.T) {
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e30, -1e30} {
+		if _, ok := ToInt(NewFloat(v)).(*Furball); !ok {
+			t.Errorf("ToInt(%v) must be a Furball", v)
+		}
+	}
+	if n, ok := ToInt(NewFloat(-3.9)).(*Int); !ok || n.Val != -3 {
+		t.Errorf("ToInt(-3.9) = %v", ToInt(NewFloat(-3.9)))
+	}
+}
+
+func TestRoundNeverYieldsNegativeZero(t *testing.T) {
+	if s := Round(NewFloat(-0.4), NewInt(0)).String(); s != "0" {
+		t.Errorf("round(-0.4) = %s", s)
 	}
 }

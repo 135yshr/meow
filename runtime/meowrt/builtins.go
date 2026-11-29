@@ -2,6 +2,7 @@ package meowrt
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -127,6 +128,11 @@ func ToInt(v Value) Value {
 	case *Int:
 		return v
 	case *Float:
+		// Converting NaN, an infinity or an out-of-range float to int64 is
+		// implementation-defined in Go; refuse instead of returning garbage.
+		if math.IsNaN(v.Val) || math.IsInf(v.Val, 0) || v.Val >= 9223372036854775808.0 || v.Val < -9223372036854775808.0 {
+			return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to Int, nya~", v.String())}
+		}
 		return NewInt(int64(v.Val))
 	case *Bool:
 		if v.Val {
