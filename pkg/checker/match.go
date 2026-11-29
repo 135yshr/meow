@@ -188,29 +188,12 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		}
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
-	st, subjectIsSum := subjectType.(types.SumType)
-	if !subjectIsSum && !c.namesVariant(e.Arms) {
+	if _, subjectIsSum := subjectType.(types.SumType); !subjectIsSum && !c.namesVariant(e.Arms) {
 		// Only a sum has to be covered. A kitty or a collar taken apart is a
 		// comparison like any literal pattern, and may leave values out.
 		return
 	}
-	if c.columnConstructors(firstColumn(e.Arms)) == nil {
-		if !subjectIsSum {
-			return
-		}
-		// The subject is a sum, but no arm names a variant of it: only an arm
-		// that matches anything covers it.
-		for _, r := range rows {
-			if irrefutable(r[0]) {
-				return
-			}
-		}
-		if len(st.Variants) > 0 {
-			c.addError(e.Token.Pos, "peek does not cover %s; add an arm for it or a _ arm", variantShape(st.Variants[0]))
-		}
-		return
-	}
-	if missing, ok := c.uncovered(rows, 1); ok {
+	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
 		c.addError(e.Token.Pos, "peek does not cover %s; add an arm for it or a _ arm", missing[0])
 	}
 }
@@ -225,14 +208,6 @@ func (c *Checker) namesVariant(arms []ast.MatchArm) bool {
 		}
 	}
 	return false
-}
-
-func firstColumn(arms []ast.MatchArm) [][]ast.Pattern {
-	rows := make([][]ast.Pattern, len(arms))
-	for i, arm := range arms {
-		rows[i] = []ast.Pattern{arm.Pattern}
-	}
-	return rows
 }
 
 // boolTrue and boolFalse name the two values of bool where the coverage
@@ -250,27 +225,27 @@ type constructor struct {
 }
 
 // columnConstructors answers every constructor that could build a value in
-// the first column, when a pattern there names one of them, and nil when none
-// does. For a variant that is every variant of its sum; for a kitty or a
-// collar, it alone.
-func (c *Checker) columnConstructors(rows [][]ast.Pattern) []constructor {
+// a column, and nil when the column's values cannot be listed that way.
+//
+// What the column holds decides it when that is known: a sum is its variants,
+// and a bool is yarn and hairball. Otherwise the patterns written there do: a
+// variant stands for every variant of its sum, and a kitty or a collar for
+// itself alone. A bool literal does not, since a field whose type is unknown
+// may hold something other than a bool.
+func (c *Checker) columnConstructors(rows [][]ast.Pattern, t types.Type) []constructor {
+	switch tt := c.completeType(types.Unwrap(t)).(type) {
+	case types.SumType:
+		return sumConstructors(tt)
+	case types.BoolType:
+		return []constructor{{name: boolTrue}, {name: boolFalse}}
+	}
 	for _, r := range rows {
 		name, _, ok := c.patternConstructor(r[0])
-		if !ok {
+		if !ok || name == boolTrue || name == boolFalse {
 			continue
 		}
-		if name == boolTrue || name == boolFalse {
-			// yarn and hairball are the whole of bool, as the variants are of
-			// a sum, so a field matched against both is covered.
-			return []constructor{{name: boolTrue}, {name: boolFalse}}
-		}
 		if sum, isVariant := c.info.VariantSum[name]; isVariant {
-			st := c.info.SumTypes[sum]
-			out := make([]constructor, len(st.Variants))
-			for i, v := range st.Variants {
-				out[i] = constructor{name: v.Name, arity: len(v.Fields)}
-			}
-			return out
+			return sumConstructors(c.info.SumTypes[sum])
 		}
 		if kt, ok := c.info.KittyTypes[name]; ok {
 			return []constructor{{name: name, arity: len(kt.Fields)}}
@@ -280,6 +255,33 @@ func (c *Checker) columnConstructors(rows [][]ast.Pattern) []constructor {
 		}
 	}
 	return nil
+}
+
+func sumConstructors(st types.SumType) []constructor {
+	out := make([]constructor, len(st.Variants))
+	for i, v := range st.Variants {
+		out[i] = constructor{name: v.Name, arity: len(v.Fields)}
+	}
+	return out
+}
+
+// fieldTypes answers the types of a constructor's fields, unknown where the
+// declaration leaves them out.
+func (c *Checker) fieldTypes(k constructor) []types.Type {
+	out := make([]types.Type, k.arity)
+	for i := range out {
+		out[i] = types.AnyType{}
+	}
+	if kt, ok := c.info.KittyTypes[k.name]; ok {
+		for i, f := range kt.Fields {
+			if i < len(out) {
+				out[i] = f.Type
+			}
+		}
+	} else if ct, ok := c.info.CollarTypes[k.name]; ok && len(out) == 1 {
+		out[0] = ct.Underlying
+	}
+	return out
 }
 
 // patternConstructor answers the constructor a pattern names and the patterns
@@ -323,12 +325,12 @@ func irrefutable(p ast.Pattern) bool {
 // uncovered is the usefulness test of a pattern matrix: it answers a list of
 // values, one per column, that no row matches, or false when every value is
 // matched by some row. Each row is the patterns of one arm, for the columns
-// still to be looked at.
-func (c *Checker) uncovered(rows [][]ast.Pattern, width int) ([]string, bool) {
-	if width == 0 {
+// still to be looked at, and cols holds what each of those columns holds.
+func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, bool) {
+	if len(cols) == 0 {
 		return nil, len(rows) == 0
 	}
-	ctors := c.columnConstructors(rows)
+	ctors := c.columnConstructors(rows, cols[0])
 	if ctors == nil {
 		// Nothing in this column names a constructor, so only a row that
 		// matches anything here can cover it.
@@ -338,7 +340,7 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, width int) ([]string, bool) {
 				rest = append(rest, r[1:])
 			}
 		}
-		w, ok := c.uncovered(rest, width-1)
+		w, ok := c.uncovered(rest, cols[1:])
 		if !ok {
 			return nil, false
 		}
@@ -363,7 +365,7 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, width int) ([]string, bool) {
 			row = append(row, args...)
 			spec = append(spec, append(row, r[1:]...))
 		}
-		w, ok := c.uncovered(spec, k.arity+width-1)
+		w, ok := c.uncovered(spec, append(c.fieldTypes(k), cols[1:]...))
 		if !ok {
 			continue
 		}
@@ -374,12 +376,4 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, width int) ([]string, bool) {
 		return append([]string{head}, w[k.arity:]...), true
 	}
 	return nil, false
-}
-
-// variantShape writes a variant the way a pattern covering all of it would.
-func variantShape(v types.VariantType) string {
-	if len(v.Fields) == 0 {
-		return v.Name
-	}
-	return v.Name + "(" + strings.TrimSuffix(strings.Repeat("_, ", len(v.Fields)), ", ") + ")"
 }

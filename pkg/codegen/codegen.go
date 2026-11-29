@@ -1867,7 +1867,9 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 				g.markPackageUsed(realPkg)
 				return fmt.Sprintf("meow_%s.%s", realPkg, capitalizeFirst(e.Member))
 			}
-			return fmt.Sprintf("meow.GetMember(%s, %q)", obj.Name, e.Member)
+			// A binding is written as the generator spells it: a name it had
+			// to rename, or one held as a native Go value, is not its own text.
+			return fmt.Sprintf("meow.GetMember(%s, %q)", g.genExpr(obj), e.Member)
 		}
 		return fmt.Sprintf("meow.GetMember(%s, %q)", g.genExpr(e.Object), e.Member)
 	default:
@@ -2180,7 +2182,7 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 		g.markPackageUsed(realPkg)
 		return fmt.Sprintf("meow_%s.%s(%s)", realPkg, capitalizeFirst(member.Member), argStr)
 	}
-	return g.genCallMember(obj.Name, member.Member, argStr)
+	return g.genCallMember(g.genExpr(obj), member.Member, argStr)
 }
 
 // genGoCall emits a call on a Go package, made through the bridge.

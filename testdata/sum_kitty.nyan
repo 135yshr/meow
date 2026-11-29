@@ -102,6 +102,7 @@ nya(peek(P(2, 3)) { P(x, same(x)) => "twins", P(_, _) => "different" })
 
 # A binding may have any name, even one the generated code uses for itself.
 nya(peek(P(1, 2)) { P(__subject, second) => __subject + second })
+nya(peek(P(Point(3, 4), 2)) { P(__subject, second) => __subject.x + second })
 
 # Both bool values together cover a bool field.
 kitty Flag { Set(on: bool), Unset }

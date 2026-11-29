@@ -69,6 +69,8 @@ func TestPeekExhaustiveness(t *testing.T) {
 		{"guard covers nothing", `nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, None => 0 })`, "does not cover Some(_)"},
 		{"known subject, no variant named", `meow f(o Option) int { bring peek(o) { 1 => 1 } }`, "does not cover Some(_)"},
 		{"literal field", `nya(peek(Some(1)) { Some(0) => 0, None => 1 })`, "does not cover Some(_)"},
+		{"bool literals against a known sum", `meow f(o Option) int { bring peek(o) { yarn => 1, hairball => 0 } }`, "does not cover Some(_)"},
+		{"bool literals on a field of unknown type", "kitty Flag { Set(on), Unset }\n" + `nya(peek(Set(catnap)) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`, "does not cover Set(_)"},
 		{"one bool value", "kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Unset => 0 })`, "does not cover Set(hairball)"},
 	}
 	for _, tt := range tests {
