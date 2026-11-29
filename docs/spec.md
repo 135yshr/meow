@@ -241,7 +241,8 @@ UnaryExpr = ( "-" | "!" ) Expr .
 ```
 
 - `-` negates an `int` or `float`.
-- `!` inverts truthiness.
+- `!` inverts truthiness (see [Truthiness](#truthiness)); it accepts an operand
+  of any type.
 
 ### Binary Expressions
 
@@ -444,6 +445,19 @@ WildcardPattern = "_" .
 ```
 
 Evaluates the subject and tests it against each pattern in order. Returns the body of the first matching arm.
+If no arm matches, the result is `catnap`; in a function whose declared return
+type is a native type (`int`, `float`, `string`, `bool`, `byte`) that is a
+runtime type failure like any other mismatched return, in the compiled program
+and in the playground alike. Put a `_` arm last to be sure of a value.
+
+A pattern is a *primary* expression: a literal, a name, a `-` followed by a
+number, a parenthesised expression, or one of these followed by a member
+access, call or subscript. It is not an arbitrary binary expression — write
+`(k * 2) => ...` rather than `k * 2 => ...`. A name in a pattern is not a
+binding: it is compared by value against the subject. The two bounds of a range
+pattern (`lo..hi`, inclusive) are evaluated when the `peek` runs, so they may be
+negative numbers or variables; a bound or subject that is not a number never
+matches. `_` as a whole pattern is the wildcard and matches anything.
 
 ```meow
 peek(n) {
@@ -648,6 +662,9 @@ IfStmt = "sniff" "(" Expr ")" Block [ "scratch" ( IfStmt | Block ) ] .
 ```
 
 Evaluates the condition. If truthy, executes the body. Optional `scratch` provides else/else-if branches.
+When the checker can tell what type the condition has, it must be `bool`
+(`sniff (5)` is rejected with `Condition must be bool`); a condition whose type
+is not known until the program runs is tested by [Truthiness](#truthiness).
 
 ```meow
 sniff (x > 0) {
@@ -1072,7 +1089,16 @@ func main() {
 
 ## Truthiness
 
-All values have a truthiness used by `sniff` conditions and logical operators:
+All values have a truthiness, used by `!` and, whenever the value's type is
+only known at run time (an unannotated lambda parameter, say), by `sniff` and
+`purr` conditions and the logical operators `&&` and `||`. Where the checker
+*can* tell that a condition or a logical operand is not a `bool` — `sniff (5)`, `1 && 2`,
+`purr ("")` — the program is rejected with an error, so write the comparison
+out (`n != 0`, `len(s) > 0`). Declaring the rule this way keeps the compiler's
+static checks; the dynamic case follows the table, which is why the same
+expression can be accepted in an unannotated lambda and rejected where its type
+is known.
+The table below is the truthiness applied to dynamic values:
 
 | Value | Truthy? |
 |-------|---------|
