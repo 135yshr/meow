@@ -1,3 +1,8 @@
+# [v0.26.7](https://github.com/135yshr/meow/compare/v0.26.6...v0.26.7) (2026-11-29)
+
+## 🐛 Bug Fixes
+- [`ee04dc9`](https://github.com/135yshr/meow/commit/ee04dc9)  fix: QA で見つかった不具合を修正する (#171) (Issues: [`#171`](https://github.com/135yshr/meow/issues/171))
+
 # [v0.26.6](https://github.com/135yshr/meow/compare/v0.26.5...v0.26.6) (2026-11-23)
 
 # [v0.26.5](https://github.com/135yshr/meow/compare/v0.26.4...v0.26.5) (2026-10-19)
