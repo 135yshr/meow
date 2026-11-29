@@ -46,3 +46,23 @@ func TestKittyEqualDifferentTypes(t *testing.T) {
 		t.Error("collar vs kitty must not compare")
 	}
 }
+
+func TestHigherOrderBuiltinsCheckLambdaArity(t *testing.T) {
+	two := NewFuncWithArity("lambda", 2, func(args ...Value) Value { return args[1] })
+	zero := NewFuncWithArity("lambda", 0, func(args ...Value) Value { return NewInt(1) })
+	one := NewFuncWithArity("lambda", 1, func(args ...Value) Value { return args[0] })
+	l := NewList(NewInt(1), NewInt(2))
+	for name, v := range map[string]Value{
+		"lick":  Lick(l, two),
+		"picky": Picky(l, zero),
+		"curl":  Curl(l, NewInt(0), one),
+		"~>":    Recover(&Furball{Message: "Hiss! x"}, two),
+	} {
+		if _, ok := v.(*Furball); !ok {
+			t.Errorf("%s: want Furball, got %v", name, v)
+		}
+	}
+	if _, ok := Lick(l, one).(*List); !ok {
+		t.Error("matching arity must still work")
+	}
+}

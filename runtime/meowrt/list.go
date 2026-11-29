@@ -53,7 +53,7 @@ func Lick(lst Value, fn Value) Value {
 	}
 	result := make([]Value, 0, l.Len())
 	for v := range l.Iter() {
-		r := f.Call(v)
+		r := callWithArity("lick", f, v)
 		if rf, ok := r.(*Furball); ok {
 			return rf
 		}
@@ -74,7 +74,7 @@ func Picky(lst Value, fn Value) Value {
 	}
 	result := make([]Value, 0)
 	for v := range l.Iter() {
-		r := f.Call(v)
+		r := callWithArity("picky", f, v)
 		if rf, ok := r.(*Furball); ok {
 			return rf
 		}
@@ -100,7 +100,7 @@ func Curl(lst Value, init Value, fn Value) Value {
 	}
 	acc := init
 	for v := range l.Iter() {
-		acc = f.Call(acc, v)
+		acc = callWithArity("curl", f, acc, v)
 		if af, ok := acc.(*Furball); ok {
 			return af
 		}
@@ -145,4 +145,23 @@ func Tail(lst Value) Value {
 		return NewList()
 	}
 	return NewList(l.Items[1:]...)
+}
+
+// callWithArity calls f from a higher-order builtin. A function whose arity is
+// known must take exactly as many arguments as the builtin supplies: a lambda
+// reads its parameters straight out of the argument slice, so a mismatch would
+// otherwise surface as a Go runtime panic or be silently ignored.
+func callWithArity(what string, f *Func, args ...Value) Value {
+	if f.Arity >= 0 && f.Arity != len(args) {
+		return &Furball{Message: fmt.Sprintf("Hiss! %s expects a function taking %d %s, but this one takes %d, nya~",
+			what, len(args), plural(len(args), "argument"), f.Arity)}
+	}
+	return f.Call(args...)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
