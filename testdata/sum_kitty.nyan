@@ -117,3 +117,11 @@ meow chain_len(c Chain) int {
   bring peek(c) { Link(rest) => 1 + chain_len(rest), End => 0 }
 }
 nya(chain_len(Link(Link(Link(End)))))
+
+# In a function of native types, a field compared before a binding is made
+# still reads the outer name.
+kitty Ints { I(a: int, b: int) }
+meow second_if_first(x int) int {
+  bring peek(I(x, 2)) { I(same(x), x) => x, _ => 0 }
+}
+nya(second_if_first(1))

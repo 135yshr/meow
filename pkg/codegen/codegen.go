@@ -2569,11 +2569,9 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 	fmt.Fprintf(&b, "func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject)
 	for _, arm := range e.Arms {
 		binds := ast.PatternBindings(arm.Pattern)
-		names := make([]string, len(binds))
-		for i, bp := range binds {
-			names[i] = bp.Name
-		}
-		restore := g.enterBoxedScope(names...)
+		// A binding shadows the outer name from where it is made, not from the
+		// top of the arm: a field compared before it still reads the outer one.
+		restore := g.enterNativeScope()
 		code := g.genArmPattern("__subject", arm.Pattern, func() string {
 			if arm.Guard != nil {
 				return fmt.Sprintf("if (%s).IsTruthy() {\nreturn %s\n}\n", g.genExpr(arm.Guard), genBody(arm.Body))
@@ -2610,6 +2608,7 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 		return inner()
 	case *ast.BindPattern:
 		name := goIdent(p.Name)
+		g.bindNativeVar(p.Name, nil)
 		return fmt.Sprintf("%s := %s\n_ = %s\n%s", name, subject, name, inner())
 	case *ast.ConstructorPattern:
 		var fields func(i int) string
