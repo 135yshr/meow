@@ -69,6 +69,7 @@ func TestPeekExhaustiveness(t *testing.T) {
 		{"guard covers nothing", `nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, None => 0 })`, "does not cover Some(_)"},
 		{"known subject, no variant named", `meow f(o Option) int { bring peek(o) { 1 => 1 } }`, "does not cover Some(_)"},
 		{"literal field", `nya(peek(Some(1)) { Some(0) => 0, None => 1 })`, "does not cover Some(_)"},
+		{"one bool value", "kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Unset => 0 })`, "does not cover Set(hairball)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,6 +90,11 @@ func TestPeekExhaustiveAccepted(t *testing.T) {
 		`nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, Some(_) => 0, None => 0 })`,
 		// A peek that names no variant is not asked to be exhaustive.
 		`nya(peek(3) { 1 => "one" })`,
+		// Nor is one that takes apart only a kitty or a collar.
+		"kitty Box { value: int }\n" + `nya(peek(Box(2)) { Box(1) => 1 })`,
+		"collar Celsius = int\n" + `nya(peek(Celsius(2)) { Celsius(1) => 1 })`,
+		// yarn and hairball together are the whole of bool.
+		"kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`,
 	} {
 		if _, errs := check(t, optionDecl+src); len(errs) > 0 {
 			t.Errorf("%s: unexpected errors: %v", src, errs)
@@ -103,6 +109,8 @@ func TestPatternErrors(t *testing.T) {
 		{"arity", `nya(peek(Some(1)) { Some(x, y) => 1, _ => 0 })`, "Some has 1 field(s) but the pattern gives 2"},
 		{"other sum, known subject", "kitty Color { Red, Green }\n" + `meow f(o Option) int { bring peek(o) { Red => 0, _ => 1 } }`, "Red is a variant of Color, not of Option"},
 		{"other sum, unknown subject", "kitty Color { Red, Green }\n" + `nya(peek(head([])) { Some(x) => 1, Red => 0, _ => 1 })`, "Red is a variant of Color, not of Option"},
+		{"kitty against a known sum", "kitty Box { value: int }\n" + `meow f(o Option) int { bring peek(o) { Box(x) => x } }`, "Box is not a variant of Option"},
+		{"collar against a known sum", "collar Celsius = int\n" + `meow f(o Option) int { bring peek(o) { Celsius(x) => x, _ => 0 } }`, "Celsius is not a variant of Option"},
 		{"not a constructor", `nya(peek(3) { Nope(x) => x, _ => 0 })`, "Nope in a pattern is not a kitty, collar or variant"},
 		{"bound twice", "kitty Pair { P(a, b) }\n" + `nya(peek(P(1, 2)) { P(x, x) => x })`, "x is bound twice in one pattern"},
 		{"guard not bool", `nya(peek(Some(1)) { Some(x) sniff (5) => 1, _ => 0 })`, "Guard must be bool"},

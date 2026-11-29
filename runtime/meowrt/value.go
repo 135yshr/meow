@@ -231,9 +231,10 @@ type Kitty struct {
 }
 
 // isCollar reports whether k is a collar: a one-field wrapper whose field is
-// named "value" (that is how generated code and the interpreter build one).
+// named "value" (that is how generated code and the interpreter build one). A
+// variant of a sum kitty is never one, whatever its field is called.
 func (k *Kitty) isCollar() bool {
-	return len(k.FieldNames) == 1 && k.FieldNames[0] == "value"
+	return k.Sum == "" && len(k.FieldNames) == 1 && k.FieldNames[0] == "value"
 }
 
 // NewKitty creates a new Kitty value, returning a Value that is either

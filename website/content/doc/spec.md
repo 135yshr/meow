@@ -541,8 +541,12 @@ peek(found) { Some(x) sniff (x > 0) => x, None => 0 }
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
-literal in a field position covers only that value. An arm of `_` covers
-everything. Every variant an arm names must belong to the same sum kitty.
+literal in a field position covers only that value — except that `yarn` and
+`hairball` together cover a `bool`. An arm of `_` covers everything. Every
+variant an arm names must belong to the same sum kitty, and a kitty or collar
+constructor in a `peek` over a sum is an error, since it can never match. A
+`peek` that takes apart only kitties and collars is a comparison like any
+other, and need not cover every value.
 
 ## Statements
 
@@ -1030,7 +1034,7 @@ nya(p.x)   # => 3
 #### Sum Kitty
 
 ```ebnf
-SumKittyStmt = "kitty" identifier "{" Variant { [ "," ] { newline } Variant } "}" .
+SumKittyStmt = "kitty" identifier "{" { newline } Variant { [ "," ] { newline } Variant } [ "," ] { newline } "}" .
 Variant      = identifier [ "(" [ VariantField { "," VariantField } ] ")" ] .
 VariantField = identifier [ ":" TypeExpr ] .
 ```

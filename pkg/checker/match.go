@@ -98,6 +98,7 @@ func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.
 		c.checkVariantOf(p.Name, p.Token.Pos, want)
 	} else if ct, ok := c.info.CollarTypes[p.Name]; ok {
 		fields = []types.KittyFieldType{{Name: "value", Type: ct.Underlying}}
+		c.checkVariantOf(p.Name, p.Token.Pos, want)
 	} else {
 		c.addError(p.Token.Pos, "%s in a pattern is not a kitty, collar or variant", p.Name)
 		for _, a := range p.Args {
@@ -120,11 +121,16 @@ func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.
 // checkVariantOf reports a variant used where a value of another sum kitty is
 // being matched.
 func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Type) {
-	sum, isVariant := c.info.VariantSum[name]
-	if !isVariant {
+	st, ok := types.Unwrap(want).(types.SumType)
+	if !ok {
 		return
 	}
-	if st, ok := types.Unwrap(want).(types.SumType); ok && st.Name != sum {
+	sum, isVariant := c.info.VariantSum[name]
+	switch {
+	case !isVariant:
+		// A kitty or a collar can never be a value of a sum.
+		c.addError(pos, "%s is not a variant of %s, so this arm can never match", name, st.Name)
+	case sum != st.Name:
 		c.addError(pos, "%s is a variant of %s, not of %s", name, sum, st.Name)
 	}
 }
@@ -183,6 +189,11 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
 	st, subjectIsSum := subjectType.(types.SumType)
+	if !subjectIsSum && !c.namesVariant(e.Arms) {
+		// Only a sum has to be covered. A kitty or a collar taken apart is a
+		// comparison like any literal pattern, and may leave values out.
+		return
+	}
 	if c.columnConstructors(firstColumn(e.Arms)) == nil {
 		if !subjectIsSum {
 			return
@@ -204,6 +215,18 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 	}
 }
 
+// namesVariant reports whether an arm's pattern names a variant of a sum.
+func (c *Checker) namesVariant(arms []ast.MatchArm) bool {
+	for _, arm := range arms {
+		if name, _, ok := c.patternConstructor(arm.Pattern); ok {
+			if _, isVariant := c.info.VariantSum[name]; isVariant {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func firstColumn(arms []ast.MatchArm) [][]ast.Pattern {
 	rows := make([][]ast.Pattern, len(arms))
 	for i, arm := range arms {
@@ -211,6 +234,14 @@ func firstColumn(arms []ast.MatchArm) [][]ast.Pattern {
 	}
 	return rows
 }
+
+// boolTrue and boolFalse name the two values of bool where the coverage
+// analysis treats them as constructors. Neither can be a constructor's name, as
+// both are keywords.
+const (
+	boolTrue  = "yarn"
+	boolFalse = "hairball"
+)
 
 // constructor is one way of building a value that a pattern can take apart.
 type constructor struct {
@@ -227,6 +258,11 @@ func (c *Checker) columnConstructors(rows [][]ast.Pattern) []constructor {
 		name, _, ok := c.patternConstructor(r[0])
 		if !ok {
 			continue
+		}
+		if name == boolTrue || name == boolFalse {
+			// yarn and hairball are the whole of bool, as the variants are of
+			// a sum, so a field matched against both is covered.
+			return []constructor{{name: boolTrue}, {name: boolFalse}}
 		}
 		if sum, isVariant := c.info.VariantSum[name]; isVariant {
 			st := c.info.SumTypes[sum]
@@ -259,6 +295,12 @@ func (c *Checker) patternConstructor(p ast.Pattern) (string, []ast.Pattern, bool
 			return q.Name, q.Args, true
 		}
 	case *ast.LiteralPattern:
+		if lit, ok := q.Value.(*ast.BoolLit); ok {
+			if lit.Value {
+				return boolTrue, nil, true
+			}
+			return boolFalse, nil, true
+		}
 		ident, ok := q.Value.(*ast.Ident)
 		if !ok || !c.info.VariantRefs[ident] {
 			return "", nil, false

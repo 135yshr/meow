@@ -35,6 +35,12 @@ func TestVariantsOfOneSumCompare(t *testing.T) {
 	} else if _, failed := r.(*Furball); failed {
 		t.Errorf("two variants of one sum are comparable, got %v", r)
 	}
+	// A one-field variant whose field is called value is not a collar, so two
+	// of different sums are not comparable either.
+	ok := NewVariant("Result", "Ok", []string{"value"}, NewInt(1))
+	if _, failed := Equal(some1, ok).(*Furball); !failed {
+		t.Error("Some(1) and Ok(1) belong to different sums and are not comparable")
+	}
 	red := NewVariant("Color", "Red", nil)
 	if _, failed := Equal(none, red).(*Furball); !failed {
 		t.Error("variants of different sums are not comparable")

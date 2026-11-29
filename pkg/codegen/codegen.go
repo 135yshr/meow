@@ -2558,9 +2558,10 @@ func takesApart(e *ast.MatchExpr) bool {
 }
 
 // genStructuredMatch generates a peek whose arms take their subject apart.
-// Each arm is tested on its own, its bindings made once the test has passed,
-// and its guard tested last; an arm that does not match falls through to the
-// next.
+// Each arm is tested on its own and falls through to the next when it does not
+// match. Within an arm the tests and the bindings nest in the order they are
+// written, so a value compared in a later field can use a name bound in an
+// earlier one, as it can in the interpreter; the guard is tested last.
 func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody func(ast.Expr) string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject)
@@ -2571,42 +2572,56 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 			names[i] = bp.Name
 		}
 		restore := g.enterBoxedScope(names...)
-		cond := g.genPatternCond("__subject", arm.Pattern)
-		var body strings.Builder
-		for _, bind := range g.patternBindPaths("__subject", arm.Pattern) {
-			fmt.Fprintf(&body, "\t\t%s := %s\n\t\t_ = %s\n", goIdent(bind[0]), bind[1], goIdent(bind[0]))
-		}
-		if arm.Guard != nil {
-			fmt.Fprintf(&body, "\t\tif (%s).IsTruthy() {\n\t\t\treturn %s\n\t\t}\n", g.genExpr(arm.Guard), genBody(arm.Body))
-		} else {
-			fmt.Fprintf(&body, "\t\treturn %s\n", genBody(arm.Body))
-		}
+		code := g.genArmPattern("__subject", arm.Pattern, func() string {
+			if arm.Guard != nil {
+				return fmt.Sprintf("if (%s).IsTruthy() {\nreturn %s\n}\n", g.genExpr(arm.Guard), genBody(arm.Body))
+			}
+			return fmt.Sprintf("return %s\n", genBody(arm.Body))
+		})
 		restore()
-		if cond == "true" && arm.Guard == nil && len(binds) == 0 {
+		fmt.Fprintf(&b, "\t{\n%s\t}\n", code)
+		if irrefutablePattern(arm.Pattern) && arm.Guard == nil && len(binds) == 0 {
 			// Nothing to test and nothing to bind: this arm is taken, and the
 			// ones after it never are.
-			fmt.Fprintf(&b, "\t{\n%s\t}\n}()", body.String())
+			b.WriteString("}()")
 			return b.String()
 		}
-		fmt.Fprintf(&b, "\tif %s {\n%s\t}\n", cond, body.String())
 	}
 	b.WriteString("\treturn meow.NewNil()\n}()")
 	return b.String()
 }
 
-// patternBindPaths lists, for each name a pattern binds, the expression that
-// reaches the part of the subject it is bound to.
-func (g *Generator) patternBindPaths(subject string, pattern ast.Pattern) [][2]string {
-	var out [][2]string
-	switch p := pattern.(type) {
-	case *ast.BindPattern:
-		out = append(out, [2]string{p.Name, subject})
-	case *ast.ConstructorPattern:
-		for i, a := range p.Args {
-			out = append(out, g.patternBindPaths(fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i), a)...)
-		}
+func irrefutablePattern(p ast.Pattern) bool {
+	switch p.(type) {
+	case *ast.WildcardPattern, *ast.BindPattern:
+		return true
 	}
-	return out
+	return false
+}
+
+// genArmPattern generates the test of one pattern against subject, wrapped
+// around what inner generates once it has matched. A constructor's fields are
+// visited left to right, each one's test and binding enclosing the next.
+func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner func() string) string {
+	switch p := pattern.(type) {
+	case *ast.WildcardPattern:
+		return inner()
+	case *ast.BindPattern:
+		name := goIdent(p.Name)
+		return fmt.Sprintf("%s := %s\n_ = %s\n%s", name, subject, name, inner())
+	case *ast.ConstructorPattern:
+		var fields func(i int) string
+		fields = func(i int) string {
+			if i == len(p.Args) {
+				return inner()
+			}
+			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
+			return g.genArmPattern(field, p.Args[i], func() string { return fields(i + 1) })
+		}
+		return fmt.Sprintf("if meow.MatchConstructor(%s, %q, %d) {\n%s}\n", subject, p.Name, len(p.Args), fields(0))
+	default:
+		return fmt.Sprintf("if %s {\n%s}\n", g.genPatternCond(subject, pattern), inner())
+	}
 }
 
 func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {

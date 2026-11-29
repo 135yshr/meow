@@ -1,6 +1,7 @@
 package linter
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -232,4 +233,19 @@ nya(peek(Some("a")) { Some(upper) => upper, None => "" })`)
 	if !found {
 		t.Errorf("expected a shadows-builtin warning, got %v", diags)
 	}
+}
+
+func TestPatternBindingDoesNotUseTheOuterVariable(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+meow f(o Option) int {
+  nyan v = 99
+  bring peek(o) { Some(v) sniff (v > 0) => 1, _ => 0 }
+}
+nya(f(Some(5)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" && strings.Contains(d.Message, "v") {
+			return
+		}
+	}
+	t.Errorf("the outer v is never used, got %v", diags)
 }
