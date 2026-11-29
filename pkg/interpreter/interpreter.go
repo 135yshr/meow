@@ -831,6 +831,9 @@ func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) m
 		}()
 		for i, stmt := range stmts {
 			if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
+				if pos := exprStmt.Pos(); pos.Line != 0 {
+					meowrt.Here(pos.String())
+				}
 				result = interp.evalExpr(exprStmt.Expr, env)
 				return
 			}

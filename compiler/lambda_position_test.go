@@ -41,6 +41,14 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			"prog.nyan:2:20: Hiss! Cannot read \"bad\" as a Float, nya~",
 		},
 		{
+			// The last expression of a block is the lambda's implicit result;
+			// a failure in it is blamed on its own line, not the one before.
+			"an implicit result after a binding",
+			"nyan xs = [1, 0]\nnyan ys = lick(xs, paw(x) {\n  nyan q = 10\n  q / x\n})\n",
+			"",
+			"prog.nyan:4:5: Hiss! Division by zero, nya~",
+		},
+		{
 			// Not a lambda, but the same return: a function whose result is
 			// boxed hands a failure back as a value too.
 			"a named function returning a kitty",

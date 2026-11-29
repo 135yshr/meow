@@ -2253,7 +2253,7 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		// A trailing expression statement is the lambda's result, mirroring the
 		// single-expression form; genStmt would otherwise discard its value.
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
-			fmt.Fprintf(&b, "return %s\n", g.genExpr(exprStmt.Expr))
+			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, "return "+g.genExpr(exprStmt.Expr)))
 			return b.String()
 		}
 		b.WriteString(g.genStmt(stmt))
