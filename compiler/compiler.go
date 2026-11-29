@@ -236,25 +236,53 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 
 // CompileTestToGo compiles a .nyan file to Go source in test mode.
 func (c *Compiler) CompileTestToGo(source, filename string) (string, error) {
+	return c.compileTestFiles(nil, sourceFile{name: filename, text: source})
+}
+
+// sourceFile is one .nyan source together with the name its positions carry.
+type sourceFile struct {
+	name string
+	text string
+}
+
+// compileTestFiles compiles a test file, optionally preceded by the companion
+// source it tests. Each file is lexed and parsed on its own, so every position
+// (compile errors, runtime locations, coverage blocks) names the file and line
+// it really came from; only the parsed statements are joined, companion first.
+func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (string, error) {
+	files := []sourceFile{test}
+	if companion != nil {
+		files = []sourceFile{*companion, test}
+	}
+
 	// First pass: extract catwalk output expectations from comments.
-	c.logger.Debug("extracting catwalk outputs", "file", filename)
-	l1 := lexer.New(source, filename)
-	catwalkOutputs := codegen.ExtractCatwalkOutputs(l1.Tokens())
+	c.logger.Debug("extracting catwalk outputs", "file", test.name)
+	catwalkOutputs := codegen.CatwalkOutput{}
+	for _, f := range files {
+		for name, out := range codegen.ExtractCatwalkOutputs(lexer.New(f.text, f.name).Tokens()) {
+			catwalkOutputs[name] = out
+		}
+	}
 
 	// Second pass: normal lex + parse.
-	c.logger.Debug("lexing", "file", filename)
-	l := lexer.New(source, filename)
+	prog := &ast.Program{}
+	for _, f := range files {
+		c.logger.Debug("lexing", "file", f.name)
+		l := lexer.New(f.text, f.name)
 
-	c.logger.Debug("parsing", "file", filename)
-	p := parser.New(l.Tokens())
-	prog, errs := p.Parse()
-	if len(errs) > 0 {
-		var msgs []string
-		for _, e := range errs {
-			msgs = append(msgs, e.Error())
+		c.logger.Debug("parsing", "file", f.name)
+		p := parser.New(l.Tokens())
+		part, errs := p.Parse()
+		if len(errs) > 0 {
+			var msgs []string
+			for _, e := range errs {
+				msgs = append(msgs, e.Error())
+			}
+			return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
 		}
-		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
+		prog.Stmts = append(prog.Stmts, part.Stmts...)
 	}
+	filename := test.name
 
 	c.logger.Debug("type checking", "file", filename)
 	ch := checker.New()
@@ -277,9 +305,9 @@ func (c *Compiler) CompileTestToGo(source, filename string) (string, error) {
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
 	}
-	if len(catwalkOutputs) > 0 {
-		gen.SetCatwalkOutput(catwalkOutputs)
-	}
+	// Always set, even when empty: a catwalk_ function with no # Output: block
+	// is an error, and the generator can only tell if it knows the (empty) set.
+	gen.SetCatwalkOutput(catwalkOutputs)
 	raw, err := gen.GenerateTest(prog)
 	if err != nil {
 		return "", err
@@ -300,18 +328,18 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", nyanPath, err)
 	}
 
-	combined := string(source)
+	var companion *sourceFile
 	if companionPath := companionSourcePath(nyanPath); companionPath != "" {
 		companionData, err := os.ReadFile(companionPath)
 		if err == nil {
 			c.logger.Debug("including companion source", "file", companionPath)
-			combined = string(companionData) + "\n" + combined
+			companion = &sourceFile{name: filepath.Base(companionPath), text: string(companionData)}
 		} else if !os.IsNotExist(err) {
 			return fmt.Errorf("Hiss! Cannot read companion %s, nya~: %w", companionPath, err)
 		}
 	}
 
-	goCode, err := c.CompileTestToGo(combined, filepath.Base(nyanPath))
+	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)})
 	if err != nil {
 		return err
 	}
