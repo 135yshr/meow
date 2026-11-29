@@ -38,6 +38,23 @@ func TestAContainerThatHoldsItselfIsRead(t *testing.T) {
 	}
 }
 
+// Parts shared without any cycle still fan out to every path through them. Past
+// a budget, what is left is held rather than read two to the thirtieth times.
+func TestSharedPartsAreNotReadOnceForEveryPath(t *testing.T) {
+	var v any = []any{1}
+	for range 30 {
+		v = []any{v, v}
+	}
+	start := time.Now()
+	got := meowrt.CallGo("shared", func() any { return v })
+	if got.Type() != "List" {
+		t.Fatalf("got %s", got.Type())
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %s", d)
+	}
+}
+
 // A method that needs an address, called on a value held whole, runs on a copy;
 // the answer is that copy read afresh, not the handle that never changed.
 func TestACopiedReceiverIsReadAfreshAfterAMethodChangedIt(t *testing.T) {

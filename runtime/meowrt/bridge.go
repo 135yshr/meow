@@ -368,6 +368,12 @@ func fromGo(rv reflect.Value) Value { return fromGoWalk(rv, &walk{}) }
 // rather than read: still callable, still passable on, just not opened up.
 const maxReadDepth = 64
 
+// maxReadNodes bounds how much of a Go value one reading takes in. A graph whose
+// parts are shared without being cyclic fans out to as many reads as there are
+// paths through it, which is exponential in its depth; past this, what is left
+// is held, as with depth.
+const maxReadNodes = 200000
+
 // walk is where one reading of a Go value has been.
 //
 // Go values point back at themselves: a node holds its parent and its parent
@@ -378,6 +384,7 @@ const maxReadDepth = 64
 type walk struct {
 	seen  map[uintptr]bool
 	depth int
+	nodes int
 	// path is the maps and slices being read right now. A container that holds
 	// itself — a map whose value is the map — is met again while it is open.
 	path map[container]bool
@@ -407,7 +414,13 @@ func (w *walk) first(p uintptr) bool {
 func fromGoWalk(rv reflect.Value, w *walk) Value {
 	w.depth++
 	defer func() { w.depth-- }()
-	if w.depth > maxReadDepth && rv.IsValid() && rv.CanInterface() && !rv.Type().Implements(valueType) {
+	if rv.IsValid() && rv.CanInterface() && !rv.Type().Implements(valueType) {
+		switch rv.Kind() {
+		case reflect.Pointer, reflect.Struct, reflect.Map, reflect.Slice, reflect.Array:
+			w.nodes++
+		}
+	}
+	if (w.depth > maxReadDepth || w.nodes > maxReadNodes) && rv.IsValid() && rv.CanInterface() && !rv.Type().Implements(valueType) {
 		switch rv.Kind() {
 		case reflect.Pointer, reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface:
 			if !isNothing(rv) {
