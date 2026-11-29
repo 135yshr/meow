@@ -7,7 +7,7 @@ import "fmt"
 // without panic.
 func propagate(args ...Value) *Furball {
 	for _, a := range args {
-		if f, ok := a.(*Furball); ok {
+		if f, ok := AsFurball(a); ok {
 			return f
 		}
 	}
@@ -145,7 +145,7 @@ func Mod(a, b Value) Value {
 
 // Negate negates a value.
 func Negate(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	switch v := v.(type) {
@@ -160,7 +160,7 @@ func Negate(v Value) Value {
 
 // Not performs logical NOT.
 func Not(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	return NewBool(!v.IsTruthy())
@@ -208,6 +208,11 @@ func Equal(a, b Value) Value {
 			}
 			return NewBool(eq)
 		}
+	case *Furball:
+		// Only a handled Furball reaches here: it is an ordinary value.
+		if b, ok := b.(*Furball); ok {
+			return NewBool(a.Message == b.Message)
+		}
 	case *Kitty:
 		if b, ok := b.(*Kitty); ok {
 			eq, err := kittyEqual(a, b)
@@ -238,7 +243,12 @@ func listEqual(a, b *List) (bool, *Furball) {
 
 func kittyEqual(a, b *Kitty) (bool, *Furball) {
 	if a.TypeName != b.TypeName {
-		return false, nil
+		// Two different collars are simply unequal; two different kitties (or a
+		// kitty and a collar) are not comparable at all.
+		if a.isCollar() && b.isCollar() {
+			return false, nil
+		}
+		return false, &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.TypeName, b.TypeName)}
 	}
 	if len(a.FieldNames) != len(b.FieldNames) {
 		return false, nil
@@ -354,13 +364,13 @@ func GreaterEqual(a, b Value) Value {
 
 // And performs logical AND (short-circuit).
 func And(a, b Value) Value {
-	if f, ok := a.(*Furball); ok {
+	if f, ok := AsFurball(a); ok {
 		return f
 	}
 	if !a.IsTruthy() {
 		return a
 	}
-	if f, ok := b.(*Furball); ok {
+	if f, ok := AsFurball(b); ok {
 		return f
 	}
 	return b
@@ -368,13 +378,13 @@ func And(a, b Value) Value {
 
 // Or performs logical OR (short-circuit).
 func Or(a, b Value) Value {
-	if f, ok := a.(*Furball); ok {
+	if f, ok := AsFurball(a); ok {
 		return f
 	}
 	if a.IsTruthy() {
 		return a
 	}
-	if f, ok := b.(*Furball); ok {
+	if f, ok := AsFurball(b); ok {
 		return f
 	}
 	return b
