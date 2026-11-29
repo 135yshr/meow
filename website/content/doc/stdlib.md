@@ -1135,10 +1135,13 @@ refuse(is_furball(42), "42 should not be a furball")
 ### `seed(values...)`
 
 A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
-`seed(...)` call adds one fixed input to the corpus that `meow test -fuzz` runs
-the function with. Its arguments are passed to the function's parameters in
-order. Anywhere else (`meow test` without `-fuzz`, `meow run`, a built program)
-`seed` does nothing and answers with `catnap`.
+`seed(...)` call written directly in the function body adds one fixed input to
+the corpus that `meow test -fuzz` runs the function with; a call nested inside
+a `sniff`, `purr` or other block is not collected. Its arguments are passed to
+the function's parameters in order. Anywhere else (`meow test` without `-fuzz`,
+`meow run`, a built program) `seed` adds nothing to any corpus: its arguments
+are still evaluated, and it answers with `catnap`, or with the first unhandled
+Furball among them.
 
 ```meow
 meow fuzz_add_commutative(a int, b int) {
@@ -1242,4 +1245,4 @@ meow catwalk_greeting() {
 }
 ```
 
-The compiler extracts the expected output from the `# Output:` block and verifies that the function's actual stdout matches. A `# Output:` comment placed after the closing `}` is not read, so the function is compared against an empty expectation and fails.
+The compiler extracts the expected output from the `# Output:` block and verifies that the function's actual stdout matches. A `# Output:` comment placed after the closing `}` is not read, so compiling the test fails with `catwalk function <name> has no # Output: block`.
