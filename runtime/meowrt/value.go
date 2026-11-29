@@ -227,6 +227,12 @@ type Kitty struct {
 	Fields     map[string]Value
 }
 
+// isCollar reports whether k is a collar: a one-field wrapper whose field is
+// named "value" (that is how generated code and the interpreter build one).
+func (k *Kitty) isCollar() bool {
+	return len(k.FieldNames) == 1 && k.FieldNames[0] == "value"
+}
+
 // NewKitty creates a new Kitty value, returning a Value that is either
 // the constructed Kitty or a Furball if the argument count does not match
 // the field count (or if any argument is itself a Furball).

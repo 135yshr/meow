@@ -112,6 +112,21 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers string, fuzzTests s
 		if len(ff.params) == 0 {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s takes no parameters, so there is nothing to fuzz, nya~", ff.name)
 		}
+		// Go's fuzzer only produces ints, floats, strings and bools. Any other
+		// annotation used to be fuzzed as an int, which then failed far from the
+		// cause, so say so here.
+		for _, p := range ff.params {
+			if p.TypeAnn == nil {
+				continue
+			}
+			if bt, ok := p.TypeAnn.(*ast.BasicType); ok {
+				switch bt.Name {
+				case "int", "float", "string", "bool":
+					continue
+				}
+			}
+			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use int, float, string or bool), nya~", ff.name, p.Name)
+		}
 		for i, seed := range ff.seeds {
 			if len(seed) != len(ff.params) {
 				return "", "", nil, fmt.Errorf("fuzz function %s: seed %d has %d values but function takes %d parameters", ff.name, i+1, len(seed), len(ff.params))

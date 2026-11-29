@@ -3,6 +3,7 @@ package meowrt
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"time"
@@ -35,13 +36,34 @@ var (
 // what names the call in anything that goes wrong, so a reader is told which
 // call it was rather than which line of reflection.
 //
-// The context it makes ends when it returns, so a call that hands back
-// something holding on to that context — a paginator, a stream — wants
-// CallGoContext and a context that outlives it.
+// A function that asks for a context is given one that lasts thirty seconds
+// from the call, and that does not end when the call returns: what comes back
+// may hold on to it — a command made with exec.CommandContext, a request, a
+// stream — and is used after. It is let go early only when the call failed,
+// since nothing is left holding it then.
 func CallGo(what string, fn any, args ...Value) Value {
+	rv := reflect.ValueOf(fn)
+	if !rv.IsValid() || rv.Kind() != reflect.Func {
+		return NewFurball("Hiss! %s is not something that can be called, nya~", what)
+	}
+	if !takesContext(rv.Type()) {
+		return callReflected(context.Background(), what, rv, args)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeoutForBridge)
-	defer cancel()
-	return CallGoContext(ctx, what, fn, args...)
+	got := callReflected(ctx, what, rv, args)
+	letGoIfFailed(cancel, got)
+	return got
+}
+
+// takesContext reports whether a function is given a context of the bridge's
+// making.
+func takesContext(t reflect.Type) bool { return t.NumIn() > 0 && t.In(0) == contextType }
+
+// letGoIfFailed ends a context once the call it was made for has failed.
+func letGoIfFailed(cancel context.CancelFunc, got Value) {
+	if _, failed := got.(*Furball); failed {
+		cancel()
+	}
 }
 
 // CallGoContext is CallGo with a context to hand to a function that takes one.
@@ -65,21 +87,86 @@ func CallGoMethod(ctx context.Context, recv Value, name string, args ...Value) V
 	if o.V == nil {
 		return NewFurball("Hiss! Cannot call %s on nothing, nya~", name)
 	}
-	return callMethodOn(ctx, recv, o.V, o.String(), name, args)
+	return callMethodOn(ctx, nil, recv, o.V, o.String(), name, args)
+}
+
+// methodOf finds a method of a Go value by name, and says what to read the
+// receiver as afterwards.
+//
+// A record held by value has the methods of its value type only, as far as
+// reflection goes; Go lets a variable be called on with any of them because a
+// variable has an address. So does a Meow program's, so a copy that has one
+// stands in. The copy is called on and the original is left as it was, which
+// is the same thing as far as a language of values can tell.
+//
+// A name that differs from a method's only in its capitals — RequestUri for
+// RequestURI — is that method, when only one is.
+func methodOf(target any, name string) (m, readAs reflect.Value, ok bool) {
+	rv := reflect.ValueOf(target)
+	readAs = rv
+	if m = rv.MethodByName(name); m.IsValid() {
+		return m, readAs, true
+	}
+	copied := false
+	if k := rv.Kind(); k != reflect.Pointer && k != reflect.Interface && k != reflect.Invalid {
+		p := reflect.New(rv.Type())
+		p.Elem().Set(rv)
+		if m = p.MethodByName(name); m.IsValid() {
+			return m, p.Elem(), true
+		}
+		rv, copied = p, true
+	}
+	// The one method that is spelled differently, if there is exactly one.
+	t := rv.Type()
+	found := ""
+	for i := range t.NumMethod() {
+		if n := t.Method(i).Name; strings.EqualFold(n, name) {
+			if found != "" {
+				return reflect.Value{}, readAs, false
+			}
+			found = n
+		}
+	}
+	if found == "" {
+		return reflect.Value{}, readAs, false
+	}
+	if copied {
+		readAs = rv.Elem()
+	}
+	m = rv.MethodByName(found)
+	return m, readAs, m.IsValid()
 }
 
 // callMethodOn calls a named method on a Go value. what names the receiver in
 // anything that goes wrong, so a reader is told what it was asked of.
-func callMethodOn(ctx context.Context, recv Value, target any, what, name string, args []Value) Value {
-	m := reflect.ValueOf(target).MethodByName(name)
-	if !m.IsValid() {
+//
+// cancel, when there is one, ends ctx; it is let go early only if the call
+// failed, for the reason CallGo gives.
+func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, target any, what, name string, args []Value) Value {
+	m, readAs, ok := methodOf(target, name)
+	if !ok {
+		if cancel != nil {
+			cancel()
+		}
 		return NewFurball("Hiss! %s has no %s, nya~", what, name)
 	}
+	if cancel != nil && !takesContext(m.Type()) {
+		cancel()
+		cancel = nil
+	}
 	got := callReflected(ctx, name, m, args)
+	if cancel != nil {
+		letGoIfFailed(cancel, got)
+	}
 	if _, failed := got.(*Furball); failed || !givesNothingBack(m.Type()) {
 		return got
 	}
-	return whatItWasCalledOn(recv, target)
+	// The method ran on a copy when the copy is the one that can be addressed,
+	// and it is the copy that changed: the handle held still says what it did.
+	if readAs.CanAddr() {
+		return fromGo(readAs)
+	}
+	return whatItWasCalledOn(recv, readAs)
 }
 
 // givesNothingBack reports whether a method has no answer of its own, a
@@ -103,11 +190,17 @@ func givesNothingBack(t reflect.Type) bool {
 //
 // A handle is not read, so there is nothing to read again: it is the same
 // handle, and giving it back is what lets one call follow another.
-func whatItWasCalledOn(recv Value, target any) Value {
+func whatItWasCalledOn(recv Value, target reflect.Value) Value {
 	if _, held := AsOpaque(recv); held {
 		return recv
 	}
-	return fromGo(reflect.ValueOf(target))
+	return fromGo(target)
+}
+
+// callContext makes the context a call on a member is given, and the means of
+// ending it.
+func callContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), callTimeoutForBridge)
 }
 
 // CallMember calls a member of a value by name.
@@ -119,9 +212,11 @@ func whatItWasCalledOn(recv Value, target any) Value {
 func CallMember(recv Value, name string, args ...Value) Value {
 	switch v := recv.(type) {
 	case *Opaque:
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeoutForBridge)
-		defer cancel()
-		return CallGoMethod(ctx, v, goMethodName(name), args...)
+		if v.V == nil {
+			return NewFurball("Hiss! Cannot call %s on nothing, nya~", name)
+		}
+		ctx, cancel := callContext()
+		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
 	case *Kitty:
 		// Reading a member and calling one are the same question asked twice,
 		// so they are answered in one place: a field holding a function, or a
@@ -136,10 +231,16 @@ func CallMember(recv Value, name string, args ...Value) Value {
 	// into a basket is what makes its fields reachable; it should not be what
 	// makes its methods unreachable.
 	if o, ok := recv.(Origin); ok && o.Origin() != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeoutForBridge)
-		defer cancel()
+		// A pointer to a plain number or text, read through, is read again by
+		// asking it to be: it may have changed since, which a copy cannot say.
+		if name == "deref" && len(args) == 0 {
+			if p := reflect.ValueOf(o.Origin()); p.Kind() == reflect.Pointer && !p.IsNil() && p.Elem().Kind() != reflect.Struct {
+				return fromGo(p.Elem())
+			}
+		}
+		ctx, cancel := callContext()
 		what := fmt.Sprintf("%T", o.Origin())
-		return callMethodOn(ctx, recv, o.Origin(), what, goMethodName(name), args)
+		return callMethodOn(ctx, cancel, recv, o.Origin(), what, goMethodName(name), args)
 	}
 	return NewFurball("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
 }
@@ -261,8 +362,85 @@ func resultOf(what string, out []reflect.Value) Value {
 //
 // Anything with no shape in Meow is carried whole rather than refused, which is
 // what lets a client or a handle come back out of a call.
-func fromGo(rv reflect.Value) Value {
-	v := readGo(rv)
+func fromGo(rv reflect.Value) Value { return fromGoWalk(rv, &walk{}) }
+
+// maxReadDepth bounds how deep a Go value is read. What lies deeper is held
+// rather than read: still callable, still passable on, just not opened up.
+const maxReadDepth = 64
+
+// maxReadNodes bounds how much of a Go value one reading takes in. A graph whose
+// parts are shared without being cyclic fans out to as many reads as there are
+// paths through it, which is exponential in its depth; past this, what is left
+// is held, as with depth.
+const maxReadNodes = 200000
+
+// walk is where one reading of a Go value has been.
+//
+// Go values point back at themselves: a node holds its parent and its parent
+// holds it, a syntax tree's identifier holds the object that holds the
+// identifier. Reading every field of every pointer then never ends, and what
+// ends instead is the whole program, by a stack overflow nothing can catch. So
+// a record is read the first time it is met, and held when it is met again.
+type walk struct {
+	seen  map[uintptr]bool
+	depth int
+	nodes int
+	// path is the maps and slices being read right now. A container that holds
+	// itself — a map whose value is the map — is met again while it is open.
+	path map[container]bool
+}
+
+// container identifies a map or slice by what it is made of, so that the same
+// one met again is known for the same one.
+type container struct {
+	t reflect.Type
+	p uintptr
+	n int
+}
+
+// first reports whether a pointer has not been met in this reading yet, and
+// notes it as met.
+func (w *walk) first(p uintptr) bool {
+	if w.seen == nil {
+		w.seen = make(map[uintptr]bool)
+	}
+	if w.seen[p] {
+		return false
+	}
+	w.seen[p] = true
+	return true
+}
+
+func fromGoWalk(rv reflect.Value, w *walk) Value {
+	w.depth++
+	defer func() { w.depth-- }()
+	if rv.IsValid() && rv.CanInterface() && !rv.Type().Implements(valueType) {
+		switch rv.Kind() {
+		case reflect.Pointer, reflect.Struct, reflect.Map, reflect.Slice, reflect.Array:
+			w.nodes++
+		}
+	}
+	if (w.depth > maxReadDepth || w.nodes > maxReadNodes) && rv.IsValid() && rv.CanInterface() && !rv.Type().Implements(valueType) {
+		switch rv.Kind() {
+		case reflect.Pointer, reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface:
+			if !isNothing(rv) {
+				return NewOpaque(rv.Type().String(), rv.Interface())
+			}
+		}
+	}
+	if k := rv.Kind(); (k == reflect.Map || k == reflect.Slice) && rv.IsValid() && rv.Len() > 0 && rv.CanInterface() &&
+		!rv.Type().Implements(valueType) {
+		key := container{t: rv.Type(), p: rv.Pointer(), n: rv.Len()}
+		if w.path[key] {
+			return NewOpaque(rv.Type().String(), rv.Interface())
+		}
+		if w.path == nil {
+			w.path = make(map[container]bool)
+		}
+		w.path[key] = true
+		defer delete(w.path, key)
+	}
+	v := readGo(rv, w)
 	if worthKeeping(rv, v) {
 		keep(v, rv.Interface())
 	}
@@ -290,6 +468,12 @@ func worthKeeping(rv reflect.Value, v Value) bool {
 	if _, isBasket := v.(*Map); isBasket {
 		return true
 	}
+	// A pointer to a plain number or text is read through, and the pointer is
+	// what is kept: a call that fills it in, as Parse fills what flag.String
+	// gave, can then be read again, and handing it on hands on the pointer.
+	if rv.Kind() == reflect.Pointer && !rv.IsNil() && rv.Elem().Kind() != reflect.Struct {
+		return true
+	}
 	return rv.Type().NumMethod() > 0
 }
 
@@ -313,7 +497,7 @@ func keep(v Value, from any) {
 }
 
 // readGo reads a Go value as a Meow one.
-func readGo(rv reflect.Value) Value {
+func readGo(rv reflect.Value, w *walk) Value {
 	if !rv.IsValid() {
 		return NewNil()
 	}
@@ -329,7 +513,7 @@ func readGo(rv reflect.Value) Value {
 		if rv.IsNil() {
 			return NewNil()
 		}
-		return fromGo(rv.Elem())
+		return fromGoWalk(rv.Elem(), w)
 	case reflect.Pointer:
 		if rv.IsNil() {
 			return NewNil()
@@ -343,15 +527,33 @@ func readGo(rv reflect.Value) Value {
 		// given the pointer back is then given the very one the program has,
 		// so a call that changes something changes that.
 		if el := rv.Elem(); el.Kind() == reflect.Struct && el.Type() != timeType {
-			return structToMap(el)
+			// Met again, a record is held rather than read again, which is what
+			// stops a value that points back at itself from being read forever.
+			if !w.first(rv.Pointer()) {
+				return NewOpaque(rv.Type().String(), rv.Interface())
+			}
+			return structToMap(el, w)
 		}
-		return fromGo(rv.Elem())
+		// A pointer to a plain kind that has methods of its own — a hash, a
+		// counter — is state to call on, not a number to read: read, the calls
+		// would land on a copy. It is held, so they land on the thing itself.
+		if rv.Type().NumMethod() > 0 {
+			return NewOpaque(rv.Type().String(), rv.Interface())
+		}
+		return fromGoWalk(rv.Elem(), w)
 	case reflect.Bool:
 		return NewBool(rv.Bool())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return NewInt(rv.Int())
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return NewInt(int64(rv.Uint()))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		u := rv.Uint()
+		if u > math.MaxInt64 {
+			// An Int cannot say this number, and a wrong one is worse than none,
+			// so it is held as what it is. Held, it still goes back into a call
+			// asking for a uint64 exactly as it came.
+			return NewOpaque(fmt.Sprintf("%s %d", rv.Type(), u), rv.Interface())
+		}
+		return NewInt(int64(u))
 	case reflect.Float32, reflect.Float64:
 		return NewFloat(rv.Float())
 	case reflect.String:
@@ -371,7 +573,7 @@ func readGo(rv reflect.Value) Value {
 		}
 		items := make([]Value, rv.Len())
 		for i := range items {
-			items[i] = fromGo(rv.Index(i))
+			items[i] = fromGoWalk(rv.Index(i), w)
 		}
 		return NewList(items...)
 	case reflect.Map:
@@ -380,14 +582,20 @@ func readGo(rv reflect.Value) Value {
 		}
 		items := make(map[string]Value, rv.Len())
 		for _, k := range rv.MapKeys() {
-			items[fmt.Sprint(k.Interface())] = fromGo(rv.MapIndex(k))
+			items[fmt.Sprint(k.Interface())] = fromGoWalk(rv.MapIndex(k), w)
 		}
 		return NewMap(items)
 	case reflect.Struct:
 		if rv.Type() == timeType {
 			return NewString(rv.Interface().(time.Time).Format(time.RFC3339))
 		}
-		return structToMap(rv)
+		// A record with nothing to read and something to call is a value that
+		// keeps its state to itself — a decimal, an address. Read, it would be
+		// an empty basket, every one equal to every other; held, it is itself.
+		if heldWhole(rv.Type()) {
+			return NewOpaque(opaqueName(rv), rv.Interface())
+		}
+		return structToMap(rv, w)
 	}
 	return NewOpaque(rv.Type().String(), rv.Interface())
 }
@@ -425,9 +633,32 @@ func isHandle(t reflect.Type) bool {
 	return true
 }
 
+// heldWhole reports whether a record passed by value is something to call
+// rather than something to read: no field of it can be seen, and it has methods.
+func heldWhole(t reflect.Type) bool {
+	if t.NumMethod() == 0 && reflect.PointerTo(t).NumMethod() == 0 {
+		return false
+	}
+	for i := range t.NumField() {
+		if t.Field(i).IsExported() {
+			return false
+		}
+	}
+	return true
+}
+
+// opaqueName names a held record for a reader: its type, and what it says of
+// itself when it can say.
+func opaqueName(rv reflect.Value) string {
+	if s, ok := rv.Interface().(fmt.Stringer); ok {
+		return fmt.Sprintf("%s %s", rv.Type(), s.String())
+	}
+	return rv.Type().String()
+}
+
 // structToMap reads a record's exported fields as a basket, under the names a
 // Meow program would write them with.
-func structToMap(rv reflect.Value) *Map {
+func structToMap(rv reflect.Value, w *walk) *Map {
 	t := rv.Type()
 	items := make(map[string]Value, t.NumField())
 	for i := range t.NumField() {
@@ -435,7 +666,7 @@ func structToMap(rv reflect.Value) *Map {
 		if !f.IsExported() {
 			continue
 		}
-		items[snake(f.Name)] = fromGo(rv.Field(i))
+		items[snake(f.Name)] = fromGoWalk(rv.Field(i), w)
 	}
 	// What it came from is kept by fromGo, which is what a record read this way
 	// is always reached through.
@@ -449,6 +680,11 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		ov := reflect.ValueOf(o.V)
 		if o.V != nil && ov.Type().AssignableTo(t) {
 			return ov, nil
+		}
+		// A held pointer to a plain kind goes where its pointee is asked for, as
+		// a variable goes where its value is: flag.Duration's answer is a Duration.
+		if o.V != nil && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
+			return ov.Elem(), nil
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read %s as a %s", o.String(), t)
 	}
@@ -487,7 +723,7 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return reflect.ValueOf(b.Val).Convert(t), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		switch n := v.(type) {
 		case *Int:
 			return wholeNumber(n.Val, t)
@@ -517,6 +753,23 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
 		out := reflect.MakeSlice(t, len(l.Items), len(l.Items))
+		for i, item := range l.Items {
+			gv, err := toGo(item, t.Elem())
+			if err != nil {
+				return reflect.Value{}, fmt.Errorf("element %d: %w", i+1, err)
+			}
+			out.Index(i).Set(gv)
+		}
+		return out, nil
+	case reflect.Array:
+		l, ok := v.(*List)
+		if !ok {
+			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
+		}
+		if len(l.Items) != t.Len() {
+			return reflect.Value{}, fmt.Errorf("cannot read a list of %d as a %s", len(l.Items), t)
+		}
+		out := reflect.New(t).Elem()
 		for i, item := range l.Items {
 			gv, err := toGo(item, t.Elem())
 			if err != nil {
@@ -585,6 +838,21 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 // A list becomes a []any and a basket a map[string]any, which is the shape
 // something like json.Marshal reads.
 func toAny(v Value) (any, error) {
+	// What was read out of Go is handed on as the Go value it was, not as the
+	// plain shape it was read into: a key read out of a certificate is still a
+	// key, and a url.URL marshals under Go's names for it. A pointer to a plain
+	// number or text is the exception, read through rather than handed on, since
+	// what is asked of a call taking anything is the thing and not the way to it.
+	if o, ok := v.(Origin); ok && o.Origin() != nil {
+		from := o.Origin()
+		if rv := reflect.ValueOf(from); rv.Kind() == reflect.Pointer && rv.Elem().Kind() != reflect.Struct {
+			if !rv.IsNil() {
+				return rv.Elem().Interface(), nil
+			}
+		} else {
+			return from, nil
+		}
+	}
 	switch n := v.(type) {
 	case *Opaque:
 		return n.V, nil
@@ -601,6 +869,21 @@ func toAny(v Value) (any, error) {
 	case *NilValue:
 		return nil, nil
 	case *List:
+		// A run of bytes is bytes, which is what a call taking anything is
+		// reading for: Marshal writes them as text, Sprintf as text.
+		if len(n.Items) > 0 {
+			bytes := make([]byte, 0, len(n.Items))
+			for _, item := range n.Items {
+				b, ok := item.(*Byte)
+				if !ok {
+					break
+				}
+				bytes = append(bytes, b.Val)
+			}
+			if len(bytes) == len(n.Items) {
+				return bytes, nil
+			}
+		}
 		out := make([]any, len(n.Items))
 		for i, item := range n.Items {
 			each, err := toAny(item)
@@ -695,6 +978,13 @@ func mapToStruct(v Value, t reflect.Type) (reflect.Value, error) {
 	for i := range t.NumField() {
 		if f := t.Field(i); f.IsExported() {
 			fields[snake(f.Name)] = i
+			// The name a field used to be given is still understood on the way in,
+			// so a program written before the plural was kept whole goes on working.
+			if old := snakeBefore(f.Name); old != snake(f.Name) {
+				if _, taken := fields[old]; !taken {
+					fields[old] = i
+				}
+			}
 		}
 	}
 	for k, item := range m.Items {
@@ -714,6 +1004,35 @@ func mapToStruct(v Value, t reflect.Type) (reflect.Value, error) {
 // snake writes a Go field name the way a Meow program reads it: UserId becomes
 // user_id, ARN becomes arn.
 func snake(name string) string {
+	var b strings.Builder
+	runes := []rune(name)
+	for i, r := range runes {
+		upper := r >= 'A' && r <= 'Z'
+		if upper && i > 0 {
+			prev := runes[i-1]
+			prevLower := (prev >= 'a' && prev <= 'z') || (prev >= '0' && prev <= '9')
+			nextLower := i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z'
+			// A plural "s" closing a run of capitals — URIs, RootCAs, PolicyARNs —
+			// belongs to the word before it rather than starting one of its own.
+			if nextLower && !prevLower && runes[i+1] == 's' && (i+2 == len(runes) || (runes[i+2] >= 'A' && runes[i+2] <= 'Z')) {
+				nextLower = false
+			}
+			if prevLower || nextLower {
+				b.WriteByte('_')
+			}
+		}
+		if upper {
+			b.WriteRune(r - 'A' + 'a')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// snakeBefore is snake as it was before a plural "s" after capitals was kept
+// with its word: URIs was ur_is.
+func snakeBefore(name string) string {
 	var b strings.Builder
 	runes := []rune(name)
 	for i, r := range runes {
@@ -769,12 +1088,25 @@ func GetMember(recv Value, name string) Value {
 	if !fromGo {
 		return NewFurball("Hiss! Cannot read %s of a %s, nya~", name, recv.Type())
 	}
-	if method := goMethodName(name); !reflect.ValueOf(target).MethodByName(method).IsValid() {
-		return NewFurball("Hiss! %s has no %s, nya~", what, method)
+	if method := goMethodName(name); !isDeref(recv, name) {
+		if _, _, found := methodOf(target, method); !found {
+			return NewFurball("Hiss! %s has no %s, nya~", what, method)
+		}
 	}
 	return NewFunc(name, func(args ...Value) Value {
 		return CallMember(recv, name, args...)
 	})
+}
+
+// isDeref reports whether a member is deref asked of a pointer to a plain
+// number or text, which CallMember answers by reading the pointer again.
+func isDeref(recv Value, name string) bool {
+	o, ok := recv.(Origin)
+	if name != "deref" || !ok || o.Origin() == nil {
+		return false
+	}
+	p := reflect.ValueOf(o.Origin())
+	return p.Kind() == reflect.Pointer && !p.IsNil() && p.Elem().Kind() != reflect.Struct
 }
 
 // goBehind is the Go value a Meow one is held as or was read out of, named the

@@ -8,6 +8,7 @@ import (
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/token"
+	"github.com/135yshr/meow/pkg/types"
 	"github.com/135yshr/meow/runtime/meowrt"
 	meowtest "github.com/135yshr/meow/runtime/testing"
 )
@@ -50,6 +51,14 @@ type Interpreter struct {
 	stepCount        int64
 	stepLimit        int64
 	exitCode         int
+	// depth counts the user functions being run, one inside another, and
+	// depthLimit is how many may be before the next call fails. Go's own stack
+	// limit is fatal and cannot be recovered from, so the interpreter has to
+	// stop first.
+	depth      int
+	depthLimit int
+	// topLevelFuncs holds the declarations written at the top level.
+	topLevelFuncs map[*ast.FuncStmt]bool
 }
 
 // New creates a new Interpreter that writes output to w.
@@ -60,9 +69,17 @@ func New(w io.Writer) *Interpreter {
 		kittyDefs:        make(map[string]*ast.KittyStmt),
 		collarDefs:       make(map[string]*ast.CollarStmt),
 		funcDefs:         make(map[string]*ast.FuncStmt),
+		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
+		depthLimit:       250_000,
 	}
+}
+
+// SetDepthLimit sets how deeply user functions may call one another (0 or less
+// means no limit beyond Go's own).
+func (interp *Interpreter) SetDepthLimit(limit int) {
+	interp.depthLimit = limit
 }
 
 // SetTypeInfo sets the checker type information (optional).
@@ -327,6 +344,9 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 
 func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
 	interp.funcDefs[fn.Name] = fn
+	if env == interp.globals {
+		interp.topLevelFuncs[fn] = true
+	}
 	captured := env
 	fnVal := meowrt.NewFuncWithArity(fn.Name, len(fn.Params), func(args ...meowrt.Value) meowrt.Value {
 		return interp.callUserFunc(fn, args, captured)
@@ -347,6 +367,12 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 			return interp.callUserFunc(fn, allArgs, closure)
 		})
 	}
+
+	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
+		return meowrt.NewFurball("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
+	}
+	interp.depth++
+	defer func() { interp.depth-- }()
 
 	child := closure.Child()
 	for i, p := range fn.Params {
@@ -378,17 +404,75 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		interp.execBlock(fn.Body, child)
 	}()
 
-	// Only a call that succeeded goes back to where it was called from. One
-	// that answers with a Furball has failed, and the line it failed on is the
-	// one worth reporting — the same rule the compiled path follows, where a
-	// failure raises before it can restore anything.
+	if result == nil {
+		result = meowrt.NewNil()
+	}
+	// Held to its declared type first, so a mismatch is blamed on the line that
+	// returned it; only a call that succeeded goes back to where it was called
+	// from. One that answers with a Furball has failed, and the line it failed
+	// on is the one worth reporting — the same rule the compiled path follows,
+	// where a failure raises before it can restore anything.
+	result = interp.checkTypedReturn(fn, result)
 	if _, failed := meowrt.AsFurball(result); !failed {
 		meowrt.Here(caller)
 	}
-	if result != nil {
+	return result
+}
+
+// checkTypedReturn holds a fully native-typed function to its declared return
+// type, as the compiled program does when it unboxes the result: a `peek` with
+// no matching arm, say, answers catnap, which an `int` function cannot return.
+// A Furball passes through untouched.
+func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
+	if interp.typeInfo == nil {
 		return result
 	}
-	return meowrt.NewNil()
+	// Only a top-level function has a typed signature in the compiled program; a
+	// nested one is a boxed closure, and FuncTypes knows just the top-level
+	// declarations — a nested `pick` must not be held to the outer `pick`'s type.
+	if !interp.topLevelFuncs[fn] {
+		return result
+	}
+	ft, ok := interp.typeInfo.FuncTypes[fn.Name]
+	if !ok || !nativeSig(ft) {
+		return result
+	}
+	var f *meowrt.Furball
+	switch types.Unwrap(ft.Return).(type) {
+	case types.IntType:
+		_, f = meowrt.TryAsInt(result)
+	case types.ByteType:
+		_, f = meowrt.TryAsByte(result)
+	case types.FloatType:
+		_, f = meowrt.TryAsFloat(result)
+	case types.StringType:
+		_, f = meowrt.TryAsString(result)
+	case types.BoolType:
+		_, f = meowrt.TryAsBool(result)
+	}
+	if f != nil {
+		return f
+	}
+	return result
+}
+
+func nativeSig(ft types.FuncType) bool {
+	native := func(t types.Type) bool {
+		switch types.Unwrap(t).(type) {
+		case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType:
+			return true
+		}
+		return false
+	}
+	if !native(ft.Return) {
+		return false
+	}
+	for _, p := range ft.Params {
+		if !native(p) {
+			return false
+		}
+	}
+	return true
 }
 
 func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
@@ -831,6 +915,9 @@ func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) m
 		}()
 		for i, stmt := range stmts {
 			if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
+				if pos := exprStmt.Pos(); pos.Line != 0 {
+					meowrt.Here(pos.String())
+				}
 				result = interp.evalExpr(exprStmt.Expr, env)
 				return
 			}
@@ -1035,12 +1122,7 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 		patternVal := interp.evalExpr(p.Value, env)
 		return meowrt.MatchValue(subject, patternVal)
 	case *ast.RangePattern:
-		lowLit, lowOk := p.Low.(*ast.IntLit)
-		highLit, highOk := p.High.(*ast.IntLit)
-		if !lowOk || !highOk {
-			return false
-		}
-		return meowrt.MatchRange(subject, lowLit.Value, highLit.Value)
+		return meowrt.MatchRangeValue(subject, interp.evalExpr(p.Low, env), interp.evalExpr(p.High, env))
 	default:
 		return false
 	}

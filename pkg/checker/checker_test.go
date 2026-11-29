@@ -8,6 +8,7 @@ import (
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 )
 
@@ -1682,5 +1683,12 @@ nyan upper = paw(s) { bring s + "!" }
 		if info.BuiltinRefs[id] {
 			t.Errorf("expected the later top-level binding to shadow the builtin, but it was recorded as reaching upper")
 		}
+	}
+}
+
+func TestTypeErrorUsesPositionPrefix(t *testing.T) {
+	e := &checker.TypeError{Pos: token.Position{Line: 3, Column: 7}, Message: "boom"}
+	if got, want := e.Error(), e.Pos.String()+": Hiss! boom, nya~"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }

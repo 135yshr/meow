@@ -2,6 +2,7 @@ package meowrt
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -103,7 +104,7 @@ func Call(fn Value, args ...Value) Value {
 
 // Len returns the length of a string or list.
 func Len(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	switch v := v.(type) {
@@ -120,13 +121,18 @@ func Len(v Value) Value {
 
 // ToInt converts a value to an integer.
 func ToInt(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	switch v := v.(type) {
 	case *Int:
 		return v
 	case *Float:
+		// Converting NaN, an infinity or an out-of-range float to int64 is
+		// implementation-defined in Go; refuse instead of returning garbage.
+		if math.IsNaN(v.Val) || math.IsInf(v.Val, 0) || v.Val >= 9223372036854775808.0 || v.Val < -9223372036854775808.0 {
+			return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to Int, nya~", v.String())}
+		}
 		return NewInt(int64(v.Val))
 	case *Bool:
 		if v.Val {
@@ -149,7 +155,7 @@ func ToInt(v Value) Value {
 
 // ToFloat converts a value to a float.
 func ToFloat(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	switch v := v.(type) {
@@ -170,7 +176,7 @@ func ToFloat(v Value) Value {
 
 // ToString converts a value to a string.
 func ToString(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	// A list of Byte values is what to_bytes produces, and Byte is not produced
@@ -203,7 +209,7 @@ func bytesToString(l *List) (string, bool) {
 
 // ToBytes converts a string value to a list of Byte values.
 func ToBytes(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	s, ok := v.(*String)
@@ -220,7 +226,7 @@ func ToBytes(v Value) Value {
 
 // ToRunes converts a string value to a list of single-character strings.
 func ToRunes(v Value) Value {
-	if f, ok := v.(*Furball); ok {
+	if f, ok := AsFurball(v); ok {
 		return f
 	}
 	s, ok := v.(*String)

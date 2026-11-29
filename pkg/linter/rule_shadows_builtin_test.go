@@ -149,3 +149,18 @@ nya(sort(1, 2))`), "shadows-builtin")
 		t.Errorf("says %q, want it to name the function", got)
 	}
 }
+
+// The warning points at the identifier that takes the name, not at the start
+// of the statement that declares it.
+func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
+	diags := only(lint(t, "meow shadow(len int) int {\n  yeet len\n}\npurr head (1..2) {\n  nya(head)\n}\nnya(shadow(1))"), "shadows-builtin")
+	if len(diags) < 2 {
+		t.Fatalf("expected two diagnostics, got %v", diags)
+	}
+	if p := diags[0].Pos; p.Line != 1 || p.Column != 13 {
+		t.Errorf("parameter reported at %d:%d, want 1:13", p.Line, p.Column)
+	}
+	if p := diags[1].Pos; p.Line != 4 || p.Column != 6 {
+		t.Errorf("loop variable reported at %d:%d, want 4:6", p.Line, p.Column)
+	}
+}

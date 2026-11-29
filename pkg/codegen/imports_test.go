@@ -50,3 +50,18 @@ nya("meow_env.")`)
 		t.Error("imported env because its generated alias appeared inside a string literal")
 	}
 }
+
+// A `nab go` nothing calls is still imported, for its init alone, the way Go's
+// `import _` does: a SQL driver or an image format is named for nothing else.
+func TestUnusedNabGoIsImportedForSideEffects(t *testing.T) {
+	out := generate(t, `nab go "image/png"
+nab go "strings"
+nya(strings.to_upper("a"))`)
+
+	if !strings.Contains(out, `import _ "image/png"`) {
+		t.Errorf("dropped image/png, which is named for its side effects:\n%s", out)
+	}
+	if !strings.Contains(out, `import go_strings "strings"`) {
+		t.Errorf("dropped strings, which the program calls:\n%s", out)
+	}
+}

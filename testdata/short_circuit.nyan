@@ -1,0 +1,8 @@
+meow boom() bool {
+  nya("evaluated")
+  bring yarn
+}
+nya(hairball && boom())
+nya(yarn || boom())
+nya(yarn && boom())
+nya(hairball || boom())

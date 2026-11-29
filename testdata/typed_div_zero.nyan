@@ -1,0 +1,15 @@
+# Typed division and modulo by zero raise the same Hiss! as the boxed path.
+meow divt(a int, b int) int {
+  bring a / b
+}
+meow modt(a int, b int) int {
+  bring a % b
+}
+meow divf(a float, b float) float {
+  bring a / b
+}
+nya(divt(7, 2), modt(7, 2), divf(1.0, 4.0))
+nya(gag(paw() { divt(1, 0) }))
+nya(gag(paw() { modt(1, 0) }))
+nya(gag(paw() { divf(1.0, 0.0) }))
+nya(divt(1, 0) ~> "caught")

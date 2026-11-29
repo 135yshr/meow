@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/format"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime/debug"
 	"sort"
@@ -21,6 +23,7 @@ import (
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/token"
 )
 
 // Compiler orchestrates the compilation pipeline.
@@ -201,8 +204,13 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	c.logger.Debug("building", "output", absOutput)
 	cmd := exec.Command("go", "build", "-o", absOutput, ".")
 	cmd.Dir = tmpDir
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	var buildOut bytes.Buffer
+	cmd.Stderr = &buildOut
+	err = cmd.Run()
+	if buildOut.Len() > 0 {
+		fmt.Fprint(os.Stderr, explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath)))
+	}
+	if err != nil {
 		return fmt.Errorf("Hiss! go build failed, nya~: %w", err)
 	}
 
@@ -224,6 +232,13 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 	defer os.Remove(tmpBin.Name())
 
 	if err := c.Build(nyanPath, tmpBin.Name()); err != nil {
+		// A build that fails because `go` exited non-zero is still a failure to
+		// build. Handed up as it came, it would be taken for the program's own
+		// exit status, which the caller passes through without a word.
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return errors.New(err.Error())
+		}
 		return err
 	}
 
@@ -236,25 +251,57 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 
 // CompileTestToGo compiles a .nyan file to Go source in test mode.
 func (c *Compiler) CompileTestToGo(source, filename string) (string, error) {
+	return c.compileTestFiles(nil, sourceFile{name: filename, text: source})
+}
+
+// sourceFile is one .nyan source together with the name its positions carry.
+type sourceFile struct {
+	name string
+	text string
+}
+
+// compileTestFiles compiles a test file, optionally preceded by the companion
+// source it tests. Each file is lexed and parsed on its own, so every position
+// (compile errors, runtime locations, coverage blocks) names the file and line
+// it really came from; only the parsed statements are joined, companion first.
+func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (string, error) {
+	files := []sourceFile{test}
+	if companion != nil {
+		files = []sourceFile{*companion, test}
+	}
+
 	// First pass: extract catwalk output expectations from comments.
-	c.logger.Debug("extracting catwalk outputs", "file", filename)
-	l1 := lexer.New(source, filename)
-	catwalkOutputs := codegen.ExtractCatwalkOutputs(l1.Tokens())
+	c.logger.Debug("extracting catwalk outputs", "file", test.name)
+	catwalkOutputs := codegen.CatwalkOutput{}
+	for _, f := range files {
+		for name, out := range codegen.ExtractCatwalkOutputs(lexer.New(f.text, f.name).Tokens()) {
+			catwalkOutputs[name] = out
+		}
+	}
 
 	// Second pass: normal lex + parse.
-	c.logger.Debug("lexing", "file", filename)
-	l := lexer.New(source, filename)
+	prog := &ast.Program{}
+	for _, f := range files {
+		c.logger.Debug("lexing", "file", f.name)
+		l := lexer.New(f.text, f.name)
 
-	c.logger.Debug("parsing", "file", filename)
-	p := parser.New(l.Tokens())
-	prog, errs := p.Parse()
-	if len(errs) > 0 {
-		var msgs []string
-		for _, e := range errs {
-			msgs = append(msgs, e.Error())
+		c.logger.Debug("parsing", "file", f.name)
+		p := parser.New(l.Tokens())
+		part, errs := p.Parse()
+		if len(errs) > 0 {
+			var msgs []string
+			for _, e := range errs {
+				msgs = append(msgs, e.Error())
+			}
+			return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
 		}
-		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
+		stmts := part.Stmts
+		if len(prog.Stmts) > 0 {
+			stmts = dropRepeatedTypeDecls(prog.Stmts, stmts)
+		}
+		prog.Stmts = append(prog.Stmts, stmts...)
 	}
+	filename := test.name
 
 	c.logger.Debug("type checking", "file", filename)
 	ch := checker.New()
@@ -277,9 +324,9 @@ func (c *Compiler) CompileTestToGo(source, filename string) (string, error) {
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
 	}
-	if len(catwalkOutputs) > 0 {
-		gen.SetCatwalkOutput(catwalkOutputs)
-	}
+	// Always set, even when empty: a catwalk_ function with no # Output: block
+	// is an error, and the generator can only tell if it knows the (empty) set.
+	gen.SetCatwalkOutput(catwalkOutputs)
 	raw, err := gen.GenerateTest(prog)
 	if err != nil {
 		return "", err
@@ -300,18 +347,18 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", nyanPath, err)
 	}
 
-	combined := string(source)
+	var companion *sourceFile
 	if companionPath := companionSourcePath(nyanPath); companionPath != "" {
 		companionData, err := os.ReadFile(companionPath)
 		if err == nil {
 			c.logger.Debug("including companion source", "file", companionPath)
-			combined = string(companionData) + "\n" + combined
+			companion = &sourceFile{name: filepath.Base(companionPath), text: string(companionData)}
 		} else if !os.IsNotExist(err) {
 			return fmt.Errorf("Hiss! Cannot read companion %s, nya~: %w", companionPath, err)
 		}
 	}
 
-	goCode, err := c.CompileTestToGo(combined, filepath.Base(nyanPath))
+	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)})
 	if err != nil {
 		return err
 	}
@@ -474,7 +521,11 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	for _, name := range fuzzNames {
 		c.logger.Debug("running fuzz", "target", name, "fuzztime", fuzzTime)
 		fmt.Fprintf(os.Stdout, "  --- %s ---\n", name)
-		cmd := exec.Command("go", "test", fmt.Sprintf("-fuzz=^%s$", regexp.QuoteMeta(name)), fmt.Sprintf("-fuzztime=%s", fuzzTime))
+		cmd := exec.Command("go", "test",
+			// -run keeps the other targets' seed corpora out of this run: without
+			// it a failing seed of FuzzB is reported as FuzzA's failure.
+			fmt.Sprintf("-run=^%s$", regexp.QuoteMeta(name)),
+			fmt.Sprintf("-fuzz=^%s$", regexp.QuoteMeta(name)), fmt.Sprintf("-fuzztime=%s", fuzzTime))
 		cmd.Dir = tmpDir
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
@@ -702,7 +753,12 @@ func runtimeRequirement() (string, bool) {
 		return v, true
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
-		if v, ok := asModuleVersion(bi.Main.Version); ok {
+		// A build made from a checkout is stamped with a version derived from the
+		// commit, which the proxy knows nothing of unless that commit was pushed,
+		// and with +dirty when the tree was modified. Requiring one fails the
+		// build of every program, so such a binary leaves the requirement to be
+		// resolved, as one with no version at all does.
+		if v, ok := asModuleVersion(bi.Main.Version); ok && !isDevelopmentVersion(v) {
 			return v, true
 		}
 		for _, dep := range bi.Deps {
@@ -733,6 +789,16 @@ func asModuleVersion(v string) (string, bool) {
 		return "", false
 	}
 	return v, true
+}
+
+// pseudoVersion matches a version Go derives from a commit, such as
+// v0.0.0-20261123001255-2fa51f44a78d.
+var pseudoVersion = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}(\+|$)`)
+
+// isDevelopmentVersion reports whether a version names a working copy rather
+// than a release: one derived from a commit, or one with local modifications.
+func isDevelopmentVersion(v string) bool {
+	return strings.Contains(v, "+dirty") || pseudoVersion.MatchString(v)
 }
 
 var semverLike = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.\-]+)?(\+[0-9A-Za-z.\-]+)?$`)
@@ -848,4 +914,77 @@ func modulePath(content string) string {
 		}
 	}
 	return ""
+}
+
+// dropRepeatedTypeDecls removes from a test file the type declarations
+// (kitty, breed, collar, pose) that its companion already made exactly as
+// written. A test file often restates the types it exercises; a declaration
+// that differs is kept, so the checker reports the clash.
+func dropRepeatedTypeDecls(earlier, stmts []ast.Stmt) []ast.Stmt {
+	seen := map[string]string{}
+	for _, st := range earlier {
+		if name, shape, ok := typeDeclShape(st); ok {
+			seen[name] = shape
+		}
+	}
+	kept := stmts[:0:0]
+	for _, st := range stmts {
+		if name, shape, ok := typeDeclShape(st); ok && seen[name] == shape {
+			continue
+		}
+		kept = append(kept, st)
+	}
+	return kept
+}
+
+// typeDeclShape names a type declaration and renders it without positions, so
+// that two declarations written in different files can be compared.
+func typeDeclShape(st ast.Stmt) (name, shape string, ok bool) {
+	switch d := st.(type) {
+	case *ast.KittyStmt:
+		name = d.Name
+	case *ast.BreedStmt:
+		name = d.Name
+	case *ast.CollarStmt:
+		name = d.Name
+	case *ast.TrickStmt:
+		name = d.Name
+	default:
+		return "", "", false
+	}
+	var b strings.Builder
+	writeShape(&b, reflect.ValueOf(st))
+	return name, b.String(), true
+}
+
+// writeShape renders a value's contents, following pointers and interfaces and
+// leaving out token positions.
+func writeShape(b *strings.Builder, v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			b.WriteString("nil")
+			return
+		}
+		writeShape(b, v.Elem())
+	case reflect.Struct:
+		if v.Type() == reflect.TypeFor[token.Position]() {
+			return
+		}
+		b.WriteString(v.Type().String() + "{")
+		for i := range v.NumField() {
+			writeShape(b, v.Field(i))
+			b.WriteString(",")
+		}
+		b.WriteString("}")
+	case reflect.Slice:
+		b.WriteString("[")
+		for i := range v.Len() {
+			writeShape(b, v.Index(i))
+			b.WriteString(",")
+		}
+		b.WriteString("]")
+	default:
+		fmt.Fprintf(b, "%v", v)
+	}
 }

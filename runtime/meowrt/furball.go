@@ -32,7 +32,7 @@ func AsFurball(v Value) (*Furball, bool) {
 func Recover(left, fallback Value) Value {
 	if f, ok := left.(*Furball); ok {
 		if fn, fok := fallback.(*Func); fok {
-			return fn.Call(f)
+			return callWithArity("~>", fn, f)
 		}
 		return fallback
 	}

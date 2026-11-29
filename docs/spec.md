@@ -49,6 +49,8 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "bolt"   | "slink" .
 ```
 
+`flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
 ### Type Keywords
 
 The following 7 identifiers are reserved as type keywords:
@@ -241,7 +243,8 @@ UnaryExpr = ( "-" | "!" ) Expr .
 ```
 
 - `-` negates an `int` or `float`.
-- `!` inverts truthiness.
+- `!` inverts truthiness (see [Truthiness](#truthiness)); it accepts an operand
+  of any type.
 
 ### Binary Expressions
 
@@ -266,7 +269,7 @@ nyan token = env.hunt("API_TOKEN")
 sniff (token == catnap) { hiss("API_TOKEN is not set") }
 
 nyan m = {"a": "A"}
-nya(m["missing"] == catnap)   # => yarn
+nya(m["missing"] == catnap)   # => true
 ```
 
 The second is `collar`: any two collars may be compared, even when they are
@@ -279,8 +282,8 @@ their underlying values; two of different names are never equal.
 collar Temperature = int
 collar Humidity = int
 
-nya(Temperature(72) == Temperature(72))   # => yarn
-nya(Temperature(72) == Humidity(72))      # => hairball
+nya(Temperature(72) == Temperature(72))   # => true
+nya(Temperature(72) == Humidity(72))      # => false
 ```
 
 Two different `kitty` types are not excepted: comparing them is an error, as
@@ -295,6 +298,13 @@ CallExpr = Expr "(" [ Expr { "," Expr } ] ")" .
 ```
 
 Calls a function, lambda, or built-in. Also used to construct `kitty` instances by calling the type name.
+
+Recursion depth: a compiled program recurses as deep as Go's stack allows. The
+interpreter behind the playground bounds it instead of crashing: a call nested
+deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
+deep), nya~`, a Furball that `~>` or `gag` can catch like any other. The limit
+is 250000 calls for the interpreter by default and 10000 in the playground, so
+a deeply recursive program can succeed when compiled and fail there.
 
 ### Lambda Expression
 
@@ -327,7 +337,7 @@ paw(w, h) {
 IndexExpr = Expr "[" Expr "]" .
 ```
 
-Accesses a list element by zero-based index.
+Accesses a list element by zero-based index, or the value stored under a key of a `basket`. A basket key that is not present gives `catnap`.
 
 ### Member Expression
 
@@ -438,12 +448,25 @@ risky() ~> paw(err) { handle(err) }  # handler function
 MatchExpr = "peek" "(" Expr ")" "{" { MatchArm } "}" .
 MatchArm  = Pattern "=>" Expr [ "," ] .
 Pattern   = LitPattern | RangePattern | WildcardPattern .
-LitPattern      = Expr .
-RangePattern    = Expr ".." Expr .
+LitPattern      = PrimaryExpr .   (* literal, name, "-" number, "(" Expr ")", plus member / call / subscript suffixes *)
+RangePattern    = PrimaryExpr ".." PrimaryExpr .
 WildcardPattern = "_" .
 ```
 
 Evaluates the subject and tests it against each pattern in order. Returns the body of the first matching arm.
+If no arm matches, the result is `catnap`; in a function whose declared return
+type is a native type (`int`, `float`, `string`, `bool`, `byte`) that is a
+runtime type failure like any other mismatched return, in the compiled program
+and in the playground alike. Put a `_` arm last to be sure of a value.
+
+A pattern is a *primary* expression: a literal, a name, a `-` followed by a
+number, a parenthesised expression, or one of these followed by a member
+access, call or subscript. It is not an arbitrary binary expression — write
+`(k * 2) => ...` rather than `k * 2 => ...`. A name in a pattern is not a
+binding: it is compared by value against the subject. The two bounds of a range
+pattern (`lo..hi`, inclusive) are evaluated when the `peek` runs, so they may be
+negative numbers or variables; a bound or subject that is not a number never
+matches. `_` as a whole pattern is the wildcard and matches anything.
 
 ```meow
 peek(n) {
@@ -606,8 +629,9 @@ meow outer(x int) int {
 
 #### Pure Functions (trill)
 
-Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `whiff`,
-`track`, `shred`, `tangle`, `nibble`). Calling `nya`, `hiss`, `gag`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
+Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `upper`,
+`lower`, `trim`, `replace`, `pad`, `sort`, `reverse`, `round`, `whiff`, `track`, `shred`,
+`tangle`, `nibble`). Calling `nya`, `hiss`, `gag`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
 
 ```meow
 trill meow add(a int, b int) int {
@@ -648,6 +672,9 @@ IfStmt = "sniff" "(" Expr ")" Block [ "scratch" ( IfStmt | Block ) ] .
 ```
 
 Evaluates the condition. If truthy, executes the body. Optional `scratch` provides else/else-if branches.
+When the checker can tell what type the condition has, it must be `bool`
+(`sniff (5)` is rejected with `Condition must be bool`); a condition whose type
+is not known until the program runs is tested by [Truthiness](#truthiness).
 
 ```meow
 sniff (x > 0) {
@@ -810,6 +837,12 @@ itself rather than as what it read as is also what keeps what the reading does
 not say: a `time.Time` goes to the next call down to the nanosecond, not down to
 the second its text gives.
 
+A method is found by the spelling Go gives it, or by one differing only in its
+capitals when that names exactly one method — `request_uri` reaches
+`RequestURI`. A method that wants a pointer can be called on a record held by
+value, as Go allows on a variable: it is called on a copy, and the value the
+program holds is left as it was.
+
 Only what was read remembers. A basket a program wrote itself remembers nothing
 and is built into the record as before, and a value that is all there — a plain
 string, a plain number — remembers nothing either, since there is nothing more
@@ -821,6 +854,26 @@ it, or by a method called on it — so after such a call the two say different
 things: the Go value has moved on and the basket still holds what was read. The
 basket is not wrong when that happens; it is what was there to read at the time,
 which is the only thing an unchanging value can be.
+
+Some things are held where they would otherwise be read wrongly:
+
+- A whole number past what an `Int` can say — a `uint64` above 9223372036854775807,
+  as `hash/fnv` and `strconv.ParseUint` give — is held, and shows as
+  `<uint64 18446744073709551615>`. It goes back into a call asking for a
+  `uint64` exactly as it came, and nothing else can be done with it, which is
+  better than a number that has quietly turned negative.
+- A record with no field to read and methods to call — a `decimal.Decimal`, a
+  `netip.Addr` — is held, and shows as what it says of itself. Read, it would
+  have been an empty basket, equal to every other.
+- A record met a second time while it is being read is held rather than read
+  again, and nothing is read more than 64 levels down. Go values point back at
+  themselves — a node and its parent, a syntax tree — and reading them without
+  an end would be the end of the program. What is held is still the Go value, so
+  it can be called on and handed on.
+- A pointer to a plain number or text is read as that number or text, and
+  remembers the pointer. Handed back to a call it is the pointer, so it sees
+  what is there now; `.deref()` reads it again. `flag.String` is used by
+  keeping what it gave, calling `Parse`, then `name.deref()`.
 
 A method with nothing of its own to say gives back a fresh reading of what it
 was called on, so the doing has somewhere to show. Go writes a great many such
@@ -854,8 +907,11 @@ nab go "github.com/aws/aws-sdk-go-v2/aws/arn@v1.32.0"
 ```
 
 A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets the
-plain Go value behind the Meow one, a litter arriving as a slice and a basket as
-a map. An interface with methods is another matter: only something held from Go
+plain Go value behind the Meow one: what was read out of Go arrives as the Go
+value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
+and `x509` is given a real key), and what a program wrote itself arrives as a
+plain one, a litter as a slice and a basket as a map. A litter of bytes —
+`to_bytes` makes one — arrives as a `[]byte`. An interface with methods is another matter: only something held from Go
 can satisfy one.
 
 ```meow
@@ -865,6 +921,20 @@ nab go "encoding/json" tag j
 nya(fmt.sprintf("%s has %d", "nyan", 4))
 nya(to_string(j.marshal({"name": "nyan"})))   # => {"name":"nyan"}
 ```
+
+A package named and never called is still imported, for what its `init` does,
+as Go's `import _` does — a SQL driver or an image format is named for nothing
+else:
+
+```meow
+nab go "image/png"        # registers the format; nothing here calls it
+```
+
+A function that takes a context is given one that lasts thirty seconds from the
+call, and that does not end when the call returns, so what comes back holding it
+— `exec.CommandContext`, a request — can be used after. Field names that end in
+a plural after capitals keep it with the word: `URIs` is `uris`, `RootCAs` is
+`root_cas`.
 
 Generics, channels, and functions taking functions are not reached this way. A
 Go package is also out of reach in the playground, which has no Go toolchain —
@@ -921,6 +991,20 @@ pose Showable {
 ```
 
 A `pose` is a compile-time construct used for structural type checking. It does not generate runtime code.
+
+A pose name is a type, and may annotate a parameter, a return type or a binding.
+A `kitty` or `collar` is accepted where a pose is expected when its `groom`
+blocks give it every method the pose declares, with the same parameter and
+return types; otherwise the program is rejected (`Cat does not satisfy Showable:
+missing method show`). A method called on a value typed as a pose is looked up
+in the pose.
+
+```meow
+meow display(s Showable) string {
+    bring s.show()
+}
+nya(display(Cat("tama", 2)))
+```
 
 ### Groom Statement
 
@@ -1007,18 +1091,22 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `to_int` | `to_int(v)` → int | Convert float, bool, or int to int |
+| `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int (a string must hold a whole number) |
 | `to_float` | `to_float(v)` → float | Convert int to float |
 | `to_string` | `to_string(v)` → string | Convert any value to its string representation |
+| `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of byte values |
+| `to_runes` | `to_runes(s)` → list | List of the one-character strings in a string |
 
 ### Collections
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `len` | `len(v)` → int | Length of string or list |
-| `head` | `head(list)` → value | First element of a list |
-| `tail` | `tail(list)` → list | All elements except the first |
+| `len` | `len(v)` → int | Length of a string, list, or basket |
+| `head` | `head(list)` → value | First element of a list, or `catnap` when the list is empty |
+| `tail` | `tail(list)` → list | All elements except the first (`[]` when there are none) |
 | `append` | `append(list, value)` → list | New list with value appended |
+| `sort` | `sort(list)` → list | Elements in ascending order; a Furball when they are not all one comparable kind |
+| `reverse` | `reverse(list)` → list | Elements in the opposite order |
 
 ### Functional Operations
 
@@ -1028,11 +1116,41 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy |
 | `curl` | `curl(list, init, fn)` → value | Reduce: fold list with accumulator |
 
+### Strings
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `upper` | `upper(s)` → string | Upper-case letters |
+| `lower` | `lower(s)` → string | Lower-case letters |
+| `trim` | `trim(s)` → string | Remove leading and trailing whitespace |
+| `replace` | `replace(s, old, new)` → string | Replace every `old` with `new` |
+| `pad` | `pad(s, width)` → string | Pad with spaces to `width` characters: on the right if positive, on the left if negative |
+| `whiff` | `whiff(s, sub)` → bool | Report whether `s` contains `sub` |
+| `track` | `track(s, sub)` → int | Character offset of the first `sub` in `s`, or `-1` |
+| `shred` | `shred(s, sep)` → list | Split `s` on `sep` into a list of strings |
+| `tangle` | `tangle(list, sep)` → string | Join a list of strings with `sep` |
+| `nibble` | `nibble(s, start, end)` → string | Substring between two character positions |
+
+### Math
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `round` | `round(x, places)` → int or float | Round (an int comes back unchanged) to `places` decimal places (0 to 15), half away from zero |
+
+### Testing
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
+| `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
+| `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
+| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` function's corpus under `meow test -fuzz`; does nothing elsewhere |
+
 ## Error Model
 
 Errors in Meow use a panic/recover model:
 
-1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions.
+1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions; `hiss` adds no suffix, so its message appears exactly as the program wrote it.
 
 2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string.
 
@@ -1072,7 +1190,16 @@ func main() {
 
 ## Truthiness
 
-All values have a truthiness used by `sniff` conditions and logical operators:
+All values have a truthiness, used by `!` and, whenever the value's type is
+only known at run time (an unannotated lambda parameter, say), by `sniff` and
+`purr` conditions and the logical operators `&&` and `||`. Where the checker
+*can* tell that a condition or a logical operand is not a `bool` — `sniff (5)`, `1 && 2`,
+`purr ("")` — the program is rejected with an error, so write the comparison
+out (`n != 0`, `len(s) > 0`). Declaring the rule this way keeps the compiler's
+static checks; the dynamic case follows the table, which is why the same
+expression can be accepted in an unannotated lambda and rejected where its type
+is known.
+The table below is the truthiness applied to dynamic values:
 
 | Value | Truthy? |
 |-------|---------|

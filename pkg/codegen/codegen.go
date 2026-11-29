@@ -103,7 +103,7 @@ func (g *Generator) hoistNestedFuncs(body []ast.Stmt) string {
 		// nil dereference. _ = name because Go rejects a variable that is only
 		// ever assigned, and a nested function nothing calls is still valid.
 		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewFurball(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
-			fn.Name, fn.Name, fn.Name)
+			goIdent(fn.Name), fn.Name, goIdent(fn.Name))
 	}
 	return b.String()
 }
@@ -122,7 +122,7 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s = meow.NewFuncWithArity(%q, %d, func(args ...meow.Value) meow.Value {\n\t%s\n",
-		fn.Name, fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
+		goIdent(fn.Name), fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -185,6 +185,7 @@ func (g *Generator) enterBoxedScope(names ...string) func() {
 }
 
 type coverBlock struct {
+	file                                          string
 	startLine, startCol, endLine, endCol, numStmt int
 }
 
@@ -297,6 +298,9 @@ func (g *Generator) EnableCoverage(filename string) {
 
 // Generate produces Go source code from a Program AST.
 func (g *Generator) Generate(prog *ast.Program) (string, error) {
+	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
@@ -361,6 +365,9 @@ func isGeneratedName(name string) bool {
 // It auto-imports the testing package and wraps test_ functions with Run/Report
 // and catwalk_ functions with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
+	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
@@ -424,9 +431,7 @@ func (g *Generator) emitTest() string {
 	for _, name := range g.usedImports(g.testWrapperImports()...) {
 		fmt.Fprintf(&b, "import meow_%s \"%s\"\n", name, g.imports[name])
 	}
-	for _, name := range g.usedGoImports() {
-		fmt.Fprintf(&b, "import go_%s \"%s\"\n", name, g.goImports[name])
-	}
+	g.writeGoImports(&b)
 	b.WriteString("\n")
 
 	if len(g.mutations) > 0 {
@@ -446,7 +451,7 @@ func (g *Generator) emitTest() string {
 		if g.coverEnabled {
 			for i, cb := range g.coverBlocks {
 				fmt.Fprintf(&b, "\tmeow_coverage.Register(%q, %d, %d, %d, %d, %d) // block %d\n",
-					g.coverFilename, cb.startLine, cb.startCol, cb.endLine, cb.endCol, cb.numStmt, i)
+					cb.file, cb.startLine, cb.startCol, cb.endLine, cb.endCol, cb.numStmt, i)
 			}
 		}
 		b.WriteString("}\n\n")
@@ -602,7 +607,7 @@ func (g *Generator) genGlobalDecls() string {
 		// name never gets this far — the checker refuses it (#161).
 		fmt.Fprintf(&b,
 			"var %s meow.Value = meow.NewFurball(\"Hiss! %s is used before it is bound, nya~\")\n",
-			name, name)
+			goIdent(name), name)
 	}
 	b.WriteString("\n")
 	return b.String()
@@ -622,9 +627,7 @@ func (g *Generator) emit() string {
 	for _, name := range g.usedImports() {
 		fmt.Fprintf(&b, "import meow_%s \"%s\"\n", name, g.imports[name])
 	}
-	for _, name := range g.usedGoImports() {
-		fmt.Fprintf(&b, "import go_%s \"%s\"\n", name, g.goImports[name])
-	}
+	g.writeGoImports(&b)
 	b.WriteString("\n")
 
 	if len(g.mutations) > 0 {
@@ -688,12 +691,12 @@ func (g *Generator) genFuncDecl(fn *ast.FuncStmt) string {
 	params := make([]string, len(fn.Params))
 	names := make([]string, len(fn.Params))
 	for i, p := range fn.Params {
-		params[i] = p.Name + " meow.Value"
+		params[i] = goIdent(p.Name) + " meow.Value"
 		names[i] = p.Name
 	}
 	defer g.enterBoxedScope(names...)()
 	defer g.enterNestedScope()()
-	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", fn.Name, strings.Join(params, ", "))
+	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", goIdent(fn.Name), strings.Join(params, ", "))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -729,10 +732,10 @@ func (g *Generator) genTypedFuncDecl(fn *ast.FuncStmt) string {
 	var b strings.Builder
 	params := make([]string, len(fn.Params))
 	for i, p := range fn.Params {
-		params[i] = p.Name + " " + goTypeString(ft.Params[i])
+		params[i] = goIdent(p.Name) + " " + goTypeString(ft.Params[i])
 		g.bindNativeVar(p.Name, ft.Params[i])
 	}
-	fmt.Fprintf(&b, "func %s(%s) %s {\n", fn.Name, strings.Join(params, ", "), goTypeString(ft.Return))
+	fmt.Fprintf(&b, "func %s(%s) %s {\n", goIdent(fn.Name), strings.Join(params, ", "), goTypeString(ft.Return))
 	b.WriteString(g.callerPrologue())
 	b.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
@@ -764,6 +767,11 @@ func goTypeString(t types.Type) string {
 }
 
 func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
+	switch stmt.(type) {
+	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt, *ast.RangeStmt, *ast.WhileStmt:
+		// Anything else goes through genStmt, which records its own coverage.
+		return g.coverHit(stmt) + g.located(stmt, g.genTypedStmtInner(stmt))
+	}
 	return g.located(stmt, g.genTypedStmtInner(stmt))
 }
 
@@ -791,11 +799,11 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
-		code := fmt.Sprintf("var %s %s = %s", s.Name, goTypeString(t), g.genTypedExpr(s.Value))
+		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), g.genTypedExpr(s.Value))
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
-	code := fmt.Sprintf("var %s meow.Value = %s", s.Name, g.genExpr(s.Value))
+	code := fmt.Sprintf("var %s meow.Value = %s", goIdent(s.Name), g.genExpr(s.Value))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }
@@ -891,7 +899,7 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 	g.bindNativeVar(s.Var, types.IntType{})
 	if startCode != "" && endType != nil && !types.IsAny(endType) {
 		fmt.Fprintf(&b, "for %s := %s; %s %s %s; %s++ {\n",
-			s.Var, startCode, s.Var, cmp, g.genTypedExpr(s.End), s.Var)
+			goIdent(s.Var), startCode, goIdent(s.Var), cmp, g.genTypedExpr(s.End), goIdent(s.Var))
 	} else {
 		startExpr := "meow.NewInt(0)"
 		if s.Start != nil {
@@ -899,8 +907,8 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 		}
 		fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
 			startExpr, cmp, g.boxValue(s.End))
-		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", s.Var)
-		fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", goIdent(s.Var))
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	}
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	b.WriteString("}")
@@ -943,9 +951,9 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	case *ast.Ident:
 		// Wanted as a native Go value, but stored boxed — unwrap it.
 		if g.heldAsValue(e.Name) && isNativeType(t) {
-			return unboxToNative(e.Name, t)
+			return unboxToNative(goIdent(e.Name), t)
 		}
-		return e.Name
+		return goIdent(e.Name)
 	case *ast.UnaryExpr:
 		return g.genTypedUnary(e)
 	case *ast.BinaryExpr:
@@ -1004,7 +1012,7 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	var b strings.Builder
 	subject := g.boxValue(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n", subject))
+	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
@@ -1119,7 +1127,17 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			return fmt.Sprintf("meow.%s(%s, %s).IsTruthy()", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
-	left, right, native := g.genTypedOperands(e)
+	// Go's own / and % would panic with a bare runtime error on a zero
+	// divisor (or quietly give +Inf for floats), where every boxed path says
+	// "Division by zero". Unless the divisor is a nonzero literal, ask the
+	// runtime operator and unbox its answer. That is decided before any operand
+	// is rendered, so nothing is generated twice (a lambda operand's coverage
+	// blocks would otherwise be counted once more, never run).
+	var left, right string
+	native := false
+	if (e.Op != token.SLASH && e.Op != token.PERCENT) || nonZeroLiteral(e.Right) {
+		left, right, native = g.genTypedOperands(e)
+	}
 	if !native {
 		// Neither side names a Go type. The boxed operators still know what to
 		// do, so use them and unbox once for whatever the result feeds into.
@@ -1158,6 +1176,17 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 		return fmt.Sprintf("(%s || %s)", left, right)
 	}
 	return g.genBinary(e)
+}
+
+// nonZeroLiteral reports whether e is a numeric literal that is not zero.
+func nonZeroLiteral(e ast.Expr) bool {
+	switch l := e.(type) {
+	case *ast.IntLit:
+		return l.Value != 0
+	case *ast.FloatLit:
+		return l.Value != 0
+	}
+	return false
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
@@ -1314,7 +1343,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			for i, a := range e.Args {
 				args[i] = g.genTypedExpr(a)
 			}
-			return fmt.Sprintf("%s(%s)", ident.Name, strings.Join(args, ", "))
+			return fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(args, ", "))
 		}
 	}
 
@@ -1339,7 +1368,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 	// element is a meow.Value even where the checker knows its element type, so
 	// boxing on the type alone would wrap it a second time.
 	if ident, ok := expr.(*ast.Ident); ok && g.heldAsValue(ident.Name) {
-		return ident.Name
+		return goIdent(ident.Name)
 	}
 	t := g.getExprType(expr)
 	if t == nil || types.IsAny(t) {
@@ -1446,16 +1475,25 @@ func (g *Generator) blockAlwaysReturns(stmts []ast.Stmt) bool {
 }
 
 func (g *Generator) genStmt(stmt ast.Stmt) string {
-	code := g.located(stmt, g.genStmtInner(stmt))
+	return g.coverHit(stmt) + g.located(stmt, g.genStmtInner(stmt))
+}
+
+// coverHit registers stmt as a coverage block and returns the statement that
+// records its execution, or "" when coverage is off.
+func (g *Generator) coverHit(stmt ast.Stmt) string {
 	if !g.coverEnabled {
-		return code
+		return ""
 	}
 	pos := stmt.Pos()
 	endLine, endCol := g.estimateEndPos(stmt)
 	id := len(g.coverBlocks)
-	g.coverBlocks = append(g.coverBlocks, coverBlock{pos.Line, pos.Column, endLine, endCol, 1})
+	file := pos.File
+	if file == "" {
+		file = g.coverFilename
+	}
+	g.coverBlocks = append(g.coverBlocks, coverBlock{file, pos.Line, pos.Column, endLine, endCol, 1})
 	g.markPackageUsed("coverage")
-	return fmt.Sprintf("meow_coverage.Hit(%d)\n%s", id, code)
+	return fmt.Sprintf("meow_coverage.Hit(%d)\n", id)
 }
 
 func (g *Generator) genStmtInner(stmt ast.Stmt) string {
@@ -1473,7 +1511,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		}
 		code := fmt.Sprintf(
 			bind+"\n\tif __f, __ok := meow.AsFurball(%s); __ok { return __f }",
-			s.Name, g.genExpr(s.Value), s.Name)
+			goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		g.bindNativeVar(s.Name, nil)
 		return code
 	case *ast.ReturnStmt:
@@ -1617,17 +1655,23 @@ func (g *Generator) resolveGoImport(name string) (string, bool) {
 	return name, imported
 }
 
-// usedGoImports names the `nab go` packages a selector was actually emitted
-// for, so an import nothing calls is left out.
-func (g *Generator) usedGoImports() []string {
+// writeGoImports writes the `nab go` imports. One a selector was emitted for is
+// imported under its name; one nothing calls is imported for its side effects
+// alone, as Go's `import _` does, since a package's init may be the whole of
+// what it was named for (a SQL driver, an image format).
+func (g *Generator) writeGoImports(b *strings.Builder) {
 	names := make([]string, 0, len(g.goImports))
 	for name := range g.goImports {
-		if g.usedPackages[name] {
-			names = append(names, name)
-		}
+		names = append(names, name)
 	}
 	sort.Strings(names)
-	return names
+	for _, name := range names {
+		if g.usedPackages[name] {
+			fmt.Fprintf(b, "import go_%s \"%s\"\n", name, g.goImports[name])
+		} else {
+			fmt.Fprintf(b, "import _ \"%s\"\n", g.goImports[name])
+		}
+	}
 }
 
 func (g *Generator) genIf(s *ast.IfStmt) string {
@@ -1661,10 +1705,10 @@ func (g *Generator) genRange(s *ast.RangeStmt) string {
 	}
 	fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
 		startExpr, cmp, g.genExpr(s.End))
-	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", s.Var)
+	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", goIdent(s.Var))
 	// The body need not mention the loop variable, and Go rejects an unused
 	// one. The list form already guards this the same way.
-	fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	defer g.enterBoxedScope(s.Var)()
 	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
 	b.WriteString("}")
@@ -1726,14 +1770,14 @@ func (g *Generator) genElementRangeWith(
 		// `purr a, b (x)` binds a litter's index and element, or a basket's key
 		// and value.
 		fmt.Fprintf(&b, "for __a, __b := range meow.RangePair(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", s.IndexVar)
-		fmt.Fprintf(&b, "\t_ = %s\n", s.IndexVar)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", goIdent(s.IndexVar))
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.IndexVar))
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", goIdent(s.Var))
 	} else {
 		fmt.Fprintf(&b, "for __elem := range meow.RangeSolo(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", s.Var)
+		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", goIdent(s.Var))
 	}
-	fmt.Fprintf(&b, "\t_ = %s\n", s.Var)
+	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
 	// Both variables hold meow.Value, whatever the enclosing function does.
 	defer g.enterBoxedScope(s.Var, s.IndexVar)()
 	b.WriteString(g.genBlockStmts(s.Body, genStmt))
@@ -1817,7 +1861,7 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 // passing a `s string` parameter to a runtime helper, for instance.
 func (g *Generator) genIdent(e *ast.Ident) string {
 	if t, ok := g.nativeVars[e.Name]; ok {
-		return g.boxNative(e.Name, t)
+		return g.boxNative(goIdent(e.Name), t)
 	}
 	// A function named rather than called is the function itself. A top-level
 	// one is a plain Go function, which nothing taking a meow.Value can be
@@ -1835,7 +1879,7 @@ func (g *Generator) genIdent(e *ast.Ident) string {
 			return code
 		}
 	}
-	return e.Name
+	return goIdent(e.Name)
 }
 
 // namedFunc reports whether an identifier names a top-level meow function
@@ -1892,12 +1936,22 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	case token.GTE:
 		return fmt.Sprintf("meow.GreaterEqual(%s, %s)", l, r)
 	case token.AND:
-		return fmt.Sprintf("meow.And(%s, %s)", l, r)
+		return shortCircuit(l, r, "!__l.IsTruthy()")
 	case token.OR:
-		return fmt.Sprintf("meow.Or(%s, %s)", l, r)
+		return shortCircuit(l, r, "__l.IsTruthy()")
 	default:
 		return fmt.Sprintf("/* unsupported op: %v */", e.Op)
 	}
+}
+
+// shortCircuit builds a boxed && / || that evaluates the right operand only
+// when the left one does not already decide the result. A Furball on the left
+// always propagates, as meow.And / meow.Or do.
+func shortCircuit(l, r, stop string) string {
+	// The operands are arguments, not part of the body: the left is evaluated
+	// first, the right only when asked for, and neither is written inside a
+	// scope where a temporary of ours could shadow a name of the program's.
+	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if _, __f := meow.AsFurball(__l); __f || %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
@@ -2044,7 +2098,7 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 						nativeArgs[i] = unboxToNative(args[i], ft.Params[i])
 					}
 				}
-				call := fmt.Sprintf("%s(%s)", ident.Name, strings.Join(nativeArgs, ", "))
+				call := fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(nativeArgs, ", "))
 				return boxNativeCall(call, ft.Return)
 			}
 		} else {
@@ -2054,12 +2108,12 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 			// identifier absent from FuncTypes is a runtime value that requires
 			// meow.Call for dispatch.
 			if argStr != "" {
-				return fmt.Sprintf("meow.Call(%s, %s)", ident.Name, argStr)
+				return fmt.Sprintf("meow.Call(%s, %s)", goIdent(ident.Name), argStr)
 			}
-			return fmt.Sprintf("meow.Call(%s)", ident.Name)
+			return fmt.Sprintf("meow.Call(%s)", goIdent(ident.Name))
 		}
 	}
-	return fmt.Sprintf("%s(%s)", ident.Name, argStr)
+	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)
 }
 
 func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
@@ -2160,7 +2214,7 @@ func (g *Generator) genPartialCall(fnName string, ft types.FuncType, suppliedArg
 			callArgs = append(callArgs,
 				unboxToNative(fmt.Sprintf("args[%d]", i), ft.Params[len(suppliedArgs)+i]))
 		}
-		call := fmt.Sprintf("%s(%s)", fnName, strings.Join(callArgs, ", "))
+		call := fmt.Sprintf("%s(%s)", goIdent(fnName), strings.Join(callArgs, ", "))
 		boxed := boxNativeCall(call, ft.Return)
 
 		capture := strings.Join(captureLines, "\n\t")
@@ -2187,7 +2241,7 @@ func (g *Generator) genPartialCall(fnName string, ft types.FuncType, suppliedArg
 	for i := range remaining {
 		callArgs = append(callArgs, fmt.Sprintf("args[%d]", i))
 	}
-	call := fmt.Sprintf("%s(%s)", fnName, strings.Join(callArgs, ", "))
+	call := fmt.Sprintf("%s(%s)", goIdent(fnName), strings.Join(callArgs, ", "))
 
 	capture := strings.Join(captureLines, "\n\t")
 	if capture != "" {
@@ -2228,7 +2282,7 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		// A trailing expression statement is the lambda's result, mirroring the
 		// single-expression form; genStmt would otherwise discard its value.
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
-			fmt.Fprintf(&b, "return %s\n", g.genExpr(exprStmt.Expr))
+			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, "return "+g.genExpr(exprStmt.Expr)))
 			return b.String()
 		}
 		b.WriteString(g.genStmt(stmt))
@@ -2243,8 +2297,8 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 func (g *Generator) genLambdaParamBindings(params []ast.Param) string {
 	var lines []string
 	for i, p := range params {
-		lines = append(lines, fmt.Sprintf("%s := args[%d]", p.Name, i))
-		lines = append(lines, fmt.Sprintf("_ = %s", p.Name))
+		lines = append(lines, fmt.Sprintf("%s := args[%d]", goIdent(p.Name), i))
+		lines = append(lines, fmt.Sprintf("_ = %s", goIdent(p.Name)))
 	}
 	return strings.Join(lines, "\n\t")
 }
@@ -2310,7 +2364,7 @@ func (g *Generator) genCatch(e *ast.CatchExpr) string {
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	var b strings.Builder
 	subject := g.genExpr(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n", subject))
+	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
@@ -2386,8 +2440,8 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 	b.WriteString("\t_ = self\n")
 	// Extract additional params
 	for i, p := range fn.Params {
-		fmt.Fprintf(&b, "\t%s := args[%d]\n", p.Name, i+1)
-		fmt.Fprintf(&b, "\t_ = %s\n", p.Name)
+		fmt.Fprintf(&b, "\t%s := args[%d]\n", goIdent(p.Name), i+1)
+		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(p.Name))
 	}
 
 	prevInLearn := g.inLearnMethod
@@ -2428,9 +2482,7 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	case *ast.LiteralPattern:
 		return fmt.Sprintf("meow.MatchValue(%s, %s)", subject, g.genExpr(p.Value))
 	case *ast.RangePattern:
-		low := p.Low.(*ast.IntLit).Value
-		high := p.High.(*ast.IntLit).Value
-		return fmt.Sprintf("meow.MatchRange(%s, %d, %d)", subject, low, high)
+		return fmt.Sprintf("meow.MatchRangeValue(%s, %s, %s)", subject, g.genExpr(p.Low), g.genExpr(p.High))
 	case *ast.WildcardPattern:
 		return "true"
 	default:
