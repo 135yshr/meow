@@ -380,7 +380,6 @@ nya(track("hello,world", "world"))   # => 6
 nya(track("hello,world", "dog"))     # => -1
 nya(track("にゃんこ", "こ"))          # => 3
 ```
-```
 
 ### `shred(s, sep)`
 
