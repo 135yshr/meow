@@ -53,6 +53,8 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "bolt"   | "slink" .
 ```
 
+`flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
 ### Type Keywords
 
 The following 7 identifiers are reserved as type keywords:
@@ -331,7 +333,7 @@ paw(w, h) {
 IndexExpr = Expr "[" Expr "]" .
 ```
 
-Accesses a list element by zero-based index.
+Accesses a list element by zero-based index, or the value stored under a key of a `basket`. A basket key that is not present gives `catnap`.
 
 ### Member Expression
 
@@ -610,8 +612,9 @@ meow outer(x int) int {
 
 #### Pure Functions (trill)
 
-Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `whiff`,
-`track`, `shred`, `tangle`, `nibble`). Calling `nya`, `hiss`, `gag`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
+Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `upper`,
+`lower`, `trim`, `replace`, `pad`, `sort`, `reverse`, `round`, `whiff`, `track`, `shred`,
+`tangle`, `nibble`). Calling `nya`, `hiss`, `gag`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
 
 ```meow
 trill meow add(a int, b int) int {
@@ -1011,18 +1014,22 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `to_int` | `to_int(v)` → int | Convert float, bool, or int to int |
+| `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int (a string must hold a whole number) |
 | `to_float` | `to_float(v)` → float | Convert int to float |
 | `to_string` | `to_string(v)` → string | Convert any value to its string representation |
+| `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of byte values |
+| `to_runes` | `to_runes(s)` → list | List of the one-character strings in a string |
 
 ### Collections
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `len` | `len(v)` → int | Length of string or list |
-| `head` | `head(list)` → value | First element of a list |
-| `tail` | `tail(list)` → list | All elements except the first |
+| `len` | `len(v)` → int | Length of a string, list, or basket |
+| `head` | `head(list)` → value | First element of a list, or `catnap` when the list is empty |
+| `tail` | `tail(list)` → list | All elements except the first (`[]` when there are none) |
 | `append` | `append(list, value)` → list | New list with value appended |
+| `sort` | `sort(list)` → list | Elements in ascending order; a Furball when they are not all one comparable kind |
+| `reverse` | `reverse(list)` → list | Elements in the opposite order |
 
 ### Functional Operations
 
@@ -1032,11 +1039,41 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy |
 | `curl` | `curl(list, init, fn)` → value | Reduce: fold list with accumulator |
 
+### Strings
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `upper` | `upper(s)` → string | Upper-case letters |
+| `lower` | `lower(s)` → string | Lower-case letters |
+| `trim` | `trim(s)` → string | Remove leading and trailing whitespace |
+| `replace` | `replace(s, old, new)` → string | Replace every `old` with `new` |
+| `pad` | `pad(s, width)` → string | Pad with spaces to `width` characters: on the right if positive, on the left if negative |
+| `whiff` | `whiff(s, sub)` → bool | Report whether `s` contains `sub` |
+| `track` | `track(s, sub)` → int | Character offset of the first `sub` in `s`, or `-1` |
+| `shred` | `shred(s, sep)` → list | Split `s` on `sep` into a list of strings |
+| `tangle` | `tangle(list, sep)` → string | Join a list of strings with `sep` |
+| `nibble` | `nibble(s, start, end)` → string | Substring between two character positions |
+
+### Math
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `round` | `round(x, places)` → int or float | Round (an int comes back unchanged) to `places` decimal places (0 to 15), half away from zero |
+
+### Testing
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
+| `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
+| `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
+| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` function's corpus under `meow test -fuzz`; does nothing elsewhere |
+
 ## Error Model
 
 Errors in Meow use a panic/recover model:
 
-1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions.
+1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions; `hiss` adds no suffix, so its message appears exactly as the program wrote it.
 
 2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string.
 

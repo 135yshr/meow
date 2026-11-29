@@ -69,6 +69,7 @@ result type is inferred.
 | `bool` | Boolean | `nyan ok bool = yarn` |
 | `furball` | Error value | `paw(err furball) { ... }` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
+| `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
 
 ### Type Annotation Syntax
 
@@ -343,6 +344,26 @@ purr i (1..20) {
   nya(i)
 }
 # prints 1, 2, 3, ..., 20
+```
+
+Element form — iterates over the elements of a list (`litter`). Add a second name to bind the index as well:
+
+```meow
+purr w (["a", "b"]) { nya(w) }        # a, b
+purr i, w (["a", "b"]) { nya(i) }     # 0, 1
+```
+
+Basket form — iterates over the keys of a `basket`. Add a second name to bind the value as well:
+
+```meow
+purr k ({"a": 1, "b": 2}) { nya(k) }          # a, b
+purr k, v ({"a": 1}) { nya(k + to_string(v)) } # a1
+```
+
+Conditional form — repeats while the condition holds, tested before each turn. It has no loop variable, and the condition must be a `bool`:
+
+```meow
+purr (1 > 2) { nya("never printed") }   # the condition is false from the start, so the body never runs
 ```
 
 ### Error Handling
@@ -639,7 +660,7 @@ groom Cat {
 
 nyan c = Cat("Nyantyu", 3)
 nya(c.show())       # => Nyantyu (age 3)
-nya(c.is_kitten())  # => hairball
+nya(c.is_kitten())  # => false
 ```
 
 `self` refers to the instance the method is called on. For `kitty` types, use `self.field` to access fields. For `collar` types, use `self.value` to access the wrapped value:

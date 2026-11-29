@@ -78,6 +78,8 @@ Call a zero-argument function and catch any panic. If the function succeeds, its
 ```meow
 nyan result = gag(paw() { divide(10, 0) })
 # result is a Furball with message "Hiss! division by zero"
+# (here divide raises it with hiss("division by zero"); a runtime error such
+# as 10 / 0 is reported as "Division by zero, nya~")
 
 nyan ok = gag(paw() { divide(10, 2) })
 # ok is 5
@@ -89,8 +91,8 @@ Check if a value is a `Furball` (error). Returns `yarn` or `hairball`.
 
 ```meow
 nyan result = gag(paw() { hiss("oops") })
-nya(is_furball(result))   # => yarn
-nya(is_furball(42))       # => hairball
+nya(is_furball(result))   # => true
+nya(is_furball(42))       # => false
 ```
 
 ### `len(v)`
@@ -112,9 +114,10 @@ Return the first element of a list.
 
 ```meow
 nya(head([10, 20, 30]))   # => 10
+nya(head([]))             # => catnap
 ```
 
-Panics if the list is empty.
+An empty list gives `catnap`; it does not panic.
 
 ### `tail(list)`
 
@@ -122,9 +125,10 @@ Return a new list containing all elements except the first.
 
 ```meow
 nya(tail([10, 20, 30]))   # => [20, 30]
+nya(tail([]))             # => []
 ```
 
-Panics if the list is empty.
+A list with one element or none gives `[]`; it does not panic.
 
 ### `append(list, value)`
 
@@ -234,7 +238,7 @@ Convert a string to a list of its UTF-8 bytes.
 
 - **s** (string): The string to convert.
 - **Returns**: A list of byte values, which print like integers.
-- **Panics**: If the argument is not a string.
+- **Returns a Furball**: If the argument is not a string.
 
 The elements are byte values, a type nothing else produces — a list you write
 out yourself, such as `[65]`, holds ints instead. That is what lets `to_string`
@@ -355,13 +359,14 @@ Report whether `s` contains `sub`.
 - **Returns a Furball**: If either argument is not a string.
 
 ```meow
-nya(whiff("hello,world", "world"))   # => yarn
-nya(whiff("hello,world", "dog"))     # => hairball
+nya(whiff("hello,world", "world"))   # => true
+nya(whiff("hello,world", "dog"))     # => false
 ```
 
 ### `track(s, sub)`
 
-Find the byte offset of the first occurrence of `sub` in `s`.
+Find the character offset of the first occurrence of `sub` in `s`. Offsets count
+characters (Unicode code points), not bytes, so they line up with `nibble`.
 
 - **Returns**: The offset, or `-1` when `sub` does not occur.
 - **Returns a Furball**: If either argument is not a string.
@@ -369,6 +374,8 @@ Find the byte offset of the first occurrence of `sub` in `s`.
 ```meow
 nya(track("hello,world", "world"))   # => 6
 nya(track("hello,world", "dog"))     # => -1
+nya(track("にゃんこ", "こ"))          # => 3
+```
 ```
 
 ### `shred(s, sep)`
@@ -601,7 +608,7 @@ nab "http"
 
 nyan resp = http.chase("GET", "https://httpbin.org/status/401")
 nya(resp["status"])   # => 401
-nya(resp["ok"])       # => hairball
+nya(resp["ok"])       # => false
 
 # With a JSON body
 http.chase("POST", "https://httpbin.org/post", {"name": "Nyantyu"})
@@ -653,7 +660,7 @@ empty string.
 
 ```meow
 nab "env"
-nya(env.sniffed("HOME"))   # => yarn
+nya(env.sniffed("HOME"))   # => true
 ```
 
 ### `env.haul()`
@@ -1073,7 +1080,9 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 anywhere a program is written, not only under `meow test`. An assertion that
 holds answers with `catnap`. One that fails answers with a `Furball` carrying
 its message, so it propagates like any other failure and `~>` can catch it;
-under `meow test` that is what fails the enclosing test.
+under `meow test` that is what fails the enclosing test. After `nab "testing"`,
+the same three are also written `testing.judge`, `testing.expect` and
+`testing.refuse`; the headings below use that form.
 
 ```meow
 nya(judge(1 == 1, "one is one"))              # => catnap
@@ -1119,6 +1128,24 @@ Assert that a condition is falsy.
 refuse(1 == 2)
 refuse(is_furball(42), "42 should not be a furball")
 ```
+
+### `seed(values...)`
+
+A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
+`seed(...)` call adds one fixed input to the corpus that `meow test -fuzz` runs
+the function with. Its arguments are passed to the function's parameters in
+order. Anywhere else (`meow test` without `-fuzz`, `meow run`, a built program)
+`seed` does nothing and answers with `catnap`.
+
+```meow
+meow fuzz_add_commutative(a int, b int) {
+  seed(1, 2)
+  seed(0, 0)
+  expect(a + b, b + a)
+}
+```
+
+Run with `meow test -fuzz`.
 
 ### `testing.run(name, fn)`
 
@@ -1202,14 +1229,14 @@ meow test my_test.nyan
 
 ### Catwalk (Output Test) Example
 
-In `_test.nyan` files, functions with the `catwalk_` prefix are paired with `# Output:` comment blocks:
+In `_test.nyan` files, functions with the `catwalk_` prefix are paired with a `# Output:` comment block. The block goes inside the function body, as the last lines before the closing `}`:
 
 ```meow
 meow catwalk_greeting() {
   nya("Hello, Nyantyu!")
+  # Output:
+  # Hello, Nyantyu!
 }
-# Output:
-# Hello, Nyantyu!
 ```
 
-The compiler extracts the expected output from the `# Output:` block and verifies that the function's actual stdout matches.
+The compiler extracts the expected output from the `# Output:` block and verifies that the function's actual stdout matches. A `# Output:` comment placed after the closing `}` is not read, so the function is compared against an empty expectation and fails.
