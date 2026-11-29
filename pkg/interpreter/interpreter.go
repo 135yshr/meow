@@ -69,7 +69,7 @@ func New(w io.Writer) *Interpreter {
 		funcDefs:         make(map[string]*ast.FuncStmt),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
-		depthLimit:       100_000,
+		depthLimit:       250_000,
 	}
 }
 
