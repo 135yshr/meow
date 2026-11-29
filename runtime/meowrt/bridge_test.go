@@ -793,20 +793,24 @@ func TestWhatWasReadSatisfiesAnInterfaceItImplements(t *testing.T) {
 	}
 }
 
-// An empty interface is a different question. It asks for the plain value
-// behind the Meow one, which is what a call like json.Marshal is reading for —
-// a record marshaled as a basket keeps the names a Meow program writes, rather
-// than turning back into the Go ones on the way past.
-func TestAnEmptyInterfaceStillTakesThePlainValue(t *testing.T) {
+// An empty interface asks for the value itself. What was read out of Go goes
+// on as the Go value it was, which is what a key handed to x509 or a record
+// handed to json.Marshal needs: the names are Go's, as they are in Go. A basket
+// a program wrote itself has no Go value behind it and goes on as a plain map.
+func TestAnEmptyInterfaceTakesWhatWasReadAsItself(t *testing.T) {
 	made := meowrt.CallGo("load", func() dial { return dial{Region: "eu-west-1"} })
 
-	got := meowrt.CallGo("marshal", func(v any) (string, error) {
+	marshal := func(v any) (string, error) {
 		b, err := json.Marshal(v)
 		return string(b), err
-	}, made)
+	}
+	if got := meowrt.CallGo("marshal", marshal, made); got.String() != `{"Region":"eu-west-1"}` {
+		t.Errorf("got %s, want the record marshaled as Go does", got.String())
+	}
 
-	if got.String() != `{"region":"eu-west-1"}` {
-		t.Errorf("got %s, want the basket's own names", got.String())
+	wrote := meowrt.NewMap(map[string]meowrt.Value{"region": meowrt.NewString("eu-west-1")})
+	if got := meowrt.CallGo("marshal", marshal, wrote); got.String() != `{"region":"eu-west-1"}` {
+		t.Errorf("got %s, want a basket written in Meow to keep its own names", got.String())
 	}
 }
 

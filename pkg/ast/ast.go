@@ -326,7 +326,7 @@ type MemberExpr struct {
 	Member string
 }
 
-func (n *MemberExpr) Pos() token.Position { return n.Token.Pos }
+func (n *MemberExpr) Pos() token.Position { return n.Object.Pos() }
 func (n *MemberExpr) nodeTag()            {}
 func (n *MemberExpr) exprTag()            {}
 
