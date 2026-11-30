@@ -1,3 +1,8 @@
+# [v0.32.2](https://github.com/135yshr/meow/compare/v0.32.1...v0.32.2) (2026-11-30)
+
+## 🐛 Bug Fixes
+- [`4c9194b`](https://github.com/135yshr/meow/commit/4c9194b)  fix: [whisker] Address the review of the Whisker parser (#196) (Issues: [`#196`](https://github.com/135yshr/meow/issues/196) [`#176`](https://github.com/135yshr/meow/issues/176) [`#179`](https://github.com/135yshr/meow/issues/179) [`#190`](https://github.com/135yshr/meow/issues/190) [`#179`](https://github.com/135yshr/meow/issues/179) [`#192`](https://github.com/135yshr/meow/issues/192) [`#192`](https://github.com/135yshr/meow/issues/192))
+
 # [v0.32.1](https://github.com/135yshr/meow/compare/v0.32.0...v0.32.1) (2026-11-30)
 
 # [v0.32.0](https://github.com/135yshr/meow/compare/v0.31.0...v0.32.0) (2026-11-30)
