@@ -28,6 +28,22 @@ func (n *NamedType) Pos() token.Position { return n.Token.Pos }
 func (n *NamedType) nodeTag()            {}
 func (n *NamedType) typeExprTag()        {}
 
+// FuncTypeExpr represents a function type, written the way a lambda's head is:
+// paw(int, string) bool. The return type may be left out, as it may on a
+// lambda, and is then unknown.
+type FuncTypeExpr struct {
+	// Token is the paw keyword token.
+	Token token.Token
+	// Params is the list of parameter types.
+	Params []TypeExpr
+	// Return is the return type, or nil when it is left out.
+	Return TypeExpr
+}
+
+func (n *FuncTypeExpr) Pos() token.Position { return n.Token.Pos }
+func (n *FuncTypeExpr) nodeTag()            {}
+func (n *FuncTypeExpr) typeExprTag()        {}
+
 // Param represents a function parameter with optional type annotation.
 type Param struct {
 	Name    string

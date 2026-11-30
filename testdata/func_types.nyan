@@ -1,0 +1,79 @@
+# Function types: paw(params) return, written the way a lambda's head is.
+
+breed Pred = paw(int) bool
+
+meow twice(f paw(int) int, x int) int {
+  bring f(f(x))
+}
+
+# A function that hands back a function.
+meow adder(n int) paw(int) int {
+  bring paw(x int) { x + n }
+}
+
+meow compose(f paw(int) int, g paw(int) int) paw(int) int {
+  bring paw(x int) { f(g(x)) }
+}
+
+# A breed names a function type like any other.
+meow keep(xs litter, p Pred) litter {
+  bring picky(xs, p)
+}
+
+# A function type nests, and its return type may be left out.
+meow run_each(fs litter, apply paw(paw(int) int) int) litter {
+  bring lick(fs, apply)
+}
+
+meow call_later(f paw()) {
+  f()
+}
+
+meow even(n int) bool { bring n % 2 == 0 }
+meow double(n int) int { bring n * 2 }
+
+nya(twice(double, 5))
+nya(twice(paw(x) { x + 1 }, 5))
+nya(adder(10)(5))
+nyan inc_then_double = compose(double, adder(1))
+nya(inc_then_double(4))
+nya(keep([1, 2, 3, 4], even))
+nya(run_each([double, adder(3)], paw(f paw(int) int) { f(10) }))
+call_later(paw() { nya("later") })
+
+# A binding can be annotated with one.
+nyan f paw(int) int = adder(2)
+nya(f(40))
+nya(lick([1, 2, 3], adder(100)))
+
+# A kitty field can hold a function, and is called like a method.
+kitty Handler { name: string, run: paw(string) string }
+nyan h = Handler("shout", paw(s string) { upper(s) })
+nya(h.name + ": " + h.run("meow"))
+
+# A pose can ask for a method that takes a function.
+pose Mapper {
+  meow map_all(f paw(int) int) litter
+}
+kitty Nums { items: litter }
+groom Nums {
+  meow map_all(f paw(int) int) litter {
+    bring lick(self.items, f)
+  }
+}
+meow use_mapper(m Mapper) litter {
+  bring m.map_all(double)
+}
+nya(use_mapper(Nums([1, 2, 3])))
+
+# A named return type may end a kitty field, and a breed is the type it names
+# inside a function type.
+kitty Reply { code: int }
+kitty Route { serve: paw() Reply }
+nyan route = Route(paw() { Reply(200) })
+nya(route.serve().code)
+
+breed Status = Reply
+meow status_code(s Status) int { bring s.code }
+meow read_code(f paw(Reply) int) int { bring f(Reply(404)) }
+nya(read_code(status_code))

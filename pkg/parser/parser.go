@@ -194,6 +194,9 @@ func (p *Parser) parseParam() ast.Param {
 }
 
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
+	if p.cur.Type == token.PAW {
+		return p.parseFuncTypeExpr()
+	}
 	tok := p.advance()
 	switch tok.Type {
 	case token.TYPE_INT:
@@ -218,10 +221,50 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	}
 }
 
+// parseFuncTypeExpr reads a function type: paw, the parameter types in
+// parentheses, and the return type when one follows.
+//
+//	paw(int) int
+//	paw(string, paw(int) bool) litter
+//	paw()
+func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
+	tok := p.advance() // consume paw
+	p.expect(token.LPAREN)
+	var params []ast.TypeExpr
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		params = append(params, p.parseTypeExpr())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	var ret ast.TypeExpr
+	if p.isReturnTypeToken() {
+		ret = p.parseTypeExpr()
+	}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+}
+
+// isReturnTypeToken reports whether a function type's return type follows
+// its closing parenthesis. Nothing else can stand directly there: whatever
+// comes after a type in a parameter list, a field or a binding is set off by a
+// comma, a newline, `=` or `{`. So a type keyword, paw or a name right after
+// the parenthesis is the return type, whatever follows it — including the `}`
+// that closes a kitty, as in `kitty Handler { run: paw() Result }`.
+func (p *Parser) isReturnTypeToken() bool {
+	switch p.cur.Type {
+	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
+		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW, token.IDENT:
+		return true
+	}
+	return false
+}
+
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET:
+		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that

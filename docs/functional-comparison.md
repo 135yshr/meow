@@ -8,6 +8,7 @@ Meow の関数型プログラミング機能を Haskell / Elm と比較し、現
 |------|-------------|-------------|
 | 型推論 (Hindley-Milner) | 完全な型推論。型注釈なしでもコンパイル可 | 部分的。段階的型付け (Gradual Typing)。型注釈付き関数はネイティブ Go コードを生成 |
 | ジェネリクス（多相型） | `map :: (a -> b) -> [a] -> [b]` | なし。全て `meowrt.Value` でボクシング |
+| 関数型 | `Int -> Int` | `paw(int) int`。引数・戻り値・束縛・kitty のフィールド・pose・`breed` に書ける。型が分かっている非関数値の呼び出しはコンパイルエラー |
 | 型クラス / トレイト | `class Eq a where (==) :: a -> a -> Bool` | `pose`（インターフェース定義）+ `groom`（メソッド実装）。構造的型付け。デフォルト実装・ジェネリクスは未対応 |
 | 代数的データ型 (ADT) | `data Maybe a = Nothing \| Just a` | `kitty` の直積型に加え、バリアントを並べた Sum 型（`kitty Option { Some(value), None }`）。型パラメータは未対応 |
 | 型エイリアス | `type Name = String` | `breed Name = string`（透過的エイリアス。前方参照・チェーン可） |
