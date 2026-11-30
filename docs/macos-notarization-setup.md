@@ -144,6 +144,8 @@ codesign -dv --verbose=4 $(which meow)
 自動リリースが出せなかったタグ（公証の失敗中に作られた v0.27.0〜v0.32.2 など）は、
 Actions の **Release a Tag** を手で実行すると、そのタグの Release と cask を出せる。
 `notarize` のチェックを外すと、最初から公証なしで出す。
+設定（`.goreleaser.yaml`）はワークフローを実行したブランチのものを使う。`whisker` を含む構成なので、
+`cmd/whisker` のないタグ（v0.32.0 より前）は出せない。最新のタグを 1 つ出せば十分。
 
 ### GoReleaser で notarize がスキップされる
 

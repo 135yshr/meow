@@ -35,6 +35,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The release configuration is the one this workflow was run from, not
+      # the tag's: a tag made before SKIP_NOTARIZE existed carries a
+      # .goreleaser.yaml that would try to notarize on the fallback too. It is
+      # written outside the checkout, so the tree GoReleaser builds stays clean.
+      - name: Use this workflow's GoReleaser configuration
+        run: git show "${GITHUB_SHA}:.goreleaser.yaml" > "${RUNNER_TEMP}/goreleaser.yaml"
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -47,7 +54,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
@@ -62,7 +69,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
