@@ -1,0 +1,134 @@
+package compiler_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/135yshr/meow/compiler"
+	"github.com/135yshr/meow/pkg/dialect"
+)
+
+// here matches the source position codegen records before each statement.
+// Two dialects spell the same statement with keywords of different lengths
+// (`} scratch sniff (` against `} else if`), so a statement can start in a
+// different column; that is the one difference the comparison allows.
+var here = regexp.MustCompile(`meow\.Here\("[^"]*"\)`)
+
+func transpile(t *testing.T, d *dialect.Dialect, source string) string {
+	t.Helper()
+	c := compiler.New(nil)
+	c.SetDialect(d)
+	out, err := c.CompileToGo(source, "prog")
+	if err != nil {
+		t.Fatalf("%s: %v", d.Name, err)
+	}
+	return here.ReplaceAllString(out, `meow.Here(_)`)
+}
+
+// TestWhiskerTranspilesToTheSameGoAsMeow holds each Whisker program in
+// testdata/whisker to the meow program its first line names: both must
+// transpile to the same Go.
+func TestWhiskerTranspilesToTheSameGoAsMeow(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "testdata", "whisker", "*.wsk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no Whisker programs in testdata/whisker")
+	}
+	for _, file := range files {
+		t.Run(strings.TrimSuffix(filepath.Base(file), ".wsk"), func(t *testing.T) {
+			src, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first, _, _ := strings.Cut(string(src), "\n")
+			ref, ok := strings.CutPrefix(first, "// equivalent: ")
+			if !ok {
+				t.Skip("names no meow equivalent")
+			}
+			meowSrc, err := os.ReadFile(filepath.Join("..", strings.TrimSpace(ref)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := transpile(t, dialect.Whisker, string(src))
+			want := transpile(t, dialect.Meow, string(meowSrc))
+			if got != want {
+				t.Errorf("Whisker and meow transpile differently\n%s", lineDiff(want, got))
+			}
+		})
+	}
+}
+
+// lineDiff reports the first line at which two texts part.
+func lineDiff(want, got string) string {
+	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
+	for i := range max(len(w), len(g)) {
+		var wl, gl string
+		if i < len(w) {
+			wl = w[i]
+		}
+		if i < len(g) {
+			gl = g[i]
+		}
+		if wl != gl {
+			return "line " + strconv.Itoa(i+1) + ":\n  meow:    " + wl + "\n  whisker: " + gl
+		}
+	}
+	return ""
+}
+
+// TestWhiskerLoopsMeanWhatPurrMeans holds each form of for to the purr it
+// stands for.
+func TestWhiskerLoopsMeanWhatPurrMeans(t *testing.T) {
+	for _, pair := range []struct{ whisker, meow string }{
+		{"for x in [1, 2] { print(x) }\n", "purr x ([1, 2]) { nya(x) }\n"},
+		{"for i, x in [1, 2] { print(i, x) }\n", "purr i, x ([1, 2]) { nya(i, x) }\n"},
+		{"for i in 1..3 { print(i) }\n", "purr i (1..3) { nya(i) }\n"},
+		{"let i = 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "nyan i = 0\npurr (i < 3) {\n  nya(i)\n  bolt\n}\n"},
+		{"for {\n  break\n}\n", "purr (yarn) {\n  bolt\n}\n"},
+	} {
+		if got, want := transpile(t, dialect.Whisker, pair.whisker), transpile(t, dialect.Meow, pair.meow); got != want {
+			t.Errorf("%q and %q transpile differently\n%s", pair.whisker, pair.meow, lineDiff(want, got))
+		}
+	}
+}
+
+func TestWhiskerNamesThatCompile(t *testing.T) {
+	for _, src := range []string{
+		"let print = 1\n",                    // a predeclared function can be bound again
+		"let print = 1\nlet x = print + 1\n", // and read as the binding
+		"let in = 1\n",                       // contextual keywords are names
+		"let struct = 2\n",                   //
+		"let pure = 3\n",                     //
+		"let nyan = 5\nprint(nyan)\n",        // meow's keywords are names
+		"let true = 0\nlet y = true + 1\n",   // so are the predeclared constants
+		"let x = fn(nil) { nil }\nprint(x(1))\n",
+	} {
+		c := compiler.New(nil)
+		c.SetDialect(dialect.Whisker)
+		if _, err := c.CompileToGo(src, "prog.wsk"); err != nil {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+}
+
+func TestWhiskerRefusesReservedWordsAndMeowBuiltins(t *testing.T) {
+	for src, want := range map[string]string{
+		"let for = 1\n":            `expected a name but got for`,
+		"let match = 1\n":          `expected a name but got match`,
+		"nya(1)\n":                 `undefined variable nya`,
+		"lick([1], fn(x) { x })\n": `undefined variable lick`,
+	} {
+		c := compiler.New(nil)
+		c.SetDialect(dialect.Whisker)
+		_, err := c.CompileToGo(src, "prog.wsk")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want an error containing %q", src, err, want)
+		}
+	}
+}

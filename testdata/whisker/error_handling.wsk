@@ -1,0 +1,41 @@
+// equivalent: examples/error_handling.nyan
+// Demonstrates fail, try, is_error, and the ~> operator
+
+fn divide(a int, b int) int {
+  if b == 0 {
+    fail("division by zero")
+  }
+  return a / b
+}
+
+// --- fail: raise an error ---
+// print(divide(10, 0))   // would crash with: Hiss! division by zero
+
+// --- try / is_error: verbose error recovery ---
+let result = try(fn() { divide(10, 0) })
+if is_error(result) {
+  print("caught:", result)
+} else {
+  print("ok:", result)
+}
+
+let ok = try(fn() { divide(10, 2) })
+if is_error(ok) {
+  print("error:", ok)
+} else {
+  print("ok:", ok)
+}
+
+// --- ~> operator: concise error recovery ---
+
+// fallback to a default value
+let safe = divide(10, 0) ~> 0
+print("safe:", safe)
+
+// no error — original result is returned
+let normal = divide(10, 2) ~> 0
+print("normal:", normal)
+
+// fallback with a handler function
+let handled = divide(10, 0) ~> fn(err error) { 42 }
+print("handled:", handled)
