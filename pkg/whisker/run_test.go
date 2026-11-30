@@ -32,7 +32,7 @@ func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
 	if err := in.RunSafe(prog); err != nil {
-		buf.WriteString("error: " + err.Error())
+		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
 	return buf.String()
 }
@@ -48,7 +48,10 @@ func parse(d *dialect.Dialect, source string) (prog *ast.Program, errs []*parser
 // testdata/whisker and the meow program it names on the interpreter, and
 // holds the two outputs to each other.
 func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
+	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Whisker programs in testdata/whisker (%v)", err)
+	}
 	for _, file := range files {
 		t.Run(filepath.Base(file), func(t *testing.T) {
 			src, err := os.ReadFile(file)
@@ -58,7 +61,10 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			first, _, _ := strings.Cut(string(src), "\n")
 			ref, ok := strings.CutPrefix(first, "// equivalent: ")
 			if !ok {
-				t.Skip("names no meow equivalent")
+				if !unpaired[filepath.Base(file)] {
+					t.Fatal("names no meow equivalent: add `// equivalent: <path>` or list it in unpaired")
+				}
+				t.Skip("has no meow equivalent")
 			}
 			meowSrc, err := os.ReadFile(filepath.Join("..", "..", strings.TrimSpace(ref)))
 			if err != nil {
@@ -115,7 +121,10 @@ func TestAnImportAliasTakesOverAPredeclaredName(t *testing.T) {
 // program, which the compiler's own test holds it to — on the interpreter,
 // and compares. This is how the playground is kept answering as the CLI does.
 func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
+	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Whisker programs in testdata/whisker (%v)", err)
+	}
 	ran := 0
 	for _, file := range files {
 		// A test file is run by the test runner, which the playground has not.
@@ -146,5 +155,42 @@ func TestTheLargestUint64KeepsEveryDigitWithoutAType(t *testing.T) {
 	src := "let max uint64 = 18446744073709551615\nlet copy = max\nlet xs = [copy]\nprint(copy, xs[0])\n"
 	if got, want := interpret(t, dialect.Whisker, src), "18446744073709551615 18446744073709551615\n"; got != want {
 		t.Errorf("printed %q, want %q", got, want)
+	}
+}
+
+// unpaired are the programs in testdata/whisker that have no meow equivalent,
+// because they use what only Whisker has.
+var unpaired = map[string]bool{
+	"integers.wsk":  true,
+	"calc.wsk":      true,
+	"calc_test.wsk": true,
+}
+
+func TestWhiskerParserFixes(t *testing.T) {
+	for src, want := range map[string]string{
+		"let x = 1 /*\n*/ let y = 2\nprint(x + y)\n": "3\n",
+		"true = 1\nprint(true)\n":                    "1\n",
+		"type Box struct { n int }\nfn (true Box) get() int { return true.n }\nprint(Box(3).get())\n": "3\n",
+		"type int = string\nlet x int = \"cat\"\nprint(x)\n":                                          "cat\n",
+	} {
+		if got := interpret(t, dialect.Whisker, src); got != want {
+			t.Errorf("%q printed %q, want %q", src, got, want)
+		}
+	}
+	for src, want := range map[string]string{
+		"let x = 1 let y = 2\n": "expected end of line but got let",
+		"import \"fi\\qle\"\n":  "unknown escape",
+	} {
+		_, errs := whisker.Parse(src, "p.wsk")
+		if len(errs) == 0 || !strings.Contains(errs[0].Error(), want) {
+			t.Errorf("%q: errors %v, want one containing %q", src, errs, want)
+		}
+	}
+	prog, errs := whisker.Parse("import go \"example.com/nyan\"\n", "p.wsk")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if name := prog.Stmts[0].(*ast.FetchStmt).Name(); name != "nyan" {
+		t.Errorf("a Go package at example.com/nyan is named %q, want nyan", name)
 	}
 }

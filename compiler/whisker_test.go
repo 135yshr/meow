@@ -49,7 +49,10 @@ func TestWhiskerTranspilesToTheSameGoAsMeow(t *testing.T) {
 			first, _, _ := strings.Cut(string(src), "\n")
 			ref, ok := strings.CutPrefix(first, "// equivalent: ")
 			if !ok {
-				t.Skip("names no meow equivalent")
+				if !unpairedWhisker[filepath.Base(file)] {
+					t.Fatal("names no meow equivalent: add `// equivalent: <path>` or list it in unpairedWhisker")
+				}
+				t.Skip("has no meow equivalent")
 			}
 			meowSrc, err := os.ReadFile(filepath.Join("..", strings.TrimSpace(ref)))
 			if err != nil {
@@ -147,4 +150,12 @@ func TestTheWhiskerHelloExampleIsMeowsHello(t *testing.T) {
 	if got, want := transpile(t, dialect.Whisker, string(w)), transpile(t, dialect.Meow, string(m)); got != want {
 		t.Errorf("hello.wsk and hello.nyan transpile differently\n%s", lineDiff(want, got))
 	}
+}
+
+// unpairedWhisker are the programs in testdata/whisker that have no meow
+// equivalent, because they use what only Whisker has.
+var unpairedWhisker = map[string]bool{
+	"integers.wsk":  true,
+	"calc.wsk":      true,
+	"calc_test.wsk": true,
 }
