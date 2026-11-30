@@ -82,3 +82,57 @@ nya(use(age))`)
 		t.Fatalf("a breed is the type it names inside a function type too: %v", errs)
 	}
 }
+
+func TestPipedValueIsTheFirstArgument(t *testing.T) {
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+nyan a = "x" |=| tag(2)
+nyan f paw(string, int) string = tag
+nyan b = "y" |=| f(3)
+kitty Labeler { make: paw(string, int) string }
+nyan c = "z" |=| Labeler(tag).make(4)
+kitty Counter { start: int }
+groom Counter { meow plus(a int, b int) int { bring self.start + a + b } }
+nyan d = 1 |=| Counter(10).plus(2)`)
+	if len(errs) > 0 {
+		t.Fatalf("a piped value is the call's first argument: %v", errs)
+	}
+}
+
+func TestPipedValueIsChecked(t *testing.T) {
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+nya(1 |=| tag(2))`)
+	if len(errs) == 0 || !strings.Contains(errs[0].Message, "Argument 1: expected string but got int") {
+		t.Fatalf("expected the piped int to be checked against string, got %v", errs)
+	}
+}
+
+func TestCommonFunctionFieldOfASumCanBeCalled(t *testing.T) {
+	info, errs := check(t, `kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }
+meow run_job(j Job) int { bring j.run(5) }
+nyan r = run_job(Quick(paw(x int) { x + 1 }))`)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if _, ok := info.VarTypes["r"].(types.IntType); !ok {
+		t.Errorf("expected int, got %v", info.VarTypes["r"])
+	}
+	for _, tt := range []struct{ src, want string }{
+		{`kitty Job { A(run: paw(int) int), B(n: int) }
+meow f(j Job) int { bring j.run(1) }`, "B lacks it"},
+		{`kitty Job { A(run: int), B(run: int) }
+meow f(j Job) int { bring j.run(1) }`, "Job.run is int in A, not a function"},
+		{`kitty Job { A(run: paw(int) int), B(run: int) }
+meow f(j Job) int { bring j.run(1) }`, "Job.run is int in B, not a function"},
+		{`kitty Job { A(run: paw(int) int), B(run: paw(int) int) }
+meow f(j Job) int { bring j.run("s") }`, "Argument 1: expected int but got string"},
+	} {
+		_, errs := check(t, tt.src)
+		found := false
+		for _, e := range errs {
+			found = found || strings.Contains(e.Message, tt.want)
+		}
+		if !found {
+			t.Errorf("expected %q, got %v", tt.want, errs)
+		}
+	}
+}

@@ -77,3 +77,24 @@ breed Status = Reply
 meow status_code(s Status) int { bring s.code }
 meow read_code(f paw(Reply) int) int { bring f(Reply(404)) }
 nya(read_code(status_code))
+
+# A pipe hands its value to the call as the first argument, and the call is
+# checked with it: a meow, a function value, a field and a method alike.
+meow tag(s string, n int) string { bring s + to_string(n) }
+nya("x" |=| tag(2))
+nyan tagged paw(string, int) string = tag
+nya("y" |=| tagged(3))
+kitty Labeler { make: paw(string, int) string }
+nyan labeler = Labeler(tag)
+nya("z" |=| labeler.make(4))
+kitty Counter { start: int }
+groom Counter {
+  meow plus(a int, b int) int { bring self.start + a + b }
+}
+nya(1 |=| Counter(10).plus(2))
+
+# A function field every variant of a sum carries can be called on the sum.
+kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }
+meow run_job(j Job) int { bring j.run(5) }
+nya(run_job(Quick(paw(x int) { x + 1 })))
+nya(run_job(Slow(paw(x int) { x * 10 }, 3)))
