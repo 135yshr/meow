@@ -256,6 +256,10 @@ func (n *MatchExpr) exprTag()            {}
 type MatchArm struct {
 	// Pattern is the pattern to match against.
 	Pattern Pattern
+	// Guard is the condition written after `sniff`, or nil when the arm has
+	// none. It is tested once the pattern has matched, with the pattern's
+	// bindings in scope, and the arm is taken only when it holds.
+	Guard Expr
 	// Body is the expression to evaluate when matched.
 	Body Expr
 }
@@ -301,6 +305,56 @@ type WildcardPattern struct {
 func (n *WildcardPattern) Pos() token.Position { return n.Token.Pos }
 func (n *WildcardPattern) nodeTag()            {}
 func (n *WildcardPattern) patternTag()         {}
+
+// ConstructorPattern matches a value built by the named constructor — a
+// variant of a sum kitty, a kitty, or a collar — and matches each of its
+// fields against the pattern written in that position (e.g. Some(x),
+// Circle(r), Pair(_, 0)).
+type ConstructorPattern struct {
+	// Token is the constructor name token.
+	Token token.Token
+	// Name is the constructor name.
+	Name string
+	// Args holds one pattern per field, in declaration order.
+	Args []Pattern
+}
+
+func (n *ConstructorPattern) Pos() token.Position { return n.Token.Pos }
+func (n *ConstructorPattern) nodeTag()            {}
+func (n *ConstructorPattern) patternTag()         {}
+
+// BindPattern matches any value and binds it to a name for the guard and the
+// body of its arm. It appears only inside a ConstructorPattern: a bare name at
+// the top of an arm is still compared by value.
+type BindPattern struct {
+	// Token is the identifier token.
+	Token token.Token
+	// Name is the name the matched value is bound to.
+	Name string
+}
+
+func (n *BindPattern) Pos() token.Position { return n.Token.Pos }
+func (n *BindPattern) nodeTag()            {}
+func (n *BindPattern) patternTag()         {}
+
+// PatternBindings lists the names a pattern binds, in the order they are
+// written.
+func PatternBindings(p Pattern) []*BindPattern {
+	var out []*BindPattern
+	var visit func(Pattern)
+	visit = func(p Pattern) {
+		switch q := p.(type) {
+		case *BindPattern:
+			out = append(out, q)
+		case *ConstructorPattern:
+			for _, a := range q.Args {
+				visit(a)
+			}
+		}
+	}
+	visit(p)
+	return out
+}
 
 // MapLit represents a map literal (e.g. {"key": value}).
 type MapLit struct {
@@ -583,14 +637,44 @@ type KittyField struct {
 	TypeAnn TypeExpr
 }
 
-// KittyStmt represents a kitty (struct) definition.
+// KittyVariant is one alternative of a sum kitty: a constructor name and the
+// fields that alternative carries (none, for a variant like None).
+type KittyVariant struct {
+	// Token is the variant name token.
+	Token token.Token
+	// Name is the variant (constructor) name.
+	Name string
+	// Fields is the list of fields this variant carries. A field written
+	// without a type has a nil TypeAnn.
+	Fields []KittyField
+}
+
+// KittyStmt represents a kitty definition: a struct (kitty Cat { name: string })
+// or, when it lists variants instead of fields, a sum type
+// (kitty Option { Some(value), None }).
 type KittyStmt struct {
 	// Token is the kitty keyword token.
 	Token token.Token
 	// Name is the struct type name.
 	Name string
-	// Fields is the list of fields.
+	// Fields is the list of fields. Empty for a sum kitty.
 	Fields []KittyField
+	// Variants is the list of alternatives of a sum kitty, nil for a struct.
+	Variants []KittyVariant
+}
+
+// IsSum reports whether the kitty is a sum type, one of several variants.
+func (n *KittyStmt) IsSum() bool { return len(n.Variants) > 0 }
+
+// VariantStmts answers each variant of a sum kitty as the struct kitty it
+// builds: its name and its fields. That is all a backend needs to construct
+// one, which is why the variants are kept in that shape.
+func (n *KittyStmt) VariantStmts() []*KittyStmt {
+	out := make([]*KittyStmt, len(n.Variants))
+	for i, v := range n.Variants {
+		out[i] = &KittyStmt{Token: v.Token, Name: v.Name, Fields: v.Fields}
+	}
+	return out
 }
 
 func (n *KittyStmt) Pos() token.Position { return n.Token.Pos }

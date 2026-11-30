@@ -1,6 +1,7 @@
 package linter
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -203,5 +204,64 @@ purr i (10) {
 			t.Log(d)
 		}
 		t.Fatalf("expected no diagnostics for clean code, got %d", len(diags))
+	}
+}
+
+func TestVariableUsedOnlyInAGuardIsUsed(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+meow f(o Option) int {
+  nyan limit = 3
+  bring peek(o) { Some(v) sniff (v > limit) => v, _ => 0 }
+}
+nya(f(Some(5)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" {
+			t.Errorf("unexpected diagnostic: %v", d)
+		}
+	}
+}
+
+func TestPatternBindingShadowingABuiltinIsReported(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+nya(peek(Some("a")) { Some(upper) => upper, None => "" })`)
+	found := false
+	for _, d := range diags {
+		if d.Rule == "shadows-builtin" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a shadows-builtin warning, got %v", diags)
+	}
+}
+
+func TestPatternBindingDoesNotUseTheOuterVariable(t *testing.T) {
+	diags := lint(t, `kitty Option { Some(value), None }
+meow f(o Option) int {
+  nyan v = 99
+  bring peek(o) { Some(v) sniff (v > 0) => 1, _ => 0 }
+}
+nya(f(Some(5)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" && strings.Contains(d.Message, "v") {
+			return
+		}
+	}
+	t.Errorf("the outer v is never used, got %v", diags)
+}
+
+func TestPatternBindingTakesItsNameWhereItIsWritten(t *testing.T) {
+	// same(x) is written before the arm binds x, so it uses the outer one.
+	diags := lint(t, `kitty Pair { P(first, second) }
+meow same(n int) int { bring n }
+meow f(p Pair) int {
+  nyan x = 1
+  bring peek(p) { P(same(x), x) => x, _ => 0 }
+}
+nya(f(P(1, 1)))`)
+	for _, d := range diags {
+		if d.Rule == "unused-var" {
+			t.Errorf("the outer x is used by same(x), got %v", d)
+		}
 	}
 }

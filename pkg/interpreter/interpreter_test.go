@@ -1896,6 +1896,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"typed_div_zero",
 		"pose_types",
 		"ident_collisions",
+		// Sum kitties taken apart by peek, with guards and nested patterns.
+		"sum_kitty",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))
