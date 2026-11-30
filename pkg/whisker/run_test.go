@@ -109,3 +109,38 @@ func TestAnImportAliasTakesOverAPredeclaredName(t *testing.T) {
 		t.Errorf("object is %#v, want the package nil", m.Object)
 	}
 }
+
+// TestTheInterpreterPrintsWhatTheCompiledProgramPrints runs each program in
+// testdata/whisker that has a .golden file — the output of the compiled
+// program, which the compiler's own test holds it to — on the interpreter,
+// and compares. This is how the playground is kept answering as the CLI does.
+func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
+	ran := 0
+	for _, file := range files {
+		golden, err := os.ReadFile(strings.TrimSuffix(file, ".wsk") + ".golden")
+		if err != nil {
+			continue
+		}
+		ran++
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			src, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := interpret(t, dialect.Whisker, string(src)); got != string(golden) {
+				t.Errorf("the interpreter printed\n%s\nthe compiled program printed\n%s", got, golden)
+			}
+		})
+	}
+	if ran == 0 {
+		t.Fatal("no golden files in testdata/whisker")
+	}
+}
+
+func TestTheLargestUint64KeepsEveryDigitWithoutAType(t *testing.T) {
+	src := "let max uint64 = 18446744073709551615\nlet copy = max\nlet xs = [copy]\nprint(copy, xs[0])\n"
+	if got, want := interpret(t, dialect.Whisker, src), "18446744073709551615 18446744073709551615\n"; got != want {
+		t.Errorf("printed %q, want %q", got, want)
+	}
+}

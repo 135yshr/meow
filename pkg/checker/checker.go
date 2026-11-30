@@ -63,6 +63,9 @@ type TypeInfo struct {
 	// Conversions holds the calls that convert a number to another numeric
 	// type, as `uint8(x)` does in Whisker, by the type converted to.
 	Conversions map[*ast.CallExpr]types.Type
+	// Sized reports whether the program uses a sized numeric type anywhere.
+	// A meow program never does, which lets a backend skip asking.
+	Sized bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -750,6 +753,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			// The sized numeric types. Only Whisker's parser writes these
 			// names as basic types; in meow they are names like any other.
 			if nt, ok := types.NumericByName(t.Name); ok {
+				c.info.Sized = true
 				return nt
 			}
 			return types.AnyType{}

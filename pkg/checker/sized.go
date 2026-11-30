@@ -86,6 +86,7 @@ func constText(lit *ast.IntLit, negative bool) string {
 // retype records a constant, and the literal inside a negation, as the type
 // it was given.
 func (c *Checker) retype(e ast.Expr, t types.Type) {
+	c.info.Sized = true
 	c.info.ExprTypes[e] = t
 	if u, ok := e.(*ast.UnaryExpr); ok {
 		c.info.ExprTypes[u.Right] = t
@@ -136,6 +137,7 @@ func (c *Checker) conversionTarget(ident *ast.Ident) (types.Type, bool) {
 // does not fit an integer target is an error, as converting a constant is in
 // Go; a value known only at run time keeps its low bits.
 func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target types.Type) types.Type {
+	c.info.Sized = true
 	c.info.Conversions[e] = target
 	if len(e.Args) != 1 {
 		c.addError(e.Token.Pos, "conversion to %s takes one argument, got %d", ident.Name, len(e.Args))
