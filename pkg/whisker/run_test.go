@@ -168,7 +168,8 @@ var unpaired = map[string]bool{
 
 func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
-		"true = 1\nprint(true)\n": "1\n",
+		"let x = 1 /*\n*/ let y = 2\nprint(x + y)\n": "3\n",
+		"true = 1\nprint(true)\n":                    "1\n",
 		"type Box struct { n int }\nfn (true Box) get() int { return true.n }\nprint(Box(3).get())\n": "3\n",
 		"type int = string\nlet x int = \"cat\"\nprint(x)\n":                                          "cat\n",
 	} {
