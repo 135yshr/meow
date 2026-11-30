@@ -1,0 +1,24 @@
+// equivalent: examples/pure_function.nyan
+// `pure` marks a function as pure: its body may only call other pure
+// functions and side-effect-free builtins (len, to_int, head, map, ...).
+// The checker rejects any impure call at compile time.
+
+// A pure building block.
+pure fn inc(a int) int {
+  return a + 1
+}
+
+// Pure functions may call other pure functions and pure builtins.
+pure fn bump_all(xs list) list {
+  return map(xs, fn(x int) { inc(x) })
+}
+
+// Pure arithmetic only.
+pure fn area(width int, height int) int {
+  let value = width * height
+  return value
+}
+
+let sizes = [1, 2, 3]
+print(bump_all(sizes))          // => [2, 3, 4]
+print(area(4, 5))               // => 20
