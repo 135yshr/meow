@@ -633,6 +633,18 @@ var basicTypes = map[string]string{
 	"error":   "furball",
 	"list":    "litter",
 	"dict":    "basket",
+	"int8":    "int8",
+	"int16":   "int16",
+	"int32":   "int32",
+	"rune":    "int32",
+	"int64":   "int64",
+	"uint":    "uint",
+	"uint8":   "uint8",
+	"byte":    "uint8",
+	"uint16":  "uint16",
+	"uint32":  "uint32",
+	"uint64":  "uint64",
+	"float32": "float32",
 }
 
 // parseType reads a type: a name, or a function type.
@@ -824,10 +836,16 @@ func (p *Parser) parseName() ast.Expr {
 func (p *Parser) parseInt() ast.Expr {
 	tok := p.advance()
 	val, err := strconv.ParseInt(tok.Literal, 10, 64)
-	if err != nil {
-		p.errorf(tok.Pos, "invalid integer %q", tok.Literal)
+	if err == nil {
+		return &ast.IntLit{Token: tok, Value: val}
 	}
-	return &ast.IntLit{Token: tok, Value: val}
+	// Past int64 a literal can still be a uint64; the checker decides whether
+	// it is given that type.
+	u, uerr := strconv.ParseUint(tok.Literal, 10, 64)
+	if uerr != nil {
+		p.errorf(tok.Pos, "%s overflows uint64", tok.Literal)
+	}
+	return &ast.IntLit{Token: tok, Value: int64(u), Big: true}
 }
 
 // parseLambda reads `fn(params) { body }`. A body of one expression is that

@@ -1,0 +1,36 @@
+// Sized and unsigned integers (docs/whisker/spec.md, "Integers")
+
+// Overflow wraps around
+let x uint8 = 255
+print(x + 1)
+let y int8 = 127
+print(y + 1)
+
+// A conversion of a value known at run time keeps the low bits
+let big = 300
+print(uint8(big))
+let n = 200
+print(int8(n))
+print(int(3.9))
+
+// Division by zero is a Furball ~> catches
+let z uint = 0
+print(1 / z ~> 0)
+
+// The whole range of uint64, typed and not
+let max uint64 = 18446744073709551615
+print(max)
+let copy = max
+print(copy)
+
+// Constants take the type of where they are used
+let w int8 = -128
+print(w)
+fn add(a uint16, b uint16) uint16 { return a + b }
+print(add(65535, 1))
+let f float32 = 1.5
+print(f * 2.0)
+let r rune = 65
+let b byte = 255
+print(r, b + 1)
+print(x == 255, y < 0, uint32(n) % 7)

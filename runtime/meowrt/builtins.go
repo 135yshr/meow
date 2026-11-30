@@ -127,6 +127,8 @@ func ToInt(v Value) Value {
 	switch v := v.(type) {
 	case *Int:
 		return v
+	case *Sized:
+		return ConvertInt(v)
 	case *Float:
 		// Converting NaN, an infinity or an out-of-range float to int64 is
 		// implementation-defined in Go; refuse instead of returning garbage.
@@ -161,6 +163,8 @@ func ToFloat(v Value) Value {
 	switch v := v.(type) {
 	case *Float:
 		return v
+	case *Sized:
+		return ConvertFloat(v)
 	case *Int:
 		return NewFloat(float64(v.Val))
 	case *String:

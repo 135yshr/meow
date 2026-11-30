@@ -886,6 +886,8 @@ func goTypeString(t types.Type) string {
 		return "bool"
 	case types.AliasType:
 		return goTypeString(t.Underlying)
+	case types.NumType:
+		return t.Kind.GoType()
 	default:
 		return "meow.Value"
 	}
@@ -1064,6 +1066,9 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	if t == nil || types.IsAny(t) {
 		return g.genExprBoxed(expr)
 	}
+	if code, ok := g.genSizedConst(expr); ok {
+		return code
+	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("int64(%d)", e.Value)
@@ -1124,7 +1129,9 @@ func (g *Generator) genExprBoxed(expr ast.Expr) string {
 
 // boxNative wraps a native Go value in its meow.Value constructor.
 func (g *Generator) boxNative(name string, t types.Type) string {
-	switch types.Unwrap(t).(type) {
+	switch ut := types.Unwrap(t).(type) {
+	case types.NumType:
+		return boxSized(ut, name)
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", name)
 	case types.ByteType:
@@ -1326,6 +1333,9 @@ func nonZeroLiteral(e ast.Expr) bool {
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
+	if target, ok := g.conversion(e); ok {
+		return g.genTypedConversion(e, target)
+	}
 	// Handle method calls on learn types: unbox dispatch result if typed
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		call := g.genMemberCall(member, e.Args)
@@ -1483,7 +1493,9 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 		return g.genExpr(expr)
 	}
 	typed := g.genTypedExpr(expr)
-	switch types.Unwrap(t).(type) {
+	switch ut := types.Unwrap(t).(type) {
+	case types.NumType:
+		return boxSized(ut, typed)
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", typed)
 	case types.ByteType:
@@ -1503,7 +1515,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 // ListType, FurballType, and AnyType are NOT native types; they use meow.Value.
 func isNativeType(t types.Type) bool {
 	switch t.(type) {
-	case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType:
+	case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType, types.NumType:
 		return true
 	case types.AliasType:
 		return isNativeType(types.Unwrap(t))
@@ -1535,7 +1547,9 @@ func isLiteralExpr(expr ast.Expr) bool {
 }
 
 func unboxToNative(boxedExpr string, targetType types.Type) string {
-	switch types.Unwrap(targetType).(type) {
+	switch ut := types.Unwrap(targetType).(type) {
+	case types.NumType:
+		return fmt.Sprintf("meow.AsSized[%s](%s)", ut.Kind.GoType(), boxedExpr)
 	case types.IntType:
 		return fmt.Sprintf("meow.AsInt(%s)", boxedExpr)
 	case types.ByteType:
@@ -1552,7 +1566,9 @@ func unboxToNative(boxedExpr string, targetType types.Type) string {
 }
 
 func boxNativeCall(call string, retType types.Type) string {
-	switch types.Unwrap(retType).(type) {
+	switch ut := types.Unwrap(retType).(type) {
+	case types.NumType:
+		return boxSized(ut, call)
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", call)
 	case types.ByteType:
@@ -1909,6 +1925,9 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
 		return g.genMutatedExpr(expr, entries)
 	}
+	if code, ok := g.genBoxedSizedConst(expr); ok {
+		return code
+	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("meow.NewInt(%d)", e.Value)
@@ -2091,6 +2110,9 @@ func shortCircuit(l, r, stop string) string {
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
+	if target, ok := g.conversion(e); ok {
+		return g.genBoxedConversion(e, target)
+	}
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		return g.genMemberCall(member, e.Args)
 	}
