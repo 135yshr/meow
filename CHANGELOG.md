@@ -1,3 +1,8 @@
+# [v0.28.0](https://github.com/135yshr/meow/compare/v0.27.1...v0.28.0) (2026-11-30)
+
+## ✨ New Features
+- [`b5ff0d1`](https://github.com/135yshr/meow/commit/b5ff0d1)  feat: Add function type syntax paw(int) int (#174) (Issues: [`#174`](https://github.com/135yshr/meow/issues/174))
+
 # [v0.27.1](https://github.com/135yshr/meow/compare/v0.27.0...v0.27.1) (2026-11-30)
 
 # [v0.27.0](https://github.com/135yshr/meow/compare/v0.26.7...v0.27.0) (2026-11-30)
