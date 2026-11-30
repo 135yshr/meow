@@ -1,0 +1,14 @@
+// equivalent: examples/breed_example.nyan
+// type A = T creates a transparent alias — the new name is interchangeable
+// with the original type.
+
+type Nickname = string
+type Score = int
+
+let name Nickname = "Nyantyu"
+let score Score = 42
+
+// aliases work just like their underlying types
+print(name + " scored " + to_string(score) + " points!")
+print(name)
+print(score)

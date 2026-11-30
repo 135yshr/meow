@@ -1,0 +1,25 @@
+// equivalent: examples/collar_example.nyan
+// type A T wraps an existing type into a distinct new type.
+// Use .value to unwrap the inner value.
+
+type UserId int
+type Email string
+
+let id = UserId(42)
+let email = Email("nyantyu@meow.cat")
+
+print(id)
+print(email)
+
+// Access the wrapped value with .value
+print("User " + to_string(id.value) + ": " + email.value)
+
+// Different new types with the same underlying type are NOT equal
+type Temperature int
+type Humidity int
+
+let temp = Temperature(72)
+let humid = Humidity(72)
+if temp != humid {
+  print("Temperature and Humidity are distinct types!")
+}
