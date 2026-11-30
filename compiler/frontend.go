@@ -1,0 +1,54 @@
+package compiler
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/lexer"
+	"github.com/135yshr/meow/pkg/parser"
+)
+
+// SetDialect chooses the surface language the compiler reads. A compiler that
+// is never told reads meow.
+func (c *Compiler) SetDialect(d *dialect.Dialect) {
+	c.dialect = d
+}
+
+// Dialect answers the surface language the compiler reads.
+func (c *Compiler) Dialect() *dialect.Dialect {
+	if c.dialect == nil {
+		return dialect.Meow
+	}
+	return c.dialect
+}
+
+// lexer reads source as the compiler's dialect.
+func (c *Compiler) lexer(source, filename string) *lexer.Lexer {
+	return lexer.NewWithDialect(source, filename, c.Dialect())
+}
+
+// parse reads one file of the compiler's dialect into the shared AST. Every
+// syntax error is reported, one to a line.
+func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
+	c.logger.Debug("lexing", "file", filename)
+	l := c.lexer(source, filename)
+
+	c.logger.Debug("parsing", "file", filename)
+	prog, errs := parser.New(l.Tokens()).Parse()
+	if len(errs) > 0 {
+		var msgs []string
+		for _, e := range errs {
+			msgs = append(msgs, e.Error())
+		}
+		return nil, fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	}
+	return prog, nil
+}
+
+// newChecker makes a checker for the compiler's dialect.
+func (c *Compiler) newChecker() *checker.Checker {
+	return checker.NewWithDialect(c.Dialect())
+}

@@ -9,7 +9,7 @@ import (
 
 func TestByteOrderMarkIsSkipped(t *testing.T) {
 	tokens := collect(lexer.New("\xef\xbb\xbfnya(1)\n", "bom.nyan"))
-	if tokens[0].Type != token.NYA {
+	if tokens[0].Type != token.PRINT {
 		t.Fatalf("first token is %v, want NYA", tokens[0].Type)
 	}
 	if tokens[0].Pos.Line != 1 || tokens[0].Pos.Column != 1 {

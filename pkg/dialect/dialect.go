@@ -1,0 +1,112 @@
+// Package dialect holds what one surface language on top of the shared
+// compiler spells differently from another: which words are reserved and which
+// token each one lexes to, which names reach which builtin, how a comment is
+// written, how the pipe is written, and how a token is named in an error
+// message.
+//
+// Everything past the parser — the AST, the checker, codegen, the interpreter
+// and the runtime — is shared. A dialect only decides how a program is read.
+// meow is the cat-themed original; Whisker is the plain-spoken one.
+package dialect
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/135yshr/meow/pkg/builtins"
+	"github.com/135yshr/meow/pkg/token"
+)
+
+// Dialect is one surface language.
+type Dialect struct {
+	// Name is the dialect's own name, as the CLI is called: "meow" or
+	// "whisker".
+	Name string
+	// Ext is the source file extension, dot included.
+	Ext string
+	// LineComment opens a comment that runs to the end of the line. The
+	// comment token's literal keeps it.
+	LineComment string
+	// BlockOpen and BlockClose delimit a block comment. The comment token's
+	// literal is what lies between them.
+	BlockOpen, BlockClose string
+	// Pipe is how the pipe operator is written.
+	Pipe string
+
+	keywords map[string]token.TokenType
+	// builtins maps a name as the dialect writes it to the builtin it reaches,
+	// by the builtin's canonical name in pkg/builtins.
+	builtins map[string]string
+	// spelled maps a canonical builtin name back to the dialect's own.
+	spelled map[string]string
+	// tokenNames overrides how a token type is named in an error message.
+	tokenNames map[token.TokenType]string
+}
+
+// Lookup returns the token type a word lexes to: a keyword's own type, or
+// IDENT for anything the dialect does not reserve.
+func (d *Dialect) Lookup(word string) token.TokenType {
+	if t, ok := d.keywords[word]; ok {
+		return t
+	}
+	return token.IDENT
+}
+
+// Keywords lists the dialect's reserved words, in order.
+func (d *Dialect) Keywords() []string {
+	return slices.Sorted(maps.Keys(d.keywords))
+}
+
+// Spelling returns the word the dialect writes a keyword token as.
+func (d *Dialect) Spelling(t token.TokenType) (string, bool) {
+	for word, kt := range d.keywords {
+		if kt == t {
+			return word, true
+		}
+	}
+	return "", false
+}
+
+// Builtin answers which builtin a name reaches in this dialect, by its
+// canonical name, when nothing the program bound has taken the name over.
+func (d *Dialect) Builtin(name string) (canonical string, ok bool) {
+	canonical, ok = d.builtins[name]
+	return canonical, ok
+}
+
+// BuiltinName answers the name this dialect writes a builtin under, given its
+// canonical name.
+func (d *Dialect) BuiltinName(canonical string) (string, bool) {
+	name, ok := d.spelled[canonical]
+	return name, ok
+}
+
+// BuiltinNames lists every builtin name the dialect accepts, in order.
+func (d *Dialect) BuiltinNames() []string {
+	return slices.Sorted(maps.Keys(d.builtins))
+}
+
+// TokenName is how an error message names a token type.
+func (d *Dialect) TokenName(t token.TokenType) string {
+	if name, ok := d.tokenNames[t]; ok {
+		return name
+	}
+	return t.String()
+}
+
+// newDialect builds a dialect's builtin tables from its renames: every
+// canonical builtin is reachable under its own name unless renamed, and a
+// renamed builtin is reachable only under its new name.
+func newDialect(d *Dialect, renames map[string]string) *Dialect {
+	d.builtins = make(map[string]string)
+	d.spelled = make(map[string]string)
+	for _, canonical := range builtins.Names() {
+		name := canonical
+		if renamed, ok := renames[canonical]; ok {
+			name = renamed
+		}
+		d.builtins[name] = canonical
+		d.spelled[canonical] = name
+	}
+	return d
+}

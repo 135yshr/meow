@@ -7,6 +7,7 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 )
@@ -119,6 +120,12 @@ type Checker struct {
 	// or checking a call's arguments has to know about it: `xs |=| lick(f)`
 	// reaches lick with two, and `"x" |=| f(2)` hands f "x" before 2.
 	pipedInto map[*ast.CallExpr]ast.Expr
+	// dialect is the dialect the program is written in; nil is meow, whose
+	// builtin names are the canonical ones.
+	dialect *dialect.Dialect
+	// builtinIdents are the identifiers that reached a builtin, rewritten to
+	// its canonical name once checking is done.
+	builtinIdents map[*ast.Ident]bool
 }
 
 // enterLoop counts a loop for bolt and slink, returning a function that
@@ -136,13 +143,63 @@ func (c *Checker) leaveLoops() func() {
 	return func() { c.loopDepth = prev }
 }
 
-// New creates a new Checker.
+// NewWithDialect creates a checker for a program written in the given dialect.
+// The dialect decides which names reach which builtin: Whisker's `print` is
+// meow's `nya`. Every name that reaches a builtin is rewritten to the
+// builtin's canonical name once the program is checked, so codegen and the
+// interpreter see canonical names whatever the dialect.
+func NewWithDialect(d *dialect.Dialect) *Checker {
+	c := New()
+	if d != dialect.Meow {
+		c.dialect = d
+	}
+	return c
+}
+
+// builtinOf answers which builtin a name, as the program writes it, reaches
+// when nothing has taken it over — by the builtin's canonical name.
+func (c *Checker) builtinOf(name string) (string, bool) {
+	if c.dialect == nil {
+		return name, builtins.Known(name)
+	}
+	return c.dialect.Builtin(name)
+}
+
+// canon is the canonical name of the builtin a name reaches, or "".
+func (c *Checker) canon(name string) string {
+	b, ok := c.builtinOf(name)
+	if !ok {
+		return ""
+	}
+	return b
+}
+
+// noteBuiltin records an identifier that reaches a builtin, to be rewritten to
+// the builtin's canonical name once checking is done.
+func (c *Checker) noteBuiltin(ident *ast.Ident) {
+	if c.dialect != nil {
+		c.builtinIdents[ident] = true
+	}
+}
+
+// canonicalizeBuiltins rewrites every identifier that reached a builtin to the
+// builtin's canonical name.
+func (c *Checker) canonicalizeBuiltins() {
+	for ident := range c.builtinIdents {
+		if name := c.canon(ident.Name); name != "" {
+			ident.Name = name
+		}
+	}
+}
+
+// New creates a new Checker for a meow program.
 func New() *Checker {
 	c := &Checker{
 		info:          NewTypeInfo(),
 		pureFuncs:     make(map[string]bool),
 		topLevelNames: make(map[string]bool),
 		pipedInto:     make(map[*ast.CallExpr]ast.Expr),
+		builtinIdents: make(map[*ast.Ident]bool),
 	}
 	c.pushScope()
 	return c
@@ -206,7 +263,8 @@ func (c *Checker) reachesTopLevelFunc(name string, ft types.FuncType) bool {
 // `nyan upper = paw(s) { ... }` left the lambda unreachable while the spec said
 // the binding won. One rule now covers the read and the call (#154).
 func (c *Checker) reachesBuiltin(name string) bool {
-	return builtins.Known(name) && !c.bound(name) && !c.topLevelNames[name]
+	_, ok := c.builtinOf(name)
+	return ok && !c.bound(name) && !c.topLevelNames[name]
 }
 
 // reachesConstructor reports whether a name still reaches the kitty or collar
@@ -228,7 +286,11 @@ func (c *Checker) reachesConstructor(name string) bool {
 // from a builtin or a constructor, so that neither backend answers it from its
 // own table.
 func (c *Checker) noteCallResolution(ident *ast.Ident) {
-	shadowable := builtins.Known(ident.Name)
+	// A canonical builtin name is shadowable in any dialect: in one that
+	// spells the builtin another way, a binding called `nya` would otherwise
+	// be taken for meow's nya once names are made canonical.
+	_, isBuiltin := c.builtinOf(ident.Name)
+	shadowable := isBuiltin || builtins.Known(ident.Name)
 	if !shadowable {
 		_, isKitty := c.info.KittyTypes[ident.Name]
 		_, isCollar := c.info.CollarTypes[ident.Name]
@@ -253,7 +315,7 @@ func (c *Checker) checkBuiltinArity(ident *ast.Ident, got int) {
 	if !c.reachesBuiltin(ident.Name) {
 		return
 	}
-	if want, wrong := builtins.Wrong(ident.Name, got); wrong {
+	if want, wrong := builtins.Wrong(c.canon(ident.Name), got); wrong {
 		c.addError(ident.Token.Pos, "%s requires %d argument(s), got %d", ident.Name, want, got)
 	}
 }
@@ -329,7 +391,8 @@ func (c *Checker) known(name string) bool {
 	if c.topLevelNames[name] {
 		return true
 	}
-	return builtins.Known(name)
+	_, ok := c.builtinOf(name)
+	return ok
 }
 
 // BuiltinNames reports, in order, every function a program may call without a
@@ -611,6 +674,8 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			c.markTailCalls(fn, fn.Body)
 		}
 	}
+
+	c.canonicalizeBuiltins()
 
 	if len(c.errors) > 0 {
 		return c.info, c.errors
@@ -961,43 +1026,23 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 
 // impureBuiltins are builtins that perform I/O or control-flow side effects
 // and are therefore forbidden inside a trill (pure) function body.
-var impureBuiltins = map[string]bool{
-	"nya":   true, // print / I/O
-	"hiss":  true, // panic / throw
-	"gag":   true, // recover
-	"scram": true, // ends the program
-}
+var impureBuiltins = builtinsRated(builtins.Impure)
 
 // pureBuiltins are builtins with no side effects, allowed inside trill bodies.
 // Arithmetic/comparison operators are expressions, not calls, so they are
 // always allowed and need not be listed here.
-var pureBuiltins = map[string]bool{
-	"len":        true,
-	"to_int":     true,
-	"to_float":   true,
-	"to_string":  true,
-	"to_bytes":   true,
-	"to_runes":   true,
-	"is_furball": true,
-	"head":       true,
-	"tail":       true,
-	"append":     true,
-	"lick":       true,
-	"picky":      true,
-	"curl":       true,
-	"whiff":      true,
-	"upper":      true,
-	"lower":      true,
-	"trim":       true,
-	"replace":    true,
-	"pad":        true,
-	"sort":       true,
-	"reverse":    true,
-	"round":      true,
-	"track":      true,
-	"shred":      true,
-	"tangle":     true,
-	"nibble":     true,
+var pureBuiltins = builtinsRated(builtins.Pure)
+
+// builtinsRated reads the builtins of one purity off the one table in
+// pkg/builtins.
+func builtinsRated(p builtins.Purity) map[string]bool {
+	m := make(map[string]bool)
+	for _, name := range builtins.Names() {
+		if b, _ := builtins.Lookup(name); b.Purity == p {
+			m[name] = true
+		}
+	}
+	return m
 }
 
 // checkPurity walks the body of a trill function and reports any call that
@@ -1086,7 +1131,7 @@ func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 		// a value rather than calling it directly, and whatever receives that
 		// value can call it well outside this body. BuiltinRefs is the same
 		// kind of recorded resolution FuncRefs is, so it gets the same check.
-		if c.info.BuiltinRefs[e] && impureBuiltins[e.Name] {
+		if c.info.BuiltinRefs[e] && impureBuiltins[c.canon(e.Name)] {
 			c.addError(e.Token.Pos, "pure function %s must not reference non-pure function %s", fnName, e.Name)
 		}
 	case *ast.UnaryExpr:
@@ -1178,9 +1223,9 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 			// Judging by the name rather than by the declaration it reaches is
 			// what #137 and #138 fixed for functions; a builtin gets the same
 			// treatment now that a binding can take its name (#154).
-		case impureBuiltins[name]:
+		case impureBuiltins[c.canon(name)]:
 			c.addError(e.Token.Pos, "pure function %s must not call impure builtin %s", fnName, name)
-		case pureBuiltins[name]:
+		case pureBuiltins[c.canon(name)]:
 			// allowed
 		default:
 			// Everything left is an unknown ident — a kitty or collar
@@ -1405,6 +1450,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		}
 		if c.reachesBuiltin(e.Name) {
 			c.info.BuiltinRefs[e] = true
+			c.noteBuiltin(e)
 		}
 		if sum, ok := c.info.VariantSum[e.Name]; ok && c.reachesConstructor(e.Name) {
 			// A variant named rather than called: None is the value itself,
@@ -1647,7 +1693,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 		// Check built-in functions, when the name still reaches one here.
 		if c.reachesBuiltin(ident.Name) {
-			switch ident.Name {
+			c.noteBuiltin(ident)
+			switch c.canon(ident.Name) {
 			case "to_int":
 				return types.IntType{}
 			case "to_float":

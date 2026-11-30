@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
@@ -1391,35 +1392,6 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		"head", "tail", "append", "lick", "picky", "curl",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "round":
-		builtinNames := map[string]string{
-			"to_string":  "ToString",
-			"to_int":     "ToInt",
-			"to_float":   "ToFloat",
-			"to_bytes":   "ToBytes",
-			"to_runes":   "ToRunes",
-			"is_furball": "IsFurball",
-			"gag":        "Gag",
-			"len":        "Len",
-			"head":       "Head",
-			"tail":       "Tail",
-			"append":     "Append",
-			"lick":       "Lick",
-			"picky":      "Picky",
-			"curl":       "Curl",
-			"whiff":      "Whiff",
-			"track":      "Track",
-			"shred":      "Shred",
-			"tangle":     "Tangle",
-			"nibble":     "Nibble",
-			"upper":      "Upper",
-			"lower":      "Lower",
-			"trim":       "Trim",
-			"replace":    "Replace",
-			"pad":        "Pad",
-			"sort":       "Sort",
-			"reverse":    "Reverse",
-			"round":      "Round",
-		}
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
 			"to_string":  types.StringType{},
@@ -1443,7 +1415,8 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		call := fmt.Sprintf("meow.%s(%s)", builtinNames[ident.Name], strings.Join(args, ", "))
+		b, _ := builtins.Lookup(ident.Name)
+		call := fmt.Sprintf("%s(%s)", b.Go, strings.Join(args, ", "))
 		// If the builtin has a known return type and we're in a typed context, unbox
 		if retType, ok := builtinRetTypes[ident.Name]; ok {
 			return unboxToNative(call, retType)
@@ -2137,92 +2110,23 @@ func (g *Generator) genCall(e *ast.CallExpr) string {
 			return g.genCallOfBoundName(ident, e.Args, args, argStr)
 		}
 
-		switch ident.Name {
-		case "nya":
-			return fmt.Sprintf("meow.Nya(%s)", argStr)
-		case "hiss":
-			return fmt.Sprintf("meow.Hiss(%s)", argStr)
-		case "scram":
-			return fmt.Sprintf("meow.Scram(%s)", argStr)
-		case "lick":
-			return fmt.Sprintf("meow.Lick(%s)", argStr)
-		case "picky":
-			return fmt.Sprintf("meow.Picky(%s)", argStr)
-		case "curl":
-			return fmt.Sprintf("meow.Curl(%s)", argStr)
-		case "len":
-			return fmt.Sprintf("meow.Len(%s)", argStr)
-		case "head":
-			return fmt.Sprintf("meow.Head(%s)", argStr)
-		case "tail":
-			return fmt.Sprintf("meow.Tail(%s)", argStr)
-		case "append":
-			return fmt.Sprintf("meow.Append(%s)", argStr)
-		case "to_int":
-			return fmt.Sprintf("meow.ToInt(%s)", argStr)
-		case "to_float":
-			return fmt.Sprintf("meow.ToFloat(%s)", argStr)
-		case "to_string":
-			return fmt.Sprintf("meow.ToString(%s)", argStr)
-		case "to_bytes":
-			return fmt.Sprintf("meow.ToBytes(%s)", argStr)
-		case "to_runes":
-			return fmt.Sprintf("meow.ToRunes(%s)", argStr)
-		case "whiff":
-			return fmt.Sprintf("meow.Whiff(%s)", argStr)
-		case "upper":
-			return fmt.Sprintf("meow.Upper(%s)", argStr)
-		case "lower":
-			return fmt.Sprintf("meow.Lower(%s)", argStr)
-		case "trim":
-			return fmt.Sprintf("meow.Trim(%s)", argStr)
-		case "replace":
-			return fmt.Sprintf("meow.Replace(%s)", argStr)
-		case "pad":
-			return fmt.Sprintf("meow.Pad(%s)", argStr)
-		case "sort":
-			return fmt.Sprintf("meow.Sort(%s)", argStr)
-		case "reverse":
-			return fmt.Sprintf("meow.Reverse(%s)", argStr)
-		case "round":
-			return fmt.Sprintf("meow.Round(%s)", argStr)
-		case "track":
-			return fmt.Sprintf("meow.Track(%s)", argStr)
-		case "shred":
-			return fmt.Sprintf("meow.Shred(%s)", argStr)
-		case "tangle":
-			return fmt.Sprintf("meow.Tangle(%s)", argStr)
-		case "nibble":
-			return fmt.Sprintf("meow.Nibble(%s)", argStr)
-		case "gag":
-			return fmt.Sprintf("meow.Gag(%s)", argStr)
-		case "is_furball":
-			return fmt.Sprintf("meow.IsFurball(%s)", argStr)
-		case "judge":
-			g.ensureImport("testing")
-			return fmt.Sprintf("meow_testing.Judge(%s)", argStr)
-		case "expect":
-			g.ensureImport("testing")
-			return fmt.Sprintf("meow_testing.Expect(%s)", argStr)
-		case "refuse":
-			g.ensureImport("testing")
-			return fmt.Sprintf("meow_testing.Refuse(%s)", argStr)
-		// seed's arguments are arguments: meow.Seed answers with catnap and
-		// evaluating them is what calling it does. Answering with the catnap
-		// alone spliced them into nothing, so a side effect written in one
-		// never happened here while the interpreter ran it (#151).
-		case "seed":
-			return fmt.Sprintf("meow.Seed(%s)", argStr)
-		default:
-			if ks, ok := g.kittyDefs[ident.Name]; ok {
-				return g.genConstruct(ks, argStr)
+		// A builtin is called by the Go function pkg/builtins names for it.
+		// seed's arguments are arguments there too: meow.Seed answers with
+		// catnap and evaluating them is what calling it does (#151).
+		if b, ok := builtins.Lookup(ident.Name); ok {
+			if strings.HasPrefix(b.Go, "meow_testing.") {
+				g.ensureImport("testing")
 			}
-			if _, ok := g.collarDefs[ident.Name]; ok {
-				return fmt.Sprintf("meow.NewKitty(%q, []string{\"value\"}, %s)",
-					ident.Name, argStr)
-			}
-			return g.genCallOfBoundName(ident, e.Args, args, argStr)
+			return fmt.Sprintf("%s(%s)", b.Go, argStr)
 		}
+		if ks, ok := g.kittyDefs[ident.Name]; ok {
+			return g.genConstruct(ks, argStr)
+		}
+		if _, ok := g.collarDefs[ident.Name]; ok {
+			return fmt.Sprintf("meow.NewKitty(%q, []string{\"value\"}, %s)",
+				ident.Name, argStr)
+		}
+		return g.genCallOfBoundName(ident, e.Args, args, argStr)
 	}
 	return fmt.Sprintf("meow.Call(%s, %s)", g.genExpr(e.Fn), argStr)
 }

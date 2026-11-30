@@ -18,11 +18,9 @@ import (
 	"time"
 
 	"github.com/135yshr/meow/pkg/ast"
-	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/codegen"
-	"github.com/135yshr/meow/pkg/lexer"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/mutation"
-	"github.com/135yshr/meow/pkg/parser"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -36,6 +34,8 @@ type Compiler struct {
 	// go.mod is written. An import with no pin is left for the toolchain to
 	// resolve like any other.
 	goPins map[string]string
+	// dialect is the surface language read; nil reads meow.
+	dialect *dialect.Dialect
 }
 
 // New creates a new Compiler.
@@ -54,22 +54,13 @@ func (c *Compiler) EnableCoverage(profile string) {
 
 // CompileToGo compiles a .nyan file to Go source code.
 func (c *Compiler) CompileToGo(source, filename string) (string, error) {
-	c.logger.Debug("lexing", "file", filename)
-	l := lexer.New(source, filename)
-
-	c.logger.Debug("parsing", "file", filename)
-	p := parser.New(l.Tokens())
-	prog, errs := p.Parse()
-	if len(errs) > 0 {
-		var msgs []string
-		for _, e := range errs {
-			msgs = append(msgs, e.Error())
-		}
-		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	prog, err := c.parse(source, filename)
+	if err != nil {
+		return "", err
 	}
 
 	c.logger.Debug("type checking", "file", filename)
-	ch := checker.New()
+	ch := c.newChecker()
 	typeInfo, typeErrs := ch.Check(prog)
 	if len(typeErrs) > 0 {
 		var msgs []string
@@ -79,8 +70,8 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
 	}
 
-	if err := c.recordGoPins(prog); err != nil {
-		return "", err
+	if pinErr := c.recordGoPins(prog); pinErr != nil {
+		return "", pinErr
 	}
 
 	c.logger.Debug("generating Go code", "file", filename)
@@ -196,7 +187,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	}
 
 	if outputPath == "" {
-		base := strings.TrimSuffix(filepath.Base(nyanPath), ".nyan")
+		base := strings.TrimSuffix(filepath.Base(nyanPath), c.Dialect().Ext)
 		outputPath = base
 	}
 
@@ -275,7 +266,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	c.logger.Debug("extracting catwalk outputs", "file", test.name)
 	catwalkOutputs := codegen.CatwalkOutput{}
 	for _, f := range files {
-		for name, out := range codegen.ExtractCatwalkOutputs(lexer.New(f.text, f.name).Tokens()) {
+		for name, out := range codegen.ExtractCatwalkOutputs(c.lexer(f.text, f.name).Tokens()) {
 			catwalkOutputs[name] = out
 		}
 	}
@@ -283,18 +274,9 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	// Second pass: normal lex + parse.
 	prog := &ast.Program{}
 	for _, f := range files {
-		c.logger.Debug("lexing", "file", f.name)
-		l := lexer.New(f.text, f.name)
-
-		c.logger.Debug("parsing", "file", f.name)
-		p := parser.New(l.Tokens())
-		part, errs := p.Parse()
-		if len(errs) > 0 {
-			var msgs []string
-			for _, e := range errs {
-				msgs = append(msgs, e.Error())
-			}
-			return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
+		part, err := c.parse(f.text, f.name)
+		if err != nil {
+			return "", err
 		}
 		stmts := part.Stmts
 		if len(prog.Stmts) > 0 {
@@ -305,7 +287,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	filename := test.name
 
 	c.logger.Debug("type checking", "file", filename)
-	ch := checker.New()
+	ch := c.newChecker()
 	typeInfo, typeErrs := ch.Check(prog)
 	if len(typeErrs) > 0 {
 		var msgs []string
@@ -397,7 +379,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	}
 
 	if outputPath == "" {
-		base := strings.TrimSuffix(filepath.Base(nyanPath), ".nyan")
+		base := strings.TrimSuffix(filepath.Base(nyanPath), c.Dialect().Ext)
 		outputPath = base
 	}
 
@@ -417,22 +399,13 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 // CompileFuzzToGo compiles a .nyan file to fuzz test Go source.
 // Returns helper code and fuzz test code separately.
 func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests string, fuzzNames []string, err error) {
-	c.logger.Debug("lexing", "file", filename)
-	l := lexer.New(source, filename)
-
-	c.logger.Debug("parsing", "file", filename)
-	p := parser.New(l.Tokens())
-	prog, errs := p.Parse()
-	if len(errs) > 0 {
-		var msgs []string
-		for _, e := range errs {
-			msgs = append(msgs, e.Error())
-		}
-		return "", "", nil, fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	prog, perr := c.parse(source, filename)
+	if perr != nil {
+		return "", "", nil, perr
 	}
 
 	c.logger.Debug("type checking", "file", filename)
-	ch := checker.New()
+	ch := c.newChecker()
 	typeInfo, typeErrs := ch.Check(prog)
 	if len(typeErrs) > 0 {
 		var msgs []string
@@ -592,15 +565,9 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", sourcePath, err)
 	}
 
-	l := lexer.New(string(source), filepath.Base(sourcePath))
-	p := parser.New(l.Tokens())
-	prog, errs := p.Parse()
-	if len(errs) > 0 {
-		var msgs []string
-		for _, e := range errs {
-			msgs = append(msgs, e.Error())
-		}
-		return fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	prog, err := c.parse(string(source), filepath.Base(sourcePath))
+	if err != nil {
+		return err
 	}
 
 	// Enumerate mutations
@@ -618,15 +585,9 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 		if readErr != nil {
 			return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", tp, readErr)
 		}
-		tl := lexer.New(string(data), filepath.Base(tp))
-		tparser := parser.New(tl.Tokens())
-		testProg, testErrs := tparser.Parse()
-		if len(testErrs) > 0 {
-			var msgs []string
-			for _, e := range testErrs {
-				msgs = append(msgs, e.Error())
-			}
-			return fmt.Errorf("%s", strings.Join(msgs, "\n"))
+		testProg, parseErr := c.parse(string(data), filepath.Base(tp))
+		if parseErr != nil {
+			return parseErr
 		}
 		combinedProg.Stmts = append(combinedProg.Stmts, testProg.Stmts...)
 	}

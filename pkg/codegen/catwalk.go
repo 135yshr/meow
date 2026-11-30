@@ -24,7 +24,7 @@ func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
 
 	for i := 0; i < len(toks)-1; i++ {
 		// Look for MEOW followed by IDENT starting with "catwalk_".
-		if toks[i].Type != token.MEOW {
+		if toks[i].Type != token.FUNC {
 			continue
 		}
 		j := i + 1
