@@ -63,6 +63,11 @@ func New(tokens func(func(token.Token) bool)) *Parser {
 		// Comments are whitespace to the parser. Dropped here, a block comment
 		// between an operand and its operator cannot end the expression.
 		if tok.Type == token.COMMENT {
+			// A block comment that spans lines still ends the line it starts
+			// on, as Go reads one.
+			if tok.BlockComment && strings.Contains(tok.Literal, "\n") {
+				p.toks = append(p.toks, token.Token{Type: token.NEWLINE, Literal: "\n", Pos: tok.Pos})
+			}
 			continue
 		}
 		p.toks = append(p.toks, tok)
