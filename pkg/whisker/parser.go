@@ -1,0 +1,1032 @@
+// Package whisker reads Whisker source into the AST every dialect shares.
+//
+// Whisker is the plain-spoken dialect of Meow (docs/whisker/spec.md). It is
+// lexed by the shared lexer with the Whisker dialect's tables, and parsed here
+// into the same AST meow's parser produces, so the checker, codegen and the
+// interpreter need not know which dialect a program was written in. Two
+// programs that mean the same thing in the two dialects parse to the same AST.
+//
+// Three things are settled here that meow settles in its lexer:
+//
+//   - true, false and nil are predeclared rather than reserved. Where nothing
+//     the program bound has taken one over, it is the literal.
+//   - A type name (int, string, list, ...) is predeclared too, and is read as
+//     the type it names where a type is expected.
+//   - A method names its receiver. Inside the method that name is the value
+//     the method was called on, which the shared AST calls self.
+package whisker
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/lexer"
+	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/token"
+)
+
+// Parse reads a Whisker source file into the shared AST.
+func Parse(source, filename string) (*ast.Program, []*parser.ParseError) {
+	return New(lexer.NewWithDialect(source, filename, dialect.Whisker).Tokens()).Parse()
+}
+
+// Parser produces the shared AST from a stream of Whisker tokens.
+type Parser struct {
+	toks []token.Token
+	i    int
+	cur  token.Token
+	errs []*parser.ParseError
+
+	// scopes holds, innermost last, the names bound in each enclosing scope.
+	// Only two questions are asked of it: whether a predeclared constant has
+	// been taken over, and whether a receiver's name has.
+	scopes []map[string]bool
+	// receiver is the method whose body is being read, if any.
+	receiver *receiver
+}
+
+type receiver struct {
+	name string
+	// depth is the index of the method's own scope in scopes.
+	depth int
+}
+
+// New creates a parser over a token stream.
+func New(tokens func(func(token.Token) bool)) *Parser {
+	p := &Parser{}
+	for tok := range tokens {
+		p.toks = append(p.toks, tok)
+		if tok.Type == token.EOF {
+			break
+		}
+	}
+	if len(p.toks) == 0 || p.toks[len(p.toks)-1].Type != token.EOF {
+		p.toks = append(p.toks, token.Token{Type: token.EOF})
+	}
+	p.cur = p.toks[0]
+	p.pushScope()
+	return p
+}
+
+// --- token stream ---
+
+func (p *Parser) advance() token.Token {
+	prev := p.cur
+	if p.i < len(p.toks)-1 {
+		p.i++
+	}
+	p.cur = p.toks[p.i]
+	return prev
+}
+
+// peekAt returns the token n places after the current one.
+func (p *Parser) peekAt(n int) token.Token {
+	if j := p.i + n; j < len(p.toks) {
+		return p.toks[j]
+	}
+	return p.toks[len(p.toks)-1]
+}
+
+func (p *Parser) peek() token.Token { return p.peekAt(1) }
+
+func (p *Parser) curIs(types ...token.TokenType) bool {
+	for _, t := range types {
+		if p.cur.Type == t {
+			return true
+		}
+	}
+	return false
+}
+
+// curWord reports whether the current token is the name word — how a
+// contextual keyword is recognized.
+func (p *Parser) curWord(word string) bool {
+	return p.cur.Type == token.IDENT && p.cur.Literal == word
+}
+
+func (p *Parser) errorf(pos token.Position, format string, args ...any) {
+	p.errs = append(p.errs, &parser.ParseError{Pos: pos, Message: fmt.Sprintf(format, args...)})
+}
+
+func name(t token.TokenType) string {
+	return dialect.Whisker.TokenName(t)
+}
+
+// describe names a token for an error: what kind it is and, when that is not
+// already its spelling, how it was written.
+func describe(tok token.Token) string {
+	n := name(tok.Type)
+	if tok.Literal == "" || tok.Literal == n || tok.Type == token.NEWLINE {
+		return n
+	}
+	return fmt.Sprintf("%s (%q)", n, tok.Literal)
+}
+
+func (p *Parser) expect(typ token.TokenType) token.Token {
+	if p.cur.Type != typ {
+		p.errorf(p.cur.Pos, "expected %s but got %s", name(typ), describe(p.cur))
+	}
+	return p.advance()
+}
+
+func (p *Parser) skipNewlines() {
+	for p.cur.Type == token.NEWLINE || p.cur.Type == token.COMMENT {
+		p.advance()
+	}
+}
+
+func (p *Parser) consumeTerminator() {
+	if p.cur.Type == token.COMMENT {
+		p.advance()
+	}
+	if p.cur.Type == token.NEWLINE {
+		p.advance()
+	}
+}
+
+// --- scopes ---
+
+func (p *Parser) pushScope() { p.scopes = append(p.scopes, map[string]bool{}) }
+func (p *Parser) popScope()  { p.scopes = p.scopes[:len(p.scopes)-1] }
+
+func (p *Parser) bind(name string) { p.scopes[len(p.scopes)-1][name] = true }
+
+// boundFrom reports whether name is bound in any scope from depth inward.
+func (p *Parser) boundFrom(name string, depth int) bool {
+	for i := len(p.scopes) - 1; i >= depth; i-- {
+		if p.scopes[i][name] {
+			return true
+		}
+	}
+	return false
+}
+
+// isReceiver reports whether a name, read here, is the receiver of the method
+// being read: it is, unless something inside the method bound it again.
+func (p *Parser) isReceiver(name string) bool {
+	return p.receiver != nil && name == p.receiver.name && !p.boundFrom(name, p.receiver.depth)
+}
+
+// --- program and statements ---
+
+// Parse parses the token stream into a Program.
+func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
+	prog := &ast.Program{}
+	p.skipNewlines()
+	for p.cur.Type != token.EOF {
+		prog.Stmts = appendStmt(prog.Stmts, p.parseStmt())
+		p.skipNewlines()
+	}
+	if len(p.errs) > 0 {
+		return nil, p.errs
+	}
+	return prog, nil
+}
+
+// appendStmt adds a statement, folding a method into the method set just
+// before it when both are for the same type — the shape meow writes as one
+// groom block.
+func appendStmt(stmts []ast.Stmt, stmt ast.Stmt) []ast.Stmt {
+	if learn, ok := stmt.(*ast.LearnStmt); ok && len(stmts) > 0 {
+		if prev, ok := stmts[len(stmts)-1].(*ast.LearnStmt); ok && prev.TypeName == learn.TypeName {
+			prev.Methods = append(prev.Methods, learn.Methods...)
+			return stmts
+		}
+	}
+	return append(stmts, stmt)
+}
+
+func (p *Parser) parseStmt() ast.Stmt {
+	switch p.cur.Type {
+	case token.LET:
+		return p.parseLetStmt()
+	case token.FUNC:
+		if p.atMethodDecl() {
+			return p.parseMethodDecl()
+		}
+		if p.peek().Type == token.IDENT {
+			return p.parseFuncStmt()
+		}
+		return p.parseExprStmtOrAssign()
+	case token.RETURN:
+		return p.parseReturnStmt()
+	case token.IF:
+		return p.parseIfStmt()
+	case token.FOR:
+		return p.parseForStmt()
+	case token.BREAK:
+		tok := p.advance()
+		p.consumeTerminator()
+		return &ast.BoltStmt{Token: tok}
+	case token.CONTINUE:
+		tok := p.advance()
+		p.consumeTerminator()
+		return &ast.SlinkStmt{Token: tok}
+	case token.IMPORT:
+		return p.parseImportStmt()
+	case token.TYPE:
+		return p.parseTypeDecl()
+	case token.IDENT:
+		if p.curWord("pure") && p.peek().Type == token.FUNC {
+			return p.parsePureFuncStmt()
+		}
+	}
+	return p.parseExprStmtOrAssign()
+}
+
+func (p *Parser) parseLetStmt() ast.Stmt {
+	tok := p.advance() // let
+	nameTok := p.expect(token.IDENT)
+	var typeAnn ast.TypeExpr
+	if p.cur.Type != token.ASSIGN {
+		typeAnn = p.parseType()
+	}
+	p.expect(token.ASSIGN)
+	value := p.parseExpr(precNone)
+	p.consumeTerminator()
+	p.bind(nameTok.Literal)
+	return &ast.VarStmt{Token: tok, Name: nameTok.Literal, TypeAnn: typeAnn, Value: value}
+}
+
+func (p *Parser) parsePureFuncStmt() ast.Stmt {
+	p.advance() // pure
+	fn := p.parseFuncStmt()
+	fn.Pure = true
+	return fn
+}
+
+func (p *Parser) parseFuncStmt() *ast.FuncStmt {
+	tok := p.advance() // fn
+	nameTok := p.expect(token.IDENT)
+	p.bind(nameTok.Literal)
+	p.pushScope()
+	defer p.popScope()
+	params := p.parseParamList()
+	ret := p.parseResultType()
+	body := p.parseBlock()
+	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body}
+}
+
+// atMethodDecl reports whether `fn (` opens a method declaration: a receiver
+// of a name and a type, then the method's name.
+func (p *Parser) atMethodDecl() bool {
+	return p.peekAt(1).Type == token.LPAREN &&
+		p.peekAt(2).Type == token.IDENT &&
+		p.peekAt(3).Type == token.IDENT &&
+		p.peekAt(4).Type == token.RPAREN &&
+		p.peekAt(5).Type == token.IDENT
+}
+
+// parseMethodDecl reads `fn (r T) name(params) result { body }` as a method
+// set of one, which appendStmt joins to the one before it.
+func (p *Parser) parseMethodDecl() ast.Stmt {
+	tok := p.advance() // fn
+	p.expect(token.LPAREN)
+	recvName := p.expect(token.IDENT)
+	typeName := p.expect(token.IDENT)
+	p.expect(token.RPAREN)
+	methodName := p.expect(token.IDENT)
+
+	prev := p.receiver
+	p.pushScope()
+	// The method's own scope holds its parameters; anything bound there or
+	// further in under the receiver's name takes the name over.
+	p.receiver = &receiver{name: recvName.Literal, depth: len(p.scopes) - 1}
+	params := p.parseParamList()
+	ret := p.parseResultType()
+	body := p.parseBlock()
+	p.popScope()
+	p.receiver = prev
+
+	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body}
+	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, Methods: []ast.FuncStmt{fn}}
+}
+
+// parseParamList reads `(a int, b, c string)` and binds each name in the
+// current scope. A name without a type takes the type of the next one that
+// has one, as Go's grouped parameters do.
+func (p *Parser) parseParamList() []ast.Param {
+	p.expect(token.LPAREN)
+	var params []ast.Param
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		nameTok := p.expect(token.IDENT)
+		var typeAnn ast.TypeExpr
+		if !p.curIs(token.COMMA, token.RPAREN) {
+			typeAnn = p.parseType()
+		}
+		params = append(params, ast.Param{Name: nameTok.Literal, TypeAnn: typeAnn, Pos: nameTok.Pos})
+		p.bind(nameTok.Literal)
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	var last ast.TypeExpr
+	for i := len(params) - 1; i >= 0; i-- {
+		if params[i].TypeAnn != nil {
+			last = params[i].TypeAnn
+		} else if last != nil {
+			params[i].TypeAnn = last
+		}
+	}
+	return params
+}
+
+// parseResultType reads a declaration's result type, when one is written
+// before its body.
+func (p *Parser) parseResultType() ast.TypeExpr {
+	if p.curIs(token.LBRACE, token.NEWLINE, token.COMMENT, token.EOF) {
+		return nil
+	}
+	return p.parseType()
+}
+
+func (p *Parser) parseBlock() []ast.Stmt {
+	p.skipNewlines()
+	p.expect(token.LBRACE)
+	p.pushScope()
+	defer p.popScope()
+	p.skipNewlines()
+	var stmts []ast.Stmt
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		stmts = appendStmt(stmts, p.parseStmt())
+		p.skipNewlines()
+	}
+	p.expect(token.RBRACE)
+	return stmts
+}
+
+func (p *Parser) parseReturnStmt() ast.Stmt {
+	tok := p.advance() // return
+	var value ast.Expr
+	if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF, token.COMMENT) {
+		value = p.parseExpr(precNone)
+	}
+	p.consumeTerminator()
+	return &ast.ReturnStmt{Token: tok, Value: value}
+}
+
+func (p *Parser) parseIfStmt() *ast.IfStmt {
+	tok := p.advance() // if
+	cond := p.parseExpr(precNone)
+	body := p.parseBlock()
+	var elseBody []ast.Stmt
+	if p.nextIsElse() {
+		p.skipNewlines()
+		p.advance() // else
+		if p.cur.Type == token.IF {
+			elseBody = []ast.Stmt{p.parseIfStmt()}
+		} else {
+			elseBody = p.parseBlock()
+		}
+	}
+	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
+}
+
+// nextIsElse reports whether `else` is the next token past line breaks and
+// comments.
+func (p *Parser) nextIsElse() bool {
+	for n := 0; ; n++ {
+		switch t := p.peekAt(n).Type; t {
+		case token.NEWLINE, token.COMMENT:
+			continue
+		default:
+			return t == token.ELSE
+		}
+	}
+}
+
+// parseForStmt reads each form of for: `for cond {}`, `for {}`, and
+// `for x in subject {}` / `for i, x in subject {}`.
+func (p *Parser) parseForStmt() ast.Stmt {
+	tok := p.advance() // for
+	if p.cur.Type == token.LBRACE {
+		cond := &ast.BoolLit{Token: tok, Value: true}
+		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
+	}
+	if !p.atLoopVars() {
+		cond := p.parseExpr(precNone)
+		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
+	}
+
+	first := p.advance()
+	var indexVar string
+	var indexPos token.Position
+	varName, varPos := first.Literal, first.Pos
+	if p.cur.Type == token.COMMA {
+		p.advance()
+		second := p.expect(token.IDENT)
+		indexVar, indexPos = first.Literal, first.Pos
+		varName, varPos = second.Literal, second.Pos
+	}
+	p.advance() // in
+	subject := p.parseExpr(precNone)
+	stmt := &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos}
+	if p.cur.Type == token.DOTDOT {
+		p.advance()
+		stmt.Start = subject
+		stmt.End = p.parseExpr(precNone)
+		stmt.Inclusive = true
+	} else {
+		stmt.End = subject
+	}
+
+	p.pushScope()
+	p.bind(varName)
+	if indexVar != "" {
+		p.bind(indexVar)
+	}
+	stmt.Body = p.parseBlock()
+	p.popScope()
+	return stmt
+}
+
+// atLoopVars reports whether a for names its loop variables: `x in` or
+// `i, x in`. `in` is a name everywhere else.
+func (p *Parser) atLoopVars() bool {
+	isIn := func(t token.Token) bool { return t.Type == token.IDENT && t.Literal == "in" }
+	if p.cur.Type != token.IDENT {
+		return false
+	}
+	if isIn(p.peekAt(1)) {
+		return true
+	}
+	return p.peekAt(1).Type == token.COMMA && p.peekAt(2).Type == token.IDENT && isIn(p.peekAt(3))
+}
+
+// parseImportStmt reads `import [go] [name] "path"`.
+func (p *Parser) parseImportStmt() ast.Stmt {
+	tok := p.advance() // import
+	isGo := false
+	if p.curWord("go") && (p.peek().Type == token.STRING || p.peek().Type == token.IDENT) {
+		p.advance()
+		isGo = true
+	}
+	var alias string
+	if p.cur.Type == token.IDENT {
+		alias = p.advance().Literal
+	}
+	path := p.expect(token.STRING)
+	p.consumeTerminator()
+
+	spec, version := path.Literal, ""
+	if isGo {
+		spec, version = splitModuleVersion(spec)
+	}
+	return &ast.FetchStmt{Token: tok, Path: spec, Alias: alias, Go: isGo, Version: version}
+}
+
+// splitModuleVersion separates a pinned version from a Go import path, as meow
+// does: "github.com/x/y@v1.2.3".
+func splitModuleVersion(spec string) (path, version string) {
+	at := strings.LastIndex(spec, "@")
+	if at <= 0 || at == len(spec)-1 {
+		return spec, ""
+	}
+	return spec[:at], spec[at+1:]
+}
+
+// --- type declarations ---
+
+func (p *Parser) parseTypeDecl() ast.Stmt {
+	tok := p.advance() // type
+	nameTok := p.expect(token.IDENT)
+	switch {
+	case p.cur.Type == token.ASSIGN:
+		p.advance()
+		original := p.parseType()
+		p.consumeTerminator()
+		return &ast.BreedStmt{Token: tok, Name: nameTok.Literal, Original: original}
+	case p.curWord("struct") && p.peekPastNewlines(1) == token.LBRACE:
+		p.advance()
+		return p.parseStructBody(tok, nameTok.Literal)
+	case p.curWord("interface") && p.peekPastNewlines(1) == token.LBRACE:
+		p.advance()
+		return p.parseInterfaceBody(tok, nameTok.Literal)
+	default:
+		wrapped := p.parseType()
+		p.consumeTerminator()
+		return &ast.CollarStmt{Token: tok, Name: nameTok.Literal, Wrapped: wrapped}
+	}
+}
+
+// peekPastNewlines answers the type of the first token from n places on that
+// is not a line break.
+func (p *Parser) peekPastNewlines(n int) token.TokenType {
+	for ; ; n++ {
+		if t := p.peekAt(n).Type; t != token.NEWLINE {
+			return t
+		}
+	}
+}
+
+// parseStructBody reads a struct's fields — `name type`, separated by commas
+// or line breaks — or, when the first entry is a name with no type after it,
+// the variants of a sum type.
+func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
+	p.skipNewlines()
+	p.expect(token.LBRACE)
+	p.skipNewlines()
+	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) {
+		return &ast.KittyStmt{Token: tok, Name: typeName, Variants: p.parseVariants()}
+	}
+	var fields []ast.KittyField
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		fieldName := p.expect(token.IDENT)
+		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: p.parseType()})
+		p.skipNewlines()
+		if p.cur.Type == token.COMMA {
+			p.advance()
+			p.skipNewlines()
+		}
+	}
+	p.expect(token.RBRACE)
+	return &ast.KittyStmt{Token: tok, Name: typeName, Fields: fields}
+}
+
+// startsType reports whether a token can open a type.
+func startsType(t token.TokenType) bool {
+	return t == token.IDENT || t == token.FUNC
+}
+
+func (p *Parser) parseVariants() []ast.KittyVariant {
+	var variants []ast.KittyVariant
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		vname := p.expect(token.IDENT)
+		v := ast.KittyVariant{Token: vname, Name: vname.Literal}
+		if p.cur.Type == token.LPAREN {
+			p.advance()
+			p.skipNewlines()
+			for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+				fieldName := p.expect(token.IDENT)
+				var typeAnn ast.TypeExpr
+				if !p.curIs(token.COMMA, token.RPAREN, token.NEWLINE) {
+					typeAnn = p.parseType()
+				}
+				v.Fields = append(v.Fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
+				p.skipNewlines()
+				if p.cur.Type != token.COMMA {
+					break
+				}
+				p.advance()
+				p.skipNewlines()
+			}
+			p.expect(token.RPAREN)
+		}
+		variants = append(variants, v)
+		p.skipNewlines()
+		if p.cur.Type == token.COMMA {
+			p.advance()
+			p.skipNewlines()
+		}
+	}
+	p.expect(token.RBRACE)
+	return variants
+}
+
+// parseInterfaceBody reads the method signatures of an interface:
+// `name(params) result`, one to a line.
+func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
+	p.skipNewlines()
+	p.expect(token.LBRACE)
+	p.skipNewlines()
+	var methods []ast.TrickMethod
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		methodName := p.expect(token.IDENT)
+		p.pushScope()
+		params := p.parseParamList()
+		p.popScope()
+		var ret ast.TypeExpr
+		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
+			ret = p.parseType()
+		}
+		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret})
+		p.skipNewlines()
+	}
+	p.expect(token.RBRACE)
+	return &ast.TrickStmt{Token: tok, Name: typeName, Methods: methods}
+}
+
+// --- types ---
+
+// basicTypes are the predeclared type names, by the name the shared AST gives
+// each: Whisker's error, list and dict are meow's furball, litter and basket,
+// and float64 is float.
+var basicTypes = map[string]string{
+	"int":     "int",
+	"float":   "float",
+	"float64": "float",
+	"string":  "string",
+	"bool":    "bool",
+	"error":   "furball",
+	"list":    "litter",
+	"dict":    "basket",
+}
+
+// parseType reads a type: a name, or a function type.
+func (p *Parser) parseType() ast.TypeExpr {
+	if p.cur.Type == token.FUNC {
+		return p.parseFuncType()
+	}
+	tok := p.advance()
+	if tok.Type != token.IDENT {
+		p.errorf(tok.Pos, "expected a type but got %s", describe(tok))
+		return &ast.BasicType{Token: tok, Name: tok.Literal}
+	}
+	if basic, ok := basicTypes[tok.Literal]; ok {
+		return &ast.BasicType{Token: tok, Name: basic}
+	}
+	return &ast.NamedType{Token: tok, Name: tok.Literal}
+}
+
+// parseFuncType reads `fn(T1, T2) R`; the result may be left out.
+func (p *Parser) parseFuncType() ast.TypeExpr {
+	tok := p.advance() // fn
+	p.expect(token.LPAREN)
+	var params []ast.TypeExpr
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		params = append(params, p.parseType())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	var ret ast.TypeExpr
+	if startsType(p.cur.Type) {
+		ret = p.parseType()
+	}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+}
+
+// --- expression statements ---
+
+func (p *Parser) parseExprStmtOrAssign() ast.Stmt {
+	expr := p.parseExpr(precNone)
+	if ident, ok := expr.(*ast.Ident); ok && p.cur.Type == token.ASSIGN {
+		p.advance()
+		value := p.parseExpr(precNone)
+		p.consumeTerminator()
+		p.bind(ident.Name)
+		return &ast.VarStmt{Token: ident.Token, Name: ident.Name, Value: value, Implicit: true}
+	}
+	if !p.curIs(token.NEWLINE, token.EOF, token.RBRACE, token.COMMENT) {
+		p.errorf(p.cur.Pos, "unexpected %s after a statement", describe(p.cur))
+		p.advance()
+	}
+	p.consumeTerminator()
+	return &ast.ExprStmt{Token: expr.(ast.Node).Pos().AsToken(), Expr: expr}
+}
+
+// --- expressions (Pratt) ---
+
+const (
+	precNone  = iota
+	precCatch // ~>
+	precOr    // ||
+	precAnd   // &&
+	precEq    // == !=
+	precCmp   // < > <= >=
+	precPipe  // |>
+	precAdd   // + -
+	precMul   // * / %
+	precUnary // ! -
+)
+
+func infixPrec(typ token.TokenType) int {
+	switch typ {
+	case token.TILDEARROW:
+		return precCatch
+	case token.OR:
+		return precOr
+	case token.AND:
+		return precAnd
+	case token.EQ, token.NEQ:
+		return precEq
+	case token.LT, token.GT, token.LTE, token.GTE:
+		return precCmp
+	case token.PIPE:
+		return precPipe
+	case token.PLUS, token.MINUS:
+		return precAdd
+	case token.STAR, token.SLASH, token.PERCENT:
+		return precMul
+	}
+	return precNone
+}
+
+func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	left := p.parsePostfix(p.parsePrefix())
+	for {
+		// A line that opens with |> continues the expression above it.
+		if precPipe > minPrec && p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
+			p.advance()
+		}
+		prec := infixPrec(p.cur.Type)
+		if prec <= minPrec {
+			return left
+		}
+		tok := p.advance()
+		right := p.parseExpr(prec)
+		switch tok.Type {
+		case token.PIPE:
+			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
+		case token.TILDEARROW:
+			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
+		default:
+			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
+		}
+	}
+}
+
+// predeclared constants, read as literals where nothing has taken them over.
+var constants = map[string]bool{"true": true, "false": true, "nil": true}
+
+func (p *Parser) parsePrefix() ast.Expr {
+	switch p.cur.Type {
+	case token.INT:
+		return p.parseInt()
+	case token.FLOAT:
+		tok := p.advance()
+		val, err := strconv.ParseFloat(tok.Literal, 64)
+		if err != nil {
+			p.errorf(tok.Pos, "invalid float %q", tok.Literal)
+		}
+		return &ast.FloatLit{Token: tok, Value: val}
+	case token.STRING:
+		tok := p.advance()
+		val, err := unescape(tok.Literal)
+		if err != nil {
+			p.errorf(tok.Pos, "%s", err)
+		}
+		return &ast.StringLit{Token: tok, Value: val}
+	case token.IDENT:
+		return p.parseName()
+	case token.LPAREN:
+		p.advance()
+		expr := p.parseExpr(precNone)
+		p.expect(token.RPAREN)
+		return expr
+	case token.MINUS, token.NOT:
+		tok := p.advance()
+		right := p.parseExpr(precUnary)
+		return &ast.UnaryExpr{Token: tok, Op: tok.Type, Right: right}
+	case token.FUNC:
+		return p.parseLambda()
+	case token.LBRACKET:
+		return p.parseListLit()
+	case token.LBRACE:
+		return p.parseMapLit()
+	case token.MATCH:
+		return p.parseMatch()
+	case token.PIPE:
+		tok := p.advance()
+		p.errorf(tok.Pos, "|> has nothing on its left; a chain continues across lines only when |> opens the line directly below the expression it continues")
+		return &ast.NilLit{Token: tok}
+	}
+	tok := p.advance()
+	p.errorf(tok.Pos, "unexpected %s", describe(tok))
+	return &ast.NilLit{Token: tok}
+}
+
+// parseName reads a name: a predeclared constant, the receiver of the method
+// being read, or an identifier.
+func (p *Parser) parseName() ast.Expr {
+	tok := p.advance()
+	if constants[tok.Literal] && !p.boundFrom(tok.Literal, 0) {
+		switch tok.Literal {
+		case "true":
+			return &ast.BoolLit{Token: tok, Value: true}
+		case "false":
+			return &ast.BoolLit{Token: tok, Value: false}
+		default:
+			return &ast.NilLit{Token: tok}
+		}
+	}
+	if p.isReceiver(tok.Literal) {
+		return &ast.SelfExpr{Token: tok}
+	}
+	return &ast.Ident{Token: tok, Name: tok.Literal}
+}
+
+func (p *Parser) parseInt() ast.Expr {
+	tok := p.advance()
+	val, err := strconv.ParseInt(tok.Literal, 10, 64)
+	if err != nil {
+		p.errorf(tok.Pos, "invalid integer %q", tok.Literal)
+	}
+	return &ast.IntLit{Token: tok, Value: val}
+}
+
+// parseLambda reads `fn(params) { body }`. A body of one expression is that
+// expression, as meow's paw is.
+func (p *Parser) parseLambda() ast.Expr {
+	tok := p.advance() // fn
+	p.pushScope()
+	defer p.popScope()
+	params := p.parseParamList()
+	stmts := p.parseBlock()
+	if len(stmts) == 1 {
+		if es, ok := stmts[0].(*ast.ExprStmt); ok {
+			return &ast.LambdaExpr{Token: tok, Params: params, Body: es.Expr}
+		}
+	}
+	if stmts == nil {
+		stmts = []ast.Stmt{}
+	}
+	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
+}
+
+func (p *Parser) parseListLit() ast.Expr {
+	tok := p.advance() // [
+	var items []ast.Expr
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		items = append(items, p.parseExpr(precNone))
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.skipNewlines()
+	p.expect(token.RBRACKET)
+	return &ast.ListLit{Token: tok, Items: items}
+}
+
+func (p *Parser) parseMapLit() ast.Expr {
+	tok := p.advance() // {
+	var keys, vals []ast.Expr
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		keys = append(keys, p.parseExpr(precNone))
+		p.expect(token.COLON)
+		vals = append(vals, p.parseExpr(precNone))
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.skipNewlines()
+	p.expect(token.RBRACE)
+	return &ast.MapLit{Token: tok, Keys: keys, Vals: vals}
+}
+
+// parsePostfix applies calls, subscripts and members, in whatever order they
+// are written.
+func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
+	for {
+		switch p.cur.Type {
+		case token.LBRACKET:
+			tok := p.advance()
+			index := p.parseExpr(precNone)
+			p.expect(token.RBRACKET)
+			left = &ast.IndexExpr{Token: tok, Left: left, Index: index}
+		case token.DOT:
+			dot := p.advance()
+			var member token.Token
+			if p.cur.Type != token.IDENT && p.cur.Type.IsKeyword() {
+				member = p.advance()
+			} else {
+				member = p.expect(token.IDENT)
+			}
+			left = &ast.MemberExpr{Token: dot, Object: left, Member: member.Literal}
+		case token.LPAREN:
+			tok := p.advance()
+			var args []ast.Expr
+			for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+				args = append(args, p.parseExpr(precNone))
+				if p.cur.Type != token.COMMA {
+					break
+				}
+				p.advance()
+			}
+			p.expect(token.RPAREN)
+			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
+		default:
+			return left
+		}
+	}
+}
+
+// --- match ---
+
+func (p *Parser) parseMatch() ast.Expr {
+	tok := p.advance() // match
+	subject := p.parseExpr(precNone)
+	p.skipNewlines()
+	p.expect(token.LBRACE)
+	p.skipNewlines()
+	var arms []ast.MatchArm
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		p.pushScope()
+		pattern := p.parsePattern()
+		var guard ast.Expr
+		if p.cur.Type == token.IF {
+			p.advance()
+			guard = p.parseExpr(precNone)
+		}
+		p.expect(token.ARROW)
+		body := p.parseExpr(precNone)
+		p.popScope()
+		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
+		p.skipNewlines()
+		if p.cur.Type == token.COMMA {
+			p.advance()
+			p.skipNewlines()
+		}
+	}
+	p.expect(token.RBRACE)
+	return &ast.MatchExpr{Token: tok, Subject: subject, Arms: arms}
+}
+
+func (p *Parser) parsePattern() ast.Pattern {
+	if p.curWord("_") {
+		return &ast.WildcardPattern{Token: p.advance()}
+	}
+	if p.cur.Type == token.IDENT && p.peek().Type == token.LPAREN && isCapitalised(p.cur.Literal) {
+		return p.parseConstructorPattern()
+	}
+	expr := p.parsePostfix(p.parsePrefix())
+	if p.cur.Type == token.DOTDOT {
+		tok := p.advance()
+		high := p.parsePostfix(p.parsePrefix())
+		return &ast.RangePattern{Token: tok, Low: expr, High: high}
+	}
+	return &ast.LiteralPattern{Token: expr.(ast.Node).Pos().AsToken(), Value: expr}
+}
+
+func isCapitalised(name string) bool {
+	return name != "" && name[0] >= 'A' && name[0] <= 'Z'
+}
+
+func (p *Parser) parseConstructorPattern() ast.Pattern {
+	nameTok := p.advance()
+	p.expect(token.LPAREN)
+	var args []ast.Pattern
+	p.skipNewlines()
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		args = append(args, p.parseSubPattern())
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RPAREN)
+	return &ast.ConstructorPattern{Token: nameTok, Name: nameTok.Literal, Args: args}
+}
+
+// parseSubPattern reads a pattern in a field of a constructor pattern, where a
+// lower-case name binds the field.
+func (p *Parser) parseSubPattern() ast.Pattern {
+	if p.cur.Type == token.IDENT && p.cur.Literal != "_" && !isCapitalised(p.cur.Literal) &&
+		p.peek().Type != token.LPAREN && p.peek().Type != token.DOT && p.peek().Type != token.LBRACKET {
+		tok := p.advance()
+		p.bind(tok.Literal)
+		return &ast.BindPattern{Token: tok, Name: tok.Literal}
+	}
+	return p.parsePattern()
+}
+
+// --- strings ---
+
+var escapes = map[rune]rune{
+	'n':  '\n',
+	't':  '\t',
+	'r':  '\r',
+	'"':  '"',
+	'\\': '\\',
+}
+
+func unescape(lit string) (string, error) {
+	if !strings.ContainsRune(lit, '\\') {
+		return lit, nil
+	}
+	var b strings.Builder
+	runes := []rune(lit)
+	for i := 0; i < len(runes); i++ {
+		if runes[i] != '\\' {
+			b.WriteRune(runes[i])
+			continue
+		}
+		if i+1 >= len(runes) {
+			return b.String(), fmt.Errorf("string ends with a lone backslash")
+		}
+		i++
+		r, ok := escapes[runes[i]]
+		if !ok {
+			return b.String(), fmt.Errorf("unknown escape \\%c in string", runes[i])
+		}
+		b.WriteRune(r)
+	}
+	return b.String(), nil
+}

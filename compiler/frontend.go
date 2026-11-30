@@ -9,6 +9,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // SetDialect chooses the surface language the compiler reads. A compiler that
@@ -37,7 +38,13 @@ func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
 	l := c.lexer(source, filename)
 
 	c.logger.Debug("parsing", "file", filename)
-	prog, errs := parser.New(l.Tokens()).Parse()
+	var prog *ast.Program
+	var errs []*parser.ParseError
+	if c.Dialect() == dialect.Whisker {
+		prog, errs = whisker.New(l.Tokens()).Parse()
+	} else {
+		prog, errs = parser.New(l.Tokens()).Parse()
+	}
 	if len(errs) > 0 {
 		var msgs []string
 		for _, e := range errs {
