@@ -1810,6 +1810,23 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				// A field holding a function is called the way a method is —
 				// on a sum too, when every variant carries it.
 				if st, isSum := c.completeType(objType).(types.SumType); isSum {
+					// Every variant's field has to hold a function. Where they
+					// disagree, inferSumMember answers the field as unknown,
+					// which must not let a variant holding an int through.
+					for _, v := range st.Variants {
+						for _, f := range v.Fields {
+							if f.Name != member.Member {
+								continue
+							}
+							switch types.Unwrap(f.Type).(type) {
+							case types.FuncType, types.AnyType:
+							default:
+								c.addError(e.Token.Pos, "%s.%s is %s in %s, not a function, and cannot be called",
+									typeName, member.Member, f.Type, v.Name)
+								return types.AnyType{}
+							}
+						}
+					}
 					ft := c.inferSumMember(member, st)
 					switch callee := types.Unwrap(ft).(type) {
 					case types.FuncType:

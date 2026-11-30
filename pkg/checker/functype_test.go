@@ -120,7 +120,9 @@ nyan r = run_job(Quick(paw(x int) { x + 1 }))`)
 		{`kitty Job { A(run: paw(int) int), B(n: int) }
 meow f(j Job) int { bring j.run(1) }`, "B lacks it"},
 		{`kitty Job { A(run: int), B(run: int) }
-meow f(j Job) int { bring j.run(1) }`, "Job.run is int, not a function"},
+meow f(j Job) int { bring j.run(1) }`, "Job.run is int in A, not a function"},
+		{`kitty Job { A(run: paw(int) int), B(run: int) }
+meow f(j Job) int { bring j.run(1) }`, "Job.run is int in B, not a function"},
 		{`kitty Job { A(run: paw(int) int), B(run: paw(int) int) }
 meow f(j Job) int { bring j.run("s") }`, "Argument 1: expected int but got string"},
 	} {
