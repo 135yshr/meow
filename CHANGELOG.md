@@ -1,3 +1,8 @@
+# [v0.28.1](https://github.com/135yshr/meow/compare/v0.28.0...v0.28.1) (2026-11-30)
+
+## 🐛 Bug Fixes
+- [`b664f49`](https://github.com/135yshr/meow/commit/b664f49)  fix: Check piped calls with the piped value, and call common sum fields (#175) (Issues: [`#175`](https://github.com/135yshr/meow/issues/175) [`#174`](https://github.com/135yshr/meow/issues/174) [`#174`](https://github.com/135yshr/meow/issues/174))
+
 # [v0.28.0](https://github.com/135yshr/meow/compare/v0.27.1...v0.28.0) (2026-11-30)
 
 ## ✨ New Features
