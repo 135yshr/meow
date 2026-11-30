@@ -21,15 +21,15 @@ stages in depth.
 
 A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 
-| Field | What it holds | meow |
-|---|---|---|
-| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (34 words) |
-| builtins | each builtin name the dialect accepts → its canonical name | identity: `nya`→`nya` |
-| `LineComment` | what opens a comment to the end of the line | `#` |
-| `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` |
-| `Pipe` | how the pipe operator is written | `\|=\|` |
-| tokenNames | how an error message names a token type | `LET` is named `NYAN` |
-| `Ext` | the source file extension | `.nyan` |
+| Field | What it holds | meow | Whisker |
+|---|---|---|---|
+| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (34 words) | `let`→`LET`, `fn`→`FUNC`, ... (11 words) |
+| builtins | each builtin name the dialect accepts → its canonical name | identity: `nya`→`nya` | `print`→`nya`, `map`→`lick`, ... |
+| `LineComment` | what opens a comment to the end of the line | `#` | `//` |
+| `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
+| `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
+| tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let` |
+| `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
 
@@ -67,3 +67,6 @@ canonical name only.
   `d`.
 - `compiler.New(logger)` reads meow; `(*Compiler).SetDialect(d)` chooses
   another.
+- `checker.New()` checks meow; `checker.NewWithDialect(d)` resolves builtin
+  names through `d` and rewrites each name that reaches a builtin to the
+  canonical one.

@@ -75,3 +75,41 @@ func TestSpellingAnswersTheWordForAToken(t *testing.T) {
 		t.Error("meow spells TYPE, want no spelling")
 	}
 }
+
+func TestWhiskerReservesElevenWords(t *testing.T) {
+	want := []string{"break", "continue", "else", "fn", "for", "if", "import", "let", "match", "return", "type"}
+	got := dialect.Whisker.Keywords()
+	if len(got) != len(want) {
+		t.Fatalf("Whisker reserves %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Whisker reserves %v, want %v", got, want)
+		}
+	}
+	for _, word := range []string{"nyan", "true", "print", "struct", "in", "pure", "int"} {
+		if dialect.Whisker.Lookup(word) != token.IDENT {
+			t.Errorf("Whisker reserves %q, want it left a name", word)
+		}
+	}
+}
+
+func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
+	for name, canonical := range map[string]string{
+		"print": "nya", "fail": "hiss", "map": "lick", "filter": "picky",
+		"reduce": "curl", "len": "len", "assert_eq": "expect",
+	} {
+		got, ok := dialect.Whisker.Builtin(name)
+		if !ok || got != canonical {
+			t.Errorf("Builtin(%q) = %q, %v; want %q", name, got, ok, canonical)
+		}
+	}
+	for _, name := range []string{"nya", "lick", "hiss", "judge"} {
+		if _, ok := dialect.Whisker.Builtin(name); ok {
+			t.Errorf("%s reaches a builtin in Whisker, want it left to the program", name)
+		}
+	}
+	if len(dialect.Whisker.BuiltinNames()) != len(builtins.Names()) {
+		t.Error("Whisker does not name every builtin")
+	}
+}

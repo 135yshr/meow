@@ -50,5 +50,5 @@ func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
 
 // newChecker makes a checker for the compiler's dialect.
 func (c *Compiler) newChecker() *checker.Checker {
-	return checker.New()
+	return checker.NewWithDialect(c.Dialect())
 }

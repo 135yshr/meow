@@ -1,0 +1,81 @@
+package dialect
+
+import "github.com/135yshr/meow/pkg/token"
+
+// Whisker is the plain-spoken dialect: eleven reserved words, `fn` for every
+// function and `type` for every type declaration. Its specification is
+// docs/whisker/spec.md.
+//
+// true, false, nil and the type names are not reserved: they are predeclared
+// identifiers a program may bind again, so the lexer leaves them as IDENT and
+// the parser decides what each one means where it is written.
+var Whisker = newDialect(&Dialect{
+	Name:        "whisker",
+	Ext:         ".wsk",
+	LineComment: "//",
+	BlockOpen:   "/*",
+	BlockClose:  "*/",
+	Pipe:        "|>",
+	keywords: map[string]token.TokenType{
+		"let":      token.LET,
+		"fn":       token.FUNC,
+		"return":   token.RETURN,
+		"if":       token.IF,
+		"else":     token.ELSE,
+		"for":      token.FOR,
+		"break":    token.BREAK,
+		"continue": token.CONTINUE,
+		"match":    token.MATCH,
+		"type":     token.TYPE,
+		"import":   token.IMPORT,
+	},
+	tokenNames: map[token.TokenType]string{
+		token.LET:      "let",
+		token.FUNC:     "fn",
+		token.RETURN:   "return",
+		token.IF:       "if",
+		token.ELSE:     "else",
+		token.FOR:      "for",
+		token.BREAK:    "break",
+		token.CONTINUE: "continue",
+		token.MATCH:    "match",
+		token.TYPE:     "type",
+		token.IMPORT:   "import",
+		token.IDENT:    "a name",
+		token.INT:      "an integer",
+		token.FLOAT:    "a float",
+		token.STRING:   "a string",
+		token.NEWLINE:  "end of line",
+		token.EOF:      "end of file",
+		token.ASSIGN:   "=",
+		token.LPAREN:   "(",
+		token.RPAREN:   ")",
+		token.LBRACE:   "{",
+		token.RBRACE:   "}",
+		token.LBRACKET: "[",
+		token.RBRACKET: "]",
+		token.COMMA:    ",",
+		token.COLON:    ":",
+		token.ARROW:    "=>",
+		token.PIPE:     "|>",
+		token.DOTDOT:   "..",
+		token.DOT:      ".",
+	},
+}, map[string]string{
+	"nya":        "print",
+	"hiss":       "fail",
+	"lick":       "map",
+	"picky":      "filter",
+	"curl":       "reduce",
+	"scram":      "exit",
+	"gag":        "try",
+	"is_furball": "is_error",
+	"whiff":      "contains",
+	"track":      "index_of",
+	"shred":      "split",
+	"tangle":     "join",
+	"nibble":     "slice",
+	"judge":      "assert",
+	"expect":     "assert_eq",
+	"refuse":     "assert_not",
+})
