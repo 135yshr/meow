@@ -127,7 +127,21 @@ func (c *Checker) conversionTarget(ident *ast.Ident) (types.Type, bool) {
 	if !ok || c.bound(ident.Name) || c.topLevelNames[ident.Name] {
 		return nil, false
 	}
+	// A type or constructor the program declared under the name is that, not
+	// the predeclared numeric type.
 	if _, ok := c.info.FuncTypes[ident.Name]; ok {
+		return nil, false
+	}
+	if _, ok := c.info.KittyTypes[ident.Name]; ok {
+		return nil, false
+	}
+	if _, ok := c.info.CollarTypes[ident.Name]; ok {
+		return nil, false
+	}
+	if _, ok := c.info.AliasTypes[ident.Name]; ok {
+		return nil, false
+	}
+	if _, ok := c.info.ImportNames[ident.Name]; ok {
 		return nil, false
 	}
 	return t, true

@@ -321,35 +321,38 @@ func sizedArith(op byte, x, y *Sized) Value {
 }
 
 // sizedCompare answers -1, 0 or 1 as x is less than, equal to or greater than
-// y, both of one kind.
-func sizedCompare(x, y *Sized) int {
+// y, both of one kind. A NaN is unordered: it is neither less than, equal to
+// nor greater than anything, and ordered is false.
+func sizedCompare(x, y *Sized) (c int, ordered bool) {
 	switch {
 	case x.Kind == KFloat32:
 		a, b := x.float(), y.float()
 		switch {
 		case a < b:
-			return -1
+			return -1, true
 		case a > b:
-			return 1
+			return 1, true
+		case a == b:
+			return 0, true
 		}
-		return 0
+		return 0, false
 	case x.Kind.signed():
 		a, b := x.int64Val(), y.int64Val()
 		switch {
 		case a < b:
-			return -1
+			return -1, true
 		case a > b:
-			return 1
+			return 1, true
 		}
-		return 0
+		return 0, true
 	}
 	switch {
 	case x.Bits < y.Bits:
-		return -1
+		return -1, true
 	case x.Bits > y.Bits:
-		return 1
+		return 1, true
 	}
-	return 0
+	return 0, true
 }
 
 // sizedBinary applies a binary operator when either operand is Sized. ok is
@@ -380,7 +383,10 @@ func sizedBinary(op string, a, b Value) (result Value, ok bool) {
 	if arith {
 		return sizedArith(op[0], x, y), true
 	}
-	c := sizedCompare(x, y)
+	c, ordered := sizedCompare(x, y)
+	if !ordered {
+		return NewBool(false), true
+	}
 	switch op {
 	case "==":
 		return NewBool(c == 0), true

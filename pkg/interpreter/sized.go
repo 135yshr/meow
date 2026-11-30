@@ -12,7 +12,7 @@ func (interp *Interpreter) sizedConst(lit ast.Expr) (meowrt.Value, bool) {
 	if interp.typeInfo == nil || !interp.typeInfo.Sized {
 		return nil, false
 	}
-	nt, ok := interp.typeInfo.ExprTypes[lit].(types.NumType)
+	nt, ok := types.Unwrap(interp.typeInfo.ExprTypes[lit]).(types.NumType)
 	if !ok {
 		return nil, false
 	}
