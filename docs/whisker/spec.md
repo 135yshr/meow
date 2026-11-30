@@ -335,15 +335,16 @@ application: `add(5)` is a function waiting for the rest.
 ### Lambda Expression
 
 ```ebnf
-LambdaExpr = "fn" "(" [ ParamList ] ")" [ TypeExpr ] Block .
+LambdaExpr = "fn" "(" [ ParamList ] ")" Block .
 ```
 
-A lambda is `fn` without a name. A body that is one expression yields that
+A lambda is `fn` without a name, and declares no result type: its result type
+is inferred, as Meow's `paw`'s is. A body that is one expression yields that
 expression; a longer body yields what `return` hands back.
 
 ```whisker
 let double = fn(x) { x * 2 }
-let add = fn(a int, b int) int { return a + b }
+let add = fn(a int, b int) { return a + b }
 ```
 
 ### Index and Member Expressions
