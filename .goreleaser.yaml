@@ -1,10 +1,15 @@
 version: 2
 
-release: {}
+release:
+  # A tag can be released again — by the Release a Tag workflow, or after a
+  # first attempt that failed part way — without its assets being refused.
+  replace_existing_artifacts: true
 
 notarize:
   macos:
-    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+    # SKIP_NOTARIZE is set by .github/workflows/goreleaser.yml when the
+    # notarized release failed, so that the release still goes out.
+    - enabled: '{{ and (isEnvSet "MACOS_SIGN_P12") (not (isEnvSet "SKIP_NOTARIZE")) }}'
       sign:
         certificate: "{{.Env.MACOS_SIGN_P12}}"
         password: "{{.Env.MACOS_SIGN_PASSWORD}}"
@@ -82,6 +87,14 @@ homebrew_casks:
       - meow
     binaries:
       - meow
+    # A binary that could not be notarized would be stopped by Gatekeeper;
+    # taking the quarantine attribute off lets brew installs run either way.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/meow"]
+          end
     repository:
       owner: 135yshr
       name: homebrew-tap
@@ -97,6 +110,14 @@ homebrew_casks:
       - whisker
     binaries:
       - whisker
+    # A binary that could not be notarized would be stopped by Gatekeeper;
+    # taking the quarantine attribute off lets brew installs run either way.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/whisker"]
+          end
     repository:
       owner: 135yshr
       name: homebrew-tap

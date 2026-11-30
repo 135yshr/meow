@@ -1,0 +1,36 @@
+name: Release a Tag
+
+# Publishes the release of a tag that already exists, by hand. For a tag the
+# automatic release could not publish — v0.27.0 to v0.32.2 were tagged while
+# notarization was failing, and have no GitHub Release or Homebrew cask.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to release, e.g. v0.32.2
+        required: true
+        type: string
+      notarize:
+        description: Try to sign and notarize the macOS binaries first
+        required: false
+        type: boolean
+        default: true
+
+# One release at a time, whichever workflow starts it: an automatic and a
+# manual run publishing the same tag would leave archives from one and cask
+# checksums from the other.
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    uses: ./.github/workflows/goreleaser.yml
+    with:
+      tag: ${{ inputs.tag }}
+      notarize: ${{ inputs.notarize }}
+    secrets: inherit

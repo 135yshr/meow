@@ -1,0 +1,85 @@
+name: GoReleaser
+
+# Builds and publishes the release of one tag: the meow and whisker archives,
+# the GitHub Release, and the Homebrew casks in 135yshr/homebrew-tap.
+#
+# The macOS binaries are signed and notarized when that works. Notarization
+# depends on the Apple Developer account — an agreement that has lapsed makes
+# Apple refuse every submission — so a failure there does not hold the release
+# back: the release is made again without notarization, and the casks take
+# Gatekeeper's quarantine off what they install.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to release, e.g. v0.32.2
+        required: true
+        type: string
+      notarize:
+        description: Try to sign and notarize the macOS binaries first
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The release configuration is the one this workflow was run from, not
+      # the tag's: a tag made before SKIP_NOTARIZE existed carries a
+      # .goreleaser.yaml that would try to notarize on the fallback too. It is
+      # written outside the checkout, so the tree GoReleaser builds stays clean.
+      - name: Use this workflow's GoReleaser configuration
+        run: git show "${GITHUB_SHA}:.goreleaser.yaml" > "${RUNNER_TEMP}/goreleaser.yaml"
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Run GoReleaser
+        id: notarized
+        if: inputs.notarize
+        continue-on-error: true
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          version: "~> v2"
+          args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
+        env:
+          # Several tags can point at one commit; this one is the release.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+
+      - name: Run GoReleaser without notarization
+        if: ${{ !inputs.notarize || steps.notarized.outcome == 'failure' }}
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          version: "~> v2"
+          args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
+        env:
+          # Several tags can point at one commit; this one is the release.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          SKIP_NOTARIZE: "1"
+
+      - name: Say the macOS binaries are not notarized
+        if: ${{ !inputs.notarize || steps.notarized.outcome == 'failure' }}
+        run: |
+          echo "::warning title=macOS binaries not notarized::${{ inputs.tag }} was released without notarization. The Homebrew casks remove the quarantine attribute, so brew installs still run; see docs/macos-notarization-setup.md to restore notarization."
