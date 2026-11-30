@@ -200,28 +200,6 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 			pos := l.currentPos()
 			r := l.peek()
 
-			// Comments and the pipe are spelled by the dialect, and each opens
-			// with a character that is also an operator of its own, so they are
-			// tried first.
-			switch {
-			case l.at(l.dialect.BlockOpen):
-				if !yield(l.readBlockComment()) {
-					return
-				}
-				continue
-			case l.at(l.dialect.LineComment):
-				if !yield(l.readLineComment()) {
-					return
-				}
-				continue
-			case l.at(l.dialect.Pipe):
-				l.skip(utf8.RuneCountInString(l.dialect.Pipe))
-				if !yield(l.makeToken(token.PIPE, l.dialect.Pipe, pos)) {
-					return
-				}
-				continue
-			}
-
 			switch {
 			case r == '\n':
 				l.advance()
@@ -240,178 +218,80 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 				if !yield(l.readIdent()) {
 					return
 				}
-			case r == '+':
-				l.advance()
-				if !yield(l.makeToken(token.PLUS, "+", pos)) {
+			// Comments and the pipe are spelled by the dialect, and each
+			// opens with a character that is also an operator of its own, so
+			// they are tried before the operators are.
+			case l.at(l.dialect.BlockOpen):
+				if !yield(l.readBlockComment()) {
 					return
 				}
-			case r == '*':
-				l.advance()
-				if !yield(l.makeToken(token.STAR, "*", pos)) {
+			case l.at(l.dialect.LineComment):
+				if !yield(l.readLineComment()) {
 					return
 				}
-			case r == '/':
-				l.advance()
-				if !yield(l.makeToken(token.SLASH, "/", pos)) {
+			case l.at(l.dialect.Pipe):
+				l.skip(utf8.RuneCountInString(l.dialect.Pipe))
+				if !yield(l.makeToken(token.PIPE, l.dialect.Pipe, pos)) {
 					return
-				}
-			case r == '%':
-				l.advance()
-				if !yield(l.makeToken(token.PERCENT, "%", pos)) {
-					return
-				}
-			case r == '(':
-				l.advance()
-				if !yield(l.makeToken(token.LPAREN, "(", pos)) {
-					return
-				}
-			case r == ')':
-				l.advance()
-				if !yield(l.makeToken(token.RPAREN, ")", pos)) {
-					return
-				}
-			case r == '{':
-				l.advance()
-				if !yield(l.makeToken(token.LBRACE, "{", pos)) {
-					return
-				}
-			case r == '}':
-				l.advance()
-				if !yield(l.makeToken(token.RBRACE, "}", pos)) {
-					return
-				}
-			case r == '[':
-				l.advance()
-				if !yield(l.makeToken(token.LBRACKET, "[", pos)) {
-					return
-				}
-			case r == ']':
-				l.advance()
-				if !yield(l.makeToken(token.RBRACKET, "]", pos)) {
-					return
-				}
-			case r == ',':
-				l.advance()
-				if !yield(l.makeToken(token.COMMA, ",", pos)) {
-					return
-				}
-			case r == ':':
-				l.advance()
-				if !yield(l.makeToken(token.COLON, ":", pos)) {
-					return
-				}
-			case r == '-':
-				l.advance()
-				if !yield(l.makeToken(token.MINUS, "-", pos)) {
-					return
-				}
-			case r == '=':
-				l.advance()
-				if l.peek() == '=' {
-					l.advance()
-					if !yield(l.makeToken(token.EQ, "==", pos)) {
-						return
-					}
-				} else if l.peek() == '>' {
-					l.advance()
-					if !yield(l.makeToken(token.ARROW, "=>", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.ASSIGN, "=", pos)) {
-						return
-					}
-				}
-			case r == '!':
-				l.advance()
-				if l.peek() == '=' {
-					l.advance()
-					if !yield(l.makeToken(token.NEQ, "!=", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.NOT, "!", pos)) {
-						return
-					}
-				}
-			case r == '<':
-				l.advance()
-				if l.peek() == '=' {
-					l.advance()
-					if !yield(l.makeToken(token.LTE, "<=", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.LT, "<", pos)) {
-						return
-					}
-				}
-			case r == '>':
-				l.advance()
-				if l.peek() == '=' {
-					l.advance()
-					if !yield(l.makeToken(token.GTE, ">=", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.GT, ">", pos)) {
-						return
-					}
-				}
-			case r == '&':
-				l.advance()
-				if l.peek() == '&' {
-					l.advance()
-					if !yield(l.makeToken(token.AND, "&&", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.ILLEGAL, "&", pos)) {
-						return
-					}
-				}
-			case r == '|':
-				l.advance()
-				if l.peek() == '|' {
-					l.advance()
-					if !yield(l.makeToken(token.OR, "||", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.ILLEGAL, "|", pos)) {
-						return
-					}
-				}
-			case r == '.':
-				l.advance()
-				if l.peek() == '.' {
-					l.advance()
-					if !yield(l.makeToken(token.DOTDOT, "..", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.DOT, ".", pos)) {
-						return
-					}
-				}
-			case r == '~':
-				l.advance()
-				if l.peek() == '>' {
-					l.advance()
-					if !yield(l.makeToken(token.TILDEARROW, "~>", pos)) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.ILLEGAL, "~", pos)) {
-						return
-					}
 				}
 			default:
-				l.advance()
-				if !yield(l.makeToken(token.ILLEGAL, string(r), pos)) {
+				if !yield(l.readOperator(pos)) {
 					return
 				}
 			}
 		}
 	}
+}
+
+// twoCharOperators are the operators written with two characters. Each begins
+// with a character that is an operator of its own, or nothing at all, so the
+// longer one is tried first.
+var twoCharOperators = map[string]token.TokenType{
+	"==": token.EQ,
+	"=>": token.ARROW,
+	"!=": token.NEQ,
+	"<=": token.LTE,
+	">=": token.GTE,
+	"&&": token.AND,
+	"||": token.OR,
+	"..": token.DOTDOT,
+	"~>": token.TILDEARROW,
+}
+
+// oneCharOperators are the operators and delimiters written with one
+// character.
+var oneCharOperators = map[rune]token.TokenType{
+	'+': token.PLUS,
+	'-': token.MINUS,
+	'*': token.STAR,
+	'/': token.SLASH,
+	'%': token.PERCENT,
+	'=': token.ASSIGN,
+	'!': token.NOT,
+	'<': token.LT,
+	'>': token.GT,
+	'.': token.DOT,
+	'(': token.LPAREN,
+	')': token.RPAREN,
+	'{': token.LBRACE,
+	'}': token.RBRACE,
+	'[': token.LBRACKET,
+	']': token.RBRACKET,
+	',': token.COMMA,
+	':': token.COLON,
+}
+
+// readOperator reads an operator or a delimiter. A character that is neither
+// is ILLEGAL, and so is one that only begins an operator — a lone & or |.
+func (l *Lexer) readOperator(pos token.Position) token.Token {
+	r := l.advance()
+	two := string(r) + string(l.peek())
+	if typ, ok := twoCharOperators[two]; ok {
+		l.advance()
+		return l.makeToken(typ, two, pos)
+	}
+	if typ, ok := oneCharOperators[r]; ok {
+		return l.makeToken(typ, string(r), pos)
+	}
+	return l.makeToken(token.ILLEGAL, string(r), pos)
 }

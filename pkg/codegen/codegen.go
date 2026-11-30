@@ -1656,7 +1656,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 	}
 }
 
-func (g *Generator) estimateEndPos(stmt ast.Stmt) (int, int) {
+func (g *Generator) estimateEndPos(stmt ast.Stmt) (line, col int) {
 	pos := stmt.Pos()
 	switch s := stmt.(type) {
 	case *ast.IfStmt:

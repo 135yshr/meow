@@ -86,7 +86,7 @@ func TestWriteProfile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "coverage.out")
 	// Write header first (as CLI would do)
-	if err := os.WriteFile(path, []byte("mode: set\n"), 0644); err != nil {
+	if err := os.WriteFile(path, []byte("mode: set\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

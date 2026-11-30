@@ -42,7 +42,7 @@ func requireFunc(name string, v Value) (*Func, *Furball) {
 }
 
 // Lick maps a function over a list (like map).
-func Lick(lst Value, fn Value) Value {
+func Lick(lst, fn Value) Value {
 	l, fb := requireList("lick", lst)
 	if fb != nil {
 		return fb
@@ -63,7 +63,7 @@ func Lick(lst Value, fn Value) Value {
 }
 
 // Picky filters a list (like filter).
-func Picky(lst Value, fn Value) Value {
+func Picky(lst, fn Value) Value {
 	l, fb := requireList("picky", lst)
 	if fb != nil {
 		return fb
@@ -86,7 +86,7 @@ func Picky(lst Value, fn Value) Value {
 }
 
 // Curl reduces a list (like fold/reduce).
-func Curl(lst Value, init Value, fn Value) Value {
+func Curl(lst, init, fn Value) Value {
 	l, fb := requireList("curl", lst)
 	if fb != nil {
 		return fb
@@ -109,7 +109,7 @@ func Curl(lst Value, init Value, fn Value) Value {
 }
 
 // Append appends a value to a list, returning a new list.
-func Append(lst Value, v Value) Value {
+func Append(lst, v Value) Value {
 	l, fb := requireList("append", lst)
 	if fb != nil {
 		return fb

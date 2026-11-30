@@ -70,8 +70,8 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
 	}
 
-	if err := c.recordGoPins(prog); err != nil {
-		return "", err
+	if pinErr := c.recordGoPins(prog); pinErr != nil {
+		return "", pinErr
 	}
 
 	c.logger.Debug("generating Go code", "file", filename)
@@ -158,7 +158,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	defer os.RemoveAll(tmpDir)
 
 	goFile := filepath.Join(tmpDir, "main.go")
-	if err := os.WriteFile(goFile, []byte(goCode), 0644); err != nil {
+	if err = os.WriteFile(goFile, []byte(goCode), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
 	}
 
@@ -169,11 +169,12 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
 	}
 
-	if err := c.fetchGoPins(tmpDir); err != nil {
+	err = c.fetchGoPins(tmpDir)
+	if err != nil {
 		return err
 	}
 
@@ -181,7 +182,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	tidyCmd := exec.Command("go", "mod", "tidy")
 	tidyCmd.Dir = tmpDir
 	tidyCmd.Stderr = os.Stderr
-	if err := tidyCmd.Run(); err != nil {
+	if err = tidyCmd.Run(); err != nil {
 		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
 
@@ -331,12 +332,12 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 
 	var companion *sourceFile
 	if companionPath := companionSourcePath(nyanPath); companionPath != "" {
-		companionData, err := os.ReadFile(companionPath)
-		if err == nil {
+		companionData, readErr := os.ReadFile(companionPath)
+		if readErr == nil {
 			c.logger.Debug("including companion source", "file", companionPath)
 			companion = &sourceFile{name: filepath.Base(companionPath), text: string(companionData)}
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("Hiss! Cannot read companion %s, nya~: %w", companionPath, err)
+		} else if !os.IsNotExist(readErr) {
+			return fmt.Errorf("Hiss! Cannot read companion %s, nya~: %w", companionPath, readErr)
 		}
 	}
 
@@ -352,7 +353,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	defer os.RemoveAll(tmpDir)
 
 	goFile := filepath.Join(tmpDir, "main.go")
-	if err := os.WriteFile(goFile, []byte(goCode), 0644); err != nil {
+	if err = os.WriteFile(goFile, []byte(goCode), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
 	}
 
@@ -362,7 +363,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
 	}
 
@@ -458,10 +459,10 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	if err := os.WriteFile(filepath.Join(tmpDir, "main.go"), []byte(helpers), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(tmpDir, "main.go"), []byte(helpers), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write main.go, nya~: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "main_test.go"), []byte(fuzzTests), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(tmpDir, "main_test.go"), []byte(fuzzTests), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write main_test.go, nya~: %w", err)
 	}
 
@@ -471,7 +472,7 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
 	}
 
@@ -580,13 +581,13 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	// Parse test files and combine ASTs (source AST nodes are shared so mutant closures remain valid)
 	combinedProg := &ast.Program{Stmts: append([]ast.Stmt{}, prog.Stmts...)}
 	for _, tp := range testPaths {
-		data, err := os.ReadFile(tp)
-		if err != nil {
-			return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", tp, err)
+		data, readErr := os.ReadFile(tp)
+		if readErr != nil {
+			return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", tp, readErr)
 		}
-		testProg, err := c.parse(string(data), filepath.Base(tp))
-		if err != nil {
-			return err
+		testProg, parseErr := c.parse(string(data), filepath.Base(tp))
+		if parseErr != nil {
+			return parseErr
 		}
 		combinedProg.Stmts = append(combinedProg.Stmts, testProg.Stmts...)
 	}
@@ -618,7 +619,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 	defer os.RemoveAll(tmpDir)
 
-	if err := os.WriteFile(filepath.Join(tmpDir, "main.go"), formatted, 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(tmpDir, "main.go"), formatted, 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
 	}
 
@@ -628,7 +629,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
 		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
 	}
 

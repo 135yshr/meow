@@ -45,8 +45,8 @@ func (g *Generator) genBuiltinValue(name string) (string, bool) {
 	}
 
 	var body string
-	switch {
-	case arity == builtins.Variadic:
+	switch arity {
+	case builtins.Variadic:
 		body = fmt.Sprintf("%s(__a...)", call)
 	default:
 		args := make([]string, arity)
