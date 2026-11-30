@@ -1,0 +1,274 @@
+# Whisker Language Reference
+
+A quick reference of Whisker's words, operators, types and syntax. The
+specification is [spec.md](spec.md); the builtins and packages are in
+[stdlib.md](stdlib.md).
+
+## Reserved Words
+
+These eleven words cannot be used as names.
+
+| Word | Meaning | Example |
+|------|---------|---------|
+| `let` | Bind a name | `let x = 42` |
+| `fn` | Function, method or lambda | `fn add(a int, b int) int { return a + b }` |
+| `return` | Return a value | `return x + 1` |
+| `if` | Conditional branch | `if x > 0 { ... }` |
+| `else` | Else branch | `} else { ... }` |
+| `for` | Loop (condition, range, list, dict, or forever) | `for i in 1..10 { ... }` |
+| `break` | Leave the loop | `if found { break }` |
+| `continue` | On to the next turn | `if empty { continue }` |
+| `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
+| `type` | Declare a type | `type Point struct { x int, y int }` |
+| `import` | Import a package | `import "http"` |
+
+## Contextual Keywords
+
+Ordinary names everywhere except where this table says.
+
+| Word | Meaning there | Example |
+|------|---------------|---------|
+| `struct` | After `type Name`: a struct or sum type | `type Cat struct { name string }` |
+| `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
+| `pure` | Before `fn`: a pure function | `pure fn square(x int) int { return x * x }` |
+| `in` | In `for`: the loop's subject | `for x in xs { ... }` |
+| `go` | After `import`: a Go package | `import go "strings"` |
+
+## Predeclared Names
+
+Bound before the program starts, and bindable again.
+
+| Name | Meaning |
+|------|---------|
+| `true`, `false` | Booleans |
+| `nil` | No value (prints as `catnap`) |
+| `print`, `fail`, `map`, `filter`, `reduce`, ... | [Built-in functions](stdlib.md) |
+| `int`, `uint8`, `string`, `list`, ... | [Types](#types) |
+
+## Types
+
+| Type | Meaning | Example |
+|------|---------|---------|
+| `int` | 64-bit signed integer, the default | `let x int = 42` |
+| `int8` `int16` `int32` `int64` | Signed integers | `let t int8 = -5` |
+| `uint` `uint8` `uint16` `uint32` `uint64` | Unsigned integers (`uint` is 64-bit) | `let b uint8 = 255` |
+| `byte` | Same type as `uint8` | `let c byte = 65` |
+| `rune` | Same type as `int32` | `let r rune = 97` |
+| `float`, `float64` | 64-bit floating point | `let pi float = 3.14` |
+| `float32` | 32-bit floating point | `let f float32 = 1.5` |
+| `string` | UTF-8 string | `let name string = "Nyantyu"` |
+| `bool` | Boolean | `let ok bool = true` |
+| `error` | Error value | `fn(err error) { ... }` |
+| `list` | List of values | `let nums list = [1, 2, 3]` |
+| `dict` | Map from string keys to values | `let ages dict = {"nyantyu": 3}` |
+| `fn(T, ...) R` | Function | `let f fn(int) int = fn(x) { x * 2 }` |
+
+Annotations are optional on bindings and lambda parameters. A named function's
+parameters need a type, and so does its result when it returns a value.
+`fn add(a, b int)` gives both parameters `int`.
+
+### Integers
+
+```whisker
+let x uint8 = 255
+print(x + 1)            // 0 — overflow wraps around
+let big = 300
+print(uint8(big))       // 44 — a conversion keeps the low bits
+let z uint = 0
+print(1 / z ~> 0)       // 0 — division by zero can be caught
+```
+
+Two different integer types never meet in one operation: convert one of them.
+A literal that does not fit its type is a compile error.
+
+## Operators
+
+| Operator | Meaning |
+|----------|---------|
+| `+` `-` `*` `/` `%` | Arithmetic (`+` also joins strings) |
+| `==` `!=` `<` `>` `<=` `>=` | Comparison |
+| `&&` `\|\|` `!` | Logic |
+| `\|>` | Pipe: `x \|> f(y)` is `f(x, y)` |
+| `~>` | Catch: the right side when the left fails |
+| `..` | Inclusive range in `for` and in patterns |
+| `=>` | Match arm |
+| `.` | Member access |
+
+Precedence, loosest first: `~>`, `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
+`|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes and members.
+
+## Comments
+
+```whisker
+// A line comment
+/* A block comment,
+   which may span lines */
+```
+
+## Syntax Examples
+
+### Bindings
+
+```whisker
+let x = 42
+let name string = "Nyantyu"
+y = 3                   // without let: the same as let y = 3
+```
+
+A binding cannot be rebound.
+
+### Functions and Lambdas
+
+```whisker
+fn greet(name string) string {
+  return "Hello, " + name + "!"
+}
+
+let double = fn(x) { x * 2 }
+let add = fn(a int, b int) { a + b }
+let add5 = add(5)                         // partial application
+print(add5(3), double(4))                 // 8 8
+```
+
+### Conditionals
+
+```whisker
+if n % 15 == 0 {
+  print("FizzBuzz")
+} else if n % 3 == 0 {
+  print("Fizz")
+} else {
+  print(n)
+}
+```
+
+### Loops
+
+```whisker
+for i in 5 { print(i) }                  // 0, 1, 2, 3, 4
+for i in 1..5 { print(i) }               // 1 to 5
+for w in ["a", "b"] { print(w) }         // each element
+for i, w in ["a", "b"] { print(i, w) }   // index and element
+for k, v in {"a": 1} { print(k, v) }     // key and value
+let ready = true
+for ready { break }                      // while ready holds
+for { break }                            // until break
+```
+
+### Pattern Matching
+
+```whisker
+match n {
+  0 => "zero",
+  1..9 => "small",
+  _ if n < 0 => "negative",
+  _ => "large"
+}
+```
+
+### Error Handling
+
+```whisker
+fn divide(a int, b int) int {
+  if b == 0 {
+    fail("division by zero")
+  }
+  return a / b
+}
+
+let safe = divide(10, 0) ~> 0
+let handled = divide(10, 0) ~> fn(err error) { 42 }
+let result = try(fn() { divide(10, 0) })
+if is_error(result) { print("caught:", result) }
+```
+
+### Lists and the Pipe
+
+```whisker
+let nums = [1, 2, 3, 4]
+let total = nums
+  |> filter(fn(x) { x % 2 == 0 })
+  |> map(fn(x) { x * x })
+  |> reduce(0, fn(acc, x) { acc + x })
+print(total)   // 20
+```
+
+### Types
+
+```whisker
+type Nickname = string            // alias: the same type as string
+type UserId int                   // new type: distinct from int
+let id = UserId(42)
+print(id.value)                   // 42
+
+type Point struct {
+  x int
+  y int
+}
+let p = Point(3, 4)
+print(p.x)                        // 3
+
+type Shape struct {               // a sum type: one of the variants
+  Circle(radius float)
+  Rect(w float, h float)
+  Dot
+}
+
+type Showable interface {
+  show() string
+}
+```
+
+### Methods
+
+```whisker
+type Cat struct { name string, age int }
+
+fn (c Cat) show() string {
+  return c.name + " (age " + to_string(c.age) + ")"
+}
+
+print(Cat("Nyantyu", 3).show())
+```
+
+### Imports
+
+```whisker
+import "file"
+import f "file"                   // renamed
+import go "strings"               // a Go package
+import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
+```
+
+### Tests
+
+A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
+alongside it. Functions named `test_*` are tests; `catwalk_*` functions
+compare what they print with the `// Output:` comment at their end.
+
+```whisker
+fn test_add() {
+  assert_eq(add(1, 2), 3)
+}
+
+fn catwalk_hello() {
+  print("Hello!")
+  // Output:
+  // Hello!
+}
+```
+
+## Command Line
+
+| Command | Meaning |
+|---------|---------|
+| `whisker run <file.wsk> [args...]` | Run a program |
+| `whisker build <file.wsk> [-o name]` | Build a binary |
+| `whisker transpile <file.wsk>` | Show the generated Go |
+| `whisker test [files...]` | Run `_test.wsk` files |
+| `whisker fmt [-w] <files...>` | Format source |
+| `whisker lint [files/patterns...]` | Static analysis |
+| `whisker version` | Version |
+| `whisker <file.wsk>` | Same as `whisker run` |
+
+`whisker` refuses a `.nyan` file, and `meow` a `.wsk` one.
