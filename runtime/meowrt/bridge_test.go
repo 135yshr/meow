@@ -17,7 +17,7 @@ func TestCallGoReadsWhatComesBack(t *testing.T) {
 	type point struct {
 		X, Y     int
 		Label    string
-		UserId   string
+		UserId   string //nolint:staticcheck // spelled as an AWS SDK field is, which is what the bridge is reading
 		Hidden   string
 		internal int
 	}
@@ -150,7 +150,7 @@ type probeInput struct {
 
 type probeOutput struct {
 	Arn    string
-	UserId string
+	UserId string //nolint:staticcheck // spelled as the AWS SDK spells it
 	When   time.Time
 }
 

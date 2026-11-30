@@ -335,7 +335,8 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 	}
 	end := meowrt.AsInt(endVal)
 
-	if s.Start == nil {
+	switch {
+	case s.Start == nil:
 		// count form: purr i (n) → i = 0..n-1
 		for i := int64(0); i < end; i++ {
 			interp.checkStep()
@@ -345,7 +346,7 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 				break
 			}
 		}
-	} else if s.Inclusive {
+	case s.Inclusive:
 		// range form inclusive: purr i (a..b) → i = a..b
 		for i := start; i <= end; i++ {
 			interp.checkStep()
@@ -355,7 +356,7 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 				break
 			}
 		}
-	} else {
+	default:
 		// range form exclusive
 		for i := start; i < end; i++ {
 			interp.checkStep()

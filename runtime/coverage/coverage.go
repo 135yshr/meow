@@ -61,7 +61,7 @@ func Report(w io.Writer) {
 // WriteProfile writes block data in Go-compatible coverage profile format.
 // It appends to the file (the caller writes the "mode: set" header).
 func WriteProfile(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
 	}

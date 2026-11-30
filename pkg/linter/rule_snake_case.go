@@ -59,7 +59,7 @@ func isSnakeCase(name string) bool {
 	if name == "_" {
 		return true
 	}
-	if len(name) == 0 {
+	if name == "" {
 		return false
 	}
 	for i, c := range name {

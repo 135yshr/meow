@@ -10,7 +10,7 @@ import (
 	meowtest "github.com/135yshr/meow/runtime/testing"
 )
 
-func setup(t *testing.T) (*bytes.Buffer, *int) {
+func setup(t *testing.T) (out *bytes.Buffer, code *int) {
 	t.Helper()
 	var buf bytes.Buffer
 	var exitCode int
