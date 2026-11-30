@@ -961,43 +961,23 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 
 // impureBuiltins are builtins that perform I/O or control-flow side effects
 // and are therefore forbidden inside a trill (pure) function body.
-var impureBuiltins = map[string]bool{
-	"nya":   true, // print / I/O
-	"hiss":  true, // panic / throw
-	"gag":   true, // recover
-	"scram": true, // ends the program
-}
+var impureBuiltins = builtinsRated(builtins.Impure)
 
 // pureBuiltins are builtins with no side effects, allowed inside trill bodies.
 // Arithmetic/comparison operators are expressions, not calls, so they are
 // always allowed and need not be listed here.
-var pureBuiltins = map[string]bool{
-	"len":        true,
-	"to_int":     true,
-	"to_float":   true,
-	"to_string":  true,
-	"to_bytes":   true,
-	"to_runes":   true,
-	"is_furball": true,
-	"head":       true,
-	"tail":       true,
-	"append":     true,
-	"lick":       true,
-	"picky":      true,
-	"curl":       true,
-	"whiff":      true,
-	"upper":      true,
-	"lower":      true,
-	"trim":       true,
-	"replace":    true,
-	"pad":        true,
-	"sort":       true,
-	"reverse":    true,
-	"round":      true,
-	"track":      true,
-	"shred":      true,
-	"tangle":     true,
-	"nibble":     true,
+var pureBuiltins = builtinsRated(builtins.Pure)
+
+// builtinsRated reads the builtins of one purity off the one table in
+// pkg/builtins.
+func builtinsRated(p builtins.Purity) map[string]bool {
+	m := make(map[string]bool)
+	for _, name := range builtins.Names() {
+		if b, _ := builtins.Lookup(name); b.Purity == p {
+			m[name] = true
+		}
+	}
+	return m
 }
 
 // checkPurity walks the body of a trill function and reports any call that

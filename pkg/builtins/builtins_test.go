@@ -97,3 +97,32 @@ func TestNamesListsEveryBuiltinInOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryBuiltinNamesTheFunctionBothBackendsCall(t *testing.T) {
+	for _, name := range builtins.Names() {
+		b, ok := builtins.Lookup(name)
+		if !ok || b.Name != name {
+			t.Fatalf("Lookup(%q) = %+v, %v", name, b, ok)
+		}
+		if b.Go == "" || b.Run == nil {
+			t.Errorf("%s has no Go function (%q) or no Run", name, b.Go)
+		}
+	}
+	if b, _ := builtins.Lookup("nya"); b.Go != "meow.Nya" {
+		t.Errorf("nya calls %q, want meow.Nya", b.Go)
+	}
+}
+
+func TestPurityIsReadOffTheTable(t *testing.T) {
+	for name, want := range map[string]builtins.Purity{
+		"nya":   builtins.Impure,
+		"gag":   builtins.Impure,
+		"len":   builtins.Pure,
+		"lick":  builtins.Pure,
+		"judge": builtins.Unrated,
+	} {
+		if b, _ := builtins.Lookup(name); b.Purity != want {
+			t.Errorf("%s purity = %v, want %v", name, b.Purity, want)
+		}
+	}
+}

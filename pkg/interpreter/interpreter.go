@@ -10,7 +10,6 @@ import (
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 	"github.com/135yshr/meow/runtime/meowrt"
-	meowtest "github.com/135yshr/meow/runtime/testing"
 )
 
 // propagateFurball panics with the Furball's message if v is an unhandled
@@ -701,138 +700,51 @@ func requireArgs(name string, args []meowrt.Value, count int) {
 // captured output — can reach it; the rest ignore it.
 type builtinFn func(interp *Interpreter, args []meowrt.Value) meowrt.Value
 
-// agreesWithTable holds an adapter's count against the one in `pkg/builtins`,
-// which is the count the checker reports a call against and the count codegen
-// builds a builtin value with. Two numbers for one builtin is what #155 was;
-// this makes a third impossible to write, since every entry below is built at
-// package initialisation and a disagreement stops the interpreter before it
-// can run a program on the wrong count.
-func agreesWithTable(name string, arity int) {
-	want, ok := builtins.Arity(name)
-	if !ok {
-		panic(fmt.Sprintf("interpreter has a builtin %q that pkg/builtins does not name", name))
-	}
-	if want != arity {
-		panic(fmt.Sprintf("interpreter takes %d argument(s) for %q, pkg/builtins says %d", arity, name, want))
-	}
-}
-
-// unary, binary and ternary wrap a runtime function of a fixed arity, checking
-// the count before it is handed its arguments.
-func unary(name string, fn func(meowrt.Value) meowrt.Value) builtinFn {
-	agreesWithTable(name, 1)
-	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
-		requireArgs(name, args, 1)
-		return fn(args[0])
-	}
-}
-
-func binary(name string, fn func(a, b meowrt.Value) meowrt.Value) builtinFn {
-	agreesWithTable(name, 2)
-	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
-		requireArgs(name, args, 2)
-		return fn(args[0], args[1])
-	}
-}
-
-func ternary(name string, fn func(a, b, c meowrt.Value) meowrt.Value) builtinFn {
-	agreesWithTable(name, 3)
-	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
-		requireArgs(name, args, 3)
-		return fn(args[0], args[1], args[2])
-	}
-}
-
-// variadic wraps a runtime function that takes any number of arguments and
-// decides for itself whether it was given enough.
-func variadic(name string, fn func(args ...meowrt.Value) meowrt.Value) builtinFn {
-	agreesWithTable(name, builtins.Variadic)
-	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
-		return fn(args...)
-	}
-}
-
-// counts itself wraps a builtin that needs the interpreter, or the run's
-// output, or to leave by panicking, and so cannot be one of the adapters
-// above. It takes no arguments of a fixed number, so the table is held to
-// saying exactly that.
-func countsItself(name string, fn builtinFn) builtinFn {
-	agreesWithTable(name, builtins.Variadic)
-	return fn
-}
-
 // builtinTable is every function a program can use without a nab, keyed by the
 // name it is written under.
 //
-// A table rather than a switch, so that the set of names is something that can
-// be read back: `pkg/checker` decides which names a program may write, this
-// decides what they do, and nothing in the compiler links the two. A name in
-// one and not the other type-checks and then dies at run time, which is how
-// judge, expect, refuse and seed came to be accepted, compiled, and undefined
-// here. The test holding these two tables to each other can only be honest
-// because both are enumerable.
-var builtinTable = map[string]builtinFn{
-	"nya": countsItself("nya", func(interp *Interpreter, args []meowrt.Value) meowrt.Value {
+// It is read off the one table in pkg/builtins, which names the runtime
+// function each builtin is — the same function a compiled program calls — and
+// how many arguments it takes. Only the few builtins with something of the
+// interpreter's own to do are written here: nya writes to the run's captured
+// output, and scram leaves by panicking.
+//
+// The assertions are the very functions the compiled path calls, rather than
+// a second reading of what they ought to mean: an assertion that fails answers
+// with a Furball carrying the message `meow test` would print after FAIL. The
+// playground has no test harness to report into, so that Furball is left to
+// propagate like any other.
+//
+// seed is the runtime's own function too, so that an argument which failed is
+// passed on the way codegen passes it on (#151).
+var builtinTable = func() map[string]builtinFn {
+	table := make(map[string]builtinFn)
+	for _, name := range builtins.Names() {
+		b, _ := builtins.Lookup(name)
+		table[name] = fromTable(b)
+	}
+	table["nya"] = func(interp *Interpreter, args []meowrt.Value) meowrt.Value {
 		return interp.builtinNya(args)
-	}),
-	"hiss": variadic("hiss", meowrt.Hiss),
-	"scram": countsItself("scram", func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
+	}
+	table["scram"] = func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
 		code, fb := meowrt.ScramCode(args...)
 		if fb != nil {
 			return fb
 		}
 		panic(meowrt.ScramSignal{Code: code})
-	}),
-	"len":        unary("len", meowrt.Len),
-	"to_int":     unary("to_int", meowrt.ToInt),
-	"to_float":   unary("to_float", meowrt.ToFloat),
-	"to_string":  unary("to_string", meowrt.ToString),
-	"to_bytes":   unary("to_bytes", meowrt.ToBytes),
-	"to_runes":   unary("to_runes", meowrt.ToRunes),
-	"whiff":      binary("whiff", meowrt.Whiff),
-	"upper":      unary("upper", meowrt.Upper),
-	"lower":      unary("lower", meowrt.Lower),
-	"trim":       unary("trim", meowrt.Trim),
-	"replace":    ternary("replace", meowrt.Replace),
-	"pad":        binary("pad", meowrt.Pad),
-	"sort":       unary("sort", meowrt.Sort),
-	"reverse":    unary("reverse", meowrt.Reverse),
-	"round":      binary("round", meowrt.Round),
-	"track":      binary("track", meowrt.Track),
-	"shred":      binary("shred", meowrt.Shred),
-	"tangle":     binary("tangle", meowrt.Tangle),
-	"nibble":     ternary("nibble", meowrt.Nibble),
-	"gag":        unary("gag", meowrt.Gag),
-	"is_furball": unary("is_furball", meowrt.IsFurball),
-	"head":       unary("head", meowrt.Head),
-	"tail":       unary("tail", meowrt.Tail),
-	"append":     binary("append", meowrt.Append),
-	"lick":       binary("lick", meowrt.Lick),
-	"picky":      binary("picky", meowrt.Picky),
-	"curl":       ternary("curl", meowrt.Curl),
+	}
+	return table
+}()
 
-	// The assertions are the very functions the compiled path calls, rather
-	// than a second reading of what they ought to mean: an assertion that
-	// fails answers with a Furball carrying the message `meow test` would
-	// print after FAIL. The playground has no test harness to report into, so
-	// that Furball is left to propagate like any other — the run stops on the
-	// failing line and says why, which is what a reader of the playground can
-	// act on, and it is the same wording and the same stopping point a
-	// compiled program gives. An assertion that holds stays silent, as it does
-	// under `meow test`, where only the enclosing test's PASS line is printed.
-	"judge":  variadic("judge", meowtest.Judge),
-	"expect": variadic("expect", meowtest.Expect),
-	"refuse": variadic("refuse", meowtest.Refuse),
-
-	// seed states one entry of a fuzz corpus. Only `meow test -fuzz` has
-	// anything to do with one — it reads the calls out of the test's body
-	// before the body is generated — and everywhere else it answers with
-	// catnap. It is the runtime's own function rather than a catnap written
-	// here, so that an argument which failed is passed on the way codegen
-	// passes it on: this answered catnap whatever it was handed, and
-	// `seed(judge(false, "x")) ~> "caught"` printed catnap here and "caught"
-	// from a compiled program (#151).
-	"seed": variadic("seed", meowrt.Seed),
+// fromTable wraps a builtin's runtime function, checking a fixed count before
+// it is handed its arguments. A variadic builtin decides for itself.
+func fromTable(b builtins.Builtin) builtinFn {
+	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
+		if b.Arity != builtins.Variadic {
+			requireArgs(b.Name, args, b.Arity)
+		}
+		return b.Run(args...)
+	}
 }
 
 func (interp *Interpreter) dispatchBuiltin(name string, args []meowrt.Value) (meowrt.Value, bool) {

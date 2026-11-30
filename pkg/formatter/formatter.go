@@ -93,7 +93,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 				continue
 			}
 			// Skip newlines between } and scratch
-			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.SCRATCH {
+			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.ELSE {
 				continue
 			}
 			if lineStart {
@@ -178,7 +178,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		}
 
 		// Handle "} scratch {" pattern: scratch after RBRACE stays on the same line
-		if tok.Type == token.SCRATCH && prevMeaningful == token.RBRACE {
+		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE {
 			buf.WriteString(" scratch")
 			lineStart = false
 			blankCount = 0
@@ -314,7 +314,7 @@ func isExpressionEnd(t token.TokenType) bool {
 	switch t {
 	case token.IDENT, token.INT, token.FLOAT, token.STRING,
 		token.RPAREN, token.RBRACKET, token.RBRACE,
-		token.YARN, token.HAIRBALL, token.CATNAP:
+		token.TRUE, token.FALSE, token.NIL:
 		return true
 	}
 	return false
@@ -344,7 +344,7 @@ func isBinaryOp(t token.TokenType) bool {
 func opensABasket(prev token.TokenType) bool {
 	switch prev {
 	case token.LPAREN, token.LBRACKET, token.LBRACE,
-		token.COMMA, token.COLON, token.BRING, token.NOT:
+		token.COMMA, token.COLON, token.RETURN, token.NOT:
 		return true
 	}
 	return isBinaryOp(prev)
@@ -364,7 +364,7 @@ func opensALoopSubject(toks []token.Token, idx int) bool {
 		switch toks[i].Type {
 		case token.IDENT, token.COMMA:
 			continue
-		case token.PURR:
+		case token.FOR:
 			return true
 		default:
 			return false
@@ -377,7 +377,7 @@ func opensALoopSubject(toks []token.Token, idx int) bool {
 // and where a space before ( is desired.
 func isBlockKeyword(t token.TokenType) bool {
 	switch t {
-	case token.SNIFF, token.PURR:
+	case token.IF, token.FOR:
 		return true
 	}
 	return false
@@ -447,7 +447,7 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
 	if cur == token.LPAREN {
-		return isBlockKeyword(prev) || prev == token.BRING || opensALoopSubject(toks, idx)
+		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx)
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
 	// tight against it — `resp["body"]`, not `resp ["body"]`. Opening a litter

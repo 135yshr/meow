@@ -7,8 +7,15 @@ import (
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
+
+// tokenName is how an error names a token type: as meow has always named it.
+// This parser reads the meow dialect; Whisker has a parser of its own.
+func tokenName(t token.TokenType) string {
+	return dialect.Meow.TokenName(t)
+}
 
 // Parser produces an AST from a token stream.
 type Parser struct {
@@ -51,7 +58,7 @@ func (p *Parser) curIs(types ...token.TokenType) bool {
 
 func (p *Parser) expect(typ token.TokenType) token.Token {
 	if p.cur.Type != typ {
-		p.errs = append(p.errs, newError(p.cur.Pos, "expected %v but got %v (%q)", typ, p.cur.Type, p.cur.Literal))
+		p.errs = append(p.errs, newError(p.cur.Pos, "expected %s but got %s (%q)", tokenName(typ), tokenName(p.cur.Type), p.cur.Literal))
 	}
 	return p.advance()
 }
@@ -82,37 +89,37 @@ func (p *Parser) Parse() (*ast.Program, []*ParseError) {
 
 func (p *Parser) parseStmt() ast.Stmt {
 	switch p.cur.Type {
-	case token.NYAN:
+	case token.LET:
 		return p.parseVarStmt()
-	case token.MEOW:
+	case token.FUNC:
 		return p.parseFuncStmt()
-	case token.TRILL:
+	case token.PURE:
 		return p.parsePureFuncStmt()
-	case token.BRING:
+	case token.RETURN:
 		return p.parseReturnStmt()
-	case token.SNIFF:
+	case token.IF:
 		return p.parseIfStmt()
-	case token.PURR:
+	case token.FOR:
 		return p.parsePurrStmt()
-	case token.BOLT:
+	case token.BREAK:
 		tok := p.advance()
 		p.consumeTerminator()
 		return &ast.BoltStmt{Token: tok}
-	case token.SLINK:
+	case token.CONTINUE:
 		tok := p.advance()
 		p.consumeTerminator()
 		return &ast.SlinkStmt{Token: tok}
-	case token.NAB:
+	case token.IMPORT:
 		return p.parseFetchStmt()
-	case token.KITTY:
+	case token.STRUCT:
 		return p.parseKittyStmt()
-	case token.BREED:
+	case token.ALIAS:
 		return p.parseBreedStmt()
-	case token.COLLAR:
+	case token.NEWTYPE:
 		return p.parseCollarStmt()
-	case token.POSE:
+	case token.INTERFACE:
 		return p.parseTrickStmt()
-	case token.GROOM:
+	case token.IMPL:
 		return p.parseLearnStmt()
 	default:
 		return p.parseExprStmtOrAssign()
@@ -148,12 +155,12 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 
 func (p *Parser) parsePureFuncStmt() *ast.FuncStmt {
 	trillTok := p.advance() // consume trill
-	if p.cur.Type != token.MEOW {
+	if p.cur.Type != token.FUNC {
 		// Don't hand a non-meow token to parseFuncStmt: it would parse from the
 		// wrong position and cascade errors. Report once and return a stub; the
 		// trill token is already consumed, so the caller's loop makes progress
 		// by re-parsing the current token as its own statement.
-		p.errs = append(p.errs, newError(p.cur.Pos, "expected meow after trill but got %v", p.cur.Type))
+		p.errs = append(p.errs, newError(p.cur.Pos, "expected meow after trill but got %s", tokenName(p.cur.Type)))
 		return &ast.FuncStmt{Token: trillTok, Pure: true}
 	}
 	fn := p.parseFuncStmt()
@@ -194,7 +201,7 @@ func (p *Parser) parseParam() ast.Param {
 }
 
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
-	if p.cur.Type == token.PAW {
+	if p.cur.Type == token.LAMBDA {
 		return p.parseFuncTypeExpr()
 	}
 	tok := p.advance()
@@ -207,16 +214,16 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: "string"}
 	case token.TYPE_BOOL:
 		return &ast.BasicType{Token: tok, Name: "bool"}
-	case token.TYPE_FURBALL:
+	case token.TYPE_ERROR:
 		return &ast.BasicType{Token: tok, Name: "furball"}
-	case token.TYPE_LITTER:
+	case token.TYPE_LIST:
 		return &ast.BasicType{Token: tok, Name: "litter"}
-	case token.TYPE_BASKET:
+	case token.TYPE_MAP:
 		return &ast.BasicType{Token: tok, Name: "basket"}
 	case token.IDENT:
 		return &ast.NamedType{Token: tok, Name: tok.Literal}
 	default:
-		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %v (%q)", tok.Type, tok.Literal))
+		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %s (%q)", tokenName(tok.Type), tok.Literal))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
 }
@@ -255,7 +262,7 @@ func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW, token.IDENT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.IDENT:
 		return true
 	}
 	return false
@@ -264,7 +271,7 @@ func (p *Parser) isReturnTypeToken() bool {
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that
@@ -312,9 +319,9 @@ func (p *Parser) parseIfStmt() *ast.IfStmt {
 	body := p.parseBlock()
 	var elseBody []ast.Stmt
 	p.skipNewlines()
-	if p.cur.Type == token.SCRATCH {
+	if p.cur.Type == token.ELSE {
 		p.advance()
-		if p.cur.Type == token.SNIFF {
+		if p.cur.Type == token.IF {
 			elseBody = []ast.Stmt{p.parseIfStmt()}
 		} else {
 			elseBody = p.parseBlock()
@@ -524,7 +531,7 @@ func (p *Parser) parseTrickStmt() *ast.TrickStmt {
 	p.skipNewlines()
 	var methods []ast.TrickMethod
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		p.expect(token.MEOW)
+		p.expect(token.FUNC)
 		methodName := p.expect(token.IDENT)
 		p.expect(token.LPAREN)
 		params := p.parseTypedParamList()
@@ -694,22 +701,22 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseFloat()
 	case token.STRING:
 		return p.parseString()
-	case token.YARN:
+	case token.TRUE:
 		tok := p.advance()
 		return &ast.BoolLit{Token: tok, Value: true}
-	case token.HAIRBALL:
+	case token.FALSE:
 		tok := p.advance()
 		return &ast.BoolLit{Token: tok, Value: false}
-	case token.CATNAP:
+	case token.NIL:
 		tok := p.advance()
 		return &ast.NilLit{Token: tok}
 	case token.IDENT:
 		return p.parseIdent()
 	case token.SELF:
 		return p.parseSelfExpr()
-	case token.NYA:
+	case token.PRINT:
 		return p.parseKeywordName("nya")
-	case token.HISS, token.LICK, token.PICKY, token.CURL:
+	case token.FAIL, token.MAP, token.FILTER, token.REDUCE:
 		return p.parseKeywordName(p.cur.Literal)
 	case token.LPAREN:
 		return p.parseGrouped()
@@ -717,13 +724,13 @@ func (p *Parser) parsePrefix() ast.Expr {
 		tok := p.advance()
 		right := p.parseExpr(precUnary)
 		return &ast.UnaryExpr{Token: tok, Op: tok.Type, Right: right}
-	case token.PAW:
+	case token.LAMBDA:
 		return p.parseLambda()
 	case token.LBRACKET:
 		return p.parseListLit()
 	case token.LBRACE:
 		return p.parseMapLit()
-	case token.PEEK:
+	case token.MATCH:
 		return p.parseMatch()
 	case token.PIPE:
 		// A pipe where a value belongs is a chain that lost its left side. It is
@@ -736,7 +743,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 			"|=| has nothing on its left; a chain continues across lines only when |=| opens the line directly below the expression it continues"))
 		return &ast.NilLit{Token: tok}
 	default:
-		p.errs = append(p.errs, newError(p.cur.Pos, "unexpected token %v (%q)", p.cur.Type, p.cur.Literal))
+		p.errs = append(p.errs, newError(p.cur.Pos, "unexpected token %s (%q)", tokenName(p.cur.Type), p.cur.Literal))
 		p.advance()
 		return &ast.NilLit{Token: p.cur}
 	}
@@ -993,7 +1000,7 @@ func (p *Parser) parseMatch() ast.Expr {
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		pattern := p.parsePattern()
 		var guard ast.Expr
-		if p.cur.Type == token.SNIFF {
+		if p.cur.Type == token.IF {
 			p.advance() // consume sniff
 			guard = p.parseExpr(0)
 		}

@@ -1,8 +1,10 @@
 // Package builtins names the functions a Meow program may call without a
-// `nab`, and says how many arguments each of them takes.
+// `nab`, and says how many arguments each of them takes, which Go function
+// generated code calls for it, what the interpreter runs for it, and whether a
+// pure function may call it.
 //
-// The name and the count are written down once, here, because three components
-// need both and each of them used to keep its own copy: `pkg/checker` decides
+// All of that is written down once, here, because three components need it
+// and each of them used to keep its own copy: `pkg/checker` decides
 // which names a program may write, `pkg/codegen` turns a name into a call on a
 // `runtime/*` function, and `pkg/interpreter` runs one for the playground. A
 // name in one table and not another type-checks and then dies at run time —
@@ -13,6 +15,9 @@ package builtins
 import (
 	"maps"
 	"slices"
+
+	meow "github.com/135yshr/meow/runtime/meowrt"
+	meowtest "github.com/135yshr/meow/runtime/testing"
 )
 
 // Variadic is the arity of a builtin that takes what it is given and decides
@@ -20,57 +25,121 @@ import (
 // handed; `judge` takes a condition and an optional message.
 const Variadic = -1
 
-// arities is the one table. Every count below is checked against the real Go
+// Purity says whether a builtin may be called from a pure (trill) function.
+type Purity int
+
+const (
+	// Unrated builtins are neither listed as pure nor as impure: a pure
+	// function that calls one is told it may not, like any other call.
+	Unrated Purity = iota
+	// Pure builtins have no side effects.
+	Pure
+	// Impure builtins perform I/O or leave by a route other than returning.
+	Impure
+)
+
+// Builtin is everything the compiler knows about one builtin.
+type Builtin struct {
+	// Name is the builtin's canonical name: the one meow writes, and the one
+	// every stage after the checker sees. A dialect may spell it differently
+	// (pkg/dialect); the checker turns that spelling into this name.
+	Name string
+	// Arity is how many arguments it takes, or [Variadic].
+	Arity int
+	// Go is the Go function generated code calls.
+	Go string
+	// Run is that same function, for the interpreter to call. It is the
+	// runtime's own function rather than a second reading of it.
+	Run func(args ...meow.Value) meow.Value
+	// Purity says whether a pure function may call it.
+	Purity Purity
+}
+
+func variadic(name, goName string, fn func(...meow.Value) meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: Variadic, Go: goName, Run: fn, Purity: p}
+}
+
+func unary(name, goName string, fn func(meow.Value) meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: 1, Go: goName, Purity: p,
+		Run: func(a ...meow.Value) meow.Value { return fn(a[0]) }}
+}
+
+func binary(name, goName string, fn func(a, b meow.Value) meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: 2, Go: goName, Purity: p,
+		Run: func(a ...meow.Value) meow.Value { return fn(a[0], a[1]) }}
+}
+
+func ternary(name, goName string, fn func(a, b, c meow.Value) meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: 3, Go: goName, Purity: p,
+		Run: func(a ...meow.Value) meow.Value { return fn(a[0], a[1], a[2]) }}
+}
+
+// table is the one table. Every count below is checked against the real Go
 // signature by `testdata/builtin_value_arity`, which names each builtin as a
-// value and lets `go build` disagree if a number here is wrong.
-var arities = map[string]int{
-	"nya":   Variadic,
-	"hiss":  Variadic,
-	"scram": Variadic,
+// value and lets `go build` disagree if a number here is wrong. Run is built
+// by the same helper as the count, so it cannot take a different number.
+var table = index(
+	variadic("nya", "meow.Nya", meow.Nya, Impure),
+	variadic("hiss", "meow.Hiss", meow.Hiss, Impure),
+	variadic("scram", "meow.Scram", meow.Scram, Impure),
 	// seed marks one entry of a fuzz corpus. `meow test -fuzz` reads the calls
 	// off the AST before a body is generated and everywhere else compiles one
 	// to catnap, so nothing here ever counts its arguments.
-	"seed": Variadic,
+	variadic("seed", "meow.Seed", meow.Seed, Unrated),
 	// The assertions take a condition (or a pair of values) and an optional
 	// message, so the count is theirs to judge rather than ours.
-	"judge":  Variadic,
-	"expect": Variadic,
-	"refuse": Variadic,
+	variadic("judge", "meow_testing.Judge", meowtest.Judge, Unrated),
+	variadic("expect", "meow_testing.Expect", meowtest.Expect, Unrated),
+	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Unrated),
 
-	"gag":        1,
-	"is_furball": 1,
-	"len":        1,
-	"head":       1,
-	"tail":       1,
-	"to_int":     1,
-	"to_float":   1,
-	"to_string":  1,
-	"to_bytes":   1,
-	"to_runes":   1,
-	"upper":      1,
-	"lower":      1,
-	"trim":       1,
-	"sort":       1,
-	"reverse":    1,
+	unary("gag", "meow.Gag", meow.Gag, Impure),
+	unary("is_furball", "meow.IsFurball", meow.IsFurball, Pure),
+	unary("len", "meow.Len", meow.Len, Pure),
+	unary("head", "meow.Head", meow.Head, Pure),
+	unary("tail", "meow.Tail", meow.Tail, Pure),
+	unary("to_int", "meow.ToInt", meow.ToInt, Pure),
+	unary("to_float", "meow.ToFloat", meow.ToFloat, Pure),
+	unary("to_string", "meow.ToString", meow.ToString, Pure),
+	unary("to_bytes", "meow.ToBytes", meow.ToBytes, Pure),
+	unary("to_runes", "meow.ToRunes", meow.ToRunes, Pure),
+	unary("upper", "meow.Upper", meow.Upper, Pure),
+	unary("lower", "meow.Lower", meow.Lower, Pure),
+	unary("trim", "meow.Trim", meow.Trim, Pure),
+	unary("sort", "meow.Sort", meow.Sort, Pure),
+	unary("reverse", "meow.Reverse", meow.Reverse, Pure),
 
-	"append": 2,
-	"lick":   2,
-	"picky":  2,
-	"whiff":  2,
-	"track":  2,
-	"shred":  2,
-	"tangle": 2,
-	"pad":    2,
-	"round":  2,
+	binary("append", "meow.Append", meow.Append, Pure),
+	binary("lick", "meow.Lick", meow.Lick, Pure),
+	binary("picky", "meow.Picky", meow.Picky, Pure),
+	binary("whiff", "meow.Whiff", meow.Whiff, Pure),
+	binary("track", "meow.Track", meow.Track, Pure),
+	binary("shred", "meow.Shred", meow.Shred, Pure),
+	binary("tangle", "meow.Tangle", meow.Tangle, Pure),
+	binary("pad", "meow.Pad", meow.Pad, Pure),
+	binary("round", "meow.Round", meow.Round, Pure),
 
-	"curl":    3,
-	"nibble":  3,
-	"replace": 3,
+	ternary("curl", "meow.Curl", meow.Curl, Pure),
+	ternary("nibble", "meow.Nibble", meow.Nibble, Pure),
+	ternary("replace", "meow.Replace", meow.Replace, Pure),
+)
+
+func index(bs ...Builtin) map[string]Builtin {
+	m := make(map[string]Builtin, len(bs))
+	for _, b := range bs {
+		m[b.Name] = b
+	}
+	return m
+}
+
+// Lookup returns the builtin of that canonical name.
+func Lookup(name string) (Builtin, bool) {
+	b, ok := table[name]
+	return b, ok
 }
 
 // Known reports whether name is a builtin.
 func Known(name string) bool {
-	_, ok := arities[name]
+	_, ok := table[name]
 	return ok
 }
 
@@ -78,13 +147,13 @@ func Known(name string) bool {
 // there is such a builtin at all. A [Variadic] count means the builtin decides
 // for itself.
 func Arity(name string) (int, bool) {
-	n, ok := arities[name]
-	return n, ok
+	b, ok := table[name]
+	return b.Arity, ok
 }
 
 // Names lists every builtin, in order.
 func Names() []string {
-	return slices.Sorted(maps.Keys(arities))
+	return slices.Sorted(maps.Keys(table))
 }
 
 // Wrong reports whether a call of the builtin `name` with `got` arguments is
@@ -92,9 +161,9 @@ func Names() []string {
 // and a builtin that counts for itself are both reported as fine, since
 // neither is this table's to refuse.
 func Wrong(name string, got int) (want int, wrong bool) {
-	n, ok := arities[name]
-	if !ok || n == Variadic || n == got {
-		return n, false
+	b, ok := table[name]
+	if !ok || b.Arity == Variadic || b.Arity == got {
+		return b.Arity, false
 	}
-	return n, true
+	return b.Arity, true
 }

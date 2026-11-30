@@ -53,92 +53,52 @@ const (
 	NEWLINE  // \n
 
 	// Keywords
+	//
+	// The names are neutral: they say what the token does, not how a dialect
+	// spells it. Which word lexes to which token is each dialect's own table, in
+	// pkg/dialect — meow spells LET `nyan` and Whisker spells it `let`.
 	keywordsStart
-	NYAN     // nyan (let)
-	MEOW     // meow (func)
-	BRING    // bring (return)
-	SNIFF    // sniff (if)
-	SCRATCH  // scratch (else)
-	PURR     // purr (while)
-	PAW      // paw (lambda)
-	NYA      // nya (print)
-	LICK     // lick (map)
-	PICKY    // picky (filter)
-	CURL     // curl (reduce)
-	PEEK     // peek (match)
-	HISS     // hiss (error/throw)
-	NAB      // nab (import)
-	FLAUNT   // flaunt (export)
-	CATNAP   // catnap (nil)
-	YARN     // yarn (true)
-	HAIRBALL // hairball (false)
-	KITTY    // kitty (struct)
-	BREED    // breed (type alias)
-	COLLAR   // collar (newtype)
-	POSE     // pose (interface)
-	GROOM    // groom (method impl)
-	SELF     // self (self reference)
-	BOLT     // bolt (leave the loop)
-	SLINK    // slink (on to the next turn)
+	LET       // binding (meow: nyan, whisker: let)
+	FUNC      // function (meow: meow, whisker: fn)
+	RETURN    // return (meow: bring, whisker: return)
+	IF        // if (meow: sniff, whisker: if)
+	ELSE      // else (meow: scratch, whisker: else)
+	FOR       // loop (meow: purr, whisker: for)
+	LAMBDA    // lambda (meow: paw; whisker writes fn)
+	PRINT     // print (meow: nya)
+	MAP       // map (meow: lick)
+	FILTER    // filter (meow: picky)
+	REDUCE    // reduce (meow: curl)
+	MATCH     // match (meow: peek, whisker: match)
+	FAIL      // raise an error (meow: hiss)
+	IMPORT    // import (meow: nab, whisker: import)
+	EXPORT    // export, reserved (meow: flaunt)
+	NIL       // nil literal (meow: catnap)
+	TRUE      // true literal (meow: yarn)
+	FALSE     // false literal (meow: hairball)
+	STRUCT    // struct (meow: kitty)
+	ALIAS     // type alias (meow: breed)
+	NEWTYPE   // newtype (meow: collar)
+	INTERFACE // interface (meow: pose)
+	IMPL      // method impl (meow: groom)
+	SELF      // self reference (meow: self)
+	BREAK     // leave the loop (meow: bolt, whisker: break)
+	CONTINUE  // on to the next turn (meow: slink, whisker: continue)
+	TYPE      // type declaration (whisker: type)
 
 	// Type keywords
-	TYPE_INT     // int
-	TYPE_FLOAT   // float
-	TYPE_STRING  // string
-	TYPE_BOOL    // bool
-	TYPE_FURBALL // furball
-	TYPE_LITTER  // litter
-	TYPE_BASKET  // basket
+	TYPE_INT    // int
+	TYPE_FLOAT  // float
+	TYPE_STRING // string
+	TYPE_BOOL   // bool
+	TYPE_ERROR  // error value type (meow: furball)
+	TYPE_LIST   // list type (meow: litter)
+	TYPE_MAP    // map type (meow: basket)
 
 	// Function modifiers
-	TRILL // trill (pure-function modifier)
+	PURE // pure-function modifier (meow: trill)
 	keywordsEnd
 )
-
-var keywords = map[string]TokenType{
-	"nyan":     NYAN,
-	"meow":     MEOW,
-	"bring":    BRING,
-	"sniff":    SNIFF,
-	"scratch":  SCRATCH,
-	"purr":     PURR,
-	"paw":      PAW,
-	"nya":      NYA,
-	"lick":     LICK,
-	"picky":    PICKY,
-	"curl":     CURL,
-	"peek":     PEEK,
-	"hiss":     HISS,
-	"nab":      NAB,
-	"flaunt":   FLAUNT,
-	"catnap":   CATNAP,
-	"yarn":     YARN,
-	"hairball": HAIRBALL,
-	"kitty":    KITTY,
-	"breed":    BREED,
-	"collar":   COLLAR,
-	"pose":     POSE,
-	"groom":    GROOM,
-	"bolt":     BOLT,
-	"slink":    SLINK,
-	"self":     SELF,
-	"int":      TYPE_INT,
-	"float":    TYPE_FLOAT,
-	"string":   TYPE_STRING,
-	"bool":     TYPE_BOOL,
-	"furball":  TYPE_FURBALL,
-	"litter":   TYPE_LITTER,
-	"basket":   TYPE_BASKET,
-	"trill":    TRILL,
-}
-
-// LookupIdent returns the token type for a given identifier.
-func LookupIdent(ident string) TokenType {
-	if tok, ok := keywords[ident]; ok {
-		return tok
-	}
-	return IDENT
-}
 
 // IsKeyword reports whether the token type is a keyword.
 func (t TokenType) IsKeyword() bool {

@@ -42,8 +42,10 @@ Two separate test systems — don't confuse them:
 
 Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go → go build → binary`, orchestrated by `compiler/compiler.go`.
 
-- **`pkg/token`** — token types + keyword map. Token names are stringer-generated (`tokentype_string.go`); run `make generate` after editing the `const` block.
-- **`pkg/lexer`** — tokenizer exposing `iter.Seq[Token]`.
+- **`pkg/token`** — token types with neutral names (`LET`, `FUNC`, ...). Token names are stringer-generated (`tokentype_string.go`); run `make generate` after editing the `const` block.
+- **`pkg/dialect`** — what a surface language spells its own way: the keyword table (meow: `nyan`→`LET`), the builtin names (source name → canonical name), comment syntax, the pipe, and how errors name tokens. See `docs/dialects.md`.
+- **`pkg/builtins`** — the one builtin table: canonical name, arity, the Go function codegen calls, the same function for the interpreter, purity. Checker, codegen and interpreter all read it.
+- **`pkg/lexer`** — tokenizer exposing `iter.Seq[Token]`; reads keywords, comments and the pipe from a dialect (`lexer.New` = meow).
 - **`pkg/parser`** — Pratt parser; uses `iter.Pull` to adapt the lexer's push sequence to pull-based lookahead.
 - **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output).
 - **`pkg/codegen`** — AST → Go source. `genCall`/`genTypedCall` map Meow builtin names to `runtime/*` Go functions.
@@ -55,4 +57,4 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 ## Testing conventions
 
 - **Golden tests** live in `testdata/` as `.nyan` + `.golden` pairs, driven by `compiler/compiler_test.go`. When you change compiler output intentionally, regenerate with `make test-update` and review the diff.
-- Adding a keyword or builtin is a cross-cutting change. The full checklist (token → lexer → parser → AST → codegen → interpreter → tests → docs) is in **`docs/contributing.md`** — read it before such changes. Deeper design notes are in `docs/internals.md`; the language spec is `docs/spec.md`.
+- Adding a keyword or builtin is a cross-cutting change. The full checklist (token → dialect tables → parser → AST → codegen → interpreter → tests → docs) is in **`docs/contributing.md`** — read it before such changes. A keyword goes into each dialect's table in `pkg/dialect/`; a builtin goes into the one table in `pkg/builtins/`. Deeper design notes are in `docs/internals.md`; the language spec is `docs/spec.md`.

@@ -3,6 +3,7 @@ package ast
 import (
 	"strings"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -483,7 +484,7 @@ func isWritableName(s string) bool {
 			return false
 		}
 	}
-	return token.LookupIdent(s) == token.IDENT
+	return dialect.Meow.Lookup(s) == token.IDENT
 }
 
 // VarStmt represents a variable declaration (nyan x = ... or nyan x int = ...).

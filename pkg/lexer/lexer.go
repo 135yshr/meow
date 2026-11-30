@@ -6,28 +6,49 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
-// Lexer tokenizes Meow source code.
+// Lexer tokenizes source code of one dialect.
 type Lexer struct {
-	input string
-	file  string
-	pos   int
-	line  int
-	col   int
+	input   string
+	file    string
+	pos     int
+	line    int
+	col     int
+	dialect *dialect.Dialect
 }
 
-// New creates a new Lexer for the given source.
+// New creates a new Lexer for meow source.
 func New(input, file string) *Lexer {
+	return NewWithDialect(input, file, dialect.Meow)
+}
+
+// NewWithDialect creates a new Lexer that reads the source as the given
+// dialect: its keywords, its comments and its pipe.
+func NewWithDialect(input, file string, d *dialect.Dialect) *Lexer {
 	// A byte order mark is how some editors mark a UTF-8 file; it is not source.
 	input = strings.TrimPrefix(input, "\uFEFF")
 	return &Lexer{
-		input: input,
-		file:  file,
-		pos:   0,
-		line:  1,
-		col:   1,
+		input:   input,
+		file:    file,
+		pos:     0,
+		line:    1,
+		col:     1,
+		dialect: d,
+	}
+}
+
+// at reports whether the input continues with s from the current position.
+func (l *Lexer) at(s string) bool {
+	return s != "" && strings.HasPrefix(l.input[l.pos:], s)
+}
+
+// skip advances past n runes.
+func (l *Lexer) skip(n int) {
+	for range n {
+		l.advance()
 	}
 }
 
@@ -138,7 +159,7 @@ func (l *Lexer) readIdent() token.Token {
 		l.advance()
 	}
 	lit := l.input[start:l.pos]
-	return l.makeToken(token.LookupIdent(lit), lit, pos)
+	return l.makeToken(l.dialect.Lookup(lit), lit, pos)
 }
 
 func (l *Lexer) readLineComment() token.Token {
@@ -152,13 +173,12 @@ func (l *Lexer) readLineComment() token.Token {
 
 func (l *Lexer) readBlockComment() token.Token {
 	pos := l.currentPos()
-	l.advance() // skip ~
+	l.skip(utf8.RuneCountInString(l.dialect.BlockOpen))
 	start := l.pos
 	for l.pos < len(l.input) {
-		if l.peek() == '~' && l.peekAt(1) == '-' {
+		if l.at(l.dialect.BlockClose) {
 			lit := l.input[start:l.pos]
-			l.advance() // ~
-			l.advance() // -
+			l.skip(utf8.RuneCountInString(l.dialect.BlockClose))
 			tok := l.makeToken(token.COMMENT, lit, pos)
 			tok.BlockComment = true
 			return tok
@@ -179,6 +199,28 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 			}
 			pos := l.currentPos()
 			r := l.peek()
+
+			// Comments and the pipe are spelled by the dialect, and each opens
+			// with a character that is also an operator of its own, so they are
+			// tried first.
+			switch {
+			case l.at(l.dialect.BlockOpen):
+				if !yield(l.readBlockComment()) {
+					return
+				}
+				continue
+			case l.at(l.dialect.LineComment):
+				if !yield(l.readLineComment()) {
+					return
+				}
+				continue
+			case l.at(l.dialect.Pipe):
+				l.skip(utf8.RuneCountInString(l.dialect.Pipe))
+				if !yield(l.makeToken(token.PIPE, l.dialect.Pipe, pos)) {
+					return
+				}
+				continue
+			}
 
 			switch {
 			case r == '\n':
@@ -260,15 +302,8 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 				}
 			case r == '-':
 				l.advance()
-				if l.peek() == '~' {
-					// block comment -~ ... ~-
-					if !yield(l.readBlockComment()) {
-						return
-					}
-				} else {
-					if !yield(l.makeToken(token.MINUS, "-", pos)) {
-						return
-					}
+				if !yield(l.makeToken(token.MINUS, "-", pos)) {
+					return
 				}
 			case r == '=':
 				l.advance()
@@ -337,13 +372,7 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 				}
 			case r == '|':
 				l.advance()
-				if l.peek() == '=' && l.peekAt(1) == '|' {
-					l.advance() // =
-					l.advance() // |
-					if !yield(l.makeToken(token.PIPE, "|=|", pos)) {
-						return
-					}
-				} else if l.peek() == '|' {
+				if l.peek() == '|' {
 					l.advance()
 					if !yield(l.makeToken(token.OR, "||", pos)) {
 						return
@@ -376,11 +405,6 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 					if !yield(l.makeToken(token.ILLEGAL, "~", pos)) {
 						return
 					}
-				}
-			case r == '#':
-				// line comment
-				if !yield(l.readLineComment()) {
-					return
 				}
 			default:
 				l.advance()

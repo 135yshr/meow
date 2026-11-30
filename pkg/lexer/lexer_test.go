@@ -1,8 +1,10 @@
 package lexer_test
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/token"
 )
@@ -23,10 +25,10 @@ func TestKeywords(t *testing.T) {
 	l := lexer.New(input, "test.nyan")
 	tokens := collect(l)
 	expected := []token.TokenType{
-		token.NYAN, token.MEOW, token.BRING, token.SNIFF, token.SCRATCH,
-		token.PURR, token.PAW, token.NYA, token.LICK, token.PICKY,
-		token.CURL, token.PEEK, token.HISS, token.NAB, token.FLAUNT,
-		token.CATNAP, token.YARN, token.HAIRBALL, token.EOF,
+		token.LET, token.FUNC, token.RETURN, token.IF, token.ELSE,
+		token.FOR, token.LAMBDA, token.PRINT, token.MAP, token.FILTER,
+		token.REDUCE, token.MATCH, token.FAIL, token.IMPORT, token.EXPORT,
+		token.NIL, token.TRUE, token.FALSE, token.EOF,
 	}
 	if len(tokens) != len(expected) {
 		t.Fatalf("expected %d tokens, got %d", len(expected), len(tokens))
@@ -95,8 +97,8 @@ nya(name)`
 	l := lexer.New(input, "hello.nyan")
 	tokens := collect(l)
 	expected := []token.TokenType{
-		token.NYAN, token.IDENT, token.ASSIGN, token.STRING, token.NEWLINE,
-		token.NYA, token.LPAREN, token.IDENT, token.RPAREN, token.EOF,
+		token.LET, token.IDENT, token.ASSIGN, token.STRING, token.NEWLINE,
+		token.PRINT, token.LPAREN, token.IDENT, token.RPAREN, token.EOF,
 	}
 	if len(tokens) != len(expected) {
 		t.Fatalf("expected %d tokens, got %d", len(expected), len(tokens))
@@ -196,8 +198,8 @@ nyan y = 2`
 		}
 	}
 	expected := []token.TokenType{
-		token.NEWLINE, token.NYAN, token.IDENT, token.ASSIGN, token.INT, token.NEWLINE,
-		token.NEWLINE, token.NYAN, token.IDENT, token.ASSIGN, token.INT, token.EOF,
+		token.NEWLINE, token.LET, token.IDENT, token.ASSIGN, token.INT, token.NEWLINE,
+		token.NEWLINE, token.LET, token.IDENT, token.ASSIGN, token.INT, token.EOF,
 	}
 	if len(nonComment) != len(expected) {
 		t.Fatalf("expected %d tokens, got %d", len(expected), len(nonComment))
@@ -206,5 +208,39 @@ nyan y = 2`
 		if tok.Type != expected[i] {
 			t.Errorf("token[%d]: expected %v, got %v", i, expected[i], tok.Type)
 		}
+	}
+}
+
+func TestMeowLexesNyanAsLetAndLetAsAName(t *testing.T) {
+	var got []token.TokenType
+	for tok := range lexer.New("nyan let", "t.nyan").Tokens() {
+		got = append(got, tok.Type)
+	}
+	want := []token.TokenType{token.LET, token.IDENT, token.EOF}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestADialectSpellsItsCommentsAndPipe(t *testing.T) {
+	d := &dialect.Dialect{LineComment: "//", BlockOpen: "/*", BlockClose: "*/", Pipe: "|>"}
+	var got []token.Token
+	for tok := range lexer.NewWithDialect("a |> b / c // note\n/* block */ # x", "t", d).Tokens() {
+		got = append(got, tok)
+	}
+	wantTypes := []token.TokenType{token.IDENT, token.PIPE, token.IDENT, token.SLASH, token.IDENT,
+		token.COMMENT, token.NEWLINE, token.COMMENT, token.ILLEGAL, token.IDENT, token.EOF}
+	var types []token.TokenType
+	for _, tok := range got {
+		types = append(types, tok.Type)
+	}
+	if !slices.Equal(types, wantTypes) {
+		t.Fatalf("got %v, want %v", types, wantTypes)
+	}
+	if got[5].Literal != "// note" || got[5].BlockComment {
+		t.Errorf("line comment = %q (block %v), want %q", got[5].Literal, got[5].BlockComment, "// note")
+	}
+	if got[7].Literal != " block " || !got[7].BlockComment {
+		t.Errorf("block comment = %q (block %v), want %q", got[7].Literal, got[7].BlockComment, " block ")
 	}
 }

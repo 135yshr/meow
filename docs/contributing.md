@@ -70,7 +70,9 @@ flowchart LR
             comp_test["compiler_test.go"]
         end
         subgraph pkg["pkg/"]
-            token["token/ — Token types, keywords, positions<br/>token.go, tokentype_string.go"]
+            token["token/ — Token types (neutral names), positions<br/>token.go, tokentype_string.go"]
+            dialect["dialect/ — Per-dialect keywords, builtin names, comments<br/>dialect.go, meow.go"]
+            builtins["builtins/ — The one builtin table<br/>builtins.go"]
             lexer["lexer/ — iter.Seq-based tokenizer<br/>lexer.go, lexer_test.go"]
             ast["ast/ — AST node definitions<br/>ast.go, types.go, walk.go"]
             parser["parser/ — Pratt parser (iter.Pull)<br/>parser.go, parser_test.go"]
@@ -96,32 +98,46 @@ flowchart LR
 
 ## Adding a New Keyword
 
+Keywords are read per **dialect** (see [`dialects.md`](dialects.md)): the token
+type has a neutral name (`LET`, `FUNC`, ...) and each dialect has its own table
+of the words that spell it.
+
 1. **Add the token** in `pkg/token/token.go`:
-   - Add a constant in the `const` block (between `keywordsStart` and `keywordsEnd`)
-   - Add an entry in the `keywords` map
+   - Add a constant with a neutral name in the `const` block (between
+     `keywordsStart` and `keywordsEnd`)
 
 2. **Regenerate stringer output**:
    ```bash
-   go generate ./...
+   make generate
    ```
 
-3. **Update the lexer** if needed (usually no changes — keywords are handled by `LookupIdent`)
+3. **Add it to each dialect that reserves it** in `pkg/dialect/`:
+   - `meow.go` — an entry in `keywords` (the cat word), and one in
+     `tokenNames` so syntax errors name it the way meow names tokens
+   - the other dialects' files, when they reserve a word for it too. A dialect
+     that does not reserve a word for the token leaves it out.
 
-4. **Update the parser** in `pkg/parser/parser.go`:
+4. **Update the lexer** if needed (usually no changes — keywords are looked up
+   in the dialect's table)
+
+5. **Update each dialect's parser** — `pkg/parser/parser.go` for meow, and the
+   parser of any other dialect that reserves the word:
    - Add a case in `parseStmt()` or `parsePrefix()` as appropriate
    - Implement the parsing function
 
-5. **Add AST node** in `pkg/ast/ast.go` if needed
+6. **Add AST node** in `pkg/ast/ast.go` if needed
 
-6. **Update codegen** in `pkg/codegen/codegen.go`:
-   - Handle the new AST node in `genStmt()` or `genExpr()`
+7. **Update codegen** in `pkg/codegen/codegen.go` and the **interpreter** in
+   `pkg/interpreter/interpreter.go`:
+   - Handle the new AST node in `genStmt()` or `genExpr()`, and in `evalStmt()`
+     or `evalExpr()`
 
-7. **Add tests**:
+8. **Add tests**:
    - Parser tests
    - Golden file tests in `testdata/`
    - Example in `examples/`
 
-8. **Update documentation**:
+9. **Update documentation**:
    - `docs/reference.md` — add to keywords table
    - `docs/spec.md` — add grammar and semantics
    - Other docs as appropriate
@@ -129,18 +145,24 @@ flowchart LR
 ## Adding a New Built-in Function
 
 1. **Implement the function** in `runtime/meowrt/builtins.go` (or `list.go` for list operations):
-   - Signature: `func Name(args ...Value) Value`
+   - Signature: `func Name(args ...Value) Value`, or one `Value` per argument
    - Use `"Hiss! ... , nya~"` for error messages
 
-2. **Register in codegen** — add a case in `pkg/codegen/codegen.go`:
-   - In `genCall()`, map the Meow name to the Go function name
-   - In `genTypedCall()` if needed for typed mode
+2. **Register it in the one table** in `pkg/builtins/builtins.go`: its
+   canonical (meow) name, its arity, the Go function generated code calls, the
+   same function for the interpreter to run, and its purity. The checker,
+   codegen and the interpreter all read this table, so there is nothing to add
+   in any of them.
 
-3. **Add tests**:
+3. **Name it in each dialect** — a builtin is reachable under its canonical
+   name unless a dialect renames it in `pkg/dialect/` (Whisker writes `nya` as
+   `print`, for example). Add a rename when the canonical name is a cat word.
+
+4. **Add tests**:
    - Unit tests for the runtime function
    - Integration tests (golden files)
 
-4. **Update documentation**:
+5. **Update documentation**:
    - `docs/stdlib.md` — add function documentation
    - `docs/reference.md` — add to built-in functions table
 
