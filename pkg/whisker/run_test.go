@@ -94,6 +94,23 @@ func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	}
 }
 
+// TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName binds the name meow gives
+// a builtin and then reaches the builtin by its Whisker name as a value. The
+// checker rewrites print to nya, so the interpreter must not let the binding
+// named nya answer for it — the compiled program does not.
+func TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName(t *testing.T) {
+	for src, want := range map[string]string{
+		"let nya = 0\nlet output = print\noutput(\"Hello\")\n":        "Hello\n",
+		"let nya = 0\n[1, 2] |> print\n":                              "[1, 2]\n",
+		"let lick = 0\nlet m = map\nprint(m([1], fn(x) { x + 1 }))\n": "[2]\n",
+		"let nya = 7\nprint(nya)\n":                                   "7\n",
+	} {
+		if got := interpret(t, dialect.Whisker, src); got != want {
+			t.Errorf("%q printed %q, want %q", src, got, want)
+		}
+	}
+}
+
 func TestABlockCommentIsWhitespaceInsideAnExpression(t *testing.T) {
 	src := "let n = 1 /* note */ + 2\nprint(n /* end */)\n"
 	if got := interpret(t, dialect.Whisker, src); got != "3\n" {

@@ -9,10 +9,13 @@ import (
 	"strings"
 	"syscall/js"
 
+	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/interpreter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/whisker"
 )
 
 type result struct {
@@ -20,16 +23,33 @@ type result struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// runMeow runs a meow program; the meow playground calls it.
 func runMeow(_ js.Value, args []js.Value) interface{} {
+	return runIn(dialect.Meow, args)
+}
+
+// runWhisker runs a Whisker program; the Whisker playground calls it. Both
+// dialects share one WASM build: only the parser and the checker's builtin
+// names differ.
+func runWhisker(_ js.Value, args []js.Value) interface{} {
+	return runIn(dialect.Whisker, args)
+}
+
+func parse(d *dialect.Dialect, source string) (*ast.Program, []*parser.ParseError) {
+	if d == dialect.Whisker {
+		return whisker.Parse(source, "playground.wsk")
+	}
+	return parser.New(lexer.New(source, "playground.nyan").Tokens()).Parse()
+}
+
+func runIn(d *dialect.Dialect, args []js.Value) interface{} {
 	if len(args) < 1 {
 		b, _ := json.Marshal(result{Error: "no source provided"})
 		return string(b)
 	}
 	source := args[0].String()
 
-	l := lexer.New(source, "playground.nyan")
-	p := parser.New(l.Tokens())
-	prog, parseErrs := p.Parse()
+	prog, parseErrs := parse(d, source)
 	if len(parseErrs) > 0 {
 		msgs := make([]string, len(parseErrs))
 		for i, e := range parseErrs {
@@ -39,7 +59,7 @@ func runMeow(_ js.Value, args []js.Value) interface{} {
 		return string(b)
 	}
 
-	c := checker.New()
+	c := checker.NewWithDialect(d)
 	ti, checkErrs := c.Check(prog)
 	if len(checkErrs) > 0 {
 		msgs := make([]string, len(checkErrs))
@@ -69,5 +89,6 @@ func runMeow(_ js.Value, args []js.Value) interface{} {
 
 func main() {
 	js.Global().Set("runMeow", js.FuncOf(runMeow))
+	js.Global().Set("runWhisker", js.FuncOf(runWhisker))
 	select {}
 }

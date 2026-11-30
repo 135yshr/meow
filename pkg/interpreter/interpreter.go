@@ -577,7 +577,15 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.Ident:
 		// A binding takes the name in value position, so it is asked first;
 		// only a name nothing has bound reaches the builtin. A top-level
-		// binding has the name before its line has run, too.
+		// binding has the name before its line has run, too. The one
+		// exception is a name the checker found naming a builtin: in Whisker
+		// it has rewritten print to nya, and a binding the program calls nya
+		// must not answer for it.
+		if interp.typeInfo != nil && interp.typeInfo.BuiltinRefs[e] {
+			if fn, ok := interp.builtinValue(e.Name); ok {
+				return fn
+			}
+		}
 		if !env.Has(e.Name) {
 			if f, ok := interp.notYetBound(e.Name); ok {
 				return f
