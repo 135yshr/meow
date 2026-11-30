@@ -10,8 +10,11 @@ on:
     paths-ignore:
       - "website/content/blog/**"
 
+# One release at a time, whichever workflow starts it: an automatic and a
+# manual run publishing the same tag would leave archives from one and cask
+# checksums from the other.
 concurrency:
-  group: auto-release-main
+  group: release-publish
   cancel-in-progress: false
 
 permissions:

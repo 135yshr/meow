@@ -56,6 +56,8 @@ jobs:
           version: "~> v2"
           args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
         env:
+          # Several tags can point at one commit; this one is the release.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -71,6 +73,8 @@ jobs:
           version: "~> v2"
           args: release --clean --config ${{ runner.temp }}/goreleaser.yaml
         env:
+          # Several tags can point at one commit; this one is the release.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           SKIP_NOTARIZE: "1"
