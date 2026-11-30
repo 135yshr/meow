@@ -65,3 +65,15 @@ meow use_mapper(m Mapper) litter {
   bring m.map_all(double)
 }
 nya(use_mapper(Nums([1, 2, 3])))
+
+# A named return type may end a kitty field, and a breed is the type it names
+# inside a function type.
+kitty Reply { code: int }
+kitty Route { serve: paw() Reply }
+nyan route = Route(paw() { Reply(200) })
+nya(route.serve().code)
+
+breed Status = Reply
+meow status_code(s Status) int { bring s.code }
+meow read_code(f paw(Reply) int) int { bring f(Reply(404)) }
+nya(read_code(status_code))

@@ -71,3 +71,14 @@ nya(use(Nums([1])))`)
 		t.Fatalf("unexpected errors: %v", errs)
 	}
 }
+
+func TestFuncTypesSeeThroughBreeds(t *testing.T) {
+	_, errs := check(t, `kitty Cat { age: int }
+breed CatId = Cat
+meow use(f paw(Cat) int) int { bring f(Cat(1)) }
+meow age(c CatId) int { bring c.age }
+nya(use(age))`)
+	if len(errs) > 0 {
+		t.Fatalf("a breed is the type it names inside a function type too: %v", errs)
+	}
+}

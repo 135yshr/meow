@@ -132,8 +132,15 @@ func (f FuncType) Equals(t Type) bool {
 	return gradualEquals(f.Return, o.Return)
 }
 
+// gradualEquals compares two types inside a function type. A breed is the
+// type it names, on either side, so both are unwrapped first: KittyType's own
+// Equals does not see through an alias.
 func gradualEquals(a, b Type) bool {
-	if a == nil || b == nil || IsAny(a) || IsAny(b) {
+	if a == nil || b == nil {
+		return true
+	}
+	a, b = Unwrap(a), Unwrap(b)
+	if IsAny(a) || IsAny(b) {
 		return true
 	}
 	return a.Equals(b)

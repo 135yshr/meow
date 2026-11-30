@@ -246,17 +246,17 @@ func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
 	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
 }
 
-// isReturnTypeToken reports whether a function type's return type follows.
-// Only a type can stand there, so a type keyword or paw always is one; a name
-// is one unless it is the next parameter's, which a colon or a type after it
-// would show — and neither can follow a type in any position that takes one.
+// isReturnTypeToken reports whether a function type's return type follows
+// its closing parenthesis. Nothing else can stand directly there: whatever
+// comes after a type in a parameter list, a field or a binding is set off by a
+// comma, a newline, `=` or `{`. So a type keyword, paw or a name right after
+// the parenthesis is the return type, whatever follows it — including the `}`
+// that closes a kitty, as in `kitty Handler { run: paw() Result }`.
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW:
+		token.TYPE_FURBALL, token.TYPE_LITTER, token.TYPE_BASKET, token.PAW, token.IDENT:
 		return true
-	case token.IDENT:
-		return p.isTypeToken()
 	}
 	return false
 }

@@ -45,3 +45,16 @@ nyan f paw(int) int = paw(x int) { x }`)
 		t.Errorf("the value is still a lambda, got %T", v.Value)
 	}
 }
+
+func TestFuncTypeNamedReturnBeforeBrace(t *testing.T) {
+	prog := parse(t, `kitty Result { code: int }
+kitty Handler { run: paw() Result }`)
+	ks := prog.Stmts[1].(*ast.KittyStmt)
+	ft, ok := ks.Fields[0].TypeAnn.(*ast.FuncTypeExpr)
+	if !ok {
+		t.Fatalf("expected a function type, got %#v", ks.Fields[0].TypeAnn)
+	}
+	if named, isNamed := ft.Return.(*ast.NamedType); !isNamed || named.Name != "Result" {
+		t.Errorf("expected return type Result, got %#v", ft.Return)
+	}
+}
