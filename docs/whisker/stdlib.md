@@ -132,7 +132,7 @@ print(uint8(big))         // 44
 | Function | Meow | Meaning |
 |----------|------|---------|
 | `assert(cond [, msg])` | `judge` | Fails unless `cond` holds |
-| `assert_eq(got, want [, msg])` | `expect` | Fails unless `got == want` |
+| `assert_eq(got, want [, msg])` | `expect` | Fails unless `got` and `want` print the same (it compares printed forms, so `assert_eq([1], "[1]")` holds) |
 | `assert_not(cond [, msg])` | `refuse` | Fails if `cond` holds |
 | `seed(values...)` | `seed` | One entry of a fuzz corpus |
 
