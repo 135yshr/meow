@@ -47,6 +47,9 @@ type IntLit struct {
 	Token token.Token
 	// Value is the parsed integer value.
 	Value int64
+	// Big marks a literal too large for int64 — one only uint64 holds. Value
+	// then holds its bits. Only Whisker writes such literals.
+	Big bool
 }
 
 func (n *IntLit) Pos() token.Position { return n.Token.Pos }

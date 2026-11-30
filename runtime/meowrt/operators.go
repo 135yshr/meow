@@ -38,6 +38,9 @@ func Add(a, b Value) Value {
 			return NewString(a.Val + b.Val)
 		}
 	}
+	if r, ok := sizedBinary("+", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -61,6 +64,9 @@ func Sub(a, b Value) Value {
 			return NewFloat(a.Val - b.Val)
 		}
 	}
+	if r, ok := sizedBinary("-", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot subtract %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -83,6 +89,9 @@ func Mul(a, b Value) Value {
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val * b.Val)
 		}
+	}
+	if r, ok := sizedBinary("*", a, b); ok {
+		return r
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot multiply %s and %s, nya~", a.Type(), b.Type())}
 }
@@ -116,6 +125,9 @@ func Div(a, b Value) Value {
 			return NewFloat(a.Val / b.Val)
 		}
 	}
+	if r, ok := sizedBinary("/", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot divide %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -140,6 +152,9 @@ func Mod(a, b Value) Value {
 			return NewByte(ab.Val % bb.Val)
 		}
 	}
+	if r, ok := sizedBinary("%", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot modulo %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -153,6 +168,8 @@ func Negate(v Value) Value {
 		return NewInt(-v.Val)
 	case *Float:
 		return NewFloat(-v.Val)
+	case *Sized:
+		return negateSized(v)
 	default:
 		return &Furball{Message: fmt.Sprintf("Hiss! Cannot negate %s, nya~", v.Type())}
 	}
@@ -221,6 +238,9 @@ func Equal(a, b Value) Value {
 			}
 			return NewBool(eq)
 		}
+	}
+	if r, ok := sizedBinary("==", a, b); ok {
+		return r
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())}
 }
@@ -298,6 +318,9 @@ func LessThan(a, b Value) Value {
 			return NewBool(a.Val < b.Val)
 		}
 	}
+	if r, ok := sizedBinary("<", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -319,6 +342,9 @@ func GreaterThan(a, b Value) Value {
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val > b.Val)
 		}
+	}
+	if r, ok := sizedBinary(">", a, b); ok {
+		return r
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())}
 }
@@ -342,6 +368,9 @@ func LessEqual(a, b Value) Value {
 			return NewBool(a.Val <= b.Val)
 		}
 	}
+	if r, ok := sizedBinary("<=", a, b); ok {
+		return r
+	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())}
 }
 
@@ -363,6 +392,9 @@ func GreaterEqual(a, b Value) Value {
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val >= b.Val)
 		}
+	}
+	if r, ok := sizedBinary(">=", a, b); ok {
+		return r
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())}
 }

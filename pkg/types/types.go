@@ -256,10 +256,11 @@ func IsAny(t Type) bool {
 	return ok
 }
 
-// IsNumeric reports whether t is IntType, ByteType, or FloatType.
+// IsNumeric reports whether t is IntType, ByteType, FloatType or a sized
+// NumType.
 func IsNumeric(t Type) bool {
 	switch t.(type) {
-	case IntType, ByteType, FloatType:
+	case IntType, ByteType, FloatType, NumType:
 		return true
 	}
 	return false
