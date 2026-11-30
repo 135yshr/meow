@@ -191,7 +191,16 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
 		for _, arm := range e.Arms {
+			// An arm's bindings are its own: a guard or body naming one does
+			// not use a variable of that name outside. They are not reported
+			// themselves, as a parameter is not.
+			c.pushScope()
+			c.checkPattern(arm.Pattern)
+			if arm.Guard != nil {
+				c.checkExpr(arm.Guard)
+			}
 			c.checkExpr(arm.Body)
+			c.popScope()
 		}
 	case *ast.MemberExpr:
 		c.checkExpr(e.Object)
@@ -201,6 +210,27 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		}
 		for _, v := range e.Vals {
 			c.checkExpr(v)
+		}
+	}
+}
+
+// checkPattern visits a pattern in the order it is written: the expressions
+// it compares against use whatever they name at that point, and each binding
+// takes its name from there on, so P(same(x), x) uses an outer x before
+// binding its own.
+func (c *unusedChecker) checkPattern(p ast.Pattern) {
+	switch q := p.(type) {
+	case *ast.BindPattern:
+		c.define(q.Name, q.Token.Pos)
+		c.markUsed(q.Name)
+	case *ast.LiteralPattern:
+		c.checkExpr(q.Value)
+	case *ast.RangePattern:
+		c.checkExpr(q.Low)
+		c.checkExpr(q.High)
+	case *ast.ConstructorPattern:
+		for _, a := range q.Args {
+			c.checkPattern(a)
 		}
 	}
 }

@@ -243,6 +243,11 @@ func listEqual(a, b *List) (bool, *Furball) {
 
 func kittyEqual(a, b *Kitty) (bool, *Furball) {
 	if a.TypeName != b.TypeName {
+		// Two variants of one sum kitty are simply unequal: telling them apart
+		// is the question being asked.
+		if a.Sum != "" && a.Sum == b.Sum {
+			return false, nil
+		}
 		// Two different collars are simply unequal; two different kitties (or a
 		// kitty and a collar) are not comparable at all.
 		if a.isCollar() && b.isCollar() {

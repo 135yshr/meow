@@ -1,3 +1,5 @@
+// Package checker is the gradual type checker: it resolves what each name
+// reaches and the types codegen and the interpreter build on.
 package checker
 
 import (
@@ -48,6 +50,15 @@ type TypeInfo struct {
 	// instead of growing the stack: a recursion written this way runs in
 	// constant space however deep it goes.
 	TailCalls map[*ast.ReturnStmt]bool
+	// SumTypes holds the sum kitties by name. Each variant of one is also in
+	// KittyTypes, under its own name, as the struct kitty it constructs.
+	SumTypes map[string]types.SumType
+	// VariantSum names the sum kitty each variant belongs to.
+	VariantSum map[string]string
+	// VariantRefs holds the identifier occurrences, in value position, that
+	// reach a variant's constructor: None as a value, or Some handed on as a
+	// function. A backend builds the value there instead of reading a variable.
+	VariantRefs map[*ast.Ident]bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -57,6 +68,9 @@ func NewTypeInfo() *TypeInfo {
 		VarTypes:       make(map[string]types.Type),
 		FuncTypes:      make(map[string]types.FuncType),
 		KittyTypes:     make(map[string]types.KittyType),
+		SumTypes:       make(map[string]types.SumType),
+		VariantSum:     make(map[string]string),
+		VariantRefs:    make(map[*ast.Ident]bool),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
 		TrickTypes:     make(map[string]types.TrickType),
@@ -391,6 +405,16 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			}
 			declaredTypes[typeName] = true
 		}
+		// A variant's name is a constructor's name, and so shares the
+		// namespace types and their constructors live in.
+		if ks, ok := stmt.(*ast.KittyStmt); ok {
+			for _, v := range ks.Variants {
+				if declaredTypes[v.Name] {
+					c.addError(v.Token.Pos, "Type %s is already declared", v.Name)
+				}
+				declaredTypes[v.Name] = true
+			}
+		}
 		if bs, ok := stmt.(*ast.BreedStmt); ok {
 			c.info.AliasTypes[bs.Name] = types.AliasType{Name: bs.Name, Underlying: types.AnyType{}}
 		}
@@ -398,7 +422,15 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			c.info.CollarTypes[cs.Name] = types.CollarType{Name: cs.Name, Underlying: types.AnyType{}}
 		}
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
-			c.info.KittyTypes[ks.Name] = types.KittyType{Name: ks.Name}
+			if ks.IsSum() {
+				c.info.SumTypes[ks.Name] = types.SumType{Name: ks.Name}
+				for _, v := range ks.Variants {
+					c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name}
+					c.info.VariantSum[v.Name] = ks.Name
+				}
+			} else {
+				c.info.KittyTypes[ks.Name] = types.KittyType{Name: ks.Name}
+			}
 		}
 		if ts, ok := stmt.(*ast.TrickStmt); ok {
 			c.info.TrickTypes[ts.Name] = types.TrickType{Name: ts.Name}
@@ -451,7 +483,19 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			ct.Underlying = c.resolveTypeExpr(cs.Wrapped)
 			c.info.CollarTypes[cs.Name] = ct
 		}
-		if ks, ok := stmt.(*ast.KittyStmt); ok {
+		if ks, ok := stmt.(*ast.KittyStmt); ok && ks.IsSum() {
+			st := c.info.SumTypes[ks.Name]
+			st.Variants = make([]types.VariantType, len(ks.Variants))
+			for i, v := range ks.Variants {
+				fields := make([]types.KittyFieldType, len(v.Fields))
+				for j, f := range v.Fields {
+					fields[j] = types.KittyFieldType{Name: f.Name, Type: c.resolveTypeExpr(f.TypeAnn)}
+				}
+				st.Variants[i] = types.VariantType{Name: v.Name, Fields: fields}
+				c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name, Fields: fields}
+			}
+			c.info.SumTypes[ks.Name] = st
+		} else if ks, ok := stmt.(*ast.KittyStmt); ok {
 			fields := make([]types.KittyFieldType, len(ks.Fields))
 			for i, f := range ks.Fields {
 				fields[i] = types.KittyFieldType{Name: f.Name, Type: c.resolveTypeExpr(f.TypeAnn)}
@@ -624,6 +668,13 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if ct, ok := c.info.CollarTypes[t.Name]; ok {
 			return ct
 		}
+		if st, ok := c.info.SumTypes[t.Name]; ok {
+			return st
+		}
+		if _, ok := c.info.VariantSum[t.Name]; ok {
+			c.addError(t.Token.Pos, "%s is a variant of %s, not a type; write %s", t.Name, c.info.VariantSum[t.Name], c.info.VariantSum[t.Name])
+			return types.AnyType{}
+		}
 		if kt, ok := c.info.KittyTypes[t.Name]; ok {
 			return kt
 		}
@@ -655,6 +706,10 @@ func (c *Checker) completeType(t types.Type) types.Type {
 		}
 	case types.CollarType:
 		if full, ok := c.info.CollarTypes[tt.Name]; ok {
+			return full
+		}
+	case types.SumType:
+		if full, ok := c.info.SumTypes[tt.Name]; ok {
 			return full
 		}
 	}
@@ -700,7 +755,12 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 	// Verify the target type exists
 	_, isKitty := c.info.KittyTypes[s.TypeName]
 	_, isCollar := c.info.CollarTypes[s.TypeName]
-	if !isKitty && !isCollar {
+	_, isSum := c.info.SumTypes[s.TypeName]
+	if sum, isVariant := c.info.VariantSum[s.TypeName]; isVariant {
+		c.addError(s.Token.Pos, "groom target %s is a variant of %s; groom %s instead", s.TypeName, sum, sum)
+		return
+	}
+	if !isKitty && !isCollar && !isSum {
 		c.addError(s.Token.Pos, "groom target %s is not a known kitty or collar type", s.TypeName)
 		return
 	}
@@ -754,9 +814,12 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 
 		c.pushScope()
 		// Register self as the target type
-		if isKitty {
+		switch {
+		case isSum:
+			c.define("self", c.info.SumTypes[s.TypeName])
+		case isKitty:
 			c.define("self", c.info.KittyTypes[s.TypeName])
-		} else {
+		default:
 			c.define("self", c.info.CollarTypes[s.TypeName])
 		}
 		for _, p := range m.Params {
@@ -1037,12 +1100,9 @@ func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 	case *ast.MatchExpr:
 		c.checkPurityExpr(fnName, e.Subject)
 		for _, arm := range e.Arms {
-			switch p := arm.Pattern.(type) {
-			case *ast.LiteralPattern:
-				c.checkPurityExpr(fnName, p.Value)
-			case *ast.RangePattern:
-				c.checkPurityExpr(fnName, p.Low)
-				c.checkPurityExpr(fnName, p.High)
+			c.checkPurityPattern(fnName, arm.Pattern)
+			if arm.Guard != nil {
+				c.checkPurityExpr(fnName, arm.Guard)
 			}
 			c.checkPurityExpr(fnName, arm.Body)
 		}
@@ -1327,6 +1387,21 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		if c.reachesBuiltin(e.Name) {
 			c.info.BuiltinRefs[e] = true
 		}
+		if sum, ok := c.info.VariantSum[e.Name]; ok && c.reachesConstructor(e.Name) {
+			// A variant named rather than called: None is the value itself,
+			// and Some is the function that builds one.
+			c.info.VariantRefs[e] = true
+			st := c.info.SumTypes[sum]
+			fields := c.info.KittyTypes[e.Name].Fields
+			if len(fields) == 0 {
+				return st
+			}
+			ps := make([]types.Type, len(fields))
+			for i, f := range fields {
+				ps[i] = f.Type
+			}
+			return types.FuncType{Params: ps, Return: st}
+		}
 		return c.lookup(e.Name)
 	case *ast.UnaryExpr:
 		return c.inferUnary(e)
@@ -1392,35 +1467,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		// an HTTP response does with its status, body and headers.
 		return types.MapType{Val: types.AnyType{}}
 	case *ast.MatchExpr:
-		c.inferExpr(e.Subject)
-		var armType types.Type
-		for _, arm := range e.Arms {
-			// A pattern is an expression, and one naming something is a
-			// reference like any other. Walking it here is what records which
-			// declaration that name reaches, which the purity check reads —
-			// it walks patterns already, so leaving them uninferred left it
-			// asking about something nothing had answered.
-			switch p := arm.Pattern.(type) {
-			case *ast.LiteralPattern:
-				c.inferExpr(p.Value)
-			case *ast.RangePattern:
-				c.inferExpr(p.Low)
-				c.inferExpr(p.High)
-			}
-			t := c.inferExpr(arm.Body)
-			if armType == nil {
-				armType = t
-				continue
-			}
-			if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-				c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
-				armType = types.AnyType{}
-			}
-		}
-		if armType != nil {
-			return armType
-		}
-		return types.AnyType{}
+		return c.inferMatch(e)
 	case *ast.MemberExpr:
 		objType := c.completeType(types.Unwrap(c.inferExpr(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
@@ -1436,6 +1483,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			}
 			c.addError(e.Token.Pos, "%s has no field or method %s", ct.Name, e.Member)
 			return types.AnyType{}
+		}
+		if st, ok := objType.(types.SumType); ok {
+			return c.inferSumMember(e, st)
 		}
 		if kt, ok := objType.(types.KittyType); ok {
 			for _, f := range kt.Fields {
@@ -1666,6 +1716,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					}
 				}
 			}
+			if sum, ok := c.info.VariantSum[ident.Name]; ok {
+				return c.info.SumTypes[sum]
+			}
 			return kt
 		}
 
@@ -1691,6 +1744,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		typeName := ""
 		switch tt := objType.(type) {
 		case types.KittyType:
+			typeName = tt.Name
+		case types.SumType:
 			typeName = tt.Name
 		case types.CollarType:
 			typeName = tt.Name
@@ -1894,6 +1949,8 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 	switch st := src.(type) {
 	case types.KittyType:
 		name, have = st.Name, c.learnSigs[st.Name]
+	case types.SumType:
+		name, have = st.Name, c.learnSigs[st.Name]
 	case types.CollarType:
 		name, have = st.Name, c.learnSigs[st.Name]
 	case types.TrickType:
@@ -1974,4 +2031,20 @@ func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
 		return false
 	}
 	return len(call.Args) == len(fn.Params)
+}
+
+// checkPurityPattern walks the expressions a pattern evaluates — the values a
+// literal or range pattern compares against, at any depth.
+func (c *Checker) checkPurityPattern(fnName string, pat ast.Pattern) {
+	switch p := pat.(type) {
+	case *ast.LiteralPattern:
+		c.checkPurityExpr(fnName, p.Value)
+	case *ast.RangePattern:
+		c.checkPurityExpr(fnName, p.Low)
+		c.checkPurityExpr(fnName, p.High)
+	case *ast.ConstructorPattern:
+		for _, a := range p.Args {
+			c.checkPurityPattern(fnName, a)
+		}
+	}
 }

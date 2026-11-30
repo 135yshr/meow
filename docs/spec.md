@@ -134,6 +134,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | `litter` | Ordered collection of values | `[1, 2, 3]` |
 | `basket` | String-keyed dictionary — keys are string literals | `{"key": value}` |
 | `kitty` | User-defined struct | `kitty Name { field: type }` |
+| sum `kitty` | One of several variants | `kitty Option { Some(value), None }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
 | `pose` | Interface (method signatures) | `pose Showable { meow show() string }` |
@@ -474,14 +475,19 @@ risky() ~> paw(err) { handle(err) }  # handler function
 
 ```ebnf
 MatchExpr = "peek" "(" Expr ")" "{" { MatchArm } "}" .
-MatchArm  = Pattern "=>" Expr [ "," ] .
-Pattern   = LitPattern | RangePattern | WildcardPattern .
+MatchArm  = Pattern [ "sniff" Expr ] "=>" Expr [ "," ] .
+Pattern   = CtorPattern | LitPattern | RangePattern | WildcardPattern .
+CtorPattern     = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
+SubPattern      = BindPattern | Pattern .
+BindPattern     = identifier .    (* lower-case; binds the field *)
 LitPattern      = PrimaryExpr .   (* literal, name, "-" number, "(" Expr ")", plus member / call / subscript suffixes *)
 RangePattern    = PrimaryExpr ".." PrimaryExpr .
 WildcardPattern = "_" .
 ```
 
-Evaluates the subject and tests it against each pattern in order. Returns the body of the first matching arm.
+Evaluates the subject and tests it against each pattern in order. Returns the
+body of the first arm whose pattern matches and whose guard, if it has one,
+holds.
 If no arm matches, the result is `catnap`; in a function whose declared return
 type is a native type (`int`, `float`, `string`, `bool`, `byte`) that is a
 runtime type failure like any other mismatched return, in the compiled program
@@ -503,6 +509,68 @@ peek(n) {
   _ => "other"
 }
 ```
+
+#### Constructor Patterns
+
+A capitalised name followed by parentheses is a constructor pattern. It matches
+a value built by that constructor — a variant of a [sum kitty](#sum-kitty), a
+kitty, or a collar — and matches each field, in declaration order, against the
+pattern written in its position. Inside the parentheses a lower-case name
+*binds* the field instead of naming a value to compare it with: taking the value
+apart is what the parentheses are for. `_` ignores a field, a literal compares
+it, and a constructor pattern nests.
+
+```meow
+kitty Option { Some(value), None }
+
+peek(found) {
+  Some(0) => "zero",
+  Some(Some(x)) => "nested " + to_string(x),
+  Some(x) => "got " + to_string(x),
+  None => "nothing"
+}
+```
+
+A name bound by a pattern is visible in that arm's guard and body and nowhere
+else, and may be bound only once in one pattern. The case of the name is what
+separates `Some(x)`, which takes a value apart, from `limit(x)`, which calls a
+function and compares the subject with its result as before. A constructor
+written alone, as `None` is above, is a literal pattern: it compares the subject
+with that value.
+
+#### Guards
+
+`sniff` after a pattern adds a guard: a `bool` condition tested once the pattern
+has matched, with its bindings in scope. When the guard does not hold, matching
+continues with the next arm.
+
+```meow
+peek(reading) {
+  Some(t) sniff (t > 30) => "hot",
+  Some(t) => "fine",
+  None => "no reading"
+}
+```
+
+#### Exhaustiveness
+
+A `peek` that takes apart a sum kitty — because its subject is known to be one,
+or because an arm names one of its variants — must cover every variant. One
+that leaves a value out is a compile error that names it:
+
+```meow
+peek(found) { Some(x) => x }            # Hiss! peek does not cover None
+peek(found) { Some(x) sniff (x > 0) => x, None => 0 }
+                                        # Hiss! peek does not cover Some(_)
+```
+
+An arm with a guard covers nothing for certain, since its guard may fail, and a
+literal in a field position covers only that value — except that `yarn` and
+`hairball` together cover a `bool`. An arm of `_` covers everything. Every
+variant an arm names must belong to the same sum kitty, and a kitty or collar
+constructor in a `peek` over a sum is an error, since it can never match. A
+`peek` that takes apart only kitties and collars is a comparison like any
+other, and need not cover every value.
 
 ## Statements
 
@@ -986,6 +1054,53 @@ kitty Point {
 nyan p = Point(3, 7)
 nya(p.x)   # => 3
 ```
+
+#### Sum Kitty
+
+```ebnf
+SumKittyStmt = "kitty" identifier "{" { newline } Variant { [ "," ] { newline } Variant } [ "," ] { newline } "}" .
+Variant      = identifier [ "(" { newline } [ VariantField { { newline } "," { newline } VariantField } [ { newline } "," ] ] { newline } ")" ] .
+VariantField = identifier [ ":" TypeExpr ] .
+```
+
+A kitty whose body lists variants rather than fields is a sum type: each of its
+values is exactly one of the variants. A body is read as variants when it opens
+with a name that is not followed by `:`. Each variant is a constructor of its
+own, named by the variant and taking its fields in order; a variant with no
+fields is a value rather than a function. The sum kitty's own name is a type —
+it can annotate a parameter or a return value — but not a constructor. A
+variant's field may leave its type out, as a `paw` parameter may.
+
+```meow
+kitty Shape {
+  Circle(radius: float),
+  Rect(w: float, h: float),
+  Dot
+}
+
+meow area(s Shape) float {
+  bring peek(s) {
+    Circle(r) => 3.0 * r * r,
+    Rect(w, h) => w * h,
+    Dot => 0.0
+  }
+}
+
+nya(area(Rect(2.0, 3.0)))   # => 6
+nya(Circle(1.5))            # => Circle(1.5)
+nya(lick([1, 2], Some))     # => [Some(1), Some(2)], with Option as above
+```
+
+A variant prints the way it is written and compares by value. Two variants of
+the same sum kitty are always comparable, and different variants are unequal.
+A variant's name shares the namespace of types, so it cannot be the name of
+another type or variant.
+
+[Constructor patterns](#constructor-patterns) are the way to reach what a
+variant carries. A field may also be read with `.` when every variant of the
+sum has it; reading one that some variant lacks is a compile error. A method
+groomed onto a sum kitty belongs to every variant, and a variant cannot be
+groomed on its own.
 
 ### Breed Statement
 

@@ -385,6 +385,13 @@ func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()
+	// A field is a name followed by a colon. Anything else that opens the body
+	// — a name alone, or a name followed by parentheses — is a variant, which
+	// makes the kitty a sum type.
+	if p.cur.Type == token.IDENT && p.peek.Type != token.COLON {
+		variants := p.parseKittyVariants()
+		return &ast.KittyStmt{Token: tok, Name: name.Literal, Variants: variants}
+	}
 	var fields []ast.KittyField
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		fieldName := p.expect(token.IDENT)
@@ -399,6 +406,53 @@ func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 	}
 	p.expect(token.RBRACE)
 	return &ast.KittyStmt{Token: tok, Name: name.Literal, Fields: fields}
+}
+
+// parseKittyVariants reads the variants of a sum kitty, up to and including
+// the closing brace:
+//
+//	kitty Shape {
+//	  Circle(radius: float)
+//	  Rect(w: float, h: float)
+//	  Dot
+//	}
+//
+// Variants are separated by commas, newlines, or both. A field may leave its
+// type out, as a paw parameter may.
+func (p *Parser) parseKittyVariants() []ast.KittyVariant {
+	var variants []ast.KittyVariant
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		vname := p.expect(token.IDENT)
+		v := ast.KittyVariant{Token: vname, Name: vname.Literal}
+		if p.cur.Type == token.LPAREN {
+			p.advance() // consume (
+			p.skipNewlines()
+			for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+				fieldName := p.expect(token.IDENT)
+				var typeAnn ast.TypeExpr
+				if p.cur.Type == token.COLON {
+					p.advance()
+					typeAnn = p.parseTypeExpr()
+				}
+				v.Fields = append(v.Fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
+				p.skipNewlines()
+				if p.cur.Type != token.COMMA {
+					break
+				}
+				p.advance()
+				p.skipNewlines()
+			}
+			p.expect(token.RPAREN)
+		}
+		variants = append(variants, v)
+		p.skipNewlines()
+		if p.cur.Type == token.COMMA {
+			p.advance()
+			p.skipNewlines()
+		}
+	}
+	p.expect(token.RBRACE)
+	return variants
 }
 
 func (p *Parser) parseBreedStmt() *ast.BreedStmt {
@@ -895,9 +949,14 @@ func (p *Parser) parseMatch() ast.Expr {
 	var arms []ast.MatchArm
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		pattern := p.parsePattern()
+		var guard ast.Expr
+		if p.cur.Type == token.SNIFF {
+			p.advance() // consume sniff
+			guard = p.parseExpr(0)
+		}
 		p.expect(token.ARROW)
 		body := p.parseExpr(0)
-		arms = append(arms, ast.MatchArm{Pattern: pattern, Body: body})
+		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
 			p.advance()
@@ -913,6 +972,9 @@ func (p *Parser) parsePattern() ast.Pattern {
 		tok := p.advance()
 		return &ast.WildcardPattern{Token: tok}
 	}
+	if p.atConstructorPattern() {
+		return p.parseConstructorPattern()
+	}
 	// A pattern could always be written with a member or a call after a name,
 	// because the name's own parser read them. That is parsePostfix's work now,
 	// so it is applied here as it is in parseExpr.
@@ -923,4 +985,50 @@ func (p *Parser) parsePattern() ast.Pattern {
 		return &ast.RangePattern{Token: tok, Low: expr, High: high}
 	}
 	return &ast.LiteralPattern{Token: expr.(ast.Node).Pos().AsToken(), Value: expr}
+}
+
+// atConstructorPattern reports whether the pattern ahead is a constructor
+// written with its fields — a capitalised name followed by parentheses, as in
+// Some(x) or Circle(r). Types and their constructors are capitalised, and a
+// function is not, so the case of the name is what tells `Some(x)`, which
+// takes a value apart, from `limit(x)`, which computes one to compare against.
+func (p *Parser) atConstructorPattern() bool {
+	return p.cur.Type == token.IDENT && p.peek.Type == token.LPAREN && isCapitalised(p.cur.Literal)
+}
+
+func isCapitalised(name string) bool {
+	return name != "" && name[0] >= 'A' && name[0] <= 'Z'
+}
+
+// parseConstructorPattern reads Name(p1, p2, ...), where each pi is a
+// sub-pattern.
+func (p *Parser) parseConstructorPattern() ast.Pattern {
+	name := p.advance()
+	p.expect(token.LPAREN)
+	var args []ast.Pattern
+	p.skipNewlines()
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		args = append(args, p.parseSubPattern())
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RPAREN)
+	return &ast.ConstructorPattern{Token: name, Name: name.Literal, Args: args}
+}
+
+// parseSubPattern reads a pattern in a field position of a constructor
+// pattern. There a lower-case name binds the field rather than naming a value
+// to compare it with: taking a value apart is what the parentheses are for. A
+// capitalised name is still a constructor, so None and Some(Some(x)) nest.
+func (p *Parser) parseSubPattern() ast.Pattern {
+	if p.cur.Type == token.IDENT && p.cur.Literal != "_" && !isCapitalised(p.cur.Literal) &&
+		p.peek.Type != token.LPAREN && p.peek.Type != token.DOT && p.peek.Type != token.LBRACKET {
+		tok := p.advance()
+		return &ast.BindPattern{Token: tok, Name: tok.Literal}
+	}
+	return p.parsePattern()
 }

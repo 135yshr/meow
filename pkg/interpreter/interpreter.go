@@ -46,10 +46,13 @@ type slinkSignal struct{}
 
 // Interpreter executes a Meow AST directly.
 type Interpreter struct {
-	globals    *Environment
-	typeInfo   *checker.TypeInfo
-	output     io.Writer
-	kittyDefs  map[string]*ast.KittyStmt
+	globals   *Environment
+	typeInfo  *checker.TypeInfo
+	output    io.Writer
+	kittyDefs map[string]*ast.KittyStmt
+	// variantSum names the sum kitty each variant constructor belongs to;
+	// the variants are in kittyDefs as the kitties they build.
+	variantSum map[string]string
 	collarDefs map[string]*ast.CollarStmt
 	funcDefs   map[string]*ast.FuncStmt
 	// topLevelBindings names what a `nyan` binds at the top level of the
@@ -74,6 +77,7 @@ func New(w io.Writer) *Interpreter {
 		globals:          NewEnvironment(),
 		output:           w,
 		kittyDefs:        make(map[string]*ast.KittyStmt),
+		variantSum:       make(map[string]string),
 		collarDefs:       make(map[string]*ast.CollarStmt),
 		funcDefs:         make(map[string]*ast.FuncStmt),
 		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
@@ -155,6 +159,13 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	for _, stmt := range prog.Stmts {
 		switch s := stmt.(type) {
 		case *ast.KittyStmt:
+			if s.IsSum() {
+				for _, v := range s.VariantStmts() {
+					interp.kittyDefs[v.Name] = v
+					interp.variantSum[v.Name] = s.Name
+				}
+				continue
+			}
 			interp.kittyDefs[s.Name] = s
 		case *ast.CollarStmt:
 			interp.collarDefs[s.Name] = s
@@ -566,6 +577,9 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 			if fn, ok := interp.builtinValue(e.Name); ok {
 				return fn
 			}
+			if v, ok := interp.variantValue(e.Name); ok {
+				return v
+			}
 		}
 		return env.Get(e.Name)
 	case *ast.SelfExpr:
@@ -877,7 +891,7 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 
 	// Method dispatch via registry
 	if k, ok := obj.(*meowrt.Kitty); ok {
-		if _, found := meowrt.LookupMethod(k.TypeName, member.Member); found {
+		if meowrt.HasMethod(k, member.Member) {
 			return meowrt.DispatchMethod(obj, member.Member, args...)
 		}
 		// Kitty field that is a function
@@ -1009,7 +1023,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 		if member, ok := call.Fn.(*ast.MemberExpr); ok {
 			obj := interp.evalExpr(member.Object, env)
 			if k, ok := obj.(*meowrt.Kitty); ok {
-				if _, found := meowrt.LookupMethod(k.TypeName, member.Member); found {
+				if meowrt.HasMethod(k, member.Member) {
 					return meowrt.DispatchMethod(obj, member.Member, args...)
 				}
 			}
@@ -1069,11 +1083,7 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 
 		// Kitty constructor
 		if ks, ok := interp.kittyDefs[name]; ok {
-			fieldNames := make([]string, len(ks.Fields))
-			for i, f := range ks.Fields {
-				fieldNames[i] = f.Name
-			}
-			return meowrt.NewKitty(name, fieldNames, args...)
+			return interp.construct(ks, args)
 		}
 
 		// Collar constructor
@@ -1132,25 +1142,76 @@ func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.
 func (interp *Interpreter) evalMatch(e *ast.MatchExpr, env *Environment) meowrt.Value {
 	subject := interp.evalExpr(e.Subject, env)
 	for _, arm := range e.Arms {
-		if interp.matchPattern(subject, arm.Pattern, env) {
-			return interp.evalExpr(arm.Body, env)
+		// An arm's bindings belong to that arm alone.
+		armEnv := env
+		if len(ast.PatternBindings(arm.Pattern)) > 0 {
+			armEnv = env.Child()
 		}
+		if !interp.matchPattern(subject, arm.Pattern, armEnv) {
+			continue
+		}
+		if arm.Guard != nil && !interp.evalExpr(arm.Guard, armEnv).IsTruthy() {
+			continue
+		}
+		return interp.evalExpr(arm.Body, armEnv)
 	}
 	return meowrt.NewNil()
 }
 
+// matchPattern tests subject against a pattern, defining what the pattern
+// binds in env as it goes.
 func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Pattern, env *Environment) bool {
 	switch p := pattern.(type) {
 	case *ast.WildcardPattern:
+		return true
+	case *ast.BindPattern:
+		env.Define(p.Name, subject)
 		return true
 	case *ast.LiteralPattern:
 		patternVal := interp.evalExpr(p.Value, env)
 		return meowrt.MatchValue(subject, patternVal)
 	case *ast.RangePattern:
 		return meowrt.MatchRangeValue(subject, interp.evalExpr(p.Low, env), interp.evalExpr(p.High, env))
+	case *ast.ConstructorPattern:
+		if !meowrt.MatchConstructor(subject, p.Name, len(p.Args)) {
+			return false
+		}
+		for i, a := range p.Args {
+			if !interp.matchPattern(meowrt.ConstructorField(subject, i), a, env) {
+				return false
+			}
+		}
+		return true
 	default:
 		return false
 	}
+}
+
+// construct builds a kitty, or a variant of a sum kitty, from its arguments.
+func (interp *Interpreter) construct(ks *ast.KittyStmt, args []meowrt.Value) meowrt.Value {
+	fieldNames := make([]string, len(ks.Fields))
+	for i, f := range ks.Fields {
+		fieldNames[i] = f.Name
+	}
+	if sum, ok := interp.variantSum[ks.Name]; ok {
+		return meowrt.NewVariant(sum, ks.Name, fieldNames, args...)
+	}
+	return meowrt.NewKitty(ks.Name, fieldNames, args...)
+}
+
+// variantValue answers a variant named rather than called: one with no fields
+// is the value itself, and one with fields is the function that builds it.
+func (interp *Interpreter) variantValue(name string) (meowrt.Value, bool) {
+	if _, ok := interp.variantSum[name]; !ok {
+		return nil, false
+	}
+	ks := interp.kittyDefs[name]
+	if len(ks.Fields) == 0 {
+		return interp.construct(ks, nil), true
+	}
+	return meowrt.NewFuncWithArity(name, len(ks.Fields), func(args ...meowrt.Value) meowrt.Value {
+		return interp.construct(ks, args)
+	}), true
 }
 
 // --- Builtin nya (output capture) ---
