@@ -46,6 +46,8 @@ type Parser struct {
 	scopes []map[string]bool
 	// receiver is the method whose body is being read, if any.
 	receiver *receiver
+	// declaredTypes are the names the program declares types under.
+	declaredTypes map[string]bool
 }
 
 type receiver struct {
@@ -73,6 +75,14 @@ func New(tokens func(func(token.Token) bool)) *Parser {
 	}
 	p.cur = p.toks[0]
 	p.pushScope()
+	// A type the program declares hides a predeclared type of the same name
+	// everywhere in the file, as a package-level declaration does in Go.
+	p.declaredTypes = map[string]bool{}
+	for i := 0; i+1 < len(p.toks); i++ {
+		if p.toks[i].Type == token.TYPE && p.toks[i+1].Type == token.IDENT {
+			p.declaredTypes[p.toks[i+1].Literal] = true
+		}
+	}
 	return p
 }
 
@@ -143,12 +153,19 @@ func (p *Parser) skipNewlines() {
 	}
 }
 
+// consumeTerminator ends a simple statement: a line break, the end of the
+// file, or the brace that closes the block. Anything else on the same line is
+// a second statement with no line break before it, which is an error.
 func (p *Parser) consumeTerminator() {
-	if p.cur.Type == token.COMMENT {
+	switch p.cur.Type {
+	case token.NEWLINE:
 		p.advance()
-	}
-	if p.cur.Type == token.NEWLINE {
-		p.advance()
+	case token.EOF, token.RBRACE:
+	default:
+		p.errorf(p.cur.Pos, "expected end of line but got %s", describe(p.cur))
+		for !p.curIs(token.NEWLINE, token.EOF) {
+			p.advance()
+		}
 	}
 }
 
@@ -237,6 +254,17 @@ func (p *Parser) parseStmt() ast.Stmt {
 	case token.IDENT:
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
 			return p.parsePureFuncStmt()
+		}
+		// `name = value` declares name, as `let name = value` does. The
+		// name is read as a name before anything else can read it as a
+		// predeclared constant: `true = 1` binds true.
+		if p.peek().Type == token.ASSIGN {
+			nameTok := p.advance()
+			p.advance() // =
+			value := p.parseExpr(precNone)
+			p.consumeTerminator()
+			p.bind(nameTok.Literal)
+			return &ast.VarStmt{Token: nameTok, Name: nameTok.Literal, Value: value, Implicit: true}
 		}
 	}
 	return p.parseExprStmtOrAssign()
@@ -474,18 +502,31 @@ func (p *Parser) parseImportStmt() ast.Stmt {
 	var alias string
 	if p.cur.Type == token.IDENT {
 		alias = p.advance().Literal
-		// The alias is a name the program bound, so it takes over a
-		// predeclared one: `import go true "strings"` makes true the package.
-		p.bind(alias)
 	}
 	path := p.expect(token.STRING)
 	p.consumeTerminator()
 
-	spec, version := path.Literal, ""
+	spec, err := unescape(path.Literal)
+	if err != nil {
+		p.errorf(path.Pos, "%s", err)
+	}
+	version := ""
 	if isGo {
 		spec, version = splitModuleVersion(spec)
 	}
-	return &ast.FetchStmt{Token: tok, Path: spec, Alias: alias, Go: isGo, Version: version}
+	fs := &ast.FetchStmt{Token: tok, Path: spec, Alias: alias, Go: isGo, Version: version}
+	if alias == "" && isGo && fs.Name() == "" {
+		// The name Go knows the package by may be a meow keyword, which the
+		// shared AST refuses to derive; in Whisker it is an ordinary name.
+		if name := goPackageName(spec); name != "" {
+			fs.Alias = name
+		}
+	}
+	// The name the package is known by is a name the program bound, so it
+	// takes over a predeclared one: `import go true "strings"` makes true the
+	// package, and so does a package whose path ends in nil.
+	p.bind(fs.Name())
+	return fs
 }
 
 // splitModuleVersion separates a pinned version from a Go import path, as meow
@@ -657,7 +698,7 @@ func (p *Parser) parseType() ast.TypeExpr {
 		p.errorf(tok.Pos, "expected a type but got %s", describe(tok))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
-	if basic, ok := basicTypes[tok.Literal]; ok {
+	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
 		return &ast.BasicType{Token: tok, Name: basic}
 	}
 	return &ast.NamedType{Token: tok, Name: tok.Literal}
@@ -817,6 +858,11 @@ func (p *Parser) parsePrefix() ast.Expr {
 // being read, or an identifier.
 func (p *Parser) parseName() ast.Expr {
 	tok := p.advance()
+	// The receiver is a name the method bound, so it comes before the
+	// predeclared constants: a receiver called true is the receiver.
+	if p.isReceiver(tok.Literal) {
+		return &ast.SelfExpr{Token: tok}
+	}
 	if constants[tok.Literal] && !p.boundFrom(tok.Literal, 0) {
 		switch tok.Literal {
 		case "true":
@@ -826,9 +872,6 @@ func (p *Parser) parseName() ast.Expr {
 		default:
 			return &ast.NilLit{Token: tok}
 		}
-	}
-	if p.isReceiver(tok.Literal) {
-		return &ast.SelfExpr{Token: tok}
 	}
 	return &ast.Ident{Token: tok, Name: tok.Literal}
 }
@@ -1055,4 +1098,26 @@ func unescape(lit string) (string, error) {
 		b.WriteRune(r)
 	}
 	return b.String(), nil
+}
+
+// goPackageName reads the name a Go import path is known by — its last
+// element, past a major-version suffix — when that is a name Whisker can
+// write.
+func goPackageName(path string) string {
+	parts := strings.Split(path, "/")
+	last := len(parts) - 1
+	if last > 0 && len(parts[last]) > 1 && parts[last][0] == 'v' && strings.Trim(parts[last][1:], "0123456789") == "" && parts[last] != "v0" && parts[last] != "v1" {
+		last--
+	}
+	name := parts[last]
+	if name == "" || dialect.Whisker.Lookup(name) != token.IDENT {
+		return ""
+	}
+	for i, r := range name {
+		ok := r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9')
+		if !ok {
+			return ""
+		}
+	}
+	return name
 }
