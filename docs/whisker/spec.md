@@ -7,8 +7,8 @@ Whisker is a plain-spoken dialect of Meow. It shares Meow's compiler, runtime
 and semantics, and reads like Go: a handful of reserved words, `fn` for every
 function, `type` for every type declaration. A Whisker program and a Meow
 program that mean the same thing compile to the same Go code. Source files use
-the `.wsk` extension, are encoded in UTF-8, and are built and run with the
-`whisker` command.
+the `.wsk` extension and are encoded in UTF-8. The `whisker` command, which
+builds and runs them, is added by #183.
 
 Where this document says nothing about a construct's behavior, Whisker behaves
 as Meow does; the [Meow specification](../spec.md) is the reference for the
@@ -343,7 +343,9 @@ LambdaExpr = "fn" "(" [ ParamList ] ")" Block .
 
 A lambda is `fn` without a name, and declares no result type: its result type
 is inferred, as Meow's `paw`'s is. A body that is one expression yields that
-expression; a longer body yields what `return` hands back.
+expression. A longer body yields what `return` hands back, or, when it ends
+with an expression statement, that expression's value: `fn(x) { let y = x * 2;
+y }` yields `y`.
 
 ```whisker
 let double = fn(x) { x * 2 }
@@ -405,13 +407,14 @@ RangePattern = PrimaryExpr ".." PrimaryExpr .
 LitPattern   = PrimaryExpr .
 ```
 
-Patterns, guards and exhaustiveness are Meow's (`peek`). A guard is written
-with `if`:
+Patterns, guards and exhaustiveness are Meow's (`peek`). A name in a pattern
+is compared with the subject rather than bound to it; only a lower-case name in
+a field of a constructor pattern binds. A guard is written with `if`:
 
 ```whisker
 match n {
   0 => "zero",
-  x if x < 0 => "negative",
+  _ if n < 0 => "negative",
   1..9 => "small",
   _ => "large"
 }
@@ -518,8 +521,10 @@ renames the package: `import f "file"`, `import go yml "gopkg.in/yaml.v3"`.
 TypeDecl      = "type" identifier ( AliasDecl | NewTypeDecl | StructDecl | InterfaceDecl ) .
 AliasDecl     = "=" TypeExpr newline .
 NewTypeDecl   = TypeExpr newline .
-StructDecl    = "struct" "{" { Field [ "," ] newline } "}" .
+StructDecl    = "struct" "{" ( { Field [ "," ] newline } | { Variant [ "," ] newline } ) "}" .
 Field         = identifier TypeExpr .
+Variant       = identifier [ "(" [ VariantField { "," VariantField } ] ")" ] .
+VariantField  = identifier [ TypeExpr ] .
 InterfaceDecl = "interface" "{" { MethodSig } "}" .
 MethodSig     = identifier "(" [ ParamList ] ")" [ TypeExpr ] newline .
 ```
