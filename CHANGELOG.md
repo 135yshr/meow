@@ -1,3 +1,5 @@
+# [v0.32.1](https://github.com/135yshr/meow/compare/v0.32.0...v0.32.1) (2026-11-30)
+
 # [v0.32.0](https://github.com/135yshr/meow/compare/v0.31.0...v0.32.0) (2026-11-30)
 
 ## ✨ New Features
