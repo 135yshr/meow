@@ -191,23 +191,24 @@ func TestApplyUndoBoolFlip(t *testing.T) {
 	mutants := mutation.Enumerate(prog)
 
 	for _, m := range mutants {
-		if m.Kind == mutation.BoolFlip {
-			// Get the bool literal
-			varStmt := prog.Stmts[0].(*ast.VarStmt)
-			boolLit := varStmt.Value.(*ast.BoolLit)
-			if !boolLit.Value {
-				t.Error("expected true before apply")
-			}
-			m.Apply()
-			if boolLit.Value {
-				t.Error("expected false after apply")
-			}
-			m.Undo()
-			if !boolLit.Value {
-				t.Error("expected true after undo")
-			}
-			break
+		if m.Kind != mutation.BoolFlip {
+			continue
 		}
+		// Get the bool literal
+		varStmt := prog.Stmts[0].(*ast.VarStmt)
+		boolLit := varStmt.Value.(*ast.BoolLit)
+		if !boolLit.Value {
+			t.Error("expected true before apply")
+		}
+		m.Apply()
+		if boolLit.Value {
+			t.Error("expected false after apply")
+		}
+		m.Undo()
+		if !boolLit.Value {
+			t.Error("expected true after undo")
+		}
+		break
 	}
 }
 

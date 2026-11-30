@@ -113,7 +113,7 @@ func main() {
 		runLintCommand(args[1:])
 	default:
 		// Treat as "run" if the argument looks like a file
-		if len(args) >= 1 && len(args[0]) > 0 && args[0][0] != '-' {
+		if len(args) >= 1 && args[0] != "" && args[0][0] != '-' {
 			runProgram(c, args[0])
 		} else {
 			printUsage()
@@ -200,7 +200,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 				cover = true
 			}
 		default:
-			if len(args[i]) > 0 && args[i][0] != '-' {
+			if args[i] != "" && args[i][0] != '-' {
 				files = append(files, args[i])
 			}
 		}
@@ -267,7 +267,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	}
 
 	if coverProfile != "" {
-		if err := os.WriteFile(coverProfile, []byte("mode: set\n"), 0644); err != nil {
+		if err := os.WriteFile(coverProfile, []byte("mode: set\n"), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "Hiss! Cannot write coverage profile header, nya~: %v\n", err)
 			os.Exit(1)
 		}
@@ -333,7 +333,7 @@ func discoverFilesRecursive(root string, match func(string) bool) ([]string, err
 	return files, nil
 }
 
-func resolvePaths(patterns []string, discover func(string) ([]string, error), discoverRecursive func(string) ([]string, error)) ([]string, error) {
+func resolvePaths(patterns []string, discover, discoverRecursive func(string) ([]string, error)) ([]string, error) {
 	var result []string
 	seen := make(map[string]struct{})
 	add := func(paths []string) {
@@ -409,12 +409,13 @@ func runFmtCommand(args []string) {
 	write := false
 	var files []string
 	for _, a := range args {
-		if a == "-w" {
+		switch {
+		case a == "-w":
 			write = true
-		} else if strings.HasPrefix(a, "-") {
+		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(os.Stderr, "Hiss! Unknown flag for fmt: %s, nya~\n", a)
 			os.Exit(1)
-		} else {
+		default:
 			files = append(files, a)
 		}
 	}

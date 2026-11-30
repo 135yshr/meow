@@ -43,6 +43,16 @@ linters:
     misspell:
       locale: US
 
+  exclusions:
+    rules:
+      # Token types are named in ALL_CAPS, as go/token names its own
+      # (token.ILLEGAL, token.EOF). Every stage of the compiler reads them, and
+      # the names are what a syntax error prints.
+      - path: pkg/token/
+        linters:
+          - staticcheck
+        text: "ST1003"
+
 formatters:
   enable:
     - gofmt

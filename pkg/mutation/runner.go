@@ -54,10 +54,10 @@ func (r *Runner) runOne(id MutantID) bool {
 
 	select {
 	case err := <-done:
-		return err != nil // Non-zero exit = killed
+		return err != nil // a test that failed has killed the mutant
 	case <-time.After(r.TestTimeout):
 		cmd.Process.Kill()
 		<-done
-		return true // Timeout = killed
+		return true // a test that hangs has killed the mutant too
 	}
 }

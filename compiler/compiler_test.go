@@ -43,7 +43,7 @@ func TestGoldenFiles(t *testing.T) {
 			tmpBin.Close()
 			defer os.Remove(tmpBin.Name())
 
-			if err := c.Build(nyanFile, tmpBin.Name()); err != nil {
+			if err = c.Build(nyanFile, tmpBin.Name()); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
 
@@ -51,14 +51,14 @@ func TestGoldenFiles(t *testing.T) {
 			cmd := exec.Command(tmpBin.Name())
 			var stdout bytes.Buffer
 			cmd.Stdout = &stdout
-			if err := cmd.Run(); err != nil {
+			if err = cmd.Run(); err != nil {
 				t.Fatalf("run failed: %v", err)
 			}
 
 			got := stdout.String()
 
 			if *update {
-				if err := os.WriteFile(goldenFile, []byte(got), 0644); err != nil {
+				if err = os.WriteFile(goldenFile, []byte(got), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				return
@@ -99,21 +99,21 @@ func TestGoldenTestFiles(t *testing.T) {
 			tmpBin.Close()
 			defer os.Remove(tmpBin.Name())
 
-			if err := c.BuildTest(nyanFile, tmpBin.Name()); err != nil {
+			if err = c.BuildTest(nyanFile, tmpBin.Name()); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
 
 			cmd := exec.Command(tmpBin.Name())
 			var stdout bytes.Buffer
 			cmd.Stdout = &stdout
-			if err := cmd.Run(); err != nil {
+			if err = cmd.Run(); err != nil {
 				t.Fatalf("run failed: %v", err)
 			}
 
 			got := stdout.String()
 
 			if *update {
-				if err := os.WriteFile(goldenFile, []byte(got), 0644); err != nil {
+				if err = os.WriteFile(goldenFile, []byte(got), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				return

@@ -13,7 +13,7 @@ import (
 // It converts fuzz_ prefixed functions into Go FuzzXxx functions.
 // It returns helper code (main.go), fuzz test code (main_test.go),
 // and the list of generated Go fuzz function names.
-func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers string, fuzzTests string, fuzzNames []string, err error) {
+func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, fuzzNames []string, err error) {
 	type fuzzFunc struct {
 		name   string
 		fn     *ast.FuncStmt
