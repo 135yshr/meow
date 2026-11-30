@@ -22,6 +22,13 @@ func propagateFurball(v meowrt.Value) {
 	}
 }
 
+// tailCallSignal carries the arguments of a call a function makes to itself
+// in tail position (see checker.TypeInfo.TailCalls). callUserFunc answers it by
+// running the body again with them, so the recursion takes no stack.
+type tailCallSignal struct {
+	Args []meowrt.Value
+}
+
 // returnSignal is used to implement bring (return) via panic/recover.
 type returnSignal struct {
 	Value meowrt.Value
@@ -213,6 +220,16 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	case *ast.ExprStmt:
 		propagateFurball(interp.evalExpr(s.Expr, env))
 	case *ast.ReturnStmt:
+		if interp.typeInfo != nil && interp.typeInfo.TailCalls[s] {
+			// Every argument is worked out first, in this call's environment,
+			// and only then does the next turn begin.
+			call := s.Value.(*ast.CallExpr)
+			args := make([]meowrt.Value, len(call.Args))
+			for i, a := range call.Args {
+				args[i] = interp.evalExpr(a, env)
+			}
+			panic(tailCallSignal{Args: args})
+		}
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
@@ -385,15 +402,6 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	interp.depth++
 	defer func() { interp.depth-- }()
 
-	child := closure.Child()
-	for i, p := range fn.Params {
-		if i < len(args) {
-			child.Define(p.Name, args[i])
-		} else {
-			child.Define(p.Name, meowrt.NewNil())
-		}
-	}
-
 	// Where the call was made from. A call that comes back leaves the program
 	// here rather than inside the function it returned from, so a failure later
 	// in the same statement is not blamed on the callee's last line. A call that
@@ -402,18 +410,35 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	caller := meowrt.Where()
 
 	var result meowrt.Value
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				if sig, ok := r.(returnSignal); ok {
-					result = sig.Value
-				} else {
-					panic(r)
-				}
+	for turn := true; turn; {
+		turn = false
+		// Each turn binds its arguments in an environment of its own, as a
+		// call would, so a lambda made on one turn keeps what it saw.
+		child := closure.Child()
+		for i, p := range fn.Params {
+			if i < len(args) {
+				child.Define(p.Name, args[i])
+			} else {
+				child.Define(p.Name, meowrt.NewNil())
 			}
+		}
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					switch sig := r.(type) {
+					case returnSignal:
+						result = sig.Value
+					case tailCallSignal:
+						args = sig.Args
+						turn = true
+					default:
+						panic(r)
+					}
+				}
+			}()
+			interp.execBlock(fn.Body, child)
 		}()
-		interp.execBlock(fn.Body, child)
-	}()
+	}
 
 	if result == nil {
 		result = meowrt.NewNil()

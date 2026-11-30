@@ -44,6 +44,12 @@ type TypeInfo struct {
 	// bound, which is what #154 was. Recorded here, the scope the call was
 	// written in settles it once for both of them.
 	TakenByBinding map[*ast.Ident]bool
+	// TailCalls holds the `bring f(...)` statements of a top-level function f
+	// that call f itself with every argument. Such a call is the last thing f
+	// does, so both backends run it by starting f over with the new arguments
+	// instead of growing the stack: a recursion written this way runs in
+	// constant space however deep it goes.
+	TailCalls map[*ast.ReturnStmt]bool
 	// SumTypes holds the sum kitties by name. Each variant of one is also in
 	// KittyTypes, under its own name, as the struct kitty it constructs.
 	SumTypes map[string]types.SumType
@@ -73,6 +79,7 @@ func NewTypeInfo() *TypeInfo {
 		FuncRefs:       make(map[*ast.Ident]bool),
 		BuiltinRefs:    make(map[*ast.Ident]bool),
 		TakenByBinding: make(map[*ast.Ident]bool),
+		TailCalls:      make(map[*ast.ReturnStmt]bool),
 	}
 }
 
@@ -587,6 +594,9 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// Third pass: check all statements
 	for _, stmt := range prog.Stmts {
 		c.checkStmt(stmt)
+		if fn, ok := stmt.(*ast.FuncStmt); ok {
+			c.markTailCalls(fn, fn.Body)
+		}
 	}
 
 	if len(c.errors) > 0 {
@@ -1984,6 +1994,43 @@ func (c *Checker) poseNote(dst, src types.Type) string {
 		}
 	}
 	return ""
+}
+
+// markTailCalls records the statements of fn's body that call fn itself in
+// tail position: `bring fn(a, b)`, with every argument supplied and the name
+// still reaching fn where it is written.
+//
+// Only the body's own statements are looked at, through the blocks of sniff
+// and purr. A lambda or a nested meow is a function of its own, whose bring
+// returns from it rather than from fn, so neither is entered.
+func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.ReturnStmt:
+			if c.isSelfTailCall(fn, s) {
+				c.info.TailCalls[s] = true
+			}
+		case *ast.IfStmt:
+			c.markTailCalls(fn, s.Body)
+			c.markTailCalls(fn, s.ElseBody)
+		case *ast.RangeStmt:
+			c.markTailCalls(fn, s.Body)
+		case *ast.WhileStmt:
+			c.markTailCalls(fn, s.Body)
+		}
+	}
+}
+
+func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
+	call, ok := s.Value.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	ident, ok := call.Fn.(*ast.Ident)
+	if !ok || ident.Name != fn.Name || !c.info.FuncRefs[ident] {
+		return false
+	}
+	return len(call.Args) == len(fn.Params)
 }
 
 // checkPurityPattern walks the expressions a pattern evaluates — the values a

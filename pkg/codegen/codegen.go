@@ -34,6 +34,9 @@ type Generator struct {
 	inLearnMethod     bool              // true when generating a learn method body
 	aliasToPackage    map[string]string // alias → real package name
 	packageToAlias    map[string]string // real package name → alias
+	// tailFn is the top-level function being generated when its body calls
+	// itself in tail position, and nil otherwise; see genTailLoop.
+	tailFn *ast.FuncStmt
 	// variantSum names the sum kitty each variant constructor belongs to.
 	// The variants themselves are in kittyDefs, as the kitties they build.
 	variantSum map[string]string
@@ -699,19 +702,118 @@ func (g *Generator) genFuncDecl(fn *ast.FuncStmt) string {
 	}
 	defer g.enterBoxedScope(names...)()
 	defer g.enterNestedScope()()
+	loops := g.hasTailCalls(fn)
+	if loops {
+		for i, p := range fn.Params {
+			params[i] = tailParam(p.Name) + " meow.Value"
+		}
+	}
 	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", goIdent(fn.Name), strings.Join(params, ", "))
 	b.WriteString(g.callerPrologue())
-	b.WriteString(g.hoistNestedFuncs(fn.Body))
+	var body strings.Builder
+	body.WriteString(g.hoistNestedFuncs(fn.Body))
+	defer g.enterTailFn(fn, loops)()
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genStmt(stmt))
+		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewNil()\n")
+	}
+	if loops {
+		b.WriteString(g.genTailLoop(fn, body.String()))
+	} else {
+		b.WriteString(body.String())
 	}
 	b.WriteString("}")
 	return b.String()
+}
+
+// hasTailCalls reports whether fn calls itself in tail position anywhere in
+// its body, which the checker has recorded statement by statement.
+func (g *Generator) hasTailCalls(fn *ast.FuncStmt) bool {
+	if g.typeInfo == nil || len(g.typeInfo.TailCalls) == 0 {
+		return false
+	}
+	found := false
+	var visit func([]ast.Stmt)
+	visit = func(stmts []ast.Stmt) {
+		for _, stmt := range stmts {
+			switch s := stmt.(type) {
+			case *ast.ReturnStmt:
+				found = found || g.typeInfo.TailCalls[s]
+			case *ast.IfStmt:
+				visit(s.Body)
+				visit(s.ElseBody)
+			case *ast.RangeStmt:
+				visit(s.Body)
+			case *ast.WhileStmt:
+				visit(s.Body)
+			}
+		}
+	}
+	visit(fn.Body)
+	return found
+}
+
+// enterTailFn records fn as the function whose tail calls are being turned
+// into jumps, for as long as its own body is generated.
+func (g *Generator) enterTailFn(fn *ast.FuncStmt, loops bool) func() {
+	prev := g.tailFn
+	g.tailFn = nil
+	if loops {
+		g.tailFn = fn
+	}
+	return func() { g.tailFn = prev }
+}
+
+// tailParam names the Go parameter that carries an argument into a function
+// whose body is a tail loop. The Meow name is bound afresh from it on every
+// turn, so a lambda made on one turn keeps the value it saw rather than the
+// one the next turn assigns.
+func tailParam(name string) string { return "__tail_" + goIdent(name) }
+
+// genTailLoop wraps a function body that calls itself in tail position in a
+// loop. A tail call assigns the new arguments and starts the next turn, which
+// is the call with nothing left to return to: the stack stays where it is
+// however deep the recursion goes.
+//
+// The label lets a tail call written inside a purr reach this loop rather
+// than the purr's own.
+func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
+	var b strings.Builder
+	b.WriteString("__meow_tail:\n\tfor {\n")
+	for _, p := range fn.Params {
+		fmt.Fprintf(&b, "\t%s := %s\n\t_ = %s\n", goIdent(p.Name), tailParam(p.Name), goIdent(p.Name))
+	}
+	b.WriteString(body)
+	b.WriteString("\t}\n")
+	return b.String()
+}
+
+// isTailCall reports whether a return statement is a tail call of the function
+// being generated as a loop.
+func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
+	return g.tailFn != nil && g.typeInfo != nil && g.typeInfo.TailCalls[s]
+}
+
+// genTailCall turns `bring f(a, b)` into the next turn of f's loop: every
+// argument is worked out first, against the current turn's values, and only
+// then assigned, as a call would bind them.
+func (g *Generator) genTailCall(s *ast.ReturnStmt, genArg func(ast.Expr) string) string {
+	call := s.Value.(*ast.CallExpr)
+	targets := make([]string, len(call.Args))
+	values := make([]string, len(call.Args))
+	for i, a := range call.Args {
+		targets[i] = tailParam(g.tailFn.Params[i].Name)
+		values[i] = genArg(a)
+	}
+	if len(targets) == 0 {
+		// A function of no arguments has nothing to rebind.
+		return "continue __meow_tail"
+	}
+	return fmt.Sprintf("%s = %s\ncontinue __meow_tail", strings.Join(targets, ", "), strings.Join(values, ", "))
 }
 
 func (g *Generator) isFullyTypedFunc(fn *ast.FuncStmt) bool {
@@ -733,19 +835,38 @@ func (g *Generator) genTypedFuncDecl(fn *ast.FuncStmt) string {
 	defer g.enterNativeScope()()
 	defer g.enterNestedScope()()
 	var b strings.Builder
+	loops := g.hasTailCalls(fn)
 	params := make([]string, len(fn.Params))
 	for i, p := range fn.Params {
-		params[i] = goIdent(p.Name) + " " + goTypeString(ft.Params[i])
+		name := goIdent(p.Name)
+		if loops {
+			name = tailParam(p.Name)
+		}
+		params[i] = name + " " + goTypeString(ft.Params[i])
 		g.bindNativeVar(p.Name, ft.Params[i])
 	}
 	fmt.Fprintf(&b, "func %s(%s) %s {\n", goIdent(fn.Name), strings.Join(params, ", "), goTypeString(ft.Return))
 	b.WriteString(g.callerPrologue())
-	b.WriteString(g.hoistNestedFuncs(fn.Body))
+	var body strings.Builder
+	body.WriteString(g.hoistNestedFuncs(fn.Body))
+	defer g.enterTailFn(fn, loops)()
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genTypedStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genTypedStmt(stmt))
+		body.WriteString("\n")
 	}
+	if !loops {
+		b.WriteString(body.String())
+		b.WriteString("}")
+		return b.String()
+	}
+	if !g.blockAlwaysReturns(fn.Body) {
+		// Without the loop, Go would refuse a body that can run off its end
+		// ("missing return"). Leaving the loop there keeps that refusal
+		// rather than turning it into a loop that never ends.
+		body.WriteString("\tbreak __meow_tail\n")
+	}
+	b.WriteString(g.genTailLoop(fn, body.String()))
 	b.WriteString("}")
 	return b.String()
 }
@@ -812,6 +933,9 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 }
 
 func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
+	if g.isTailCall(s) {
+		return g.genTailCall(s, g.genTypedExpr)
+	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
 	}
@@ -1526,6 +1650,9 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		g.bindNativeVar(s.Name, nil)
 		return code
 	case *ast.ReturnStmt:
+		if g.isTailCall(s) {
+			return g.genTailCall(s, g.genExpr)
+		}
 		if s.Value != nil {
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}

@@ -311,6 +311,34 @@ deep), nya~`, a Furball that `~>` or `gag` can catch like any other. The limit
 is 250000 calls for the interpreter by default and 10000 in the playground, so
 a deeply recursive program can succeed when compiled and fail there.
 
+A *self tail call* takes no depth at all. When a top-level function's
+`bring` calls that same function with every argument, as in
+`bring count(n - 1, acc + 1)`, there is nothing left for the function to do
+afterwards, so both backends start the function over with the new arguments
+instead of nesting a call. Such a recursion runs in constant space however
+deep it goes, and is never stopped by the depth limit:
+
+```meow
+meow count(n int, acc int) int {
+  sniff (n == 0) { bring acc }
+  bring count(n - 1, acc + 1)    # a tail call
+}
+nya(count(10000000, 0))          # => 10000000
+
+meow fact(n int) int {
+  sniff (n <= 1) { bring 1 }
+  bring n * fact(n - 1)          # not a tail call: the * is still to do
+}
+```
+
+The arguments are worked out before the next turn begins, so
+`bring gcd(b, a % b)` swaps as a call would, and a lambda made on one turn keeps
+the values it saw then. A tail call may be written anywhere in the function's
+own body, including inside `sniff` and `purr`. Only a call of the function to
+itself counts: a call to another function, one inside a lambda or a nested
+`meow`, one written as a pipe (`bring x |=| f`), and a groomed method calling
+itself are ordinary calls.
+
 ### Lambda Expression
 
 ```ebnf
