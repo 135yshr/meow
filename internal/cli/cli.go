@@ -252,6 +252,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 			os.Exit(1)
 		}
 		for _, f := range files {
+			checkSource(f)
 			fmt.Fprintf(os.Stdout, "=== Fuzzing %s ===\n", f)
 			if err := c.RunFuzz(f, fuzzTime); err != nil {
 				fmt.Fprintln(os.Stderr, err)
@@ -542,6 +543,9 @@ func resolveLintPaths(patterns []string) ([]string, error) {
 func runMutateCommand(c *compiler.Compiler, files []string) {
 	// Explicit mode: first file is source, rest are test files.
 	if len(files) >= 2 && !isPattern(files[0]) {
+		for _, f := range files {
+			checkSource(f)
+		}
 		if err := c.RunMutationTest(files[0], files[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
