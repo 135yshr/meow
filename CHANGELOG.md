@@ -1,3 +1,8 @@
+# [v0.32.0](https://github.com/135yshr/meow/compare/v0.31.0...v0.32.0) (2026-11-30)
+
+## ✨ New Features
+- [`126b44c`](https://github.com/135yshr/meow/commit/126b44c)  feat: [whisker] Add the whisker command and release it beside meow (#194) (Issues: [`#194`](https://github.com/135yshr/meow/issues/194) [`#183`](https://github.com/135yshr/meow/issues/183))
+
 # [v0.31.0](https://github.com/135yshr/meow/compare/v0.30.0...v0.31.0) (2026-11-30)
 
 ## ✨ New Features
