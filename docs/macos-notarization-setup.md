@@ -123,6 +123,28 @@ codesign -dv --verbose=4 $(which meow)
 
 ## トラブルシューティング
 
+### 公証に失敗してもリリースは出る
+
+公証は Apple Developer アカウントの状態に左右される（契約が切れると、すべての申請が
+`403 FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` で拒否される）。そのため
+`.github/workflows/goreleaser.yml` は、まず署名・公証つきでリリースし、失敗したら
+`SKIP_NOTARIZE=1` で公証なしのリリースをやり直す。このとき:
+
+- GitHub Release・`meow_*` / `whisker_*` のアーカイブ・Homebrew の cask は出る
+- macOS のバイナリは未署名。cask はインストール時に `com.apple.quarantine` 属性を外すので、
+  `brew install` したものは Gatekeeper に止められずに動く。アーカイブを直接ダウンロードした場合は
+  `xattr -d com.apple.quarantine ./meow` が必要
+- ワークフローに `macOS binaries not notarized` の warning が出る
+
+公証を戻すには、[Apple Developer の Agreements](https://developer.apple.com/account) で
+期限切れ・未署名の契約に同意する。次のリリースから自動で公証つきに戻る。
+
+### 既存のタグをリリースし直す
+
+自動リリースが出せなかったタグ（公証の失敗中に作られた v0.27.0〜v0.32.2 など）は、
+Actions の **Release a Tag** を手で実行すると、そのタグの Release と cask を出せる。
+`notarize` のチェックを外すと、最初から公証なしで出す。
+
 ### GoReleaser で notarize がスキップされる
 
 - GitHub Secrets が正しく設定されているか確認
