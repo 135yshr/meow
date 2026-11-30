@@ -87,3 +87,25 @@ func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestABlockCommentIsWhitespaceInsideAnExpression(t *testing.T) {
+	src := "let n = 1 /* note */ + 2\nprint(n /* end */)\n"
+	if got := interpret(t, dialect.Whisker, src); got != "3\n" {
+		t.Errorf("printed %q, want %q", got, "3\n")
+	}
+}
+
+func TestAnImportAliasTakesOverAPredeclaredName(t *testing.T) {
+	prog, errs := whisker.Parse("import nil \"file\"\nlet x = nil.snoop\n", "p.wsk")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	v := prog.Stmts[1].(*ast.VarStmt).Value
+	m, ok := v.(*ast.MemberExpr)
+	if !ok {
+		t.Fatalf("value is %T, want a member read", v)
+	}
+	if id, ok := m.Object.(*ast.Ident); !ok || id.Name != "nil" {
+		t.Errorf("object is %#v, want the package nil", m.Object)
+	}
+}

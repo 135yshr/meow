@@ -58,6 +58,11 @@ type receiver struct {
 func New(tokens func(func(token.Token) bool)) *Parser {
 	p := &Parser{}
 	for tok := range tokens {
+		// Comments are whitespace to the parser. Dropped here, a block comment
+		// between an operand and its operator cannot end the expression.
+		if tok.Type == token.COMMENT {
+			continue
+		}
 		p.toks = append(p.toks, tok)
 		if tok.Type == token.EOF {
 			break
@@ -469,6 +474,9 @@ func (p *Parser) parseImportStmt() ast.Stmt {
 	var alias string
 	if p.cur.Type == token.IDENT {
 		alias = p.advance().Literal
+		// The alias is a name the program bound, so it takes over a
+		// predeclared one: `import go true "strings"` makes true the package.
+		p.bind(alias)
 	}
 	path := p.expect(token.STRING)
 	p.consumeTerminator()
