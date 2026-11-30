@@ -1031,7 +1031,7 @@ nya(p.x)   # => 3
 
 ```ebnf
 SumKittyStmt = "kitty" identifier "{" { newline } Variant { [ "," ] { newline } Variant } [ "," ] { newline } "}" .
-Variant      = identifier [ "(" { newline } [ VariantField { "," { newline } VariantField } [ "," ] ] { newline } ")" ] .
+Variant      = identifier [ "(" { newline } [ VariantField { { newline } "," { newline } VariantField } [ { newline } "," ] ] { newline } ")" ] .
 VariantField = identifier [ ":" TypeExpr ] .
 ```
 
