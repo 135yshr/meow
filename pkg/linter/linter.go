@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -65,6 +66,20 @@ func New() *Linter {
 			&ShadowsBuiltinRule{},
 		},
 	}
+}
+
+// NewWithDialect creates a Linter for a program written in the given dialect,
+// whose builtins it knows by the names that dialect gives them.
+func NewWithDialect(d *dialect.Dialect) *Linter {
+	l := New()
+	if d != dialect.Meow {
+		for i, r := range l.rules {
+			if _, ok := r.(*ShadowsBuiltinRule); ok {
+				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
+			}
+		}
+	}
+	return l
 }
 
 // Lint runs all rules and returns sorted diagnostics.

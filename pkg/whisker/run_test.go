@@ -118,6 +118,10 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "whisker", "*.wsk"))
 	ran := 0
 	for _, file := range files {
+		// A test file is run by the test runner, which the playground has not.
+		if strings.HasSuffix(file, "_test.wsk") {
+			continue
+		}
 		golden, err := os.ReadFile(strings.TrimSuffix(file, ".wsk") + ".golden")
 		if err != nil {
 			continue

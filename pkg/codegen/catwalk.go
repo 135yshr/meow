@@ -14,6 +14,12 @@ type CatwalkOutput map[string]string
 // extracts their # Output: blocks. The token stream is consumed into a slice
 // so it can be scanned with random access.
 func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
+	return ExtractCatwalkOutputsWith(tokens, "#")
+}
+
+// ExtractCatwalkOutputsWith is ExtractCatwalkOutputs for a dialect whose line
+// comments open with the given marker: `// Output:` in Whisker.
+func ExtractCatwalkOutputsWith(tokens iter.Seq[token.Token], marker string) CatwalkOutput {
 	// Collect tokens into a slice.
 	var toks []token.Token
 	for t := range tokens {
@@ -82,7 +88,7 @@ func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
 				continue
 			case token.COMMENT:
 				trimmed := strings.TrimSpace(toks[k].Literal)
-				if trimmed == "# Output:" {
+				if trimmed == marker+" Output:" {
 					outputIdx = k
 				}
 				continue
@@ -109,10 +115,10 @@ func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
 			line := toks[k].Literal
 			// Strip "# " prefix. A bare "#" is an empty line, so it survives
 			// editors that strip trailing whitespace.
-			if strings.TrimRight(line, " \t\r") == "#" {
+			if strings.TrimRight(line, " \t\r") == marker {
 				line = ""
 			}
-			line = strings.TrimPrefix(line, "# ")
+			line = strings.TrimPrefix(line, marker+" ")
 			lines = append(lines, line)
 		}
 

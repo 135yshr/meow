@@ -3,6 +3,7 @@ package formatter
 import (
 	"strings"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/token"
 )
@@ -11,6 +12,8 @@ import (
 type Config struct {
 	IndentWidth   int
 	MaxBlankLines int
+	// Dialect is the dialect whose comments are written back out; nil is meow.
+	Dialect *dialect.Dialect
 }
 
 // DefaultConfig returns sensible defaults.
@@ -23,8 +26,16 @@ func DefaultConfig() Config {
 
 // FormatSource formats Meow source code.
 func FormatSource(source, filename string) string {
-	l := lexer.New(source, filename)
-	return Format(l.Tokens(), DefaultConfig())
+	return FormatSourceIn(dialect.Meow, source, filename)
+}
+
+// FormatSourceIn formats source code of the given dialect, in that dialect's
+// own syntax.
+func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
+	l := lexer.NewWithDialect(source, filename, d)
+	cfg := DefaultConfig()
+	cfg.Dialect = d
+	return Format(l.Tokens(), cfg)
 }
 
 // Format formats a token stream into normalized source.
@@ -34,6 +45,10 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 	}
 	if cfg.MaxBlankLines < 0 {
 		cfg.MaxBlankLines = 0
+	}
+	d := cfg.Dialect
+	if d == nil {
+		d = dialect.Meow
 	}
 
 	// Collect all tokens first
@@ -117,9 +132,9 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 			if tok.BlockComment {
 				// The lexer strips block-comment delimiters (-~ ... ~-) and stores
 				// only the inner content in tok.Literal, so we re-wrap here.
-				buf.WriteString("-~")
+				buf.WriteString(d.BlockOpen)
 				buf.WriteString(tok.Literal)
-				buf.WriteString("~-")
+				buf.WriteString(d.BlockClose)
 			} else {
 				buf.WriteString(tok.Literal)
 			}
@@ -179,7 +194,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 
 		// Handle "} scratch {" pattern: scratch after RBRACE stays on the same line
 		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE {
-			buf.WriteString(" scratch")
+			buf.WriteString(" " + tok.Literal)
 			lineStart = false
 			blankCount = 0
 			firstToken = false

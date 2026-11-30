@@ -5,6 +5,7 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -23,12 +24,15 @@ import (
 // The names at risk are the ordinary English ones. `nya`, `hiss`, `lick`,
 // `picky` and `curl` are keywords, so the lexer refuses to bind them and this
 // rule never sees them.
-type ShadowsBuiltinRule struct{}
+type ShadowsBuiltinRule struct {
+	// Dialect decides which names are builtins; nil is meow.
+	Dialect *dialect.Dialect
+}
 
 func (r *ShadowsBuiltinRule) Name() string { return "shadows-builtin" }
 
 func (r *ShadowsBuiltinRule) Check(prog *ast.Program, report func(Diagnostic)) {
-	s := &shadowChecker{rule: r.Name(), report: report, declared: map[string]string{}}
+	s := &shadowChecker{rule: r.Name(), report: report, declared: map[string]string{}, dialect: r.Dialect}
 	// A constructor's name is declared by its kitty or collar statement, which
 	// may be written after the binding that takes it, so they are collected
 	// before anything is reported.
@@ -55,13 +59,24 @@ type shadowChecker struct {
 	rule     string
 	report   func(Diagnostic)
 	declared map[string]string // constructor name → "kitty" or "collar"
+	dialect  *dialect.Dialect
+}
+
+// isBuiltin reports whether a name, as the program's dialect writes it, is a
+// builtin's.
+func (s *shadowChecker) isBuiltin(name string) bool {
+	if s.dialect == nil {
+		return builtins.Known(name)
+	}
+	_, ok := s.dialect.Builtin(name)
+	return ok
 }
 
 // note reports a binding of `name` when the name belongs to something the
 // program could otherwise have reached.
 func (s *shadowChecker) note(name string, pos token.Position, what string) {
 	switch {
-	case builtins.Known(name):
+	case s.isBuiltin(name):
 		s.report(Diagnostic{
 			Pos:      pos,
 			Severity: Warning,
