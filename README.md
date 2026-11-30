@@ -107,6 +107,47 @@ go install github.com/135yshr/meow/cmd/meow@latest
 
 **Requires Go 1.26+**
 
+## Whisker
+
+**Whisker** is a plain-spoken dialect of Meow: eleven reserved words, `fn` for
+every function, `type` for every type declaration, `//` comments and `|>` for
+the pipe. It runs on the same compiler and runtime, so a Whisker program and the
+Meow program it mirrors compile to the same Go. Whisker also has sized and
+unsigned integers (`int8` … `uint64`, `float32`). The specification is
+[`docs/whisker/spec.md`](docs/whisker/spec.md).
+
+```whisker
+fn greet(who string) string {
+  return "Hello, " + who + "!"
+}
+
+for i in 1..3 {
+  if i % 2 == 0 {
+    print(greet("Nyantyu"))
+  } else {
+    print(i)
+  }
+}
+```
+
+Whisker files use the `.wsk` extension and the `whisker` command, which has the
+same subcommands as `meow` (`run`, `build`, `transpile`, `test`, `fmt`, `lint`).
+Both binaries are released together under one version.
+
+### Install
+
+```bash
+brew install 135yshr/homebrew-tap/whisker
+```
+
+```bash
+go install github.com/135yshr/meow/cmd/whisker@latest
+```
+
+```bash
+whisker run hello.wsk
+```
+
 ## Quick Start
 
 Create `hello.nyan`:

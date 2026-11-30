@@ -277,9 +277,19 @@ We use [gitmoji](https://gitmoji.dev/) prefixes in commit messages:
 
 Commit messages are in **English**.
 
+One tag releases two tools, `meow` and `whisker`, with one CHANGELOG. The
+CHANGELOG is written from commit titles, so a title says which of them it is
+about, right after the prefix:
+
+| Tag | Usage |
+|-----|-------|
+| `[meow]` | Only meow, its syntax or its tool, changes |
+| `[whisker]` | Only Whisker, its syntax or its tool, changes |
+| `[core]` | What both share: checker, codegen, interpreter, runtime, build |
+
 Example:
 ```text
-✨ feat: Add string interpolation support
+✨ feat: [meow] Add string interpolation support
 ```
 
 ## PR Process

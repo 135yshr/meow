@@ -266,7 +266,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	c.logger.Debug("extracting catwalk outputs", "file", test.name)
 	catwalkOutputs := codegen.CatwalkOutput{}
 	for _, f := range files {
-		for name, out := range codegen.ExtractCatwalkOutputs(c.lexer(f.text, f.name).Tokens()) {
+		for name, out := range codegen.ExtractCatwalkOutputsWith(c.lexer(f.text, f.name).Tokens(), c.Dialect().LineComment) {
 			catwalkOutputs[name] = out
 		}
 	}
@@ -331,7 +331,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	}
 
 	var companion *sourceFile
-	if companionPath := companionSourcePath(nyanPath); companionPath != "" {
+	if companionPath := companionSourcePath(nyanPath, c.Dialect().Ext); companionPath != "" {
 		companionData, readErr := os.ReadFile(companionPath)
 		if readErr == nil {
 			c.logger.Debug("including companion source", "file", companionPath)
@@ -794,15 +794,16 @@ func buildModContent(goVersion, modRoot string) (string, error) {
 }
 
 // companionSourcePath returns the inferred source file path for a test file.
-// e.g. "testdata/math_test.nyan" → "testdata/math.nyan"
-func companionSourcePath(testPath string) string {
+// e.g. "testdata/math_test.nyan" → "testdata/math.nyan", for the extension
+// of the compiler's dialect.
+func companionSourcePath(testPath, ext string) string {
 	dir := filepath.Dir(testPath)
 	base := filepath.Base(testPath)
-	if !strings.HasSuffix(base, "_test.nyan") {
+	if !strings.HasSuffix(base, "_test"+ext) {
 		return ""
 	}
-	name := strings.TrimSuffix(base, "_test.nyan")
-	return filepath.Join(dir, name+".nyan")
+	name := strings.TrimSuffix(base, "_test"+ext)
+	return filepath.Join(dir, name+ext)
 }
 
 // findModuleRoot locates the meow source tree to compile against, or returns ""

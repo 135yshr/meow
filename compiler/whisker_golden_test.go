@@ -30,7 +30,11 @@ func TestWhiskerGoldenFiles(t *testing.T) {
 		ran++
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".wsk"), func(t *testing.T) {
 			bin := filepath.Join(t.TempDir(), "prog")
-			if err := c.Build(file, bin); err != nil {
+			build := c.Build
+			if strings.HasSuffix(file, "_test.wsk") {
+				build = c.BuildTest
+			}
+			if err := build(file, bin); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
 			var out bytes.Buffer

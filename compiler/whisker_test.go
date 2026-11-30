@@ -132,3 +132,19 @@ func TestWhiskerRefusesReservedWordsAndMeowBuiltins(t *testing.T) {
 		}
 	}
 }
+
+// TestTheWhiskerHelloExampleIsMeowsHello holds examples/whisker/hello.wsk —
+// the program the README and the epic's acceptance name — to examples/hello.nyan.
+func TestTheWhiskerHelloExampleIsMeowsHello(t *testing.T) {
+	w, err := os.ReadFile(filepath.Join("..", "examples", "whisker", "hello.wsk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := os.ReadFile(filepath.Join("..", "examples", "hello.nyan"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := transpile(t, dialect.Whisker, string(w)), transpile(t, dialect.Meow, string(m)); got != want {
+		t.Errorf("hello.wsk and hello.nyan transpile differently\n%s", lineDiff(want, got))
+	}
+}
