@@ -1,3 +1,8 @@
+# [v0.33.0](https://github.com/135yshr/meow/compare/v0.32.2...v0.33.0) (2026-11-30)
+
+## ✨ New Features
+- [`8b7ff57`](https://github.com/135yshr/meow/commit/8b7ff57)  feat: [playground] Run Whisker programs in the playground WASM (#198) (Issues: [`#198`](https://github.com/135yshr/meow/issues/198) [`#186`](https://github.com/135yshr/meow/issues/186))
+
 # [v0.32.2](https://github.com/135yshr/meow/compare/v0.32.1...v0.32.2) (2026-11-30)
 
 ## 🐛 Bug Fixes
