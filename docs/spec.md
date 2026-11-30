@@ -1126,7 +1126,8 @@ another type or variant.
 
 [Constructor patterns](#constructor-patterns) are the way to reach what a
 variant carries. A field may also be read with `.` when every variant of the
-sum has it; reading one that some variant lacks is a compile error. A method
+sum has it, and called like a method when it holds a function; reading one that
+some variant lacks is a compile error. A method
 groomed onto a sum kitty belongs to every variant, and a variant cannot be
 groomed on its own.
 

@@ -114,11 +114,11 @@ type Checker struct {
 	// loop outside is not one the body can bolt from — Go would reject the
 	// generated break, and the interpreter would unwind past the loop.
 	loopDepth int
-	// pipedInto holds the calls that a pipe hands its left-hand value to. That
-	// value is an argument the call does not write down, so counting a
-	// builtin's arguments has to know about it: `xs |=| lick(f)` reaches lick
-	// with two, not the one that is written.
-	pipedInto map[*ast.CallExpr]bool
+	// pipedInto holds the calls that a pipe hands its left-hand value to, and
+	// that value. It is an argument the call does not write down, so counting
+	// or checking a call's arguments has to know about it: `xs |=| lick(f)`
+	// reaches lick with two, and `"x" |=| f(2)` hands f "x" before 2.
+	pipedInto map[*ast.CallExpr]ast.Expr
 }
 
 // enterLoop counts a loop for bolt and slink, returning a function that
@@ -142,7 +142,7 @@ func New() *Checker {
 		info:          NewTypeInfo(),
 		pureFuncs:     make(map[string]bool),
 		topLevelNames: make(map[string]bool),
-		pipedInto:     make(map[*ast.CallExpr]bool),
+		pipedInto:     make(map[*ast.CallExpr]ast.Expr),
 	}
 	c.pushScope()
 	return c
@@ -261,10 +261,23 @@ func (c *Checker) checkBuiltinArity(ident *ast.Ident, got int) {
 // pipedArgs counts the arguments a call is handed that are not written in it:
 // one, when a pipe hands it the value on the pipe's left.
 func (c *Checker) pipedArgs(e *ast.CallExpr) int {
-	if c.pipedInto[e] {
+	if _, piped := c.pipedInto[e]; piped {
 		return 1
 	}
 	return 0
+}
+
+// callArgs answers the arguments a call is handed, in order: the value a pipe
+// hands it first, when there is one, then those written in it. Both backends
+// call with exactly these, so a call is checked against them.
+func (c *Checker) callArgs(e *ast.CallExpr) []ast.Expr {
+	left, piped := c.pipedInto[e]
+	if !piped {
+		return e.Args
+	}
+	args := make([]ast.Expr, 0, len(e.Args)+1)
+	args = append(args, left)
+	return append(args, e.Args...)
 }
 
 func (c *Checker) lookup(name string) types.Type {
@@ -1434,7 +1447,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		// exactly that one.
 		switch right := e.Right.(type) {
 		case *ast.CallExpr:
-			c.pipedInto[right] = true
+			c.pipedInto[right] = e.Left
 		case *ast.Ident:
 			// A bare name piped into is called, so it resolves the way a call
 			// does — the binding wins if it has taken the name.
@@ -1626,6 +1639,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	for _, arg := range e.Args {
 		c.inferExpr(arg)
 	}
+	args := c.callArgs(e)
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
 		c.noteCallResolution(ident)
@@ -1692,11 +1706,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 		// Check collar constructors, when the name still reaches one.
 		if ct, ok := c.info.CollarTypes[ident.Name]; ok && c.reachesConstructor(ident.Name) {
-			if len(e.Args) != 1 {
+			if len(args) != 1 {
 				c.addError(e.Token.Pos, "%s expects 1 argument but got %d",
-					ident.Name, len(e.Args))
+					ident.Name, len(args))
 			} else {
-				argType := c.info.ExprTypes[e.Args[0]]
+				argType := c.info.ExprTypes[args[0]]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
 					if !c.assignable(ct.Underlying, argType) {
 						c.addError(e.Token.Pos, "%s expects %s but got %s",
@@ -1709,11 +1723,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 		// Check kitty constructors, when the name still reaches one.
 		if kt, ok := c.info.KittyTypes[ident.Name]; ok && c.reachesConstructor(ident.Name) {
-			if len(e.Args) != len(kt.Fields) {
+			if len(args) != len(kt.Fields) {
 				c.addError(e.Token.Pos, "%s expects %d fields but got %d",
-					ident.Name, len(kt.Fields), len(e.Args))
+					ident.Name, len(kt.Fields), len(args))
 			} else {
-				for i, a := range e.Args {
+				for i, a := range args {
 					argType := c.info.ExprTypes[a]
 					ft := kt.Fields[i].Type
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
@@ -1772,11 +1786,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				if m.Name != e.Fn.(*ast.MemberExpr).Member {
 					continue
 				}
-				if len(e.Args) != len(m.ParamTypes) {
+				if len(args) != len(m.ParamTypes) {
 					c.addError(e.Token.Pos, "Method %s.%s expects %d arguments but got %d",
-						tt.Name, m.Name, len(m.ParamTypes), len(e.Args))
+						tt.Name, m.Name, len(m.ParamTypes), len(args))
 				} else {
-					for i, arg := range e.Args {
+					for i, arg := range args {
 						argType := c.info.ExprTypes[arg]
 						if argType != nil && !types.IsAny(argType) && !types.IsAny(m.ParamTypes[i]) && !c.assignable(m.ParamTypes[i], argType) {
 							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s",
@@ -1793,7 +1807,21 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			methods := c.info.LearnImpls[typeName]
 			ft, ok := methods[member.Member]
 			if !ok {
-				// A field holding a function is called the way a method is.
+				// A field holding a function is called the way a method is —
+				// on a sum too, when every variant carries it.
+				if st, isSum := c.completeType(objType).(types.SumType); isSum {
+					ft := c.inferSumMember(member, st)
+					switch callee := types.Unwrap(ft).(type) {
+					case types.FuncType:
+						return c.checkFuncCall(e, callee, typeName+"."+member.Member)
+					case types.AnyType:
+						// Either nothing is known about the field, or
+						// inferSumMember has already said why it cannot be read.
+						return types.AnyType{}
+					}
+					c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, ft)
+					return types.AnyType{}
+				}
 				if kt, isKitty := c.completeType(objType).(types.KittyType); isKitty {
 					for _, f := range kt.Fields {
 						if f.Name != member.Member {
@@ -1812,12 +1840,12 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				c.addError(e.Token.Pos, "%s has no method %s", typeName, member.Member)
 				return types.AnyType{}
 			}
-			if len(e.Args) != len(ft.Params) {
+			if len(args) != len(ft.Params) {
 				c.addError(e.Token.Pos, "Method %s.%s expects %d arguments but got %d",
-					typeName, member.Member, len(ft.Params), len(e.Args))
+					typeName, member.Member, len(ft.Params), len(args))
 				return ft.Return
 			}
-			for i, arg := range e.Args {
+			for i, arg := range args {
 				argType := c.info.ExprTypes[arg]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s",
@@ -1843,25 +1871,26 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 // checkFuncCall validates arguments against a FuncType and returns the result type.
 // For partial application (fewer args), it returns a FuncType with the remaining params.
 func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName string) types.Type {
-	if len(e.Args) > len(ft.Params) {
+	args := c.callArgs(e)
+	if len(args) > len(ft.Params) {
 		if calleeName != "" {
 			c.addError(e.Token.Pos, "Function %s expects at most %d arguments but got %d",
-				calleeName, len(ft.Params), len(e.Args))
+				calleeName, len(ft.Params), len(args))
 		} else {
 			c.addError(e.Token.Pos, "Function expects at most %d arguments but got %d",
-				len(ft.Params), len(e.Args))
+				len(ft.Params), len(args))
 		}
 		return ft.Return
 	}
-	for i, arg := range e.Args {
+	for i, arg := range args {
 		argType := c.info.ExprTypes[arg]
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 		}
 	}
-	if len(e.Args) < len(ft.Params) {
-		remainingParams := make([]types.Type, len(ft.Params)-len(e.Args))
-		copy(remainingParams, ft.Params[len(e.Args):])
+	if len(args) < len(ft.Params) {
+		remainingParams := make([]types.Type, len(ft.Params)-len(args))
+		copy(remainingParams, ft.Params[len(args):])
 		return types.FuncType{Params: remainingParams, Return: ft.Return}
 	}
 	return ft.Return
