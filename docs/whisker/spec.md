@@ -344,12 +344,15 @@ LambdaExpr = "fn" "(" [ ParamList ] ")" Block .
 A lambda is `fn` without a name, and declares no result type: its result type
 is inferred, as Meow's `paw`'s is. A body that is one expression yields that
 expression. A longer body yields what `return` hands back, or, when it ends
-with an expression statement, that expression's value: `fn(x) { let y = x * 2;
-y }` yields `y`.
+with an expression statement, that expression's value.
 
 ```whisker
 let double = fn(x) { x * 2 }
 let add = fn(a int, b int) { return a + b }
+let twice = fn(x) {
+  let y = x * 2
+  y                  // the result
+}
 ```
 
 ### Index and Member Expressions
