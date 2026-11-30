@@ -1,3 +1,8 @@
+# [v0.31.0](https://github.com/135yshr/meow/compare/v0.30.0...v0.31.0) (2026-11-30)
+
+## ✨ New Features
+- [`74e6c0b`](https://github.com/135yshr/meow/commit/74e6c0b)  feat: [whisker] Run sized integers on the interpreter as the CLI does (#193) (Issues: [`#193`](https://github.com/135yshr/meow/issues/193) [`#182`](https://github.com/135yshr/meow/issues/182) [`#181`](https://github.com/135yshr/meow/issues/181) [`#181`](https://github.com/135yshr/meow/issues/181) [`#182`](https://github.com/135yshr/meow/issues/182) [`#192`](https://github.com/135yshr/meow/issues/192) [`#181`](https://github.com/135yshr/meow/issues/181) [`#192`](https://github.com/135yshr/meow/issues/192) [`#192`](https://github.com/135yshr/meow/issues/192))
+
 # [v0.30.0](https://github.com/135yshr/meow/compare/v0.29.1...v0.30.0) (2026-11-30)
 
 ## ✨ New Features
