@@ -1,3 +1,8 @@
+# [v0.30.0](https://github.com/135yshr/meow/compare/v0.29.1...v0.30.0) (2026-11-30)
+
+## ✨ New Features
+- [`9659d35`](https://github.com/135yshr/meow/commit/9659d35)  feat: [whisker] Add sized and unsigned integers to the checker and codegen (#192) (Issues: [`#192`](https://github.com/135yshr/meow/issues/192) [`#181`](https://github.com/135yshr/meow/issues/181) [`#182`](https://github.com/135yshr/meow/issues/182))
+
 # [v0.29.1](https://github.com/135yshr/meow/compare/v0.29.0...v0.29.1) (2026-11-30)
 
 # [v0.29.0](https://github.com/135yshr/meow/compare/v0.28.3...v0.29.0) (2026-11-30)
