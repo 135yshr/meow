@@ -312,6 +312,9 @@ print(copy)         // 18446744073709551615
 `true`, `false` and `nil` are the predeclared constants. A name evaluates to
 the value it is bound to.
 
+Values print as they do in Meow, since the runtime is shared: `print(nil)`
+prints `catnap`, and an error prints its `Hiss! … nya~` message.
+
 ### Unary and Binary Expressions
 
 ```ebnf
