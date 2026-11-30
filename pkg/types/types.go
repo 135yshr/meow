@@ -164,6 +164,36 @@ func (k KittyType) Equals(t Type) bool {
 	return ok && k.Name == o.Name
 }
 
+// VariantType is one alternative of a sum type: the constructor's name and
+// the fields it carries.
+type VariantType struct {
+	Name   string
+	Fields []KittyFieldType
+}
+
+// SumType represents a sum kitty: a value that is exactly one of several
+// variants (kitty Option { Some(value), None }). It is nominal, like a kitty.
+type SumType struct {
+	Name     string
+	Variants []VariantType
+}
+
+func (s SumType) String() string { return s.Name }
+func (s SumType) Equals(t Type) bool {
+	o, ok := Unwrap(t).(SumType)
+	return ok && s.Name == o.Name
+}
+
+// Variant returns the variant of the given name.
+func (s SumType) Variant(name string) (VariantType, bool) {
+	for _, v := range s.Variants {
+		if v.Name == name {
+			return v, true
+		}
+	}
+	return VariantType{}, false
+}
+
 // Unwrap resolves AliasType wrappers recursively, returning the underlying type.
 // Non-alias types are returned unchanged.
 func Unwrap(t Type) Type {

@@ -22,7 +22,11 @@ var goReserved = map[string]bool{
 func goIdent(name string) string {
 	// A name that already starts with the prefix is escaped too, so that no two
 	// Meow names can come out the same (`main` and `meow_kw_main` would).
-	if goReserved[name] || strings.HasPrefix(name, kwPrefix) {
+	//
+	// So is a name that starts with two underscores. Every temporary the
+	// generator declares does — __subject, __caller, __tail_n — and a Meow
+	// binding of the same name would shadow it.
+	if goReserved[name] || strings.HasPrefix(name, kwPrefix) || strings.HasPrefix(name, "__") {
 		return kwPrefix + name
 	}
 	return name

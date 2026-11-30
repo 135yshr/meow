@@ -32,7 +32,7 @@ A complete reference of all keywords, operators, and syntax in the Meow Programm
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
 | `hairball` | False (boolean literal) | `nyan ng = hairball` |
 | `catnap` | Nil (represents no value) | `nyan nothing = catnap` |
-| `kitty` | Struct (composite type) definition | `kitty Cat { name: string }` |
+| `kitty` | Struct (composite type) definition, or a sum type of variants | `kitty Cat { name: string }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
 | `pose` | Interface definition | `pose Showable { meow show() string }` |
@@ -292,6 +292,29 @@ nya(nyantyu.age)        # => 3
 
 Fields are defined with `name: type` syntax. Instances are created by calling the type name as a constructor. Fields are accessed with `.` notation.
 
+### Sum Kitty (Variants)
+
+```meow
+kitty Option {
+  Some(value)
+  None
+}
+
+meow safe_div(a int, b int) Option {
+  sniff (b == 0) { bring None }
+  bring Some(a / b)
+}
+
+nya(safe_div(10, 2))    # => Some(5)
+nya(safe_div(1, 0))     # => None
+```
+
+A kitty that lists variants instead of `name: type` fields is a sum type: a
+value is exactly one of the variants. Each variant is its own constructor
+(`Some(5)`); one without fields is a value (`None`). The kitty's name
+(`Option`) is the type. Take a variant apart with a constructor pattern in
+`peek`, which must cover every variant.
+
 ### Type Alias (Breed)
 
 ```meow
@@ -534,9 +557,22 @@ nyan result = peek(score) {
 ```
 
 Patterns can be:
-- **Literal** — match a specific value (`0`, `"hello"`, `yarn`)
+- **Literal** — match a specific value (`0`, `"hello"`, `yarn`, `None`)
 - **Range** — match an inclusive range (`1..10`)
 - **Wildcard** — match anything (`_`)
+- **Constructor** — take a variant, kitty or collar apart (`Some(x)`, `Rect(w, _)`); a lower-case name inside binds the field
+
+A guard written with `sniff` after a pattern is tested once it matches:
+
+```meow
+nyan label = peek(found) {
+  Some(n) sniff (n > 10) => "big",
+  Some(n) => "small",
+  None => "nothing"
+}
+```
+
+A `peek` over a sum kitty must cover every variant, or it does not compile.
 
 ### Import (Nab)
 

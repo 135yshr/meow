@@ -32,6 +32,19 @@ func LookupMethod(typeName, methodName string) (func(...Value) Value, bool) {
 	return nil, false
 }
 
+// HasMethod reports whether a method is groomed onto k: onto its own type, or,
+// for a variant, onto the sum kitty it belongs to.
+func HasMethod(k *Kitty, methodName string) bool {
+	if _, ok := LookupMethod(k.TypeName, methodName); ok {
+		return true
+	}
+	if k.Sum != "" {
+		_, ok := LookupMethod(k.Sum, methodName)
+		return ok
+	}
+	return false
+}
+
 // ClearMethods removes all registered methods from the registry.
 func ClearMethods() {
 	methodRegistryMu.Lock()
@@ -49,13 +62,20 @@ func DispatchMethod(obj Value, methodName string, args ...Value) Value {
 		return f
 	}
 	typeName := ""
+	sum := ""
 	if k, ok := obj.(*Kitty); ok {
 		typeName = k.TypeName
+		sum = k.Sum
 	}
 	if typeName == "" {
 		return &Furball{Message: fmt.Sprintf("Hiss! cannot call method %s on non-kitty value, nya~", methodName)}
 	}
 	fn, ok := LookupMethod(typeName, methodName)
+	if !ok && sum != "" {
+		// A method groomed onto a sum kitty belongs to every variant of it.
+		typeName = sum
+		fn, ok = LookupMethod(sum, methodName)
+	}
 	if !ok {
 		return &Furball{Message: fmt.Sprintf("Hiss! no method %s for type %s, nya~", methodName, typeName)}
 	}

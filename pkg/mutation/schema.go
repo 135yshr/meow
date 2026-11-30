@@ -268,6 +268,9 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.MatchExpr:
 		walkExprTree(e.Subject, fn)
 		for _, arm := range e.Arms {
+			if arm.Guard != nil {
+				walkExprTree(arm.Guard, fn)
+			}
 			walkExprTree(arm.Body, fn)
 		}
 	}

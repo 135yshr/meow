@@ -292,6 +292,8 @@ type TypeInfo struct {
 
 `FuncRefs` records the identifier occurrences that reach a top-level function declaration rather than a local that took the name over. Which declaration a name reaches is settled in the scope it was written in and cannot be recovered from its type, so codegen reads the answer from here.
 
+`TailCalls` records the `bring f(...)` statements of a top-level function `f` that call `f` itself with every argument, where the name still reaches `f` (it is in `FuncRefs`). Only the function's own statements are looked at, through `sniff` and `purr` blocks, never a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
+
 ### Gradual Typing
 
 The type system is gradual, but the gradualness is not "annotate whatever you like". A `meow` function is required to annotate every parameter:
@@ -437,6 +439,29 @@ meow.GagOr(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
     return <expr>
 }), <fallback>)
 ```
+
+### Self Tail Calls
+
+A function with any statement in `TailCalls` is generated as a loop. Its Go parameters are renamed `__tail_<name>`, and each turn of a labelled `for` binds the Meow names afresh from them, so a lambda made on one turn captures that turn's values:
+
+```go
+func count(__tail_n int64, __tail_acc int64) int64 {
+	__caller := meow.Where()
+	_ = __caller
+__meow_tail:
+	for {
+		n := __tail_n
+		acc := __tail_acc
+		// ... the body ...
+		__tail_n, __tail_acc = (n - int64(1)), (acc + int64(1)) // bring count(n - 1, acc + 1)
+		continue __meow_tail
+	}
+}
+```
+
+The tail call evaluates every argument before assigning any, as a call binds them, and the label lets one written inside a `purr` reach the function's loop rather than the `purr`'s. A native-typed body that can run off its end leaves the loop with `break __meow_tail`, so Go still reports the missing return rather than looping forever.
+
+In the interpreter, a statement in `TailCalls` evaluates its arguments and raises a `tailCallSignal`, which `callUserFunc` answers by running the body again with them in a fresh environment, without counting another level of depth.
 
 ### Kitty (Struct) Handling
 

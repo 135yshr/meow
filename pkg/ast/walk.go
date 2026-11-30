@@ -130,6 +130,9 @@ func walk(node Node, yield func(Node) bool) bool {
 			if !walk(arm.Pattern, yield) {
 				return false
 			}
+			if arm.Guard != nil && !walk(arm.Guard, yield) {
+				return false
+			}
 			if !walk(arm.Body, yield) {
 				return false
 			}
@@ -145,6 +148,14 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Value, yield) {
 			return false
 		}
+	case *ConstructorPattern:
+		for _, a := range n.Args {
+			if !walk(a, yield) {
+				return false
+			}
+		}
+	case *BindPattern:
+		// leaf node
 	case *FetchStmt:
 		// leaf node, no children
 	case *KittyStmt:
