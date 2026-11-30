@@ -1,3 +1,8 @@
+# [v0.29.0](https://github.com/135yshr/meow/compare/v0.28.3...v0.29.0) (2026-11-30)
+
+## ✨ New Features
+- [`cdd79f9`](https://github.com/135yshr/meow/commit/cdd79f9)  feat: [whisker] Parse Whisker into the shared AST (#190) (Issues: [`#190`](https://github.com/135yshr/meow/issues/190) [`#179`](https://github.com/135yshr/meow/issues/179) [`#177`](https://github.com/135yshr/meow/issues/177) [`#177`](https://github.com/135yshr/meow/issues/177) [`#180`](https://github.com/135yshr/meow/issues/180) [`#179`](https://github.com/135yshr/meow/issues/179) [`#183`](https://github.com/135yshr/meow/issues/183) [`#177`](https://github.com/135yshr/meow/issues/177))
+
 # [v0.28.3](https://github.com/135yshr/meow/compare/v0.28.2...v0.28.3) (2026-11-30)
 
 # [v0.28.2](https://github.com/135yshr/meow/compare/v0.28.1...v0.28.2) (2026-11-30)
