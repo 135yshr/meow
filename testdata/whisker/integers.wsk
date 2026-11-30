@@ -34,3 +34,18 @@ let r rune = 65
 let b byte = 255
 print(r, b + 1)
 print(x == 255, y < 0, uint32(n) % 7)
+
+// A float past the largest int64 still converts to uint64
+let huge = 18000000000000000000.0
+print(uint64(huge))
+
+// An alias of a sized type is that type
+type Small = int8
+let s Small = 127
+print(s + 1)
+
+// A float32 NaN is unordered
+let big32 float32 = 340000000000000000000000000000000000000.0
+let inf = big32 * 10.0
+let nan = inf - inf
+print(nan == nan, nan != nan, nan <= 0.0)

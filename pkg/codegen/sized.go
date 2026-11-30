@@ -98,7 +98,14 @@ func (g *Generator) genTypedConversion(e *ast.CallExpr, target types.Type) strin
 			arg := g.genTypedExpr(e.Args[0])
 			goType := goTypeString(target)
 			if isFloatType(at) && !isFloatType(target) {
-				arg = fmt.Sprintf("int64(%s)", arg)
+				// Through the widest integer of the target's signedness, as
+				// the runtime's own conversion goes: through int64 a float
+				// past MaxInt64 would overflow before it reached a uint64.
+				wide := "int64"
+				if nt, ok := types.Unwrap(target).(types.NumType); ok && !nt.Kind.Signed() {
+					wide = "uint64"
+				}
+				arg = fmt.Sprintf("%s(%s)", wide, arg)
 			}
 			return fmt.Sprintf("%s(%s)", goType, arg)
 		}

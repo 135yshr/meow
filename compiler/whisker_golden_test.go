@@ -89,3 +89,16 @@ func TestMeowHasNoSizedIntegers(t *testing.T) {
 		t.Errorf("got %v, want meow to say uint8 is undefined", err)
 	}
 }
+
+// TestADeclaredTypeTakesANumericTypesName holds a struct or new type the
+// program names uint8 to being that, not the predeclared numeric type.
+func TestADeclaredTypeTakesANumericTypesName(t *testing.T) {
+	for _, src := range []string{
+		"type uint8 struct { v int }\nlet x = uint8(1)\nprint(x.v)\n",
+		"type uint8 string\nlet x = uint8(\"a\")\nprint(x.value)\n",
+	} {
+		if err := compileWhisker(src); err != nil {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+}
