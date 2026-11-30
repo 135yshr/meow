@@ -1,3 +1,8 @@
+# [v0.27.0](https://github.com/135yshr/meow/compare/v0.26.7...v0.27.0) (2026-11-30)
+
+## ✨ New Features
+- [`ebc9689`](https://github.com/135yshr/meow/commit/ebc9689)  feat: Add sum kitties and destructuring pattern matching (#172) (Issues: [`#172`](https://github.com/135yshr/meow/issues/172))
+
 # [v0.26.7](https://github.com/135yshr/meow/compare/v0.26.6...v0.26.7) (2026-11-29)
 
 ## 🐛 Bug Fixes
