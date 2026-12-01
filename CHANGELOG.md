@@ -1,3 +1,8 @@
+# [v0.34.0](https://github.com/135yshr/meow/compare/v0.33.1...v0.34.0) (2026-12-01)
+
+## ✨ New Features
+- [`6b2d0b8`](https://github.com/135yshr/meow/commit/6b2d0b8)  feat: [whisker] Let a body of one expression be a function&#x27;s result (#201) (Issues: [`#201`](https://github.com/135yshr/meow/issues/201) [`#200`](https://github.com/135yshr/meow/issues/200))
+
 # [v0.33.1](https://github.com/135yshr/meow/compare/v0.33.0...v0.33.1) (2026-12-01)
 
 # [v0.33.0](https://github.com/135yshr/meow/compare/v0.32.2...v0.33.0) (2026-11-30)
