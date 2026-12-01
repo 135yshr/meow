@@ -1,3 +1,8 @@
+# [v0.34.1](https://github.com/135yshr/meow/compare/v0.34.0...v0.34.1) (2026-12-01)
+
+## 🐛 Bug Fixes
+- [`a23541e`](https://github.com/135yshr/meow/commit/a23541e)  fix: [whisker] Name Whisker&#x27;s words and types in its error messages (#202) (Issues: [`#202`](https://github.com/135yshr/meow/issues/202))
+
 # [v0.34.0](https://github.com/135yshr/meow/compare/v0.33.1...v0.34.0) (2026-12-01)
 
 ## ✨ New Features
