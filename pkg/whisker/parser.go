@@ -304,8 +304,26 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	defer p.popScope()
 	params := p.parseParamList()
 	ret := p.parseResultType()
-	body := p.parseBlock()
+	body := implicitReturn(ret, p.parseBlock())
 	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body}
+}
+
+// implicitReturn lets a function or method that declares a result type, and
+// whose body is one expression, return that expression without writing
+// return, as a lambda does (#200). One expression statement, not one line: a
+// pipe that spans lines still counts. A function without a result type keeps
+// its body as it is, so a call it ends with is not returned by accident. The
+// body becomes `return expr`, so the checker, codegen and the interpreter see
+// what an explicit return would give them.
+func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
+	if ret == nil || len(body) != 1 {
+		return body
+	}
+	es, ok := body[0].(*ast.ExprStmt)
+	if !ok {
+		return body
+	}
+	return []ast.Stmt{&ast.ReturnStmt{Token: es.Token, Value: es.Expr}}
 }
 
 // atMethodDecl reports whether `fn (` opens a method declaration: a receiver
@@ -335,7 +353,7 @@ func (p *Parser) parseMethodDecl() ast.Stmt {
 	p.receiver = &receiver{name: recvName.Literal, depth: len(p.scopes) - 1}
 	params := p.parseParamList()
 	ret := p.parseResultType()
-	body := p.parseBlock()
+	body := implicitReturn(ret, p.parseBlock())
 	p.popScope()
 	p.receiver = prev
 
