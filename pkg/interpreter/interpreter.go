@@ -101,14 +101,15 @@ func (interp *Interpreter) SetDepthLimit(limit int) {
 // program wrote it. Without it, meow.
 func (interp *Interpreter) SetDialect(d *dialect.Dialect) {
 	interp.dialect = d
-	// The runtime's messages name the dialect's builtins and types too. Nil
-	// for meow, so a playground that runs one dialect after the other goes
-	// back to meow's words.
-	var words map[string]string
-	if d != nil {
-		words = d.RuntimeWords()
+}
+
+// runtimeWords is the word table the runtime's messages use while this
+// interpreter runs: its dialect's, or nil — meow's — when it has none.
+func (interp *Interpreter) runtimeWords() map[string]string {
+	if interp.dialect == nil {
+		return nil
 	}
-	meowrt.UseWords(words)
+	return interp.dialect.RuntimeWords()
 }
 
 // SetTypeInfo sets the checker type information (optional).
@@ -162,6 +163,9 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	// The playground runs one program after another in the same process, so a
 	// position left over from the last one must not be reported against this.
 	meowrt.Here("")
+	// The runtime's word table is the process's too: each run installs its own
+	// interpreter's, so a meow program never speaks the last Whisker one's.
+	meowrt.UseWords(interp.runtimeWords())
 
 	defer func() {
 		if r := recover(); r != nil {

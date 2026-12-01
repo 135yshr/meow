@@ -56,7 +56,7 @@ func Reset(w io.Writer, exit func(int)) {
 // to Run/Catwalk. Returns NewNil on success.
 func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
-		return &meowrt.Furball{Message: "Hiss! judge expects at least 1 argument, nya~"}
+		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("judge") + " expects at least 1 argument, nya~"}
 	}
 	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
 		return f
@@ -74,7 +74,7 @@ func Judge(args ...meowrt.Value) meowrt.Value {
 // Expect asserts that two values are equal (by String representation).
 func Expect(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 2 {
-		return &meowrt.Furball{Message: "Hiss! expect expects at least 2 arguments, nya~"}
+		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("expect") + " expects at least 2 arguments, nya~"}
 	}
 	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
 		return f
@@ -97,7 +97,7 @@ func Expect(args ...meowrt.Value) meowrt.Value {
 // Refuse asserts that a condition is falsy.
 func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
-		return &meowrt.Furball{Message: "Hiss! refuse expects at least 1 argument, nya~"}
+		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("refuse") + " expects at least 1 argument, nya~"}
 	}
 	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
 		return f

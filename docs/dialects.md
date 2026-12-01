@@ -64,7 +64,7 @@ renames, and its terms. A Whisker program's `map` on a non-list says
 an error value's type is `Error`, not `Furball`. A compiled program gets the
 table from a `dialect_words.go` the compiler writes beside `main.go` — a file
 of its own, so a Whisker program and its meow equivalent still transpile to
-the same Go. The interpreter sets it in `SetDialect`, and clears it for meow.
+the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.
 
 ### Builtins have one table and canonical names
 

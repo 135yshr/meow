@@ -322,3 +322,19 @@ func TestCatwalkPanic(t *testing.T) {
 		t.Errorf("expected FAIL output, got: %s", out)
 	}
 }
+
+// TestAssertionsNameTheProgramsWords: with a dialect's words in use, an
+// assertion called wrongly names itself as that dialect writes it.
+func TestAssertionsNameTheProgramsWords(t *testing.T) {
+	t.Cleanup(func() { meowrt.UseWords(nil) })
+	meowrt.UseWords(map[string]string{"judge": "assert", "expect": "assert_eq", "refuse": "assert_not"})
+	for name, got := range map[string]meowrt.Value{
+		"assert":     meowtest.Judge(),
+		"assert_eq":  meowtest.Expect(),
+		"assert_not": meowtest.Refuse(),
+	} {
+		if !strings.Contains(got.String(), "Hiss! "+name+" expects") {
+			t.Errorf("%s with no arguments: %q, want it to name %s", name, got, name)
+		}
+	}
+}

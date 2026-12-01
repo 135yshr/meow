@@ -205,6 +205,39 @@ func TestAUserTypeKeepsItsNameInErrors(t *testing.T) {
 	}
 }
 
+// TestEachInterpreterRunsWithItsOwnWords: the runtime's word table is the
+// process's, so a meow interpreter made after a Whisker one must not inherit
+// Whisker's words — each run installs its own interpreter's.
+func TestEachInterpreterRunsWithItsOwnWords(t *testing.T) {
+	run := func(d *dialect.Dialect, src string) string {
+		t.Helper()
+		prog, errs := parse(d, src)
+		if len(errs) > 0 {
+			t.Fatalf("%s: parse: %v", d.Name, errs)
+		}
+		ti, checkErrs := checker.NewWithDialect(d).Check(prog)
+		if len(checkErrs) > 0 {
+			t.Fatalf("%s: check: %v", d.Name, checkErrs)
+		}
+		var buf bytes.Buffer
+		in := interpreter.New(&buf)
+		in.SetTypeInfo(ti)
+		if d == dialect.Whisker {
+			in.SetDialect(d)
+		}
+		if err := in.RunSafe(prog); err != nil {
+			t.Fatalf("%s: %v", d.Name, err)
+		}
+		return buf.String()
+	}
+	if got := run(dialect.Whisker, "let d = {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }) ~> fn(e error) { e })\n"); !strings.Contains(got, "map requires") {
+		t.Errorf("Whisker printed %q, want it to name map", got)
+	}
+	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> paw(e furball) { e })\n"); !strings.Contains(got, "lick requires") {
+		t.Errorf("meow, after a Whisker run, printed %q, want it to name lick", got)
+	}
+}
+
 // TestThePlaygroundNamesAnImportAsWhiskerWritesIt: the interpreter, told it
 // runs Whisker, says back an import the way Whisker wrote it.
 func TestThePlaygroundNamesAnImportAsWhiskerWritesIt(t *testing.T) {
