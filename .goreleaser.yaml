@@ -10,6 +10,9 @@ notarize:
     # SKIP_NOTARIZE is set by .github/workflows/goreleaser.yml when the
     # notarized release failed, so that the release still goes out.
     - enabled: '{{ and (isEnvSet "MACOS_SIGN_P12") (not (isEnvSet "SKIP_NOTARIZE")) }}'
+      # Without ids only the build named after the project (meow) is signed
+      # and notarized; list both binaries a release ships.
+      ids: [meow, whisker]
       sign:
         certificate: "{{.Env.MACOS_SIGN_P12}}"
         password: "{{.Env.MACOS_SIGN_PASSWORD}}"
