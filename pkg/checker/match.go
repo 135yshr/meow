@@ -103,7 +103,7 @@ func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.
 		fields = []types.KittyFieldType{{Name: "value", Type: ct.Underlying}}
 		c.checkVariantOf(p.Name, p.Token.Pos, want)
 	} else {
-		c.addError(p.Token.Pos, "%s in a pattern is not a kitty, collar or variant", p.Name)
+		c.addError(p.Token.Pos, "%s in a pattern is not a %s, %s or variant", p.Name, c.term("kitty"), c.term("collar"))
 		for _, a := range p.Args {
 			c.checkPattern(a, types.AnyType{})
 		}
@@ -191,8 +191,8 @@ func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type
 			}
 		}
 		if !found {
-			c.addError(e.Token.Pos, "%s has no field %s in every variant (%s lacks it); use peek to take it apart",
-				st.Name, e.Member, v.Name)
+			c.addError(e.Token.Pos, "%s has no field %s in every variant (%s lacks it); use %s to take it apart",
+				st.Name, e.Member, v.Name, c.term("peek"))
 			return types.AnyType{}
 		}
 	}
@@ -229,7 +229,7 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
 			missing[0] = shape(ctors[0])
 		}
-		c.addError(e.Token.Pos, "peek does not cover %s; add an arm for it or a _ arm", missing[0])
+		c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
 	}
 }
 

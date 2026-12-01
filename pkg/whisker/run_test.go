@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -141,6 +142,66 @@ func TestALongerBodyStillNeedsReturn(t *testing.T) {
 	_, checkErrs := checker.NewWithDialect(dialect.Whisker).Check(prog)
 	if len(checkErrs) == 0 || !strings.Contains(checkErrs[0].Error(), "does not return on all paths") {
 		t.Errorf("checked with %v, want a missing-return error", checkErrs)
+	}
+}
+
+// TestWhiskerErrorsSpeakWhisker: a Whisker program's compile errors name
+// Whisker's words and types, not meow's. The voice — "Hiss! … nya~" — stays.
+func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
+	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
+	for src, want := range map[string]string{
+		"break\n":                                  "break used outside a for loop",
+		"continue\n":                               "continue used outside a for loop",
+		"fn f(x int) {\n  return x\n}\n":           "Function f has return statements but no return type annotation",
+		"return 1\n":                               "return used outside function",
+		"for i, x in 3 { print(x) }\n":             "Two-variable form is only allowed for list or dict iteration",
+		"let d = {\"a\": 1}\nlet n int = d\n":      "assigned dict[any]",
+		"let f = fn(x int) { x }\nlet n int = f\n": "assigned fn(int) int",
+		"type T = int\nfn (t T) m() int { 1 }\n":   "method receiver T is not a known struct or new type",
+		"import \"file\"\nlet file = 1\n":          "use an alias to rename the import (e.g., import f \"file\")",
+		"let n = 0\nfor n < 3 {\n  n = n + 1\n}\n": "use let n to declare a new one",
+		"type S struct {\n  A\n  B\n}\nfn f(s S) int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
+	} {
+		prog, errs := whisker.Parse(src, "p.wsk")
+		if len(errs) > 0 {
+			t.Fatalf("%q: parse: %v", src, errs)
+		}
+		_, checkErrs := checker.NewWithDialect(dialect.Whisker).Check(prog)
+		var msgs []string
+		for _, e := range checkErrs {
+			msgs = append(msgs, e.Error())
+		}
+		all := strings.Join(msgs, "\n")
+		if !strings.Contains(all, want) {
+			t.Errorf("%q: errors\n%s\nwant one containing %q", src, all, want)
+		}
+		if w := meowWords.FindString(all); w != "" {
+			t.Errorf("%q: errors\n%s\nuse meow's word %q", src, all, w)
+		}
+	}
+}
+
+// TestThePlaygroundNamesAnImportAsWhiskerWritesIt: the interpreter, told it
+// runs Whisker, says back an import the way Whisker wrote it.
+func TestThePlaygroundNamesAnImportAsWhiskerWritesIt(t *testing.T) {
+	for src, want := range map[string]string{
+		"import \"file\"\n":                   `import "file" is not supported in the playground`,
+		"import go \"strings\"\n":             `import go "strings" is not supported in the playground`,
+		"import go s \"strings\"\nprint(1)\n": `import go s "strings" is not supported in the playground`,
+	} {
+		prog, errs := whisker.Parse(src, "p.wsk")
+		if len(errs) > 0 {
+			t.Fatalf("%q: parse: %v", src, errs)
+		}
+		ti, _ := checker.NewWithDialect(dialect.Whisker).Check(prog)
+		var buf bytes.Buffer
+		in := interpreter.New(&buf)
+		in.SetTypeInfo(ti)
+		in.SetDialect(dialect.Whisker)
+		err := in.RunSafe(prog)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: stopped with %v, want %q", src, err, want)
+		}
 	}
 }
 

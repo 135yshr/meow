@@ -73,6 +73,7 @@ func runIn(d *dialect.Dialect, args []js.Value) interface{} {
 	var buf bytes.Buffer
 	interp := interpreter.New(&buf)
 	interp.SetTypeInfo(ti)
+	interp.SetDialect(d)
 	// Explicit playground step limit — adjust here if playground limit should differ from default
 	interp.SetStepLimit(10_000_000)
 	// WASM goroutine stacks are small, so cap recursion well below the default

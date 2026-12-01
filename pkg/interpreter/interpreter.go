@@ -7,6 +7,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 	"github.com/135yshr/meow/runtime/meowrt"
@@ -45,8 +46,11 @@ type slinkSignal struct{}
 
 // Interpreter executes a Meow AST directly.
 type Interpreter struct {
-	globals   *Environment
-	typeInfo  *checker.TypeInfo
+	globals  *Environment
+	typeInfo *checker.TypeInfo
+	// dialect is the dialect the program was written in, for messages that
+	// say part of it back; nil is meow.
+	dialect   *dialect.Dialect
 	output    io.Writer
 	kittyDefs map[string]*ast.KittyStmt
 	// variantSum names the sum kitty each variant constructor belongs to;
@@ -90,6 +94,13 @@ func New(w io.Writer) *Interpreter {
 // means no limit beyond Go's own).
 func (interp *Interpreter) SetDepthLimit(limit int) {
 	interp.depthLimit = limit
+}
+
+// SetDialect tells the interpreter which dialect the program is written in,
+// so a message that says part of the program back says it the way the
+// program wrote it. Without it, meow.
+func (interp *Interpreter) SetDialect(d *dialect.Dialect) {
+	interp.dialect = d
 }
 
 // SetTypeInfo sets the checker type information (optional).
@@ -258,14 +269,7 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 			// it — an import said back without it is a different import.
 			spec += "@" + s.Version
 		}
-		what := fmt.Sprintf("nab %q", spec)
-		if s.Go {
-			what = fmt.Sprintf("nab go %q", spec)
-		}
-		if s.Alias != "" {
-			what += fmt.Sprintf(" tag %s", s.Alias)
-		}
-		panic(fmt.Sprintf("Hiss! %s is not supported in the playground, nya~", what))
+		panic(fmt.Sprintf("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
 	default:
 		// KittyStmt, CollarStmt, etc. already handled in Pass 1
 	}
@@ -1211,4 +1215,27 @@ func (interp *Interpreter) runLoopBody(stmts []ast.Stmt, env *Environment) (stop
 	}()
 	interp.execBlock(stmts, env)
 	return false
+}
+
+// importAsWritten says an import back the way its dialect writes it: meow's
+// `nab go "path" tag name`, Whisker's `import go name "path"`.
+func (interp *Interpreter) importAsWritten(s *ast.FetchStmt, spec string) string {
+	if interp.dialect != nil && interp.dialect != dialect.Meow {
+		what := "import "
+		if s.Go {
+			what += "go "
+		}
+		if s.Alias != "" {
+			what += s.Alias + " "
+		}
+		return what + fmt.Sprintf("%q", spec)
+	}
+	what := fmt.Sprintf("nab %q", spec)
+	if s.Go {
+		what = fmt.Sprintf("nab go %q", spec)
+	}
+	if s.Alias != "" {
+		what += fmt.Sprintf(" tag %s", s.Alias)
+	}
+	return what
 }
