@@ -265,3 +265,32 @@ func IsNumeric(t Type) bool {
 	}
 	return false
 }
+
+// Spell writes t as String does, except that the words meow spells built-in
+// types with — furball, basket[…], paw(…) — go through spell, so another
+// dialect can name them its own way. A type the program declared keeps its
+// own name, even when that name is one of meow's words.
+func Spell(t Type, spell func(string) string) string {
+	switch t := t.(type) {
+	case FurballType:
+		return spell("furball")
+	case ListType:
+		return "list[" + Spell(t.Elem, spell) + "]"
+	case MapType:
+		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
+	case FuncType:
+		s := spell("paw") + "("
+		for i, p := range t.Params {
+			if i > 0 {
+				s += ", "
+			}
+			s += Spell(p, spell)
+		}
+		s += ")"
+		if t.Return != nil && !IsAny(t.Return) {
+			s += " " + Spell(t.Return, spell)
+		}
+		return s
+	}
+	return t.String()
+}

@@ -29,6 +29,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let` |
+| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | none: each word is its own | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
@@ -42,6 +43,20 @@ one in a dialect that does not reserve it.
 meow's syntax errors have always named a keyword token by its upper-cased cat
 word (`expected IDENT but got MEOW`). The meow dialect's `tokenNames` keeps
 those messages as they were.
+
+### Error messages speak the program's dialect
+
+The checker writes its messages in meow's words — `bring`, `purr`, `basket`,
+`paw(int) int` — and a checker made with `checker.NewWithDialect` puts each
+through `Dialect.Term`, so a Whisker program reads `return used outside
+function` and `assigned fn(int) int`. Where a sentence takes a different shape
+in Whisker, such as how to rename an import, the checker writes the Whisker
+sentence itself. The voice stays: every message is still `Hiss! … nya~`.
+
+The interpreter does the same for the one message that says part of the
+program back — an import the playground cannot load — once
+`Interpreter.SetDialect` has told it the dialect. The runtime's own messages,
+which a compiled binary prints, carry no dialect and are unchanged.
 
 ### Builtins have one table and canonical names
 

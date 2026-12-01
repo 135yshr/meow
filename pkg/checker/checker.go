@@ -203,6 +203,21 @@ func (c *Checker) canonicalizeBuiltins() {
 	}
 }
 
+// term is the program's dialect's word for what meow calls word, for an error
+// message: Whisker's for bring is return.
+func (c *Checker) term(word string) string {
+	if c.dialect == nil {
+		return word
+	}
+	return c.dialect.Term(word)
+}
+
+// typeName names a type the way the program's dialect writes it: Whisker's
+// fn(int) int for meow's paw(int) int. A declared type keeps its own name.
+func (c *Checker) typeName(t types.Type) string {
+	return types.Spell(t, c.term)
+}
+
 // New creates a new Checker for a meow program.
 func New() *Checker {
 	c := &Checker{
@@ -423,6 +438,14 @@ func BuiltinNames() []string {
 }
 
 func (c *Checker) addError(pos token.Position, format string, args ...any) {
+	if c.dialect != nil {
+		// A type is named the way the program's dialect writes it.
+		for i, a := range args {
+			if t, ok := a.(types.Type); ok {
+				args[i] = c.typeName(t)
+			}
+		}
+	}
 	msg := fmt.Sprintf(format, args...)
 	// A signature is resolved once to record it and again to check its body, so
 	// the same mistake in it would be reported twice.
@@ -459,8 +482,13 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 				// A Go import path can end in something that is not a name a
 				// program can write. Rather than invent one, ask for the tag
 				// that names it.
-				c.addError(fs.Token.Pos,
-					"Cannot tell what to call package %q, so name it with tag", fs.Path)
+				if c.dialect != nil {
+					c.addError(fs.Token.Pos,
+						"Cannot tell what to call package %q, so give it a name (e.g., import name %q)", fs.Path, fs.Path)
+				} else {
+					c.addError(fs.Token.Pos,
+						"Cannot tell what to call package %q, so name it with tag", fs.Path)
+				}
 				continue
 			}
 			if prevPath, exists := c.info.ImportNames[effectiveName]; exists {
@@ -553,9 +581,15 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			continue
 		}
 		if pkgPath, exists := c.info.ImportNames[defName]; exists {
-			c.addError(pos,
-				"'%s' shadows imported package %q; use tag to rename the import (e.g., nab %q tag %s)",
-				defName, pkgPath, pkgPath, defName[:1])
+			if c.dialect != nil {
+				c.addError(pos,
+					"'%s' shadows imported package %q; use an alias to rename the import (e.g., import %s %q)",
+					defName, pkgPath, defName[:1], pkgPath)
+			} else {
+				c.addError(pos,
+					"'%s' shadows imported package %q; use tag to rename the import (e.g., nab %q tag %s)",
+					defName, pkgPath, pkgPath, defName[:1])
+			}
 		}
 	}
 
@@ -860,11 +894,19 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 	_, isCollar := c.info.CollarTypes[s.TypeName]
 	_, isSum := c.info.SumTypes[s.TypeName]
 	if sum, isVariant := c.info.VariantSum[s.TypeName]; isVariant {
-		c.addError(s.Token.Pos, "groom target %s is a variant of %s; groom %s instead", s.TypeName, sum, sum)
+		if c.dialect != nil {
+			c.addError(s.Token.Pos, "method receiver %s is a variant of %s; declare the method on %s instead", s.TypeName, sum, sum)
+		} else {
+			c.addError(s.Token.Pos, "groom target %s is a variant of %s; groom %s instead", s.TypeName, sum, sum)
+		}
 		return
 	}
 	if !isKitty && !isCollar && !isSum {
-		c.addError(s.Token.Pos, "groom target %s is not a known kitty or collar type", s.TypeName)
+		if c.dialect != nil {
+			c.addError(s.Token.Pos, "method receiver %s is not a known struct or new type", s.TypeName)
+		} else {
+			c.addError(s.Token.Pos, "groom target %s is not a known kitty or collar type", s.TypeName)
+		}
 		return
 	}
 
@@ -897,7 +939,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			}
 		}
 		if m.ReturnType == nil && hasReturnStmt(m.Body) {
-			c.addError(m.Token.Pos, "Method %s has bring statements but no return type annotation", m.Name)
+			c.addError(m.Token.Pos, "Method %s has %s statements but no return type annotation", m.Name, c.term("bring"))
 		}
 		methodReturnType := c.resolveTypeExpr(m.ReturnType)
 		if !types.IsAny(methodReturnType) && !blockAlwaysReturns(m.Body) {
@@ -963,8 +1005,8 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 			// for the rest of the block, leaving the outer value untouched.
 			// Reporting it beats silently doing nothing useful.
 			c.addError(s.Token.Pos,
-				"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use nyan %s to declare a new one",
-				s.Name, s.Name)
+				"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s %s to declare a new one",
+				s.Name, c.term("nyan"), s.Name)
 		}
 	}
 
@@ -1004,7 +1046,7 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 
 	// Enforce return type when function has bring statements
 	if fn.ReturnType == nil && hasReturnStmt(fn.Body) {
-		c.addError(fn.Token.Pos, "Function %s has bring statements but no return type annotation", fn.Name)
+		c.addError(fn.Token.Pos, "Function %s has %s statements but no return type annotation", fn.Name, c.term("bring"))
 	}
 
 	prevReturnType := c.currentReturnType
@@ -1314,7 +1356,7 @@ func hasReturnStmt(stmts []ast.Stmt) bool {
 
 func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 	if c.currentReturnType == nil {
-		c.addError(s.Token.Pos, "bring used outside function")
+		c.addError(s.Token.Pos, "%s used outside function", c.term("bring"))
 		return
 	}
 	if s.Value == nil {
@@ -1392,7 +1434,7 @@ func (c *Checker) checkRangeStmt(s *ast.RangeStmt) {
 		case types.IntType:
 			// counted
 		default:
-			c.addError(s.Token.Pos, "Range end must be int, litter or basket, got %s", endType)
+			c.addError(s.Token.Pos, "Range end must be int, %s or %s, got %s", c.term("litter"), c.term("basket"), endType)
 		}
 	}
 	// The two-variable form needs something to put in the first variable: a
@@ -1401,7 +1443,7 @@ func (c *Checker) checkRangeStmt(s *ast.RangeStmt) {
 	// would leave a program that binds two variables when it turns out to be a
 	// litter and one when it turns out to be a number.
 	if s.IndexVar != "" && !isListRange && !isMapRange {
-		c.addError(s.Token.Pos, "Two-variable form is only allowed for litter or basket iteration")
+		c.addError(s.Token.Pos, "Two-variable form is only allowed for %s or %s iteration", c.term("litter"), c.term("basket"))
 	}
 	c.pushScope()
 	switch {
@@ -2090,7 +2132,7 @@ func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
 // with a message about generated code the reader never wrote.
 func (c *Checker) checkLoopJump(pos token.Position, keyword string) {
 	if c.loopDepth == 0 {
-		c.addError(pos, "%s used outside a purr loop", keyword)
+		c.addError(pos, "%s used outside a %s loop", c.term(keyword), c.term("purr"))
 	}
 }
 

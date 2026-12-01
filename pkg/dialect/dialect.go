@@ -41,6 +41,11 @@ type Dialect struct {
 	spelled map[string]string
 	// tokenNames overrides how a token type is named in an error message.
 	tokenNames map[token.TokenType]string
+	// terms maps a word the checker's messages use — meow's: a keyword such
+	// as bring, a type name such as basket, a construct such as groom — to
+	// the dialect's own word for it. A word missing here is the dialect's
+	// word too.
+	terms map[string]string
 }
 
 // Lookup returns the token type a word lexes to: a keyword's own type, or
@@ -92,6 +97,14 @@ func (d *Dialect) TokenName(t token.TokenType) string {
 		return name
 	}
 	return t.String()
+}
+
+// Term is the dialect's word for what meow calls word, for an error message.
+func (d *Dialect) Term(word string) string {
+	if t, ok := d.terms[word]; ok {
+		return t
+	}
+	return word
 }
 
 // newDialect builds a dialect's builtin tables from its renames: every
