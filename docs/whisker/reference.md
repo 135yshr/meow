@@ -28,7 +28,7 @@ Ordinary names everywhere except where this table says.
 
 | Word | Meaning there | Example |
 |------|---------------|---------|
-| `struct` | After `type Name`: a struct or sum type | `type Cat struct { name string }` |
+| `struct` | After `type Name`: a struct or sum type | `type User struct { name string }` |
 | `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
 | `pure` | Before `fn`: a pure function | `pure fn square(x int) int { return x * x }` |
 | `in` | In `for`: the loop's subject | `for x in xs { ... }` |
@@ -56,11 +56,11 @@ Bound before the program starts, and bindable again.
 | `rune` | Same type as `int32` | `let r rune = 97` |
 | `float`, `float64` | 64-bit floating point | `let pi float = 3.14` |
 | `float32` | 32-bit floating point | `let f float32 = 1.5` |
-| `string` | UTF-8 string | `let name string = "Nyantyu"` |
+| `string` | UTF-8 string | `let name string = "Hoge"` |
 | `bool` | Boolean | `let ok bool = true` |
 | `error` | Error value | `fn(err error) { ... }` |
 | `list` | List of values | `let nums list = [1, 2, 3]` |
-| `dict` | Map from string keys to values | `let ages dict = {"nyantyu": 3}` |
+| `dict` | Map from string keys to values | `let ages dict = {"hoge": 3}` |
 | `fn(T, ...) R` | Function | `let f fn(int) int = fn(x) { x * 2 }` |
 
 Annotations are optional on bindings and lambda parameters. A named function's
@@ -111,7 +111,7 @@ Precedence, loosest first: `~>`, `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
 
 ```whisker
 let x = 42
-let name string = "Nyantyu"
+let name string = "Hoge"
 y = 3                   // without let: the same as let y = 3
 ```
 
@@ -222,13 +222,13 @@ type Showable interface {
 ### Methods
 
 ```whisker
-type Cat struct { name string, age int }
+type User struct { name string, age int }
 
-fn (c Cat) show() string {
-  return c.name + " (age " + to_string(c.age) + ")"
+fn (u User) show() string {
+  return u.name + " (age " + to_string(u.age) + ")"
 }
 
-print(Cat("Nyantyu", 3).show())
+print(User("Hoge", 3).show())
 ```
 
 ### Imports
