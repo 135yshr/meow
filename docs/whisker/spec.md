@@ -450,12 +450,25 @@ both are `int`.
 A `pure fn` may call only other pure functions and side-effect-free builtins;
 calling `print` from one is a compile error.
 
+A function that declares a result type and whose body is exactly one
+expression statement returns that expression, as a lambda does: `return` may
+be left out. What counts is one expression, not one line, so a pipe that spans
+lines qualifies. A body of more than one statement still needs `return`, and a
+function without a result type returns nothing, whatever its body ends with.
+The same holds for methods.
+
 ```whisker
 fn greet(name string) string {
   return "Hello, " + name + "!"
 }
 
-pure fn square(x int) int { return x * x }
+pure fn square(x int) int { x * x }   // the same as { return x * x }
+
+fn total(xs list) int {
+  xs
+    |> filter(fn(x) { x > 0 })
+    |> reduce(0, fn(a, x) { a + x })
+}
 ```
 
 ### Return Statement
@@ -587,7 +600,7 @@ fn (u User) show() string {
 }
 
 type Age int
-fn (a Age) next() Age { return Age(a.value + 1) }
+fn (a Age) next() Age { Age(a.value + 1) }
 ```
 
 Methods may be declared for a struct, a sum type or a new type.

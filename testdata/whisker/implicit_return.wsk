@@ -1,0 +1,19 @@
+// equivalent: testdata/whisker/implicit_return.nyan
+// A body of one expression is the function's result (#200).
+fn double(x int) int { x * 2 }
+
+fn total(xs list) int {
+  xs
+    |> filter(fn(x) { x > 0 })
+    |> reduce(0, fn(a, x) { a + x })
+}
+
+type User struct {
+  name string
+}
+
+fn (u User) greet() string { "Hi, " + u.name }
+
+print(double(4))
+print(total([1, -2, 3]))
+print(User("Hoge").greet())

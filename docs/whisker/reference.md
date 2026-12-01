@@ -11,7 +11,7 @@ These eleven words cannot be used as names.
 | Word | Meaning | Example |
 |------|---------|---------|
 | `let` | Bind a name | `let x = 42` |
-| `fn` | Function, method or lambda | `fn add(a int, b int) int { return a + b }` |
+| `fn` | Function, method or lambda | `fn add(a int, b int) int { a + b }` |
 | `return` | Return a value | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
@@ -30,7 +30,7 @@ Ordinary names everywhere except where this table says.
 |------|---------------|---------|
 | `struct` | After `type Name`: a struct or sum type | `type User struct { name string }` |
 | `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
-| `pure` | Before `fn`: a pure function | `pure fn square(x int) int { return x * x }` |
+| `pure` | Before `fn`: a pure function | `pure fn square(x int) int { x * x }` |
 | `in` | In `for`: the loop's subject | `for x in xs { ... }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
 
@@ -65,7 +65,8 @@ Bound before the program starts, and bindable again.
 
 Annotations are optional on bindings and lambda parameters. A named function's
 parameters need a type, and so does its result when it returns a value.
-`fn add(a, b int)` gives both parameters `int`.
+`fn add(a, b int)` gives both parameters `int`. A function with a result type
+whose body is one expression returns it without `return`.
 
 ### Integers
 
@@ -123,6 +124,7 @@ A binding cannot be rebound.
 fn greet(name string) string {
   return "Hello, " + name + "!"
 }
+fn square(x int) int { x * x }            // one expression: return may be left out
 
 let double = fn(x) { x * 2 }
 let add = fn(a int, b int) { a + b }
@@ -224,9 +226,7 @@ type Showable interface {
 ```whisker
 type User struct { name string, age int }
 
-fn (u User) show() string {
-  return u.name + " (age " + to_string(u.age) + ")"
-}
+fn (u User) show() string { u.name + " (age " + to_string(u.age) + ")" }
 
 print(User("Hoge", 3).show())
 ```

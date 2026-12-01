@@ -1,0 +1,23 @@
+# The meow program testdata/whisker/implicit_return.wsk is held to: the same
+# functions, each with an explicit bring.
+meow double(x int) int {
+  bring x * 2
+}
+
+meow total(xs litter) int {
+  bring xs |=| picky(paw(x) { x > 0 }) |=| curl(0, paw(a, x) { a + x })
+}
+
+kitty User {
+  name: string
+}
+
+groom User {
+  meow greet() string {
+    bring "Hi, " + self.name
+  }
+}
+
+nya(double(4))
+nya(total([1, -2, 3]))
+nya(User("Hoge").greet())
