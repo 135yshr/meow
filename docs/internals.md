@@ -40,6 +40,30 @@ There are two execution paths from the AST:
 2. **Interpreter** walks the AST directly, evaluating expressions and executing statements
 3. Output is captured to an `io.Writer` (no `go build` required)
 
+## Dialects (`pkg/dialect/`, `pkg/whisker/`)
+
+The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` command) is the cat-themed original. **Whisker** (`.wsk`, the `whisker` command) is a plain-spoken one, with Go-like syntax and sized integers. Everything from the AST on is shared: the checker, codegen, the interpreter and the runtime. A dialect only decides how a program is read and how it is spoken to.
+
+A `*dialect.Dialect` holds what a language spells its own way:
+
+- **Reserved words.** The token each word lexes to (`nyan` and `let` both lex to `LET`). Token types are named by what they do, not by any one dialect's spelling.
+- **Builtin names.** The name of each builtin in that dialect, resolved to its canonical (meow) name in `pkg/builtins`. Whisker's `print` reaches `nya`.
+- **Syntax.** Comment syntax (`#` / `-~ ~-` or `//` / `/* */`) and the pipe (`|=|` or `|>`).
+- **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
+
+Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method becomes a `LearnStmt`, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
+
+Sized integers (`int8` … `uint64`, `byte`, `rune`, `float32`) exist only in Whisker:
+
+- **Checker.** Types them and checks literals against their range.
+- **Codegen.** Writes a typed one as the native Go type.
+- **Runtime.** An untyped one is a `meowrt.Sized` value, which wraps around as Go does.
+- **Interpreter.** Follows `TypeInfo.Sized`.
+
+The tests hold the two dialects to each other. A program in `testdata/whisker` that has a meow equivalent names it on its first line. The two must transpile to the same Go and print the same output on the interpreter. The few that use what only Whisker has, such as sized integers, are listed as unpaired.
+
+The design, and how to add a dialect, is in [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md). Whisker's language is specified in [`docs/whisker/spec.md`](https://github.com/135yshr/meow/blob/main/docs/whisker/spec.md).
+
 ## Lexer (`pkg/lexer/`)
 
 ### Design
