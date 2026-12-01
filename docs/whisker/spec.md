@@ -580,10 +580,10 @@ A method names its receiver before the method name. In the body, the receiver
 name is the value the method was called on.
 
 ```whisker
-type Cat struct { name string, age int }
+type User struct { name string, age int }
 
-fn (c Cat) show() string {
-  return c.name + " (age " + to_string(c.age) + ")"
+fn (u User) show() string {
+  return u.name + " (age " + to_string(u.age) + ")"
 }
 
 type Age int
