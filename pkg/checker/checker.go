@@ -4,7 +4,6 @@ package checker
 
 import (
 	"fmt"
-	"regexp"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -213,13 +212,10 @@ func (c *Checker) term(word string) string {
 	return c.dialect.Term(word)
 }
 
-// meowTypeWords finds the words in a type's name that are meow's: a function
-// type is written paw(…), a map basket[…], an error furball.
-var meowTypeWords = regexp.MustCompile(`\b(paw|basket|litter|furball)\b`)
-
-// typeName names a type the way the program's dialect writes it.
+// typeName names a type the way the program's dialect writes it: Whisker's
+// fn(int) int for meow's paw(int) int. A declared type keeps its own name.
 func (c *Checker) typeName(t types.Type) string {
-	return meowTypeWords.ReplaceAllStringFunc(t.String(), c.term)
+	return types.Spell(t, c.term)
 }
 
 // New creates a new Checker for a meow program.

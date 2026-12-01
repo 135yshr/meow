@@ -181,6 +181,29 @@ func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	}
 }
 
+// TestAUserTypeKeepsItsNameInErrors: only the built-in types' spellings are
+// Whisker's; a type the program declared is named as it was declared, even
+// when its name is one of meow's words.
+func TestAUserTypeKeepsItsNameInErrors(t *testing.T) {
+	for src, want := range map[string]string{
+		"type furball struct { n int }\nlet x int = furball(1)\n":                   "assigned furball",
+		"type basket struct { n int }\nlet f = fn(b basket) { b }\nlet x int = f\n": "assigned fn(basket) basket",
+	} {
+		prog, errs := whisker.Parse(src, "p.wsk")
+		if len(errs) > 0 {
+			t.Fatalf("%q: parse: %v", src, errs)
+		}
+		_, checkErrs := checker.NewWithDialect(dialect.Whisker).Check(prog)
+		var msgs []string
+		for _, e := range checkErrs {
+			msgs = append(msgs, e.Error())
+		}
+		if all := strings.Join(msgs, "\n"); !strings.Contains(all, want) {
+			t.Errorf("%q: errors\n%s\nwant one containing %q", src, all, want)
+		}
+	}
+}
+
 // TestThePlaygroundNamesAnImportAsWhiskerWritesIt: the interpreter, told it
 // runs Whisker, says back an import the way Whisker wrote it.
 func TestThePlaygroundNamesAnImportAsWhiskerWritesIt(t *testing.T) {
