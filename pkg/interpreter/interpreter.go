@@ -101,6 +101,14 @@ func (interp *Interpreter) SetDepthLimit(limit int) {
 // program wrote it. Without it, meow.
 func (interp *Interpreter) SetDialect(d *dialect.Dialect) {
 	interp.dialect = d
+	// The runtime's messages name the dialect's builtins and types too. Nil
+	// for meow, so a playground that runs one dialect after the other goes
+	// back to meow's words.
+	var words map[string]string
+	if d != nil {
+		words = d.RuntimeWords()
+	}
+	meowrt.UseWords(words)
 }
 
 // SetTypeInfo sets the checker type information (optional).

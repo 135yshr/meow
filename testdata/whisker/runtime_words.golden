@@ -1,0 +1,6 @@
+Hiss! map requires a List, got Int, nya~
+Hiss! filter requires a List, got Int, nya~
+Hiss! reduce requires a List, got Int, nya~
+Hiss! contains requires a String haystack, got Int, nya~
+<fn lambda>
+Hiss! Cannot convert Error to Int, nya~

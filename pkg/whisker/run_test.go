@@ -32,6 +32,7 @@ func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	var buf bytes.Buffer
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
+	in.SetDialect(d)
 	if err := in.RunSafe(prog); err != nil {
 		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
@@ -298,6 +299,8 @@ var unpaired = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Names Whisker's words at run time, which meow's program would not.
+	"runtime_words.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {
