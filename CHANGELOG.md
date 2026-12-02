@@ -1,3 +1,8 @@
+# [v0.34.5](https://github.com/135yshr/meow/compare/v0.34.4...v0.34.5) (2026-12-02)
+
+## 🐛 Bug Fixes
+- [`dc96bbe`](https://github.com/135yshr/meow/commit/dc96bbe)  fix: [whisker] Keep the space before a method receiver in fmt (#204) (Issues: [`#204`](https://github.com/135yshr/meow/issues/204))
+
 # [v0.34.4](https://github.com/135yshr/meow/compare/v0.34.3...v0.34.4) (2026-12-02)
 
 # [v0.34.3](https://github.com/135yshr/meow/compare/v0.34.2...v0.34.3) (2026-12-02)
