@@ -14,7 +14,7 @@ func requireString(name, what string, v Value) (string, *Furball) {
 		if v != nil {
 			typeName = v.Type()
 		}
-		return "", NewFurball("Hiss! %s requires a String %s, got %s, nya~", name, what, typeName)
+		return "", NewFurball("Hiss! %s requires a String %s, got %s, nya~", Word(name), what, typeName)
 	}
 	return s.Val, nil
 }

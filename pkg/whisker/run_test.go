@@ -32,6 +32,7 @@ func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	var buf bytes.Buffer
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
+	in.SetDialect(d)
 	if err := in.RunSafe(prog); err != nil {
 		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
@@ -204,6 +205,39 @@ func TestAUserTypeKeepsItsNameInErrors(t *testing.T) {
 	}
 }
 
+// TestEachInterpreterRunsWithItsOwnWords: the runtime's word table is the
+// process's, so a meow interpreter made after a Whisker one must not inherit
+// Whisker's words — each run installs its own interpreter's.
+func TestEachInterpreterRunsWithItsOwnWords(t *testing.T) {
+	run := func(d *dialect.Dialect, src string) string {
+		t.Helper()
+		prog, errs := parse(d, src)
+		if len(errs) > 0 {
+			t.Fatalf("%s: parse: %v", d.Name, errs)
+		}
+		ti, checkErrs := checker.NewWithDialect(d).Check(prog)
+		if len(checkErrs) > 0 {
+			t.Fatalf("%s: check: %v", d.Name, checkErrs)
+		}
+		var buf bytes.Buffer
+		in := interpreter.New(&buf)
+		in.SetTypeInfo(ti)
+		if d == dialect.Whisker {
+			in.SetDialect(d)
+		}
+		if err := in.RunSafe(prog); err != nil {
+			t.Fatalf("%s: %v", d.Name, err)
+		}
+		return buf.String()
+	}
+	if got := run(dialect.Whisker, "let d = {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }) ~> fn(e error) { e })\n"); !strings.Contains(got, "map requires") {
+		t.Errorf("Whisker printed %q, want it to name map", got)
+	}
+	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> paw(e furball) { e })\n"); !strings.Contains(got, "lick requires") {
+		t.Errorf("meow, after a Whisker run, printed %q, want it to name lick", got)
+	}
+}
+
 // TestThePlaygroundNamesAnImportAsWhiskerWritesIt: the interpreter, told it
 // runs Whisker, says back an import the way Whisker wrote it.
 func TestThePlaygroundNamesAnImportAsWhiskerWritesIt(t *testing.T) {
@@ -298,6 +332,8 @@ var unpaired = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Names Whisker's words at run time, which meow's program would not.
+	"runtime_words.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {

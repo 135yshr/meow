@@ -1,0 +1,14 @@
+// Runtime messages and printed values name Whisker's builtins and types.
+let d = {"a": 1}
+print(map(d["a"], fn(v) { v }) ~> fn(e error) { e })
+print(filter(d["a"], fn(v) { true }) ~> fn(e error) { e })
+print(reduce(d["a"], 0, fn(a, v) { a }) ~> fn(e error) { e })
+print(contains(d["a"], "x") ~> fn(e error) { e })
+let f = fn(x) { x }
+print(f)
+let e = try(fn() { fail("boom") })
+print(to_int(e) ~> fn(x error) { x })
+print(reverse(d["a"]) ~> fn(e error) { e })
+print(sort(d["a"]) ~> fn(e error) { e })
+print(try(d["a"]) ~> fn(e error) { e })
+print(exit(300) ~> fn(e error) { e })

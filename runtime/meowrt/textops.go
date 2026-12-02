@@ -112,7 +112,7 @@ func Reverse(v Value) Value {
 	}
 	list, ok := v.(*List)
 	if !ok {
-		return NewFurball("Hiss! reverse requires a litter, got %s, nya~", typeNameOf(v))
+		return NewFurball("Hiss! reverse requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
 	}
 	items := make([]Value, len(list.Items))
 	for i, item := range list.Items {
@@ -132,7 +132,7 @@ func Sort(v Value) Value {
 	}
 	list, ok := v.(*List)
 	if !ok {
-		return NewFurball("Hiss! sort requires a litter, got %s, nya~", typeNameOf(v))
+		return NewFurball("Hiss! sort requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
 	}
 	items := make([]Value, len(list.Items))
 	copy(items, list.Items)
