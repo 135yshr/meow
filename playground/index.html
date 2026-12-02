@@ -49,12 +49,12 @@
     </script>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="consent.css">
-    <script src="consent.js"></script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-081QKVSS83"></script>
+    <!-- consent.js (copied from website/static/js at build time) loads gtag.js only after the visitor accepts -->
+    <script src="consent.js" data-ga-id="G-081QKVSS83"></script>
 </head>
 <body>
     <div id="meow-consent-banner" role="dialog" aria-live="polite" aria-label="Cookie consent" hidden>
-      <p>This site uses cookies and Google Analytics to improve your experience. You can accept or reject non-essential cookies.</p>
+      <p>With your consent, this site uses Google Analytics cookies to see which pages are read. Nothing is sent to Google unless you accept. <a href="/privacy/">Privacy policy</a></p>
       <div class="meow-consent-actions">
         <button id="meow-consent-accept" type="button">Accept</button>
         <button id="meow-consent-reject" type="button">Reject</button>
@@ -102,6 +102,10 @@
 
     <footer>
         <a href="https://github.com/135yshr/meow" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span class="footer-meta">
+            <a href="/privacy/">Privacy</a>
+            <button type="button" id="meow-consent-settings" class="footer-link-button" hidden>Cookie settings</button>
+        </span>
         <span>Meow Language Playground</span>
     </footer>
 
