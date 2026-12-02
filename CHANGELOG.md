@@ -1,3 +1,8 @@
+# [v0.34.6](https://github.com/135yshr/meow/compare/v0.34.5...v0.34.6) (2026-12-02)
+
+## 🔒 Security Issues
+- [`9fefd55`](https://github.com/135yshr/meow/commit/9fefd55) ️ fix: [meow] Load Google Analytics only after consent, and add a privacy policy (#207) (Issues: [`#207`](https://github.com/135yshr/meow/issues/207) [`135yshr/whisker-site#4`](https://github.com/135yshr/whisker-site/issues/4))
+
 # [v0.34.5](https://github.com/135yshr/meow/compare/v0.34.4...v0.34.5) (2026-12-02)
 
 ## 🐛 Bug Fixes
