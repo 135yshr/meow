@@ -388,6 +388,19 @@ func (c *Checker) bound(name string) bool {
 	return false
 }
 
+// spelledHint points a name the dialect spells differently at its spelling:
+// a meow builtin written in another dialect, such as to_string in Whisker,
+// which writes string(v). Empty for any other name.
+func (c *Checker) spelledHint(name string) string {
+	if c.dialect == nil || !builtins.Known(name) {
+		return ""
+	}
+	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {
+		return fmt.Sprintf("; use %s", spelled)
+	}
+	return ""
+}
+
 // known reports whether name refers to something the program can name: a
 // binding, a function, a type constructor, an imported package, or a builtin.
 //
@@ -1508,7 +1521,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.NilType{}
 	case *ast.Ident:
 		if !c.known(e.Name) {
-			c.addError(e.Token.Pos, "undefined variable %s", e.Name)
+			c.addError(e.Token.Pos, "undefined variable %s%s", e.Name, c.spelledHint(e.Name))
 		}
 		if ft, isFunc := c.info.FuncTypes[e.Name]; isFunc && c.reachesTopLevelFunc(e.Name, ft) {
 			c.info.FuncRefs[e] = true

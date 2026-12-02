@@ -110,21 +110,25 @@ print(slice("hello,world", -5, 11))       // world
 
 | Function | Meaning |
 |----------|---------|
-| `to_int(v)` | An int from a number or a numeric string |
-| `to_float(v)` | A float from a number or a numeric string |
-| `to_string(v)` | The value as it prints |
+| `int(v)` | An int from a number or a numeric string |
+| `float(v)` | A float from a number or a numeric string |
+| `string(v)` | The value as it prints |
 | `to_bytes(s)` | The bytes of a string |
 | `to_runes(s)` | The characters of a string |
 | `round(x, places)` | `x` rounded to `places` decimal places |
 
-A numeric type's name converts between numeric types, as
-[the specification](spec.md#conversions) describes: `uint8(x)`, `int64(x)`,
-`float32(x)`, `int(x)`, `float(x)`.
+Every conversion is the target type's name, as
+[the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
+`string(x)`, and the sized types `uint8(x)`, `int64(x)`, `float32(x)`. A
+numeric type reads a string as a number, and text that is not one is an
+error, which `~>` catches.
 
 ```whisker
-print(to_int("42") + 1)   // 43
+print(int("42") + 1)          // 43
+print(int("forty") ~> 0)      // 0
+print(string(7) + " lives")   // 7 lives
 let big = 300
-print(uint8(big))         // 44
+print(uint8(big))             // 44
 ```
 
 ### Tests

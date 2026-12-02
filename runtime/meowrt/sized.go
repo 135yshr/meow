@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 )
 
 // NumKind names a sized numeric type: an integer of a given width and
@@ -157,9 +158,12 @@ func AsSized[T Number](v Value) T {
 // Convert converts a number to kind k, as a Go conversion would: an integer
 // keeps its low bits, a float is truncated toward zero.
 func Convert(v Value, k NumKind) Value {
+	// A Furball on its way up passes through; one a program caught and holds
+	// as a value is an error value, which is not a number.
+	if f, ok := AsFurball(v); ok {
+		return f
+	}
 	switch v := v.(type) {
-	case *Furball:
-		return v
 	case *Sized:
 		if v.Kind == KFloat32 {
 			return floatTo(k, v.float())
@@ -174,8 +178,32 @@ func Convert(v Value, k NumKind) Value {
 		return NewSized(k, v.Val)
 	case *Float:
 		return floatTo(k, v.Val)
+	case *String:
+		return parseSized(k, v.Val)
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to %s, nya~", v.Type(), k)}
+}
+
+// parseSized reads text as a number of kind k. Text that is not a number, or
+// one outside the kind's range, is a Furball: unlike a number, text has no
+// low bits to keep.
+func parseSized(k NumKind, text string) Value {
+	t := strings.TrimSpace(text)
+	switch {
+	case k == KFloat32:
+		if f, err := strconv.ParseFloat(t, 32); err == nil {
+			return NewSized(k, f)
+		}
+	case k.signed():
+		if n, err := strconv.ParseInt(t, 10, int(k.bits())); err == nil {
+			return NewSized(k, n)
+		}
+	default:
+		if n, err := strconv.ParseUint(t, 10, int(k.bits())); err == nil {
+			return NewSized(k, n)
+		}
+	}
+	return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as %s, nya~", text, k)}
 }
 
 func floatTo(k NumKind, f float64) Value {
@@ -190,8 +218,11 @@ func floatTo(k NumKind, f float64) Value {
 
 // ConvertInt converts a number to int.
 func ConvertInt(v Value) Value {
+	if f, ok := AsFurball(v); ok {
+		return f
+	}
 	switch v := v.(type) {
-	case *Furball, *Int:
+	case *Int:
 		return v
 	case *Sized:
 		if v.Kind == KFloat32 {
@@ -202,14 +233,19 @@ func ConvertInt(v Value) Value {
 		return NewInt(int64(v.Val))
 	case *Float:
 		return NewInt(int64(v.Val))
+	case *String:
+		return ToInt(v)
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to int, nya~", v.Type())}
 }
 
 // ConvertFloat converts a number to float.
 func ConvertFloat(v Value) Value {
+	if f, ok := AsFurball(v); ok {
+		return f
+	}
 	switch v := v.(type) {
-	case *Furball, *Float:
+	case *Float:
 		return v
 	case *Sized:
 		return NewFloat(v.float())
@@ -217,6 +253,8 @@ func ConvertFloat(v Value) Value {
 		return NewFloat(float64(v.Val))
 	case *Byte:
 		return NewFloat(float64(v.Val))
+	case *String:
+		return ToFloat(v)
 	}
 	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to float, nya~", v.Type())}
 }

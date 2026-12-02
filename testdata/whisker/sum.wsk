@@ -32,8 +32,8 @@ fn find_even(xs list) Option {
 // A guard (if) is tested once its pattern matches.
 fn describe(o Option) string {
   return match o {
-    Some(n) if n > 10 => "a big even number: " + to_string(n),
-    Some(n) => "an even number: " + to_string(n),
+    Some(n) if n > 10 => "a big even number: " + string(n),
+    Some(n) => "an even number: " + string(n),
     None => "no even number"
   }
 }

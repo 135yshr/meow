@@ -101,4 +101,11 @@ var Whisker = newDialect(&Dialect{
 	"judge":      "assert",
 	"expect":     "assert_eq",
 	"refuse":     "assert_not",
+	// A conversion is the target type's name, as in Go: int(v), float(v),
+	// string(v), like uint8(v). A call of int or float is a conversion (see
+	// the checker); these renames make the bare names reach the same builtins
+	// as values, and leave no to_* spelling.
+	"to_int":    "int",
+	"to_float":  "float",
+	"to_string": "string",
 })

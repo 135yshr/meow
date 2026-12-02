@@ -1,0 +1,13 @@
+// A conversion is the target type's name: int, float, string, and the sized
+// types. A numeric type reads a number from text.
+let lives = 9
+print(string(lives) + " lives")
+print(int("42") + 1)
+print(float(" 3.5 ") * 2.0)
+print(int(3.9), float(2))
+print(uint8("200"), int8("-128"))
+print(uint8("300") ~> 0)
+print(int("forty") ~> fn(e error) { e })
+print(map([1, 2, 3], string))
+print(map(["4", "5"], int))
+print(string([1, 2]))

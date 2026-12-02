@@ -17,7 +17,7 @@ let tyomusuke = Cat("Tyomusuke", 2)
 print(nyantyu)
 print(tyako)
 print(tyomusuke)
-print(nyantyu.name + " is " + to_string(nyantyu.age) + " years old")
+print(nyantyu.name + " is " + string(nyantyu.age) + " years old")
 
 let origin = Point(0, 0)
 let p = Point(3, 4)

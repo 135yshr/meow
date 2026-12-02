@@ -20,7 +20,7 @@ type Dog struct {
 
 // Methods on Cat
 fn (c Cat) show() string {
-    return c.name + " (age " + to_string(c.age) + ")"
+    return c.name + " (age " + string(c.age) + ")"
 }
 fn (c Cat) is_kitten() bool {
     return c.age < 1

@@ -2,6 +2,7 @@ package meowrt
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,40 @@ func TestAFloat32NaNIsUnordered(t *testing.T) {
 	}
 	if !NotEqual(nan, nan).IsTruthy() {
 		t.Error("NaN != NaN is false, want true")
+	}
+}
+
+func TestAConversionReadsANumberFromText(t *testing.T) {
+	cases := []struct {
+		got  Value
+		want string
+	}{
+		{ConvertInt(NewString(" 42 ")), "42"},
+		{ConvertFloat(NewString("3.5")), "3.5"},
+		{Convert(NewString("200"), KUint8), "200"},
+		{Convert(NewString("-128"), KInt8), "-128"},
+		{Convert(NewString("1.5"), KFloat32), "1.5"},
+		{Convert(NewString("300"), KUint8), `Hiss! Cannot read "300" as uint8, nya~`},
+		{Convert(NewString("-1"), KUint), `Hiss! Cannot read "-1" as uint, nya~`},
+		{ConvertInt(NewString("cat")), `Hiss! Cannot read "cat" as an Int, nya~`},
+	}
+	for i, c := range cases {
+		if c.got.String() != c.want {
+			t.Errorf("case %d: got %s, want %s", i, c.got, c.want)
+		}
+	}
+}
+
+func TestAConversionRefusesACaughtErrorValue(t *testing.T) {
+	caught := &Furball{Message: "Hiss! boom", Handled: true}
+	for i, got := range []Value{ConvertInt(caught), ConvertFloat(caught), Convert(caught, KUint8)} {
+		f, ok := got.(*Furball)
+		if !ok || f == caught || !strings.Contains(f.Message, "Cannot convert") {
+			t.Errorf("case %d: got %v, want a conversion error", i, got)
+		}
+	}
+	live := &Furball{Message: "Hiss! boom"}
+	if got := ConvertInt(live); got != live {
+		t.Errorf("an uncaught Furball became %v, want it passed through", got)
 	}
 }

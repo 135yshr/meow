@@ -12,7 +12,7 @@ print(id)
 print(email)
 
 // Access the wrapped value with .value
-print("User " + to_string(id.value) + ": " + email.value)
+print("User " + string(id.value) + ": " + email.value)
 
 // Different new types with the same underlying type are NOT equal
 type Temperature int

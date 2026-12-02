@@ -7,7 +7,7 @@ print(contains(d["a"], "x") ~> fn(e error) { e })
 let f = fn(x) { x }
 print(f)
 let e = try(fn() { fail("boom") })
-print(to_int(e) ~> fn(x error) { x })
+print(int(e) ~> fn(x error) { x })
 print(reverse(d["a"]) ~> fn(e error) { e })
 print(sort(d["a"]) ~> fn(e error) { e })
 print(try(d["a"]) ~> fn(e error) { e })

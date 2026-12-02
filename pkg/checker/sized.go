@@ -147,9 +147,11 @@ func (c *Checker) conversionTarget(ident *ast.Ident) (types.Type, bool) {
 	return t, true
 }
 
-// inferConversion checks a conversion: one numeric argument. A literal that
-// does not fit an integer target is an error, as converting a constant is in
-// Go; a value known only at run time keeps its low bits.
+// inferConversion checks a conversion: one number or string argument. A
+// string is read as a number of the target type, and text that is not one is
+// a Furball at run time. A literal that does not fit an integer target is an
+// error, as converting a constant is in Go; a value known only at run time
+// keeps its low bits.
 func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target types.Type) types.Type {
 	c.info.Sized = true
 	c.info.Conversions[e] = target
@@ -166,6 +168,9 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 			}
 			delete(c.bigLits, lit)
 		}
+	}
+	if _, isString := argType.(types.StringType); isString {
+		return target
 	}
 	if argType != nil && !types.IsAny(argType) && !types.IsNumeric(argType) {
 		c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, ident.Name)
