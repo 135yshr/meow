@@ -82,7 +82,12 @@
 
   var stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-  if (deniedByCookie()) stored = 'denied';
+  if (deniedByCookie()) {
+    // Each visit writes the denial to storage again and renews the cookie, so
+    // an old grant cannot outlive the cookie once storage works again.
+    stored = 'denied';
+    recordDenial();
+  }
   if (stored === 'granted') {
     grant();
   } else {
