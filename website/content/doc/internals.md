@@ -54,6 +54,7 @@ A `*dialect.Dialect` holds what a language spells its own way:
 - **Builtin names.** The name of each builtin in that dialect, resolved to its canonical (meow) name in `pkg/builtins`. Whisker's `print` reaches `nya`.
 - **Syntax.** Comment syntax (`#` / `-~ ~-` or `//` / `/* */`) and the pipe (`|=|` or `|>`).
 - **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
+- **Runtime words.** `Dialect.RuntimeWords` gives the runtime the same table, read through `meowrt.Word`. A compiled program installs it from a `dialect_words.go` the compiler writes beside `main.go`, so both dialects still transpile to the same Go. The interpreter installs it at the start of every run. A Whisker `map` on a non-list says `map requires a List`, not `lick`, and a function value prints as `<fn name>`.
 
 Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method becomes a `LearnStmt`, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
 
