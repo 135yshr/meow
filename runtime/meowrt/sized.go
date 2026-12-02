@@ -221,7 +221,8 @@ func ConvertInt(v Value) Value {
 	switch v := v.(type) {
 	case *Sized:
 		if v.Kind == KFloat32 {
-			return NewInt(int64(v.float()))
+			// Refused when NaN, infinite or out of range, as a float is.
+			return ToInt(NewFloat(v.float()))
 		}
 		return NewInt(v.int64Val())
 	case *Byte:
