@@ -1,3 +1,8 @@
+# [v0.35.0](https://github.com/135yshr/meow/compare/v0.34.6...v0.35.0) (2026-12-02)
+
+## ✨ New Features
+- [`7f30610`](https://github.com/135yshr/meow/commit/7f30610)  feat: [whisker] Convert by the type&#x27;s name: int(v), float(v), string(v) (#208) (Issues: [`#208`](https://github.com/135yshr/meow/issues/208))
+
 # [v0.34.6](https://github.com/135yshr/meow/compare/v0.34.5...v0.34.6) (2026-12-02)
 
 ## 🔒 Security Issues
