@@ -112,7 +112,7 @@ print(slice("hello,world", -5, 11))       // world
 |----------|---------|
 | `int(v)` | An int from a number or a numeric string |
 | `float(v)` | A float from a number or a numeric string |
-| `string(v)` | The value as it prints; a list of bytes becomes its text again |
+| `string(v)` | The value as it prints; a non-empty list of bytes becomes its text again |
 | `to_bytes(s)` | The bytes of a string |
 | `to_runes(s)` | The characters of a string |
 | `round(x, places)` | `x` rounded to `places` decimal places |
