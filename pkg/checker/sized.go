@@ -155,11 +155,13 @@ func (c *Checker) conversionTarget(ident *ast.Ident) (types.Type, bool) {
 func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target types.Type) types.Type {
 	c.info.Sized = true
 	c.info.Conversions[e] = target
-	if len(e.Args) != 1 {
-		c.addError(e.Token.Pos, "conversion to %s takes one argument, got %d", ident.Name, len(e.Args))
+	// A piped call, `"42" |> int()`, takes the piped value as its argument.
+	args := c.callArgs(e)
+	if len(args) != 1 {
+		c.addError(e.Token.Pos, "conversion to %s takes one argument, got %d", ident.Name, len(args))
 		return target
 	}
-	arg := e.Args[0]
+	arg := args[0]
 	argType := types.Unwrap(c.info.ExprTypes[arg])
 	if nt, ok := target.(types.NumType); ok && !nt.Kind.IsFloat() {
 		if lit, negative, ok := untypedConst(arg); ok {

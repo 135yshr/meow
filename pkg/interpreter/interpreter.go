@@ -961,6 +961,13 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 
 	// x |=| f(y) → f(x, y)
 	if call, ok := e.Right.(*ast.CallExpr); ok {
+		// `"42" |> int()` converts the piped value.
+		if target, ok := interp.conversion(call); ok {
+			if len(call.Args) != 0 {
+				return meowrt.NewFurball("Hiss! a conversion takes one argument, nya~")
+			}
+			return convertTo(left, target)
+		}
 		args := make([]meowrt.Value, 0, len(call.Args)+1)
 		args = append(args, left)
 		for _, a := range call.Args {

@@ -14,3 +14,8 @@ print(string([1, 2]))
 // The names are function values that take what a call takes.
 print(int(true), map([true, false], int))
 print(map(to_bytes("AB"), int), map(to_bytes("A"), float))
+// A conversion takes a piped value, and a float out of int's range is refused.
+let big = 300
+print("42" |> int(), 7 |> string(), "2.5" |> float(), big |> uint8())
+print(int(99999999999999999999.0) ~> "too big")
+print(string(to_bytes("cat")))

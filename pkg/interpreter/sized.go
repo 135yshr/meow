@@ -44,7 +44,11 @@ func (interp *Interpreter) evalConversion(e *ast.CallExpr, target types.Type, en
 	if len(e.Args) != 1 {
 		return meowrt.NewFurball("Hiss! a conversion takes one argument, nya~")
 	}
-	v := interp.evalExpr(e.Args[0], env)
+	return convertTo(interp.evalExpr(e.Args[0], env), target)
+}
+
+// convertTo converts a value to a conversion's target type.
+func convertTo(v meowrt.Value, target types.Type) meowrt.Value {
 	switch t := types.Unwrap(target).(type) {
 	case types.NumType:
 		return meowrt.Convert(v, meowrt.NumKind(t.Kind))

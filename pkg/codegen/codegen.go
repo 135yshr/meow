@@ -2457,6 +2457,11 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 		args = make([]ast.Expr, 0, len(call.Args)+1)
 		args = append(args, e.Left)
 		args = append(args, call.Args...)
+		// `"42" |> int()` converts the piped value. The checker recorded the
+		// conversion on the call as written, not on the call built here.
+		if target, ok := g.conversion(call); ok {
+			return g.genBoxedConversion(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args}, target)
+		}
 	} else {
 		fn = e.Right
 		args = []ast.Expr{e.Left}
