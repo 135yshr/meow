@@ -52,6 +52,20 @@
     });
   }
 
+  // A denial is also kept in a first-party cookie, so it still wins over an
+  // earlier grant when local storage cannot be written.
+  function deniedByCookie() {
+    return document.cookie.split(';').some(function (c) {
+      return c.trim() === STORAGE_KEY + '=denied';
+    });
+  }
+
+  function recordDenial() {
+    try { localStorage.setItem(STORAGE_KEY, 'denied'); } catch (e) { /* ignore */ }
+    try { if (localStorage.getItem(STORAGE_KEY) === 'granted') localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+    document.cookie = STORAGE_KEY + '=denied; max-age=31536000; path=/; SameSite=Lax';
+  }
+
   function grant() {
     gtag('consent', 'update', { analytics_storage: 'granted' });
     loadAnalytics();
@@ -61,33 +75,37 @@
   // Turning it on after accepting withdraws consent: the cookies go too.
   var dnt = navigator.doNotTrack === '1' || window.doNotTrack === '1';
   if (dnt) {
+    recordDenial();
     clearAnalyticsCookies();
     return;
   }
 
   var stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-  if (stored === 'granted') grant();
+  if (deniedByCookie()) stored = 'denied';
+  if (stored === 'granted') {
+    grant();
+  } else {
+    // Without a grant there should be no analytics cookies; one left by a
+    // page that was still running when consent was withdrawn goes now.
+    clearAnalyticsCookies();
+  }
 
   // Store a choice and act on it, together.
   function choose(value) {
-    try { localStorage.setItem(STORAGE_KEY, value); } catch (e) { /* ignore */ }
     if (value === 'granted') {
+      try { localStorage.setItem(STORAGE_KEY, 'granted'); } catch (e) { /* ignore */ }
+      document.cookie = STORAGE_KEY + '=; max-age=0; path=/; SameSite=Lax';
       grant();
       return;
     }
+    recordDenial();
     gtag('consent', 'update', { analytics_storage: 'denied' });
     clearAnalyticsCookies();
-    // If the denial could not be saved, an earlier grant must not survive it.
-    var saved = null;
-    try {
-      if (localStorage.getItem(STORAGE_KEY) !== 'denied') localStorage.removeItem(STORAGE_KEY);
-      saved = localStorage.getItem(STORAGE_KEY);
-    } catch (e) { /* ignore */ }
     // A tag that is already running keeps running until the page is left;
-    // reload so that nothing more is measured on this page. Never reload into
-    // a stored grant, which would load the tag again.
-    if (loaded && saved !== 'granted') location.reload();
+    // reload so that nothing more is measured on this page. The next load
+    // honours the denial whether storage or only the cookie recorded it.
+    if (loaded) location.reload();
   }
 
   function banner() { return document.getElementById('meow-consent-banner'); }
