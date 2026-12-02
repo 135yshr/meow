@@ -8,6 +8,11 @@
   'use strict';
 
   var STORAGE_KEY = 'meow_consent';
+  // A grant lapses after about 13 months, and the visitor is asked again. A
+  // denial cookie lasts longer (400 days, the most browsers keep), so a
+  // denial always outlives any grant made before it.
+  var GRANT_DAYS = 390;
+  var DENIAL_SECONDS = 400 * 24 * 60 * 60;
   var script = document.currentScript;
   var gaID = script && script.getAttribute('data-ga-id');
 
@@ -62,8 +67,8 @@
 
   function recordDenial() {
     try { localStorage.setItem(STORAGE_KEY, 'denied'); } catch (e) { /* ignore */ }
-    try { if (localStorage.getItem(STORAGE_KEY) === 'granted') localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-    document.cookie = STORAGE_KEY + '=denied; max-age=31536000; path=/; SameSite=Lax';
+    try { if (localStorage.getItem(STORAGE_KEY) !== 'denied') localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+    document.cookie = STORAGE_KEY + '=denied; max-age=' + DENIAL_SECONDS + '; path=/; SameSite=Lax';
   }
 
   function grant() {
@@ -80,8 +85,19 @@
     return;
   }
 
-  var stored = null;
-  try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  // The stored choice: 'denied', 'granted:<time it was given>', or nothing.
+  // A grant without a time (from an earlier version of this script) or older
+  // than GRANT_DAYS counts as no choice, so the visitor is asked again.
+  function readChoice() {
+    var raw = null;
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+    if (raw === 'denied') return 'denied';
+    var m = /^granted:(\d+)$/.exec(raw || '');
+    if (m && Date.now() - Number(m[1]) < GRANT_DAYS * 24 * 60 * 60 * 1000) return 'granted';
+    return null;
+  }
+
+  var stored = readChoice();
   if (deniedByCookie()) {
     // Each visit writes the denial to storage again and renews the cookie, so
     // an old grant cannot outlive the cookie once storage works again.
@@ -99,7 +115,7 @@
   // Store a choice and act on it, together.
   function choose(value) {
     if (value === 'granted') {
-      try { localStorage.setItem(STORAGE_KEY, 'granted'); } catch (e) { /* ignore */ }
+      try { localStorage.setItem(STORAGE_KEY, 'granted:' + Date.now()); } catch (e) { /* ignore */ }
       document.cookie = STORAGE_KEY + '=; max-age=0; path=/; SameSite=Lax';
       grant();
       return;
