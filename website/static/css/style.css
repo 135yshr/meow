@@ -1067,3 +1067,27 @@ pre code {
     flex-wrap: wrap;
   }
 }
+
+/* ── Link to Whisker under the hero ── */
+.hero-whisker {
+  margin-top: 1.25rem;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hero-whisker a {
+  color: var(--color-accent-light);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hero-whisker code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* Inline code in the hero description sits on the dark hero, not on white. */
+.hero-description code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
