@@ -1,83 +1,118 @@
-// Google Analytics Consent Mode v2
-// Must be loaded as a blocking script BEFORE the GA tag.
+// Cookie consent for Google Analytics (gtag.js).
+//
+// Nothing is sent to Google until the visitor accepts: gtag.js is only
+// loaded after consent, so there are no cookieless pings
+// either. Consent covers analytics only; the advertising signals stay denied.
+// The measurement ID comes from this script tag's data-ga-id attribute.
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'meow_consent';
+  var script = document.currentScript;
+  var gaID = script && script.getAttribute('data-ga-id');
 
-  // Consent parameter sets
-  var GRANTED = {
-    ad_storage: 'granted',
-    ad_user_data: 'granted',
-    ad_personalization: 'granted',
-    analytics_storage: 'granted'
-  };
-
-  var DENIED = {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    analytics_storage: 'denied'
-  };
-
-  // Ensure dataLayer and gtag exist
   window.dataLayer = window.dataLayer || [];
   function gtag() { dataLayer.push(arguments); }
   window.gtag = gtag;
 
-  // Set default consent state — must fire before gtag('config', ...)
   gtag('consent', 'default', {
     ad_storage: 'denied',
     ad_user_data: 'denied',
     ad_personalization: 'denied',
-    analytics_storage: 'denied',
-    wait_for_update: 500
+    analytics_storage: 'denied'
   });
 
-  // DNT check — if enabled, stay denied and never show banner
-  if (navigator.doNotTrack === '1' || window.doNotTrack === '1') {
-    return;
+  var loaded = false;
+  function loadAnalytics() {
+    if (loaded || !gaID) return;
+    loaded = true;
+    gtag('js', new Date());
+    gtag('config', gaID);
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaID);
+    document.head.appendChild(s);
   }
 
-  // Check stored preference
+  // Google Analytics' own cookies (_ga, _ga_<stream>), removed when consent
+  // is withdrawn. They are set on the site's registrable domain, so each
+  // parent domain of this host is tried.
+  function clearAnalyticsCookies() {
+    var parts = location.hostname.split('.');
+    var domains = [''];
+    for (var i = 0; i < parts.length - 1; i++) {
+      domains.push('; domain=.' + parts.slice(i).join('.'));
+    }
+    document.cookie.split(';').forEach(function (c) {
+      var name = c.split('=')[0].trim();
+      if (name !== '_ga' && name.indexOf('_ga_') !== 0) return;
+      domains.forEach(function (d) {
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + d;
+      });
+    });
+  }
+
+  function grant() {
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+    loadAnalytics();
+  }
+
+  // With Do Not Track on, nothing is loaded and the visitor is never asked.
+  var dnt = navigator.doNotTrack === '1' || window.doNotTrack === '1';
+  if (dnt) return;
+
   var stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  if (stored === 'granted') grant();
 
-  if (stored === 'granted') {
-    // gtag('config', ...) already sends the page_view; the update upgrades subsequent measurement.
-    gtag('consent', 'update', GRANTED);
-    return;
+  // Store a choice and act on it, together.
+  function choose(value) {
+    try { localStorage.setItem(STORAGE_KEY, value); } catch (e) { /* ignore */ }
+    if (value === 'granted') {
+      grant();
+      return;
+    }
+    gtag('consent', 'update', { analytics_storage: 'denied' });
+    clearAnalyticsCookies();
+    // gtag.js, once running, keeps running until the page is
+    // left; reload so that nothing more is measured on this page.
+    if (loaded) location.reload();
   }
-  if (stored === 'denied') {
-    return;
+
+  function banner() { return document.getElementById('meow-consent-banner'); }
+
+  function openBanner() {
+    var b = banner();
+    if (!b) return;
+    b.hidden = false;
+    var accept = document.getElementById('meow-consent-accept');
+    if (accept) accept.focus();
   }
 
-  // No stored preference — show banner when DOM is ready
-  function showBanner() {
-    var banner = document.getElementById('meow-consent-banner');
-    if (!banner) return;
-    banner.hidden = false;
-
-    var acceptBtn = document.getElementById('meow-consent-accept');
-    var rejectBtn = document.getElementById('meow-consent-reject');
-    if (!acceptBtn || !rejectBtn) return;
-
-    acceptBtn.addEventListener('click', function () {
-      try { localStorage.setItem(STORAGE_KEY, 'granted'); } catch (e) { /* ignore */ }
-      gtag('consent', 'update', GRANTED);
-      banner.hidden = true;
-    });
-
-    rejectBtn.addEventListener('click', function () {
-      try { localStorage.setItem(STORAGE_KEY, 'denied'); } catch (e) { /* ignore */ }
-      gtag('consent', 'update', DENIED);
-      banner.hidden = true;
-    });
+  function wire() {
+    var b = banner();
+    var accept = document.getElementById('meow-consent-accept');
+    var reject = document.getElementById('meow-consent-reject');
+    if (b && accept && reject) {
+      accept.addEventListener('click', function () { b.hidden = true; choose('granted'); });
+      reject.addEventListener('click', function () { b.hidden = true; choose('denied'); });
+    }
+    // "Cookie settings" in the footer reopens the choice on every page, so it
+    // can be withdrawn as easily as it was given.
+    var settings = document.getElementById('meow-consent-settings');
+    if (settings) {
+      settings.hidden = false;
+      settings.addEventListener('click', openBanner);
+    }
+    // Ask only when there is no choice yet.
+    if (stored === null && b) {
+      b.hidden = false;
+    }
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', showBanner);
+    document.addEventListener('DOMContentLoaded', wire);
   } else {
-    showBanner();
+    wire();
   }
 })();

@@ -26,6 +26,12 @@
   flex: 1;
 }
 
+#meow-consent-banner a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .meow-consent-actions {
   display: flex;
   gap: 0.5rem;
