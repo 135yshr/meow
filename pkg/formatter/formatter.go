@@ -398,6 +398,29 @@ func isBlockKeyword(t token.TokenType) bool {
 	return false
 }
 
+// opensAReceiver reports whether the LPAREN at toks[idx] opens a method's
+// receiver, `fn (u User) show()`, the shape the Whisker parser reads as a
+// method declaration. That is written with a space after fn; a lambda's
+// parameters, `fn(x)`, are not. Comments inside the receiver,
+// `fn (u /* receiver */ User)`, do not change the shape.
+func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
+	if prev != token.FUNC {
+		return false
+	}
+	want := []token.TokenType{token.IDENT, token.IDENT, token.RPAREN, token.IDENT}
+	for i := idx + 1; i < len(toks) && len(want) > 0; i++ {
+		switch toks[i].Type {
+		case token.COMMENT:
+			continue
+		case want[0]:
+			want = want[1:]
+		default:
+			return false
+		}
+	}
+	return len(want) == 0
+}
+
 // needsSpaceBefore reports whether toks[idx] wants a space in front of it,
 // given the meaningful token before it.
 //
@@ -462,7 +485,8 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
 	if cur == token.LPAREN {
-		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx)
+		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx) ||
+			opensAReceiver(toks, idx, prev)
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
 	// tight against it — `resp["body"]`, not `resp ["body"]`. Opening a litter
