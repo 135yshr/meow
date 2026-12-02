@@ -401,15 +401,24 @@ func isBlockKeyword(t token.TokenType) bool {
 // opensAReceiver reports whether the LPAREN at toks[idx] opens a method's
 // receiver, `fn (u User) show()`, the shape the Whisker parser reads as a
 // method declaration. That is written with a space after fn; a lambda's
-// parameters, `fn(x)`, are not.
+// parameters, `fn(x)`, are not. Comments inside the receiver,
+// `fn (u /* receiver */ User)`, do not change the shape.
 func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
-	if prev != token.FUNC || idx+4 >= len(toks) {
+	if prev != token.FUNC {
 		return false
 	}
-	return toks[idx+1].Type == token.IDENT &&
-		toks[idx+2].Type == token.IDENT &&
-		toks[idx+3].Type == token.RPAREN &&
-		toks[idx+4].Type == token.IDENT
+	want := []token.TokenType{token.IDENT, token.IDENT, token.RPAREN, token.IDENT}
+	for i := idx + 1; i < len(toks) && len(want) > 0; i++ {
+		switch toks[i].Type {
+		case token.COMMENT:
+			continue
+		case want[0]:
+			want = want[1:]
+		default:
+			return false
+		}
+	}
+	return len(want) == 0
 }
 
 // needsSpaceBefore reports whether toks[idx] wants a space in front of it,

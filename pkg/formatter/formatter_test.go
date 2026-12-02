@@ -514,4 +514,8 @@ func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
 	if again := FormatSourceIn(dialect.Whisker, "fn(u U) get() int { u.n }\n", "test.wsk"); again != "fn (u U) get() int { u.n }\n" {
 		t.Errorf("formatted a tight receiver as %q, want %q", again, "fn (u U) get() int { u.n }\n")
 	}
+	commented := "fn (u /* receiver */ U) get() int { u.n }\n"
+	if got := FormatSourceIn(dialect.Whisker, commented, "test.wsk"); got != commented {
+		t.Errorf("formatted a receiver holding a comment as %q, want it unchanged", got)
+	}
 }
