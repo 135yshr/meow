@@ -29,7 +29,7 @@ Google may process this data in the United States and other countries. How Googl
 
 ## Changing your choice
 
-Choose **Cookie settings** at the bottom of any page to reopen the banner. Choosing **Reject** stops measurement and deletes the `_ga` cookies. Your choice is stored in your browser's local storage under `meow_consent`, so the site does not ask again. That value never leaves your browser.
+Choose **Cookie settings** at the bottom of any page to reopen the banner. Choosing **Reject** stops measurement and deletes the `_ga` cookies. Turning on Do Not Track in your browser does the same on your next page view. Your choice is stored in your browser's local storage under `meow_consent`, so the site does not ask again. That value never leaves your browser.
 
 ## The playground
 

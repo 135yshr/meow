@@ -58,8 +58,12 @@
   }
 
   // With Do Not Track on, nothing is loaded and the visitor is never asked.
+  // Turning it on after accepting withdraws consent: the cookies go too.
   var dnt = navigator.doNotTrack === '1' || window.doNotTrack === '1';
-  if (dnt) return;
+  if (dnt) {
+    clearAnalyticsCookies();
+    return;
+  }
 
   var stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
@@ -74,9 +78,16 @@
     }
     gtag('consent', 'update', { analytics_storage: 'denied' });
     clearAnalyticsCookies();
-    // gtag.js, once running, keeps running until the page is
-    // left; reload so that nothing more is measured on this page.
-    if (loaded) location.reload();
+    // If the denial could not be saved, an earlier grant must not survive it.
+    var saved = null;
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== 'denied') localStorage.removeItem(STORAGE_KEY);
+      saved = localStorage.getItem(STORAGE_KEY);
+    } catch (e) { /* ignore */ }
+    // A tag that is already running keeps running until the page is left;
+    // reload so that nothing more is measured on this page. Never reload into
+    // a stored grant, which would load the tag again.
+    if (loaded && saved !== 'granted') location.reload();
   }
 
   function banner() { return document.getElementById('meow-consent-banner'); }
