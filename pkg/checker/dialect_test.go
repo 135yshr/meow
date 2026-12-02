@@ -84,7 +84,11 @@ func TestAWhiskerNumericConversionTakesAString(t *testing.T) {
 		}
 	}
 	_, stmt := call("int", &ast.BoolLit{Value: true})
+	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
+		t.Errorf("int(true): %v, want 1 as to_int gives", errs)
+	}
+	_, stmt = call("float", &ast.BoolLit{Value: true})
 	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) == 0 {
-		t.Error("int(true) checked, want it refused")
+		t.Error("float(true) checked, want it refused as to_float refuses it")
 	}
 }

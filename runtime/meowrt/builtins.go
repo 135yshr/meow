@@ -127,7 +127,7 @@ func ToInt(v Value) Value {
 	switch v := v.(type) {
 	case *Int:
 		return v
-	case *Sized:
+	case *Sized, *Byte:
 		return ConvertInt(v)
 	case *Float:
 		// Converting NaN, an infinity or an out-of-range float to int64 is
@@ -163,7 +163,7 @@ func ToFloat(v Value) Value {
 	switch v := v.(type) {
 	case *Float:
 		return v
-	case *Sized:
+	case *Sized, *Byte:
 		return ConvertFloat(v)
 	case *Int:
 		return NewFloat(float64(v.Val))

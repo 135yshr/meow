@@ -218,12 +218,7 @@ func floatTo(k NumKind, f float64) Value {
 
 // ConvertInt converts a number to int.
 func ConvertInt(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
-	case *Int:
-		return v
 	case *Sized:
 		if v.Kind == KFloat32 {
 			return NewInt(int64(v.float()))
@@ -231,32 +226,21 @@ func ConvertInt(v Value) Value {
 		return NewInt(v.int64Val())
 	case *Byte:
 		return NewInt(int64(v.Val))
-	case *Float:
-		return NewInt(int64(v.Val))
-	case *String:
-		return ToInt(v)
 	}
-	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to int, nya~", v.Type())}
+	// Everything else converts as to_int does, so that int called and int
+	// passed as a function value take the same inputs.
+	return ToInt(v)
 }
 
 // ConvertFloat converts a number to float.
 func ConvertFloat(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
-	case *Float:
-		return v
 	case *Sized:
 		return NewFloat(v.float())
-	case *Int:
-		return NewFloat(float64(v.Val))
 	case *Byte:
 		return NewFloat(float64(v.Val))
-	case *String:
-		return ToFloat(v)
 	}
-	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to float, nya~", v.Type())}
+	return ToFloat(v)
 }
 
 // sizedOperands reads two operands as Sized values of one kind. A plain

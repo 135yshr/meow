@@ -270,7 +270,8 @@ is the only way to convert; Whisker has no `to_int`, `to_float` or
 `to_string`.
 
 `string(v)` gives any value as it prints. A numeric type takes a number or a
-string. A string is read as a number of that type. Text that is not one, or
+string, and `int` also takes a bool, as 1 or 0. The names are function values
+too, and `map(xs, int)` takes the same inputs as `int(x)`. A string is read as a number of that type. Text that is not one, or
 one outside the type's range, is a Furball:
 
 ```whisker

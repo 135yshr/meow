@@ -11,3 +11,6 @@ print(int("forty") ~> fn(e error) { e })
 print(map([1, 2, 3], string))
 print(map(["4", "5"], int))
 print(string([1, 2]))
+// The names are function values that take what a call takes.
+print(int(true), map([true, false], int))
+print(map(to_bytes("AB"), int), map(to_bytes("A"), float))

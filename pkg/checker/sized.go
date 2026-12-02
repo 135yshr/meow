@@ -172,6 +172,11 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 	if _, isString := argType.(types.StringType); isString {
 		return target
 	}
+	// int takes a bool as to_int does, 1 or 0, so that int called and int
+	// passed as a function value take the same inputs.
+	if _, isBool := argType.(types.BoolType); isBool && types.Unwrap(target).Equals(types.IntType{}) {
+		return target
+	}
 	if argType != nil && !types.IsAny(argType) && !types.IsNumeric(argType) {
 		c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, ident.Name)
 	}
