@@ -265,10 +265,26 @@ print(y + 1)        // -128
 ### Conversions
 
 A type's name called with one argument converts the argument to that type:
-`uint8(v)`, `int64(v)`, `float32(v)`. Converting an integer to a smaller
-integer type keeps the low bits; converting between signed and unsigned of the
-same size reinterprets the bits. Converting a float to an integer truncates
-toward zero.
+`int(v)`, `float(v)`, `string(v)`, `uint8(v)`, `int64(v)`, `float32(v)`. This
+is the only way to convert; Whisker has no `to_int`, `to_float` or
+`to_string`.
+
+`string(v)` gives any value as it prints, except a non-empty list of
+bytes from `to_bytes`, which it turns back into the text. A numeric type takes a number or a
+string, and `int` also takes a bool, as 1 or 0. The names are function values
+too, and `map(xs, int)` takes the same inputs as `int(x)`. A string is read as a number of that type. Text that is not one, or
+one outside the type's range, is a Furball:
+
+```whisker
+print(string(42) + "!")   // 42!
+print(int("42") + 1)      // 43
+print(float(" 3.5 "))     // 3.5
+print(uint8("300") ~> 0)  // 0
+```
+
+Between numbers, converting an integer to a smaller integer type keeps the
+low bits; converting between signed and unsigned of the same size reinterprets
+the bits. Converting a float to an integer truncates toward zero.
 
 ```whisker
 let big = 300
@@ -596,7 +612,7 @@ name is the value the method was called on.
 type User struct { name string, age int }
 
 fn (u User) show() string {
-  return u.name + " (age " + to_string(u.age) + ")"
+  return u.name + " (age " + string(u.age) + ")"
 }
 
 type Age int
@@ -633,7 +649,8 @@ rebound.
 | `assert(cond [, msg])` | `judge` | test assertion |
 | `assert_eq(got, want [, msg])` | `expect` | test assertion |
 | `assert_not(cond [, msg])` | `refuse` | test assertion |
-| `len` `head` `tail` `append` `to_int` `to_float` `to_string` `to_bytes` `to_runes` `upper` `lower` `trim` `replace` `pad` `sort` `reverse` `round` `seed` | same | as in Meow |
+| `int(v)` `float(v)` `string(v)` | `to_int` `to_float` `to_string` | conversion by the type's name |
+| `len` `head` `tail` `append` `to_bytes` `to_runes` `upper` `lower` `trim` `replace` `pad` `sort` `reverse` `round` `seed` | same | as in Meow |
 
 Members of imported packages (`file.snoop`, `http.pounce`, ...) keep their
 Meow names.

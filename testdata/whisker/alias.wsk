@@ -9,6 +9,6 @@ let name Nickname = "Nyantyu"
 let score Score = 42
 
 // aliases work just like their underlying types
-print(name + " scored " + to_string(score) + " points!")
+print(name + " scored " + string(score) + " points!")
 print(name)
 print(score)

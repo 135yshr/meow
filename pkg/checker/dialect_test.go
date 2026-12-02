@@ -57,3 +57,38 @@ func TestMeowNamesAreLeftAsTheyAre(t *testing.T) {
 		t.Errorf("nya became %q", fn.Name)
 	}
 }
+
+func TestWhiskerConvertsByATypesNameAndHasNoToStar(t *testing.T) {
+	for _, name := range []string{"to_string", "to_int", "to_float"} {
+		_, stmt := call(name, intLit(1))
+		_, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}})
+		want := "undefined variable " + name + "; use " + strings.TrimPrefix(name, "to_")
+		if len(errs) == 0 || !strings.Contains(errs[0].Error(), want) {
+			t.Errorf("%s: errors %v, want %q", name, errs, want)
+		}
+	}
+	fn, stmt := call("string", intLit(1))
+	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
+		t.Fatalf("string(1): %v", errs)
+	}
+	if fn.Name != "to_string" {
+		t.Errorf("string reached %q, want the canonical to_string", fn.Name)
+	}
+}
+
+func TestAWhiskerNumericConversionTakesAString(t *testing.T) {
+	for _, name := range []string{"int", "float", "uint8"} {
+		_, stmt := call(name, &ast.StringLit{Value: "42"})
+		if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
+			t.Errorf("%s(\"42\"): %v", name, errs)
+		}
+	}
+	_, stmt := call("int", &ast.BoolLit{Value: true})
+	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
+		t.Errorf("int(true): %v, want 1 as to_int gives", errs)
+	}
+	_, stmt = call("float", &ast.BoolLit{Value: true})
+	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) == 0 {
+		t.Error("float(true) checked, want it refused as to_float refuses it")
+	}
+}

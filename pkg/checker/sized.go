@@ -147,17 +147,21 @@ func (c *Checker) conversionTarget(ident *ast.Ident) (types.Type, bool) {
 	return t, true
 }
 
-// inferConversion checks a conversion: one numeric argument. A literal that
-// does not fit an integer target is an error, as converting a constant is in
-// Go; a value known only at run time keeps its low bits.
+// inferConversion checks a conversion: one number or string argument. A
+// string is read as a number of the target type, and text that is not one is
+// a Furball at run time. A literal that does not fit an integer target is an
+// error, as converting a constant is in Go; a value known only at run time
+// keeps its low bits.
 func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target types.Type) types.Type {
 	c.info.Sized = true
 	c.info.Conversions[e] = target
-	if len(e.Args) != 1 {
-		c.addError(e.Token.Pos, "conversion to %s takes one argument, got %d", ident.Name, len(e.Args))
+	// A piped call, `"42" |> int()`, takes the piped value as its argument.
+	args := c.callArgs(e)
+	if len(args) != 1 {
+		c.addError(e.Token.Pos, "conversion to %s takes one argument, got %d", ident.Name, len(args))
 		return target
 	}
-	arg := e.Args[0]
+	arg := args[0]
 	argType := types.Unwrap(c.info.ExprTypes[arg])
 	if nt, ok := target.(types.NumType); ok && !nt.Kind.IsFloat() {
 		if lit, negative, ok := untypedConst(arg); ok {
@@ -166,6 +170,14 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 			}
 			delete(c.bigLits, lit)
 		}
+	}
+	if _, isString := argType.(types.StringType); isString {
+		return target
+	}
+	// int takes a bool as to_int does, 1 or 0, so that int called and int
+	// passed as a function value take the same inputs.
+	if _, isBool := argType.(types.BoolType); isBool && types.Unwrap(target).Equals(types.IntType{}) {
+		return target
 	}
 	if argType != nil && !types.IsAny(argType) && !types.IsNumeric(argType) {
 		c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, ident.Name)

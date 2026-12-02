@@ -7,7 +7,7 @@ fn fizzbuzz(n int) string {
   } else if n % 5 == 0 {
     return "Buzz"
   } else {
-    return to_string(n)
+    return string(n)
   }
 }
 

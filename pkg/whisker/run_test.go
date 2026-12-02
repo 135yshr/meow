@@ -334,6 +334,8 @@ var unpaired = map[string]bool{
 	"calc_test.wsk": true,
 	// Names Whisker's words at run time, which meow's program would not.
 	"runtime_words.wsk": true,
+	// Converts by a type's name, which meow spells to_int and to_string.
+	"conversions.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {

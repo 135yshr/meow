@@ -82,6 +82,18 @@ print(1 / z ~> 0)       // 0 — division by zero can be caught
 Two different integer types never meet in one operation: convert one of them.
 A literal that does not fit its type is a compile error.
 
+### Conversions
+
+A conversion is the target type's name, called with the value:
+
+```whisker
+print(string(42) + "!")   // 42!
+print(int("42") + 1)      // 43
+print(float(2))           // 2
+print(int(3.9))           // 3
+print(int("cat") ~> 0)    // 0 — text that is not a number is an error
+```
+
 ## Operators
 
 | Operator | Meaning |
@@ -226,7 +238,7 @@ type Showable interface {
 ```whisker
 type User struct { name string, age int }
 
-fn (u User) show() string { u.name + " (age " + to_string(u.age) + ")" }
+fn (u User) show() string { u.name + " (age " + string(u.age) + ")" }
 
 print(User("Hoge", 3).show())
 ```

@@ -94,7 +94,9 @@ func (g *Generator) conversion(e *ast.CallExpr) (types.Type, bool) {
 // converted by the runtime and unboxed.
 func (g *Generator) genTypedConversion(e *ast.CallExpr, target types.Type) string {
 	if len(e.Args) == 1 {
-		if at, ok := g.operandKind(e.Args[0]); ok && types.IsNumeric(at) {
+		// A float headed for int goes through the runtime, which refuses NaN,
+		// an infinity and a float past int64's range, as to_int always has.
+		if at, ok := g.operandKind(e.Args[0]); ok && types.IsNumeric(at) && !floatToPlainInt(at, target) {
 			arg := g.genTypedExpr(e.Args[0])
 			goType := goTypeString(target)
 			if isFloatType(at) && !isFloatType(target) {
@@ -127,6 +129,12 @@ func (g *Generator) genBoxedConversion(e *ast.CallExpr, target types.Type) strin
 	default:
 		return fmt.Sprintf("meow.ConvertInt(%s)", arg)
 	}
+}
+
+// floatToPlainInt reports a conversion of a float to int.
+func floatToPlainInt(from, to types.Type) bool {
+	_, toInt := types.Unwrap(to).(types.IntType)
+	return toInt && isFloatType(from)
 }
 
 func isFloatType(t types.Type) bool {
