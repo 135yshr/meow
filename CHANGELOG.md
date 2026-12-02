@@ -1,3 +1,8 @@
+# [v0.34.3](https://github.com/135yshr/meow/compare/v0.34.2...v0.34.3) (2026-12-02)
+
+## 🐛 Bug Fixes
+- [`dd5890b`](https://github.com/135yshr/meow/commit/dd5890b)  fix: [whisker] Name Whisker&#x27;s builtins and types in runtime messages (#206) (Issues: [`#206`](https://github.com/135yshr/meow/issues/206) [`#202`](https://github.com/135yshr/meow/issues/202) [`#202`](https://github.com/135yshr/meow/issues/202))
+
 # [v0.34.2](https://github.com/135yshr/meow/compare/v0.34.1...v0.34.2) (2026-12-01)
 
 # [v0.34.1](https://github.com/135yshr/meow/compare/v0.34.0...v0.34.1) (2026-12-01)
