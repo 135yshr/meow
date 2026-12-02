@@ -103,6 +103,15 @@ func (interp *Interpreter) SetDialect(d *dialect.Dialect) {
 	interp.dialect = d
 }
 
+// runtimeWords is the word table the runtime's messages use while this
+// interpreter runs: its dialect's, or nil — meow's — when it has none.
+func (interp *Interpreter) runtimeWords() map[string]string {
+	if interp.dialect == nil {
+		return nil
+	}
+	return interp.dialect.RuntimeWords()
+}
+
 // SetTypeInfo sets the checker type information (optional).
 func (interp *Interpreter) SetTypeInfo(ti *checker.TypeInfo) {
 	interp.typeInfo = ti
@@ -154,6 +163,9 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	// The playground runs one program after another in the same process, so a
 	// position left over from the last one must not be reported against this.
 	meowrt.Here("")
+	// The runtime's word table is the process's too: each run installs its own
+	// interpreter's, so a meow program never speaks the last Whisker one's.
+	meowrt.UseWords(interp.runtimeWords())
 
 	defer func() {
 		if r := recover(); r != nil {

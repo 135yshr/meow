@@ -55,8 +55,16 @@ sentence itself. The voice stays: every message is still `Hiss! … nya~`.
 
 The interpreter does the same for the one message that says part of the
 program back — an import the playground cannot load — once
-`Interpreter.SetDialect` has told it the dialect. The runtime's own messages,
-which a compiled binary prints, carry no dialect and are unchanged.
+`Interpreter.SetDialect` has told it the dialect.
+
+The runtime's messages go through a word table too, `meowrt.Word`, set with
+`meowrt.UseWords` from `Dialect.RuntimeWords`: each builtin the dialect
+renames, and its terms. A Whisker program's `map` on a non-list says
+`map requires a List`, not `lick`; a function value prints as `<fn name>`;
+an error value's type is `Error`, not `Furball`. A compiled program gets the
+table from a `dialect_words.go` the compiler writes beside `main.go` — a file
+of its own, so a Whisker program and its meow equivalent still transpile to
+the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.
 
 ### Builtins have one table and canonical names
 

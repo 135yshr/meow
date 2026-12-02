@@ -159,7 +159,7 @@ func PartialApply(fn *Func, args ...Value) *Func {
 }
 
 func (f *Func) Type() string   { return "Func" }
-func (f *Func) String() string { return fmt.Sprintf("<meow %s>", f.Name) }
+func (f *Func) String() string { return fmt.Sprintf("<%s %s>", Word("meow"), f.Name) }
 func (f *Func) IsTruthy() bool { return true }
 
 // Call invokes the function with the given arguments.
@@ -180,7 +180,7 @@ type Furball struct {
 	Handled bool
 }
 
-func (e *Furball) Type() string   { return "Furball" }
+func (e *Furball) Type() string   { return Word("Furball") }
 func (e *Furball) String() string { return e.Message }
 func (e *Furball) IsTruthy() bool { return false }
 

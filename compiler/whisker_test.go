@@ -158,4 +158,6 @@ var unpairedWhisker = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Names Whisker's words at run time, which meow's program would not.
+	"runtime_words.wsk": true,
 }

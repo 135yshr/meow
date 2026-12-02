@@ -65,7 +65,7 @@ func Pick(args ...meowrt.Value) meowrt.Value {
 		return fb
 	}
 	if l.Len() == 0 {
-		return furball("pick cannot choose from an empty litter")
+		return furball("pick cannot choose from an empty %s", meowrt.Word("litter"))
 	}
 	return l.Get(int(randomInt(int64(l.Len()))))
 }

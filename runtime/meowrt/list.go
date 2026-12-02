@@ -24,7 +24,7 @@ func requireList(name string, v Value) (*List, *Furball) {
 	}
 	l, ok := v.(*List)
 	if !ok {
-		return nil, &Furball{Message: fmt.Sprintf("Hiss! %s requires a List, got %s, nya~", name, v.Type())}
+		return nil, &Furball{Message: fmt.Sprintf("Hiss! %s requires a List, got %s, nya~", Word(name), v.Type())}
 	}
 	return l, nil
 }
@@ -36,7 +36,7 @@ func requireFunc(name string, v Value) (*Func, *Furball) {
 	}
 	fn, ok := v.(*Func)
 	if !ok {
-		return nil, &Furball{Message: fmt.Sprintf("Hiss! %s requires a Func, got %s, nya~", name, v.Type())}
+		return nil, &Furball{Message: fmt.Sprintf("Hiss! %s requires a Func, got %s, nya~", Word(name), v.Type())}
 	}
 	return fn, nil
 }
@@ -154,7 +154,7 @@ func Tail(lst Value) Value {
 func callWithArity(what string, f *Func, args ...Value) Value {
 	if f.Arity >= 0 && f.Arity != len(args) {
 		return &Furball{Message: fmt.Sprintf("Hiss! %s expects a function taking %d %s, but this one takes %d, nya~",
-			what, len(args), plural(len(args), "argument"), f.Arity)}
+			Word(what), len(args), plural(len(args), "argument"), f.Arity)}
 	}
 	return f.Call(args...)
 }

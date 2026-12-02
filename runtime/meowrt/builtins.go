@@ -259,7 +259,7 @@ func Gag(fn Value) (result Value) {
 	}
 	f, ok := fn.(*Func)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! gag expects a function, got %s, nya~", fn.Type()), Handled: true}
+		return &Furball{Message: fmt.Sprintf("Hiss! %s expects a function, got %s, nya~", Word("gag"), fn.Type()), Handled: true}
 	}
 	defer func() {
 		if r := recover(); r != nil {

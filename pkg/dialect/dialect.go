@@ -107,6 +107,26 @@ func (d *Dialect) Term(word string) string {
 	return word
 }
 
+// RuntimeWords is the table a program of this dialect hands the runtime
+// (meowrt.UseWords), so that its messages name the dialect's builtins and
+// types: each builtin the dialect renames, under its canonical name, and the
+// dialect's terms. Nil for a dialect that renames nothing, such as meow.
+func (d *Dialect) RuntimeWords() map[string]string {
+	m := make(map[string]string)
+	for canonical, name := range d.spelled {
+		if name != canonical {
+			m[canonical] = name
+		}
+	}
+	for meow, word := range d.terms {
+		m[meow] = word
+	}
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
 // newDialect builds a dialect's builtin tables from its renames: every
 // canonical builtin is reachable under its own name unless renamed, and a
 // renamed builtin is reachable only under its new name.
