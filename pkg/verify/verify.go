@@ -83,7 +83,7 @@ func (s sort) smt() string {
 	return fmt.Sprintf("(_ BitVec %d)", s.bits)
 }
 
-func sortOf(t types.Type) (sort, string) {
+func sortOf(t types.Type) (s sort, reason string) {
 	switch t := types.Unwrap(t).(type) {
 	case types.IntType:
 		return sort{bits: 64, signed: true}, ""

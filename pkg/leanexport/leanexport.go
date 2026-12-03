@@ -517,7 +517,7 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 // match writes a peek as a Lean `match` when its arms are literals and `_`,
 // and as a chain of `if`s when they are ranges or have guards, which a Lean
 // pattern cannot say.
-func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (string, string, *unsupported) {
+func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, bad *unsupported) {
 	subj, st, err := t.expr(e.Subject, 0)
 	if err != nil {
 		return "", "", err
@@ -535,7 +535,6 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (string, string, *uns
 			simple = false
 		}
 	}
-	typ := ""
 	if simple {
 		var b strings.Builder
 		fmt.Fprintf(&b, "match %s with", subj)
@@ -640,7 +639,7 @@ func (e *exporter) def(fn *ast.FuncStmt, b *body) string {
 // every requires clause a hypothesis and the clause's `result` the application
 // of the function to its parameters. The reason comes back instead when a
 // clause cannot be written, or calls a function that was not exported.
-func (e *exporter) theorems(fn *ast.FuncStmt, bodies map[string]*body) ([]string, string) {
+func (e *exporter) theorems(fn *ast.FuncStmt, bodies map[string]*body) (thms []string, reason string) {
 	if len(fn.Ensures) == 0 {
 		return nil, ""
 	}
