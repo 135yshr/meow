@@ -13,7 +13,7 @@ import (
 
 // runWithCompanion builds m_test.nyan beside m.nyan, as `meow test` does, and
 // runs it. It returns the output and whether the run failed.
-func runWithCompanion(t *testing.T, source, test string, env ...string) (string, bool) {
+func runWithCompanion(t *testing.T, source, test string, env ...string) (output string, failed bool) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "m.nyan"), []byte(source), 0o644); err != nil {

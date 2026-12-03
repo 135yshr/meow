@@ -13,7 +13,7 @@ import (
 
 // verifyFile writes src to a file of the dialect's extension and runs verify on
 // it, answering the output and the exit status.
-func verifyFile(t *testing.T, dl *dialect.Dialect, src string, flags ...string) (string, int) {
+func verifyFile(t *testing.T, dl *dialect.Dialect, src string, flags ...string) (output string, code int) {
 	t.Helper()
 	prev := d
 	d = dl
@@ -23,7 +23,7 @@ func verifyFile(t *testing.T, dl *dialect.Dialect, src string, flags ...string) 
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	code := runVerify(append(flags, path), &out, &errOut)
+	code = runVerify(append(flags, path), &out, &errOut)
 	return out.String() + errOut.String(), code
 }
 
