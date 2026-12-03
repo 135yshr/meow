@@ -32,6 +32,11 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # `meow verify` hands its proofs to z3, and its tests skip without it. They
+      # run here, so that a script z3 cannot read is caught.
+      - name: Install z3
+        run: sudo apt-get update && sudo apt-get install -y z3
+
       - name: Test
         run: go test ./... -v
 

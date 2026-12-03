@@ -39,9 +39,11 @@ type Verification struct {
 
 // Param is a parameter and its SMT-LIB sort.
 type Param struct {
-	Name string // as written in the program
-	Sym  string // as written in the script
-	Sort string
+	Name   string // as written in the program
+	Sym    string // as written in the script
+	Sort   string
+	Bits   int  // the width of a bit vector; 0 for a bool
+	Signed bool // whether a bit vector is read as a signed number
 }
 
 // Obligation is one thing to prove.
@@ -219,7 +221,7 @@ func (t *translator) translate() (*Verification, error) {
 		name := sym(p.Name)
 		t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", name, s.smt()))
 		env[p.Name] = val{name, s}
-		v.Params = append(v.Params, Param{Name: p.Name, Sym: name, Sort: s.smt()})
+		v.Params = append(v.Params, Param{Name: p.Name, Sym: name, Sort: s.smt(), Bits: s.bits, Signed: s.signed})
 	}
 
 	// The clauses are read first, in the scope of the parameters alone.

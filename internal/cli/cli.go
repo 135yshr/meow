@@ -132,6 +132,8 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runFmtCommand(args[1:])
 	case "lint":
 		runLintCommand(args[1:])
+	case "verify":
+		runVerifyCommand(args[1:])
 	default:
 		// Treat as "run" if the argument looks like a file
 		if len(args) >= 1 && args[0] != "" && args[0][0] != '-' {
@@ -686,6 +688,7 @@ Commands:
   test [files...]              Run _test.nyan files
   fmt [-w] <files...>          Format .nyan source files
   lint [files/patterns...]     Run static analysis
+  verify [files...]            Prove contracts of pure functions with z3
   version                      Show version info
   help [command]               Show help for a command
 
@@ -775,6 +778,31 @@ Examples:
   meow fmt hello.nyan
   meow fmt -w hello.nyan
   meow fmt examples/fibonacci.nyan`,
+
+		"verify": `Usage: meow verify [-timeout <duration>] [files/patterns...]
+
+Prove that no input breaks a contract. For each pure function that has a
+contract (requires / ensures, written beg / vow in meow), meow asks the z3 solver
+whether some input satisfies every requires and still breaks an ensures. z3 must
+be on the PATH.
+
+Each function is reported as one of:
+  proved: f                           no input breaks its contract
+  counterexample: f (x = -128)        this input does; the exit status is 1
+  unknown: f (reason)                 z3 did not decide in time; the exit status is 1
+  skipped: f (reason)                 outside what can be proved (loops, recursion,
+                                      float, string, litter, basket); no effect on the
+                                      exit status
+
+Integers are bit vectors of their own width, so overflow wraps around as it does
+in the program. A division adds a proof that the divisor is not zero.
+
+Flags:
+  -timeout <duration>    Time given to z3 for each function (default: 10s)
+
+Examples:
+  meow verify abs.nyan
+  meow verify -timeout 30s ./...`,
 
 		"lint": `Usage: meow lint [files/patterns...]
 
