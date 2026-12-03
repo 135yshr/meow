@@ -1,5 +1,5 @@
 // equivalent: examples/error_handling.nyan
-// Demonstrates fail, try, is_error, and the ~> operator
+// Demonstrates fail, try, is_error, and recover
 
 fn divide(a int, b int) int {
   if b == 0 {
@@ -26,16 +26,16 @@ if is_error(ok) {
   print("ok:", ok)
 }
 
-// --- ~> operator: concise error recovery ---
+// --- recover: concise error recovery ---
 
 // fallback to a default value
-let safe = divide(10, 0) ~> 0
+let safe = recover(divide(10, 0), 0)
 print("safe:", safe)
 
 // no error — original result is returned
-let normal = divide(10, 2) ~> 0
+let normal = recover(divide(10, 2), 0)
 print("normal:", normal)
 
 // fallback with a handler function
-let handled = divide(10, 0) ~> fn(err error) { 42 }
+let handled = recover(divide(10, 0), fn(err error) { 42 })
 print("handled:", handled)

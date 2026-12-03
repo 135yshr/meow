@@ -141,7 +141,7 @@ Operators:
   +    -    *    /    %
   =    ==   !=   <    >    <=   >=
   &&   ||   !
-  |>   ~>   .    ..   =>
+  |>   .    ..   =>
 
 Delimiters:
   (    )    {    }    [    ]    ,    :
@@ -151,16 +151,15 @@ Operator precedence, from loosest to tightest:
 
 | Precedence | Operators |
 |------------|-----------|
-| 1 | `~>` |
-| 2 | `\|\|` |
-| 3 | `&&` |
-| 4 | `==` `!=` |
-| 5 | `<` `>` `<=` `>=` |
-| 6 | `\|>` |
-| 7 | `+` `-` |
-| 8 | `*` `/` `%` |
-| 9 | unary `!` `-` |
-| 10 | call `()`, index `[]`, member `.` |
+| 1 | `\|\|` |
+| 2 | `&&` |
+| 3 | `==` `!=` |
+| 4 | `<` `>` `<=` `>=` |
+| 5 | `\|>` |
+| 6 | `+` `-` |
+| 7 | `*` `/` `%` |
+| 8 | unary `!` `-` |
+| 9 | call `()`, index `[]`, member `.` |
 
 ## Types
 
@@ -279,7 +278,7 @@ one outside the type's range, is a Furball:
 print(string(42) + "!")   // 42!
 print(int("42") + 1)      // 43
 print(float(" 3.5 "))     // 3.5
-print(uint8("300") ~> 0)  // 0
+print(recover(uint8("300"), 0)) // 0
 ```
 
 Between numbers, converting an integer to a smaller integer type keeps the
@@ -301,12 +300,12 @@ error, as it is in Go: `uint8(300)` written with the literal itself is refused;
 ### Division by zero
 
 Integer division or remainder by zero does not stop the program. It is a
-Furball, which `~>` catches like any other:
+Furball, which `recover` catches like any other:
 
 ```whisker
 let z uint = 0
-print(1 / z ~> 0)   // 0
-print(1 / z)        // Hiss! Division by zero, nya~
+print(recover(1 / z, 0))  // 0
+print(1 / z)              // Hiss! Division by zero, nya~
 ```
 
 ### Values without an annotation
@@ -401,19 +400,27 @@ above it:
   |> print
 ```
 
-### Catch Expression
+### Recover
 
 ```ebnf
-CatchExpr = Expr "~>" Expr .
+RecoverExpr = "recover" "(" Expr "," Expr ")"
+            | Expr "|>" "recover" "(" Expr ")" .
 ```
 
-When the left side fails, the expression is the right side instead. A function
-on the right receives the error.
+`recover(x, fallback)` is `x`, unless `x` fails; then it is `fallback`. A
+function as the fallback receives the error. `x |> recover(fallback)` is the
+same, written at the end of a pipe.
 
 ```whisker
-risky() ~> 0
-risky() ~> fn(err) { handle(err) }
+recover(risky(), 0)
+recover(risky(), fn(err error) { handle(err) })
+risky() |> parse() |> recover(0)
 ```
+
+`recover` looks like a call but is not one: `x` is watched while it is worked
+out, so a failure anywhere inside it is caught, including one raised in a typed
+function. A program that declares a function or type named `recover`
+anywhere, or binds the name in scope, calls its own instead. Meow writes this `x ~> fallback`; Whisker has no `~>`.
 
 ### Match Expression
 

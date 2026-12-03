@@ -13,9 +13,9 @@ let n = 200
 print(int8(n))
 print(int(3.9))
 
-// Division by zero is a Furball ~> catches
+// Division by zero is a Furball recover catches
 let z uint = 0
-print(1 / z ~> 0)
+print(recover(1 / z, 0))
 
 // The whole range of uint64, typed and not
 let max uint64 = 18446744073709551615

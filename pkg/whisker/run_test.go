@@ -230,7 +230,7 @@ func TestEachInterpreterRunsWithItsOwnWords(t *testing.T) {
 		}
 		return buf.String()
 	}
-	if got := run(dialect.Whisker, "let d = {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }) ~> fn(e error) { e })\n"); !strings.Contains(got, "map requires") {
+	if got := run(dialect.Whisker, "let d = {\"a\": 1}\nprint(recover(map(d[\"a\"], fn(v) { v }), fn(e error) { e }))\n"); !strings.Contains(got, "map requires") {
 		t.Errorf("Whisker printed %q, want it to name map", got)
 	}
 	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> paw(e furball) { e })\n"); !strings.Contains(got, "lick requires") {
@@ -336,6 +336,8 @@ var unpaired = map[string]bool{
 	"runtime_words.wsk": true,
 	// Converts by a type's name, which meow spells to_int and to_string.
 	"conversions.wsk": true,
+	// Writes recover where meow writes ~>, and uses Whisker's conversions.
+	"recover.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {
@@ -364,5 +366,48 @@ func TestWhiskerParserFixes(t *testing.T) {
 	}
 	if name := prog.Stmts[0].(*ast.FetchStmt).Name(); name != "nyan" {
 		t.Errorf("a Go package at example.com/nyan is named %q, want nyan", name)
+	}
+}
+
+// TestRecoverIsWhiskersCatch reads recover(x, fallback) and x |> recover(y) as
+// Meow's x ~> fallback: the same tree, so the same Go and the same output.
+func TestRecoverIsWhiskersCatch(t *testing.T) {
+	for _, src := range []string{"recover(int(\"x\"), 0)\n", "int(\"x\") |> recover(0)\n"} {
+		prog, errs := whisker.Parse(src, "prog.wsk")
+		if len(errs) > 0 {
+			t.Fatalf("%q: %v", src, errs)
+		}
+		stmt, ok := prog.Stmts[0].(*ast.ExprStmt)
+		if !ok {
+			t.Fatalf("%q: got %T", src, prog.Stmts[0])
+		}
+		if _, ok := stmt.Expr.(*ast.CatchExpr); !ok {
+			t.Errorf("%q read as %T, want a catch expression", src, stmt.Expr)
+		}
+	}
+	for src, want := range map[string]string{
+		"print(recover(int(\"x\"), 0))\n":                                                      "0\n",
+		"print(int(\"x\") |> recover(-1))\n":                                                   "-1\n",
+		"print(recover(1 / 0, fn(e error) { \"caught\" }))\n":                                  "caught\n",
+		"fn whole(x float) int { int(x) }\nprint(recover(whole(99999999999999999999.0), 7))\n": "7\n",
+		// A program's own recover is called, not read as Whisker's.
+		"fn recover(a int, b int) int { a + b }\nprint(recover(1, 2))\n": "3\n",
+		// Declared below its use, as a top-level function may be.
+		"print(recover(1, 2))\nfn recover(a int, b int) int { a + b }\n": "3\n",
+		// A nested function its sibling calls before it is declared.
+		"fn run() int {\n  fn call() int { recover(1, 2) }\n  fn recover(a int, b int) int { a + b }\n  return call()\n}\nprint(run())\n": "3\n",
+		// A type's constructor.
+		"type recover struct { a int\n b int }\nlet pair = recover(1, 2)\nprint(pair.b)\n": "2\n",
+	} {
+		if got := interpret(t, dialect.Whisker, src); got != want {
+			t.Errorf("%q printed %q, want %q", src, got, want)
+		}
+	}
+}
+
+func TestWhiskerHasNoCatchArrow(t *testing.T) {
+	_, errs := whisker.Parse("print(int(\"x\") ~> 0)\n", "prog.wsk")
+	if len(errs) == 0 || !strings.Contains(errs[0].Message, "write recover(x, fallback)") {
+		t.Errorf("errors %v, want ~> refused with recover named", errs)
 	}
 }

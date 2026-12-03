@@ -6,8 +6,8 @@ print(int("42") + 1)
 print(float(" 3.5 ") * 2.0)
 print(int(3.9), float(2))
 print(uint8("200"), int8("-128"))
-print(uint8("300") ~> 0)
-print(int("forty") ~> fn(e error) { e })
+print(recover(uint8("300"), 0))
+print(recover(int("forty"), fn(e error) { e }))
 print(map([1, 2, 3], string))
 print(map(["4", "5"], int))
 print(string([1, 2]))
@@ -17,10 +17,10 @@ print(map(to_bytes("AB"), int), map(to_bytes("A"), float))
 // A conversion takes a piped value, and a float out of int's range is refused.
 let big = 300
 print("42" |> int(), 7 |> string(), "2.5" |> float(), big |> uint8())
-print(int(99999999999999999999.0) ~> "too big")
+print(recover(int(99999999999999999999.0), "too big"))
 print(string(to_bytes("cat")))
 // A typed function's float, and a float32, are refused out of range too.
 fn whole(x float) int { int(x) }
-print(whole(3.9), whole(99999999999999999999.0) ~> "too big")
+print(whole(3.9), recover(whole(99999999999999999999.0), "too big"))
 let tiny float32 = 1.5
-print(int(tiny), int(float32(99999999999999999999.0)) ~> "too big")
+print(int(tiny), recover(int(float32(99999999999999999999.0)), "too big"))

@@ -48,6 +48,10 @@ type Parser struct {
 	receiver *receiver
 	// declaredTypes are the names the program declares types under.
 	declaredTypes map[string]bool
+	// ownRecover is set when the program declares a function or type named
+	// recover anywhere. A function is seen by its siblings before it as well
+	// as after, and a type from the whole file, so every recover is a call.
+	ownRecover bool
 }
 
 type receiver struct {
@@ -201,6 +205,7 @@ func (p *Parser) isReceiver(name string) bool {
 
 // Parse parses the token stream into a Program.
 func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
+	p.ownRecover = declaresRecover(p.toks)
 	prog := &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
@@ -818,8 +823,14 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		right := p.parseExpr(prec)
 		switch tok.Type {
 		case token.PIPE:
+			// x |> recover(fallback) is recover(x, fallback).
+			if fallback, ok := p.pipedRecover(right); ok {
+				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback}
+				continue
+			}
 			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
 		case token.TILDEARROW:
+			p.errorf(tok.Pos, "Whisker has no ~>; write recover(x, fallback) or x |> recover(fallback)")
 			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
@@ -1001,11 +1012,46 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				p.advance()
 			}
 			p.expect(token.RPAREN)
+			// recover(x, fallback) is x, or fallback when x fails.
+			if p.isRecover(left) && len(args) == 2 {
+				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1]}
+				continue
+			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
 		default:
 			return left
 		}
 	}
+}
+
+// isRecover reports whether fn names the predeclared recover, which nothing
+// the program bound has taken over. recover is not a function: its value
+// argument has to be watched while it is worked out, which no call can do
+// for a typed function that fails, so it is read as a catch expression.
+func (p *Parser) isRecover(fn ast.Expr) bool {
+	ident, ok := fn.(*ast.Ident)
+	return ok && ident.Name == "recover" && !p.ownRecover && !p.boundFrom("recover", 0)
+}
+
+// declaresRecover reports whether a `fn recover` or `type recover` is in the
+// tokens, at any depth: the word after fn or type.
+func declaresRecover(toks []token.Token) bool {
+	for i, t := range toks {
+		if (t.Type == token.FUNC || t.Type == token.TYPE) && i+1 < len(toks) &&
+			toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
+			return true
+		}
+	}
+	return false
+}
+
+// pipedRecover answers the fallback of `|> recover(fallback)`.
+func (p *Parser) pipedRecover(right ast.Expr) (ast.Expr, bool) {
+	call, ok := right.(*ast.CallExpr)
+	if !ok || !p.isRecover(call.Fn) || len(call.Args) != 1 {
+		return nil, false
+	}
+	return call.Args[0], true
 }
 
 // --- match ---

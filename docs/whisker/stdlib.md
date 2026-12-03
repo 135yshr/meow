@@ -29,7 +29,7 @@ print("Hello", 42, true)   // Hello 42 true
 #### `fail(args...)` — Meow `hiss`
 
 Raise an error with the given message. It fails the expression it is in, which
-`~>` can catch.
+`recover` can catch.
 
 ```whisker
 fn divide(a int, b int) int {
@@ -38,7 +38,7 @@ fn divide(a int, b int) int {
   }
   return a / b
 }
-print(divide(1, 0) ~> -1)   // -1
+print(recover(divide(1, 0), -1))   // -1
 ```
 
 #### `try(fn)` — Meow `gag`
@@ -121,14 +121,14 @@ Every conversion is the target type's name, as
 [the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
 `string(x)`, and the sized types `uint8(x)`, `int64(x)`, `float32(x)`. A
 numeric type reads a string as a number, and text that is not one is an
-error, which `~>` catches.
+error, which `recover` catches.
 
 ```whisker
-print(int("42") + 1)          // 43
-print(int("forty") ~> 0)      // 0
-print(string(7) + " lives")   // 7 lives
+print(int("42") + 1)              // 43
+print(recover(int("forty"), 0))   // 0
+print(string(7) + " lives")       // 7 lives
 let big = 300
-print(uint8(big))             // 44
+print(uint8(big))                 // 44
 ```
 
 ### Tests
@@ -142,7 +142,7 @@ print(uint8(big))             // 44
 
 An assertion that holds answers with `nil`; one that fails answers with an
 error, which fails the enclosing test under `whisker test` and can be caught
-with `~>` anywhere else.
+with `recover` anywhere else.
 
 ```whisker
 fn test_add() {
