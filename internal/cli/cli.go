@@ -202,8 +202,8 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	mutate := false
 	cover := false
 	coverProfile := ""
-	propSeed := ""
-	propCount := ""
+	propSeed, propCount := "", ""
+	seedGiven, countGiven := false, false
 
 	for i := 0; i < len(args); i++ {
 		switch {
@@ -214,14 +214,14 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 			}
 			i++
 			if args[i-1] == "-seed" {
-				propSeed = args[i]
+				propSeed, seedGiven = args[i], true
 			} else {
-				propCount = args[i]
+				propCount, countGiven = args[i], true
 			}
 		case strings.HasPrefix(args[i], "-seed="):
-			propSeed = strings.TrimPrefix(args[i], "-seed=")
+			propSeed, seedGiven = strings.TrimPrefix(args[i], "-seed="), true
 		case strings.HasPrefix(args[i], "-prop-count="):
-			propCount = strings.TrimPrefix(args[i], "-prop-count=")
+			propCount, countGiven = strings.TrimPrefix(args[i], "-prop-count="), true
 		case args[i] == "-fuzz":
 			fuzz = true
 		case args[i] == "-fuzztime":
@@ -253,7 +253,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		c.EnableCoverage(coverProfile)
 	}
 
-	if propCount != "" {
+	if countGiven {
 		n, err := strconv.Atoi(propCount)
 		if err != nil || n < 1 {
 			fmt.Fprintf(os.Stderr, "Hiss! -prop-count must be 1 or more, got %q, nya~\n", propCount)
@@ -261,7 +261,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		}
 		c.SetPropCount(n)
 	}
-	if propSeed != "" {
+	if seedGiven {
 		n, err := strconv.ParseUint(propSeed, 10, 64)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Hiss! -seed must be a non-negative whole number, got %q, nya~\n", propSeed)
@@ -825,7 +825,8 @@ Integers are bit vectors of their own width, so overflow wraps around as it does
 in the program. A division adds a proof that the divisor is not zero.
 
 Flags:
-  -timeout <duration>    Time given to z3 for each function (default: 10s)
+  -timeout <duration>    Time given to z3 for each obligation of a function, so a
+                         function with several can take several times as long (default: 10s)
 
 Examples:
   meow verify abs.nyan

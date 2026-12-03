@@ -140,7 +140,7 @@ pure fn mid(x int) int { low(x) + 1 }
 pure fn low(x int) int { x }
 `, leanexport.Options{})
 	i, j, k := strings.Index(r.Source, "def low"), strings.Index(r.Source, "def mid"), strings.Index(r.Source, "def top")
-	if i >= j || j >= k {
+	if i < 0 || j < 0 || k < 0 || i >= j || j >= k {
 		t.Errorf("a callee is defined before its caller:\n%s", r.Source)
 	}
 }
@@ -171,7 +171,7 @@ pure fn fine(n int) int { n }
 
 func TestLeanReservedWordsAreQuoted(t *testing.T) {
 	r := export(t, "pure fn def(fun int) int { fun + 1 }\n", leanexport.Options{})
-	if !strings.Contains(r.Source, "def «def» (fun : Int64)") && !strings.Contains(r.Source, "def «def» («fun» : Int64) : Int64 := «fun» + 1") {
+	if !strings.Contains(r.Source, "def «def» («fun» : Int64) : Int64 := «fun» + 1") {
 		t.Errorf("reserved names are quoted:\n%s", r.Source)
 	}
 	if !strings.Contains(r.Source, "«fun»") || !strings.Contains(r.Source, "«def»") {

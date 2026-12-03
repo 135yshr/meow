@@ -28,9 +28,11 @@ func TestZ3ReadsEveryGoldenScript(t *testing.T) {
 			for _, script := range strings.Split(strings.TrimSpace(string(data)), "\n\n") {
 				cmd := exec.Command(z3, "-in")
 				cmd.Stdin = strings.NewReader(script)
-				out, _ := cmd.CombinedOutput()
-				if strings.Contains(string(out), "error") {
-					t.Errorf("z3 rejected the script:\n%s\n%s", script, out)
+				out, err := cmd.CombinedOutput()
+				// z3 must finish, and answer with a verdict: a script it cannot
+				// read, or a run cut short, is not an accepted script.
+				if verdict := strings.TrimSpace(string(out)); err != nil || (verdict != "sat" && verdict != "unsat") {
+					t.Errorf("z3 did not accept the script (%v):\n%s\n%s", err, script, out)
 				}
 			}
 		})

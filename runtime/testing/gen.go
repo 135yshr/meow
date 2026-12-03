@@ -14,6 +14,10 @@ const MaxLen = 20
 // edgeSkip is an index past every generator's edge values.
 const edgeSkip = 1000
 
+// edgeListWindow is how many lists, after the empty one and the one-element
+// one, take their elements from the element type's edge values.
+const edgeListWindow = 8
+
 // Gen makes the inputs of one type for a property, and knows how to make a
 // failing one smaller. It uses nothing but the standard library.
 type Gen struct {
@@ -271,7 +275,13 @@ func ListGen(elem Gen) Gen {
 			}
 			items := make([]meowrt.Value, n)
 			for j := range items {
-				items[j] = elem.Generate(r, edgeSkip)
+				// The first lists after the two length edges walk through the
+				// element's edge values, so that a list meets them too.
+				idx := edgeSkip
+				if i >= 2 && i < 2+edgeListWindow {
+					idx = i - 2 + j
+				}
+				items[j] = elem.Generate(r, idx)
 			}
 			return meowrt.NewList(items...)
 		},

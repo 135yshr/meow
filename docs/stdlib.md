@@ -1137,9 +1137,11 @@ A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
 body adds one fixed input to the corpus that `meow test -fuzz` runs the
 function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff`, `purr` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
-are passed to the function's parameters in order, and each must be a literal:
-an int, float, string or bool, optionally with a leading `-` on a number. Any
-other expression, such as `seed(1 + 2)`, is read as `0`. Anywhere else (`meow test` without `-fuzz`,
+are passed to the function's parameters in order. In a `fuzz_` function each
+must be a literal: an int, float, string or bool, optionally with a leading `-`
+on a number; any other expression, such as `seed(1 + 2)`, is read as `0`. In a
+`prop_` function an argument may be any expression (`seed([1, 2, 3])`), worked
+out before the generated inputs are tried. Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
 are still evaluated, and it answers with `catnap`, or with the first unhandled
 Furball among them.
@@ -1157,14 +1159,21 @@ Run with `meow test -fuzz`.
 ### Property tests
 
 ```meow
-meow prop_reverse_twice(xs litter) {
+meow prop_length_is_not_negative(xs litter) {
   seed([1, 2, 3])
   judge(len(xs) >= 0)
 }
+
+meow prop_small(x int) {
+  judge(x < 10)
+}
 ```
+
+Run on a file that holds both, the second fails and the report names the smallest input found:
 
 ```
 $ meow test -seed 42 -prop-count 500 math_test.nyan
+  PASS: prop_length_is_not_negative (500 cases)
   FAIL: prop_small - falsified after 6 cases
     x = 10
     original: x = 98765

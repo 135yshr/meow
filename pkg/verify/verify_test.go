@@ -200,10 +200,18 @@ func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	divisors := 0
 	for _, o := range v.Obligations {
-		if o.Kind == "divisor" && !strings.Contains(o.Script, "(not (= b (_ bv0 64)))") {
+		if o.Kind != "divisor" {
+			continue
+		}
+		divisors++
+		if !strings.Contains(o.Script, "(not (= b (_ bv0 64)))") {
 			t.Errorf("the divisor obligation should carry the guard b != 0:\n%s", o.Script)
 		}
+	}
+	if divisors != 1 {
+		t.Errorf("want exactly one divisor obligation, got %d", divisors)
 	}
 }
 

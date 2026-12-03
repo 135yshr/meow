@@ -142,7 +142,9 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 	for i := 0; i < count; i++ {
 		args := make([]meowrt.Value, len(gens))
 		for j, g := range gens {
-			args[j] = g.Generate(r, i)
+			// Each argument starts at its own edge, so the edge phase pairs
+			// different edge values rather than the same one with itself.
+			args[j] = g.Generate(r, i+j)
 		}
 		if f := prop(args); f != nil {
 			return fail(args, f, i+1, false)
@@ -159,7 +161,7 @@ func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) 
 	for valid < count && attempts < count*attemptsPerCase {
 		args := make([]meowrt.Value, len(gens))
 		for j, g := range gens {
-			args[j] = g.Generate(r, attempts)
+			args[j] = g.Generate(r, attempts+j)
 		}
 		attempts++
 		f := callProp(fn, args)

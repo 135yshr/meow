@@ -127,6 +127,9 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use int, float, string or bool), nya~", ff.name, p.Name)
 		}
+		if hasContract(ff.fn) {
+			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", ff.name)
+		}
 		for i, seed := range ff.seeds {
 			if len(seed) != len(ff.params) {
 				return "", "", nil, fmt.Errorf("fuzz function %s: seed %d has %d values but function takes %d parameters", ff.name, i+1, len(seed), len(ff.params))

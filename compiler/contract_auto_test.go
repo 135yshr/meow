@@ -28,7 +28,7 @@ func runWithCompanion(t *testing.T, source, test string, env ...string) (output 
 		t.Fatalf("build failed: %v", err)
 	}
 	cmd := exec.Command(bin)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(isolatedEnv(), env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()

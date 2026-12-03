@@ -37,7 +37,9 @@ func TestContractExamplesRun(t *testing.T) {
 			if err := c.Build(filepath.Join(ex.dir, "contract"+ex.ext), bin); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
-			out, err := exec.Command(bin).CombinedOutput()
+			cmd := exec.Command(bin)
+			cmd.Env = isolatedEnv()
+			out, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("run failed: %v\n%s", err, out)
 			}
@@ -58,7 +60,9 @@ func TestContractExampleTestsPass(t *testing.T) {
 			if err := c.BuildTest(filepath.Join(ex.dir, "contract_test"+ex.ext), bin); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
-			out, err := exec.Command(bin).CombinedOutput()
+			cmd := exec.Command(bin)
+			cmd.Env = isolatedEnv()
+			out, err := cmd.CombinedOutput()
 			got := string(out)
 			if err != nil {
 				t.Fatalf("tests failed: %v\n%s", err, got)

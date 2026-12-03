@@ -26,7 +26,9 @@ func TestPropExamplesPass(t *testing.T) {
 			if err := c.BuildTest(tc.file, bin); err != nil {
 				t.Fatalf("build failed: %v", err)
 			}
-			out, err := exec.Command(bin).CombinedOutput()
+			cmd := exec.Command(bin)
+			cmd.Env = isolatedEnv()
+			out, err := cmd.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "All 4 tests passed") {
 				t.Errorf("example should pass: %v\n%s", err, out)
 			}

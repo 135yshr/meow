@@ -47,7 +47,7 @@ func runProps(t *testing.T, src string, env ...string) (out string, failed bool)
 		t.Fatalf("build failed: %v", err)
 	}
 	cmd := exec.Command(bin)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(isolatedEnv(), env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()

@@ -48,6 +48,12 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 	if len(fn.Params) == 0 {
 		return fmt.Errorf("Hiss! property function %s takes no parameters, so there is nothing to generate, nya~", fn.Name)
 	}
+	// A property is run on inputs the generator makes, whatever they are; a
+	// precondition would turn some of them into failures and a postcondition
+	// would be checked by nothing. Say so, rather than ignore the clauses.
+	if hasContract(fn) {
+		return fmt.Errorf("Hiss! property function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", fn.Name)
+	}
 	pf := propFunc{name: fn.Name}
 	for _, p := range fn.Params {
 		tn, why := propTypeName(p)
@@ -59,7 +65,7 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 	}
 	for i, seed := range extractSeeds(fn) {
 		if len(seed) != len(fn.Params) {
-			return fmt.Errorf("fuzz function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
+			return fmt.Errorf("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
 		}
 		vals := make([]string, len(seed))
 		for j, e := range seed {

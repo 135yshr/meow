@@ -6,7 +6,7 @@ def classify (x : Int64) : Int64 :=
   if x < 0 then
     (-1)
   else
-    let y := x * 2
+    let y : Int64 := x * 2
     if y > 100 then
       2
     else

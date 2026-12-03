@@ -552,6 +552,27 @@ func isClauseWord(t token.Token) bool {
 	return false
 }
 
+// startsAClause reports whether the clause word at toks[k] opens a clause, and
+// is not a name inside the expression of the one before it. What comes before a
+// clause is the end of a type or of an expression; before a name in an
+// expression it is an operator, a comma, an opening bracket, or another clause
+// word that is still waiting for its expression.
+func startsAClause(toks []token.Token, k int) bool {
+	for i := k - 1; i >= 0; i-- {
+		switch toks[i].Type {
+		case token.NEWLINE, token.COMMENT:
+			continue
+		case token.COMMA, token.LPAREN, token.LBRACKET, token.NOT, token.DOT, token.COLON:
+			return false
+		}
+		if isBinaryOp(toks[i].Type) || isClauseWord(toks[i]) {
+			return false
+		}
+		return true
+	}
+	return true
+}
+
 // contractLayout finds, in each function or method signature that has contract
 // clauses, the clause keywords and the brace that opens the body. The header
 // runs from `fn`/`meow` and the name to the first brace outside parentheses.
@@ -574,7 +595,14 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 		if toks[j].Type == token.LPAREN && !opensAReceiver(toks, j, token.FUNC) {
 			continue
 		}
-		depth := 0
+		// Clauses can start only once the parameters are closed: before that a
+		// word like requires is the function's name or a parameter's. A method
+		// has the receiver's parentheses first.
+		groups := 1
+		if toks[j].Type == token.LPAREN {
+			groups = 2
+		}
+		depth, closed := 0, 0
 		var found []int
 		brace := -1
 		for k := j; k < len(toks) && brace < 0; k++ {
@@ -583,6 +611,9 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 				depth++
 			case token.RPAREN, token.RBRACKET:
 				depth--
+				if depth == 0 && toks[k].Type == token.RPAREN {
+					closed++
+				}
 			case token.LBRACE:
 				if depth == 0 {
 					brace = k
@@ -590,7 +621,7 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 			case token.RBRACE, token.EOF:
 				k = len(toks) // no body: not a header after all
 			default:
-				if depth == 0 && isClauseWord(toks[k]) {
+				if depth == 0 && closed >= groups && isClauseWord(toks[k]) && startsAClause(toks, k) {
 					found = append(found, k)
 				}
 			}
