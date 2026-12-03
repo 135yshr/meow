@@ -161,13 +161,13 @@ type translator struct {
 	used map[string]bool
 	// active holds the callees whose contracts are being read, to refuse a
 	// contract that comes back to itself.
-	active      map[string]bool
-	assume      int    // how many requires clauses may be assumed: all but -1 means that many
-	pc          string // the path condition at the point being translated
-	inContract  bool   // a callee's clause is being translated: it adds no obligations
-	names       map[string]int
-	retSort     sort
-	calls       []string
+	active     map[string]bool
+	assume     int    // how many requires clauses may be assumed: all but -1 means that many
+	pc         string // the path condition at the point being translated
+	inContract bool   // a callee's clause is being translated: it adds no obligations
+	names      map[string]int
+	retSort    sort
+	calls      []string
 }
 
 // Translate writes the verification conditions of fn, a function of prog that
