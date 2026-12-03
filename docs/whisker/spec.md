@@ -419,8 +419,8 @@ risky() |> parse() |> recover(0)
 
 `recover` looks like a call but is not one: `x` is watched while it is worked
 out, so a failure anywhere inside it is caught, including one raised in a typed
-function. A program that binds the name `recover` itself calls its own
-function instead. Meow writes this `x ~> fallback`; Whisker has no `~>`.
+function. A program that declares a function or type named `recover`
+anywhere, or binds the name in scope, calls its own instead. Meow writes this `x ~> fallback`; Whisker has no `~>`.
 
 ### Match Expression
 

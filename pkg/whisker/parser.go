@@ -49,8 +49,8 @@ type Parser struct {
 	// declaredTypes are the names the program declares types under.
 	declaredTypes map[string]bool
 	// ownRecover is set when the program declares a function or type named
-	// recover at the top level. Such a declaration is seen from anywhere in
-	// the file, before it as well as after, so every recover call is a call.
+	// recover anywhere. A function is seen by its siblings before it as well
+	// as after, and a type from the whole file, so every recover is a call.
 	ownRecover bool
 }
 
@@ -1033,20 +1033,13 @@ func (p *Parser) isRecover(fn ast.Expr) bool {
 	return ok && ident.Name == "recover" && !p.ownRecover && !p.boundFrom("recover", 0)
 }
 
-// declaresRecover reports whether a top-level `fn recover` or `type recover`
-// is in the tokens: outside every brace, the word after fn or type.
+// declaresRecover reports whether a `fn recover` or `type recover` is in the
+// tokens, at any depth: the word after fn or type.
 func declaresRecover(toks []token.Token) bool {
-	depth := 0
 	for i, t := range toks {
-		switch t.Type {
-		case token.LBRACE:
-			depth++
-		case token.RBRACE:
-			depth--
-		case token.FUNC, token.TYPE:
-			if depth == 0 && i+1 < len(toks) && toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
-				return true
-			}
+		if (t.Type == token.FUNC || t.Type == token.TYPE) && i+1 < len(toks) &&
+			toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
+			return true
 		}
 	}
 	return false

@@ -394,6 +394,10 @@ func TestRecoverIsWhiskersCatch(t *testing.T) {
 		"fn recover(a int, b int) int { a + b }\nprint(recover(1, 2))\n": "3\n",
 		// Declared below its use, as a top-level function may be.
 		"print(recover(1, 2))\nfn recover(a int, b int) int { a + b }\n": "3\n",
+		// A nested function its sibling calls before it is declared.
+		"fn run() int {\n  fn call() int { recover(1, 2) }\n  fn recover(a int, b int) int { a + b }\n  return call()\n}\nprint(run())\n": "3\n",
+		// A type's constructor.
+		"type recover struct { a int\n b int }\nlet pair = recover(1, 2)\nprint(pair.b)\n": "2\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
