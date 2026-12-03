@@ -1081,6 +1081,11 @@ func (g *Generator) getExprType(expr ast.Expr) types.Type {
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
+	if _, ok := expr.(*ast.ResultExpr); ok {
+		if _, native := g.nativeVars[resultVar]; native {
+			return resultVar
+		}
+	}
 	t := g.getExprType(expr)
 	// Handle match expressions specially: they always produce meow.Value
 	// but may contain typed variables that need boxing.
@@ -1994,6 +1999,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genMatch(e)
 	case *ast.SelfExpr:
 		return "self"
+	case *ast.ResultExpr:
+		return g.resultRef()
 	case *ast.MemberExpr:
 		// Check if this is a self.field access in a learn method
 		if _, isSelf := e.Object.(*ast.SelfExpr); isSelf {

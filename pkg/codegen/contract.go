@@ -20,6 +20,20 @@ import (
 // return one, it is a panic that carries the same message, the way `hiss` is
 // there, and `gag` turns it back at the boundary.
 
+// resultVar is the Go variable that holds the value a function is about to
+// return while its postconditions are checked. It is not a name a program can
+// write, so nothing the program binds can be mistaken for it, or hide it.
+const resultVar = "__result"
+
+// resultRef is how a postcondition refers to that value: boxed, whether the
+// variable holds a native Go value or a meow.Value.
+func (g *Generator) resultRef() string {
+	if t, ok := g.nativeVars[resultVar]; ok {
+		return g.boxNative(resultVar, t)
+	}
+	return resultVar
+}
+
 // hasContract reports whether fn has any contract clause.
 func hasContract(fn *ast.FuncStmt) bool {
 	return len(fn.Requires) > 0 || len(fn.Ensures) > 0
@@ -50,18 +64,21 @@ func (g *Generator) genContractedFunc(fn *ast.FuncStmt) string {
 			params[i] = args[i] + " " + goTypeString(ft.Params[i])
 			g.bindNativeVar(p.Name, ft.Params[i])
 		}
-		g.bindNativeVar("result", ft.Return)
 		fmt.Fprintf(&b, "func %s(%s) %s {\n", name, strings.Join(params, ", "), goTypeString(ft.Return))
 		for _, e := range fn.Requires {
 			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.RequiresViolated(%q, %q).String())\n\t}\n",
 				g.typedCondition(e), fn.Name, ast.ExprString(e))
 		}
-		fmt.Fprintf(&b, "\tresult := %s(%s)\n\t_ = result\n", bodyName, strings.Join(args, ", "))
+		// The returned value is held under a name no program can write, so that
+		// a parameter or a binding the program calls result is left alone, and
+		// it is known only once the preconditions have been written.
+		g.bindNativeVar(resultVar, ft.Return)
+		fmt.Fprintf(&b, "\t%s := %s(%s)\n\t_ = %s\n", resultVar, bodyName, strings.Join(args, ", "), resultVar)
 		for _, e := range fn.Ensures {
 			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.EnsuresViolated(%q, %q, %s).String())\n\t}\n",
-				g.typedCondition(e), fn.Name, ast.ExprString(e), g.boxNative("result", ft.Return))
+				g.typedCondition(e), fn.Name, ast.ExprString(e), g.boxNative(resultVar, ft.Return))
 		}
-		b.WriteString("\treturn result\n}")
+		fmt.Fprintf(&b, "\treturn %s\n}", resultVar)
 		return b.String() + "\n\n" + impl
 	}
 
@@ -69,13 +86,13 @@ func (g *Generator) genContractedFunc(fn *ast.FuncStmt) string {
 	for _, p := range fn.Params {
 		names = append(names, p.Name)
 	}
-	names = append(names, "result")
 	defer g.enterBoxedScope(names...)()
 	fmt.Fprintf(&b, "func %s(%s) meow.Value {\n", name, strings.Join(params, ", "))
 	b.WriteString(g.boxedRequires(fn))
-	fmt.Fprintf(&b, "\tresult := %s(%s)\n", bodyName, strings.Join(args, ", "))
+	g.bindNativeVar(resultVar, nil)
+	fmt.Fprintf(&b, "\t%s := %s(%s)\n", resultVar, bodyName, strings.Join(args, ", "))
 	b.WriteString(g.boxedEnsures(fn))
-	b.WriteString("\treturn result\n}")
+	fmt.Fprintf(&b, "\treturn %s\n}", resultVar)
 	return b.String() + "\n\n" + impl
 }
 
@@ -105,15 +122,15 @@ func (g *Generator) boxedRequires(fn *ast.FuncStmt) string {
 // what the body returned. A Furball the body returned is passed on as it is.
 func (g *Generator) boxedEnsures(fn *ast.FuncStmt) string {
 	var b strings.Builder
-	b.WriteString("\t_ = result\n")
+	fmt.Fprintf(&b, "\t_ = %s\n", resultVar)
 	if len(fn.Ensures) == 0 {
 		return b.String()
 	}
-	b.WriteString("\tif __f, __ok := meow.AsFurball(result); __ok {\n\t\treturn __f\n\t}\n")
+	fmt.Fprintf(&b, "\tif __f, __ok := meow.AsFurball(%s); __ok {\n\t\treturn __f\n\t}\n", resultVar)
 	for _, e := range fn.Ensures {
 		fmt.Fprintf(&b, "\t{\n\t\t__c := %s\n", g.genExpr(e))
 		b.WriteString("\t\tif __f, __ok := meow.AsFurball(__c); __ok {\n\t\t\treturn __f\n\t\t}\n")
-		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\treturn meow.EnsuresViolated(%q, %q, result)\n\t\t}\n\t}\n", fn.Name, ast.ExprString(e))
+		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\treturn meow.EnsuresViolated(%q, %q, %s)\n\t\t}\n\t}\n", fn.Name, ast.ExprString(e), resultVar)
 	}
 	return b.String()
 }
@@ -125,13 +142,13 @@ func (g *Generator) wrapBoxedBody(fn *ast.FuncStmt, body string) string {
 	if !hasContract(fn) {
 		return body
 	}
-	g.bindNativeVar("result", nil)
 	var b strings.Builder
 	b.WriteString(g.boxedRequires(fn))
-	b.WriteString("\tresult := func() meow.Value {\n")
+	g.bindNativeVar(resultVar, nil)
+	fmt.Fprintf(&b, "\t%s := func() meow.Value {\n", resultVar)
 	b.WriteString(body)
 	b.WriteString("\t}()\n")
 	b.WriteString(g.boxedEnsures(fn))
-	b.WriteString("\treturn result\n")
+	fmt.Fprintf(&b, "\treturn %s\n", resultVar)
 	return b.String()
 }

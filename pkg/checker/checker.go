@@ -996,6 +996,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			pt := c.resolveTypeExpr(p.TypeAnn)
 			c.define(p.Name, pt)
 		}
+		c.checkContracts(m)
 		for _, stmt := range m.Body {
 			c.checkStmt(stmt)
 		}
@@ -1143,9 +1144,7 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 	c.contractResult = "void"
 	if fn.ReturnType != nil {
 		c.contractResult = ""
-		if _, isParam := paramNamed(fn.Params, "result"); !isParam {
-			c.define("result", c.currentReturnType)
-		}
+		c.define("__result", c.currentReturnType)
 	}
 	for _, e := range fn.Ensures {
 		c.checkContractExpr(fn, e, "vow")
@@ -1262,7 +1261,7 @@ func (c *Checker) checkPurityStmt(fnName string, stmt ast.Stmt) {
 
 func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 	switch e := expr.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.SelfExpr:
+	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.SelfExpr, *ast.ResultExpr:
 		// leaves: nothing to walk
 	case *ast.Ident:
 		// Step 2: a bare reference to a non-pure user function (passing it as a
@@ -1725,6 +1724,14 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			}
 			c.addError(e.Token.Pos, "%s has no field or method %s", kt.Name, e.Member)
 		}
+		return types.AnyType{}
+	case *ast.ResultExpr:
+		// The returned value is bound under a name no program can write, so a
+		// binding of the program's own called result is never taken for it.
+		if c.bound("__result") {
+			return c.lookup("__result")
+		}
+		c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
 		return types.AnyType{}
 	case *ast.SelfExpr:
 		for i := len(c.scopes) - 1; i >= 0; i-- {

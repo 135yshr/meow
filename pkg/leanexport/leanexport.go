@@ -421,14 +421,16 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 		return strconv.Quote(e.Value), "String", nil
 	case *ast.BoolLit:
 		return strconv.FormatBool(e.Value), "Bool", nil
-	case *ast.Ident:
-		if e.Name == "result" && t.result != "" {
-			rt, _ := leanType(t.e.info.FuncTypes[t.fn.Name].Return)
-			if parent > precApp && strings.Contains(t.result, " ") {
-				return "(" + t.result + ")", rt, nil
-			}
-			return t.result, rt, nil
+	case *ast.ResultExpr:
+		if t.result == "" {
+			return "", "", unsup("the returned value is used where there is none")
 		}
+		rt, _ := leanType(t.e.info.FuncTypes[t.fn.Name].Return)
+		if parent > precApp && strings.Contains(t.result, " ") {
+			return "(" + t.result + ")", rt, nil
+		}
+		return t.result, rt, nil
+	case *ast.Ident:
 		if vt, ok := t.vars[e.Name]; ok {
 			return name(e.Name), vt, nil
 		}

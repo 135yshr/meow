@@ -67,6 +67,8 @@ func exprString(e Expr, parent int) string {
 		return "nil"
 	case *Ident:
 		return e.Name
+	case *ResultExpr:
+		return "result"
 	case *SelfExpr:
 		return "self"
 	case *UnaryExpr:

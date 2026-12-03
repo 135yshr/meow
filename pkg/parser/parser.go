@@ -762,7 +762,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 		if !p.inEnsures {
 			p.errs = append(p.errs, newError(tok.Pos, "%s, the returned value, can only be used in a %s clause", tokenName(tok.Type), tokenName(token.ENSURES)))
 		}
-		return &ast.Ident{Token: tok, Name: "result"}
+		return &ast.ResultExpr{Token: tok}
 	case token.PRINT:
 		return p.parseKeywordName("nya")
 	case token.FAIL, token.MAP, token.FILTER, token.REDUCE:

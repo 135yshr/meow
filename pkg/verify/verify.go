@@ -112,6 +112,10 @@ type val struct {
 	sort sort
 }
 
+// resultKey is where a scope keeps the returned value, under a name no program
+// can write, so a binding the program calls result is never taken for it.
+const resultKey = "__result"
+
 type scope map[string]val
 
 func (s scope) with(name string, v val) scope {
@@ -263,7 +267,7 @@ func (t *translator) translate() (*Verification, error) {
 	}
 	t.defs = append(t.defs, fmt.Sprintf("(define-fun result () %s %s)", ret.smt(), body.term))
 
-	envR := env.with("result", val{"result", ret})
+	envR := env.with(resultKey, val{"result", ret})
 	type clause struct {
 		desc string
 		term string
@@ -430,6 +434,12 @@ func (t *translator) expr(e ast.Expr, env scope, hint *sort) (val, error) {
 		return val{bvLit(e.Value, s), s}, nil
 	case *ast.BoolLit:
 		return val{fmt.Sprintf("%t", e.Value), boolSort}, nil
+	case *ast.ResultExpr:
+		v, ok := env[resultKey]
+		if !ok {
+			return val{}, unsup("the returned value is used where there is none")
+		}
+		return v, nil
 	case *ast.Ident:
 		v, ok := env[e.Name]
 		if !ok {
@@ -646,7 +656,7 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 	}
 	retName := t.fresh(callee.Name + "_result")
 	t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", retName, ret.smt()))
-	cenv = cenv.with("result", val{retName, ret})
+	cenv = cenv.with(resultKey, val{retName, ret})
 	for _, en := range callee.Ensures {
 		ev, err := t.expr(en, cenv, &boolSort)
 		if err != nil {

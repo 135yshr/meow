@@ -764,6 +764,19 @@ func (n *SelfExpr) Pos() token.Position { return n.Token.Pos }
 func (n *SelfExpr) nodeTag()            {}
 func (n *SelfExpr) exprTag()            {}
 
+// ResultExpr is the value a function returns, written in one of its ensures
+// clauses (meow: prey, whisker: result). It is a node of its own, and not an
+// Ident named result, so that a binding the program calls result is never
+// mistaken for it.
+type ResultExpr struct {
+	// Token is the prey or result token.
+	Token token.Token
+}
+
+func (n *ResultExpr) Pos() token.Position { return n.Token.Pos }
+func (n *ResultExpr) nodeTag()            {}
+func (n *ResultExpr) exprTag()            {}
+
 // ExprStmt represents an expression used as a statement.
 type ExprStmt struct {
 	// Token is the first token of the expression.

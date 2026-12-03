@@ -479,6 +479,11 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	return result
 }
 
+// resultName is the name the returned value is bound under while a function's
+// ensures clauses are checked. No program can write it, so a binding the program
+// calls result is never taken for the value.
+const resultName = "__result"
+
 // checkRequires holds a call's arguments, bound in env, to the function's
 // preconditions. It answers the Furball for the first that fails, or for one
 // that is itself a failure, and nil when all hold.
@@ -506,7 +511,7 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 			env.Define(p.Name, interp.sizedParam(fn, i, args[i]))
 		}
 	}
-	env.Define("result", result)
+	env.Define(resultName, result)
 	for _, e := range fn.Ensures {
 		if f := interp.contractFailure(e, env, func() *meowrt.Furball {
 			return meowrt.EnsuresViolated(fn.Name, ast.ExprString(e), result)
@@ -639,7 +644,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 					env.Define(p.Name, args[j+1])
 				}
 			}
-			env.Define("result", result)
+			env.Define(resultName, result)
 			for _, e := range method.Ensures {
 				if f := interp.contractFailure(e, env, func() *meowrt.Furball {
 					return meowrt.EnsuresViolated(method.Name, ast.ExprString(e), result)
@@ -699,6 +704,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return env.Get(e.Name)
 	case *ast.SelfExpr:
 		return env.Get("self")
+	case *ast.ResultExpr:
+		return env.Get(resultName)
 	case *ast.UnaryExpr:
 		return interp.evalUnary(e, env)
 	case *ast.BinaryExpr:

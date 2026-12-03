@@ -52,6 +52,9 @@ type Parser struct {
 	// recover anywhere. A function is seen by its siblings before it as well
 	// as after, and a type from the whole file, so every recover is a call.
 	ownRecover bool
+	// inEnsures is set while an ensures clause is read: `result` there is the
+	// value the function returns, and a name like any other everywhere else.
+	inEnsures bool
 }
 
 type receiver struct {
@@ -333,12 +336,14 @@ func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
 	p.skipNewlines()
 	for p.isContractWord() {
 		kw := p.advance()
-		if p.curIs(token.NEWLINE, token.LBRACE, token.EOF) || p.isContractWord() {
+		if p.curIs(token.NEWLINE, token.LBRACE, token.EOF) {
 			p.errorf(kw.Pos, "expected an expression after %s", kw.Literal)
 			p.skipNewlines()
 			continue
 		}
+		p.inEnsures = kw.Literal == "ensures"
 		expr := p.parseExpr(precNone)
+		p.inEnsures = false
 		if kw.Literal == "requires" {
 			requires = append(requires, expr)
 		} else {
@@ -930,6 +935,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 // being read, or an identifier.
 func (p *Parser) parseName() ast.Expr {
 	tok := p.advance()
+	if p.inEnsures && tok.Literal == "result" {
+		return &ast.ResultExpr{Token: tok}
+	}
 	// The receiver is a name the method bound, so it comes before the
 	// predeclared constants: a receiver called true is the receiver.
 	if p.isReceiver(tok.Literal) {
