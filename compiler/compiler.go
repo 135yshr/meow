@@ -289,7 +289,10 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 
 	// Second pass: normal lex + parse.
 	prog := &ast.Program{}
-	for _, f := range files {
+	// The functions of the source under test: their contracts are tried on
+	// generated inputs, with no property written for them.
+	var contractTargets []string
+	for i, f := range files {
 		part, err := c.parse(f.text, f.name)
 		if err != nil {
 			return "", err
@@ -297,6 +300,13 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 		stmts := part.Stmts
 		if len(prog.Stmts) > 0 {
 			stmts = dropRepeatedTypeDecls(prog.Stmts, stmts)
+		}
+		if companion != nil && i == 0 {
+			for _, st := range stmts {
+				if fn, ok := st.(*ast.FuncStmt); ok {
+					contractTargets = append(contractTargets, fn.Name)
+				}
+			}
 		}
 		prog.Stmts = append(prog.Stmts, stmts...)
 	}
@@ -320,6 +330,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	c.logger.Debug("generating test Go code", "file", filename)
 	gen := codegen.NewTest()
 	gen.SetTypeInfo(typeInfo)
+	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
 	}

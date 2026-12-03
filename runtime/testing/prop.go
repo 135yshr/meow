@@ -2,6 +2,7 @@ package meowtest
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"strconv"
 	"strings"
@@ -56,10 +57,42 @@ func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn 
 		exitFn(2)
 		return meowrt.NewNil()
 	}
-	return runProp(name, names, typeNames, examples, fn, seed, count)
+	return runProp(name, names, typeNames, examples, fn, seed, count, "")
 }
 
-func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value, seed uint64, count int) meowrt.Value {
+// ContractProp tries the contract of a function the test file did not write a
+// property for. It runs the function on generated inputs; an input that does
+// not satisfy a requires clause is thrown away and not counted, and a result
+// that breaks an ensures clause, or any other failure, falsifies the contract.
+// When nearly every input is thrown away the contract was not really tried, and
+// the function is skipped rather than passed or failed.
+//
+// fnName is the function's own name; the check reports as "contract of fnName".
+func ContractProp(fnName string, names, typeNames []string, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
+	seed, count, err := PropConfig()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		exitFn(2)
+		return meowrt.NewNil()
+	}
+	return runProp("contract of "+fnName, names, typeNames, nil, fn, seed, count, fnName)
+}
+
+// A contract run is skipped when discardNum/discardDen of the inputs tried did
+// not satisfy a requires clause; it tries at most attemptsPerCase inputs for
+// each case it wants.
+const (
+	discardNum, discardDen = 9, 10
+	attemptsPerCase        = 10
+)
+
+// isPrecondition reports whether a failure is the named function refusing its
+// input at a requires clause, as opposed to anything breaking inside it.
+func isPrecondition(fnName string, f *Failure) bool {
+	return f != nil && strings.Contains(f.Msg, "Hiss! "+fnName+": requires ")
+}
+
+func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value, seed uint64, count int, contractOf string) meowrt.Value {
 	gens := make([]Gen, len(typeNames))
 	for i, tn := range typeNames {
 		g, ok := GenFor(tn)
@@ -68,7 +101,15 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 		gens[i] = g
 	}
-	prop := func(args []meowrt.Value) *Failure { return callProp(fn, args) }
+	prop := func(args []meowrt.Value) *Failure {
+		f := callProp(fn, args)
+		if contractOf != "" && isPrecondition(contractOf, f) {
+			// An input the function refuses is no counter-example. Treated as a
+			// pass, shrinking will not be led onto one either.
+			return nil
+		}
+		return f
+	}
 
 	fail := func(args []meowrt.Value, f *Failure, cases int, example bool) meowrt.Value {
 		small, sf, _ := Shrink(prop, gens, args, f)
@@ -95,6 +136,9 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 	}
 	r := NewRand(seed)
+	if contractOf != "" {
+		return runContract(name, contractOf, gens, fn, r, count, fail)
+	}
 	for i := 0; i < count; i++ {
 		args := make([]meowrt.Value, len(gens))
 		for j, g := range gens {
@@ -105,6 +149,32 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 	}
 	return recordProp(name, true, fmt.Sprintf("(%d cases)", count))
+}
+
+// runContract draws inputs until count of them satisfy the function's
+// requires clauses. An input that does not is dropped without being counted.
+func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) meowrt.Value, r *rand.Rand, count int,
+	fail func([]meowrt.Value, *Failure, int, bool) meowrt.Value) meowrt.Value {
+	valid, attempts := 0, 0
+	for valid < count && attempts < count*attemptsPerCase {
+		args := make([]meowrt.Value, len(gens))
+		for j, g := range gens {
+			args[j] = g.Generate(r, attempts)
+		}
+		attempts++
+		f := callProp(fn, args)
+		if isPrecondition(fnName, f) {
+			continue
+		}
+		valid++
+		if f != nil {
+			return fail(args, f, valid, false)
+		}
+	}
+	if valid < count && (attempts-valid)*discardDen >= attempts*discardNum {
+		return recordSkip(name, fmt.Sprintf("too few valid inputs: only %d of %d generated satisfied requires, so the contract was not tried, nya~", valid, attempts))
+	}
+	return recordProp(name, true, fmt.Sprintf("(%d cases)", valid))
 }
 
 // callProp runs the property once. A Furball it returns, unless it handled
@@ -139,6 +209,14 @@ func formatValue(v meowrt.Value) string {
 		return strconv.Quote(s.Val)
 	}
 	return v.String()
+}
+
+// recordSkip prints the line for a check that could not be run, and records it
+// as neither passed nor failed.
+func recordSkip(name, detail string) meowrt.Value {
+	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, detail)
+	results = append(results, testResult{name: name, skipped: true, msg: detail})
+	return meowrt.NewNil()
 }
 
 // recordProp prints the line for a prop_ function and records its result for

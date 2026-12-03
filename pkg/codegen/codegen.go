@@ -22,6 +22,10 @@ type Generator struct {
 	testMode          bool
 	testFuncs         []string   // names of test_ prefixed functions
 	propFuncs         []propFunc // prop_ prefixed functions, with their examples
+	// contractTargets are the functions whose contracts are tried on generated
+	// inputs, and contractProps those of them that can be.
+	contractTargets map[string]bool
+	contractProps   []contractProp
 	catwalkFuncs      []string   // names of catwalk_ prefixed functions
 	catwalkOutput     CatwalkOutput
 	mutations         map[ast.Expr][]mutation.MutationEntry
@@ -399,6 +403,7 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 				continue
 			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
+			g.addContractProp(fn)
 			if strings.HasPrefix(fn.Name, "test_") {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
@@ -506,6 +511,9 @@ func (g *Generator) emitTest() string {
 	}
 	for _, pf := range g.propFuncs {
 		b.WriteString(g.emitPropCall(pf))
+	}
+	for _, cp := range g.contractProps {
+		b.WriteString(g.emitContractCall(cp))
 	}
 	for _, name := range g.catwalkFuncs {
 		expected := ""
