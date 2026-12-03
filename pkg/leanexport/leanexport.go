@@ -127,9 +127,27 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 		if len(g) > 1 {
 			b.WriteString("end\n")
 		}
-		if opts.Theorems {
-			for _, f := range g {
-				b.WriteString(e.theorems(f, bodies[f.Name]))
+	}
+	// The theorems come after every definition, so that a function a contract
+	// calls is defined before the statement that uses it.
+	if opts.Theorems {
+		var thms []string
+		for _, f := range order {
+			if _, ok := bodies[f.Name]; !ok {
+				continue
+			}
+			ts, why := e.theorems(f, bodies)
+			if why != "" {
+				res.Skipped = append(res.Skipped, Skipped{f.Name + "'s contract", why})
+				continue
+			}
+			thms = append(thms, ts...)
+		}
+		if len(thms) > 0 {
+			b.WriteString("\n-- Each theorem states a contract: the requires clauses are its hypotheses and the\n")
+			b.WriteString("-- ensures clause its conclusion. Replace each `sorry` with a proof.\n")
+			for _, th := range thms {
+				b.WriteString("\n" + th)
 			}
 		}
 	}
@@ -245,6 +263,9 @@ type fnTranslator struct {
 	ret  string
 	b    *body
 	vars map[string]string // a name in scope → its Lean type
+	// result, when set, is what the name `result` stands for: the application
+	// of the function to its parameters, inside an ensures clause.
+	result string
 }
 
 type unsupported struct{ reason string }
@@ -401,6 +422,13 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (string, string, *unsupporte
 	case *ast.BoolLit:
 		return strconv.FormatBool(e.Value), "Bool", nil
 	case *ast.Ident:
+		if e.Name == "result" && t.result != "" {
+			rt, _ := leanType(t.e.info.FuncTypes[t.fn.Name].Return)
+			if parent > precApp && strings.Contains(t.result, " ") {
+				return "(" + t.result + ")", rt, nil
+			}
+			return t.result, rt, nil
+		}
 		if vt, ok := t.vars[e.Name]; ok {
 			return name(e.Name), vt, nil
 		}
@@ -608,9 +636,56 @@ func (e *exporter) def(fn *ast.FuncStmt, b *body) string {
 	return head.String() + "\n" + indent(b.term) + "\n"
 }
 
-// theorems is written by the theorem exporter; without the option it is empty.
-func (e *exporter) theorems(fn *ast.FuncStmt, b *body) string {
-	return ""
+// theorems writes the contract of fn as theorems: one per ensures clause, with
+// every requires clause a hypothesis and the clause's `result` the application
+// of the function to its parameters. The reason comes back instead when a
+// clause cannot be written, or calls a function that was not exported.
+func (e *exporter) theorems(fn *ast.FuncStmt, bodies map[string]*body) ([]string, string) {
+	if len(fn.Ensures) == 0 {
+		return nil, ""
+	}
+	b := bodies[fn.Name]
+	var binders strings.Builder
+	args := []string{name(fn.Name)}
+	vars := map[string]string{}
+	for _, p := range b.params {
+		fmt.Fprintf(&binders, " (%s : %s)", name(p.name), p.typ)
+		args = append(args, name(p.name))
+		vars[p.name] = p.typ
+	}
+	call := strings.Join(args, " ")
+
+	clause := func(x ast.Expr, result string) (string, string) {
+		t := &fnTranslator{e: e, fn: fn, vars: vars, b: &body{calls: map[string]bool{}}, result: result}
+		s, _, err := t.expr(x, 0)
+		if err != nil {
+			return "", "its contract: " + err.reason
+		}
+		for c := range t.b.calls {
+			if _, ok := bodies[c]; !ok {
+				return "", fmt.Sprintf("its contract calls %s, which cannot be exported", c)
+			}
+		}
+		return s, ""
+	}
+
+	var hyps strings.Builder
+	for i, r := range fn.Requires {
+		s, why := clause(r, "")
+		if why != "" {
+			return nil, why
+		}
+		fmt.Fprintf(&hyps, " (h%d : %s)", i+1, s)
+	}
+	var out []string
+	for i, en := range fn.Ensures {
+		s, why := clause(en, call)
+		if why != "" {
+			return nil, why
+		}
+		out = append(out, fmt.Sprintf("theorem %s_ensures_%d%s%s : %s := by sorry\n", fn.Name, i+1, binders.String(), hyps.String(), s))
+	}
+	return out, ""
 }
 
 // groups orders the exported functions so that each comes after those it
