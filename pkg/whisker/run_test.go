@@ -392,6 +392,8 @@ func TestRecoverIsWhiskersCatch(t *testing.T) {
 		"fn whole(x float) int { int(x) }\nprint(recover(whole(99999999999999999999.0), 7))\n": "7\n",
 		// A program's own recover is called, not read as Whisker's.
 		"fn recover(a int, b int) int { a + b }\nprint(recover(1, 2))\n": "3\n",
+		// Declared below its use, as a top-level function may be.
+		"print(recover(1, 2))\nfn recover(a int, b int) int { a + b }\n": "3\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
