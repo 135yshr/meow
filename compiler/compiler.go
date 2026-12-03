@@ -31,6 +31,10 @@ type Compiler struct {
 	logger       *slog.Logger
 	coverEnabled bool
 	coverProfile string
+	// propSeed and propCount, when set, are handed to the test binary for its
+	// prop_ functions.
+	propSeed  *uint64
+	propCount int
 	// goPins holds the versions the program pinned its Go imports to, by
 	// import path. It is read where the program is, and used where the build's
 	// go.mod is written. An import with no pin is left for the toolchain to
@@ -47,6 +51,13 @@ func New(logger *slog.Logger) *Compiler {
 	}
 	return &Compiler{logger: logger}
 }
+
+// SetPropSeed fixes the seed the prop_ functions of a test run draw their
+// inputs from.
+func (c *Compiler) SetPropSeed(seed uint64) { c.propSeed = &seed }
+
+// SetPropCount sets how many inputs each prop_ function is run on.
+func (c *Compiler) SetPropCount(n int) { c.propCount = n }
 
 // EnableCoverage activates statement coverage for test runs.
 func (c *Compiler) EnableCoverage(profile string) {
@@ -553,8 +564,15 @@ func (c *Compiler) RunTest(nyanPath string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
+	cmd.Env = os.Environ()
 	if c.coverProfile != "" {
-		cmd.Env = append(os.Environ(), "MEOW_COVERPROFILE="+c.coverProfile)
+		cmd.Env = append(cmd.Env, "MEOW_COVERPROFILE="+c.coverProfile)
+	}
+	if c.propSeed != nil {
+		cmd.Env = append(cmd.Env, "MEOW_PROP_SEED="+strconv.FormatUint(*c.propSeed, 10))
+	}
+	if c.propCount > 0 {
+		cmd.Env = append(cmd.Env, "MEOW_PROP_COUNT="+strconv.Itoa(c.propCount))
 	}
 	if err := cmd.Run(); err != nil {
 		// An exit status means the binary ran and spoke for itself. Anything

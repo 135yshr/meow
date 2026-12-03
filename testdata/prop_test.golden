@@ -1,0 +1,6 @@
+  PASS: test_alongside
+  PASS: prop_add_commutative (100 cases)
+  PASS: prop_length_is_not_negative (100 cases)
+  PASS: prop_recovered (100 cases)
+
+All 4 tests passed, nya~!

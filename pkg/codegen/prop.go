@@ -1,0 +1,94 @@
+package codegen
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/135yshr/meow/pkg/ast"
+)
+
+// propFunc is a prop_ function found in a test file: its parameters, the
+// generator type each is made by, and the examples its body listed with
+// seed(...).
+type propFunc struct {
+	name      string
+	params    []string
+	typeNames []string
+	examples  []string // Go expressions: one []meow.Value literal per example
+}
+
+// propTypeName names the generator for a parameter's annotation. The bool is
+// false, with the reason in the string, when the parameter cannot be
+// generated.
+func propTypeName(p ast.Param) (string, string) {
+	switch t := p.TypeAnn.(type) {
+	case nil:
+		return "", "has no type annotation, so there is nothing to generate it from"
+	case *ast.BasicType:
+		switch t.Name {
+		case "int", "float", "string", "bool":
+			return t.Name, ""
+		case "litter":
+			return "list", ""
+		}
+		return "", fmt.Sprintf("has a type (%s) that cannot be generated (use int, float, string, bool or litter)", t.Name)
+	case *ast.NamedType:
+		switch t.Name {
+		case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
+			return t.Name, ""
+		}
+	}
+	return "", "has a type that cannot be generated (use int, float, string, bool or litter)"
+}
+
+// addPropFunc checks a prop_ function and records it, with its body as an
+// ordinary boxed function the runner can call. The seed(...) calls are the
+// examples run before the generated inputs; they are dropped from the body.
+func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
+	if len(fn.Params) == 0 {
+		return fmt.Errorf("Hiss! property function %s takes no parameters, so there is nothing to generate, nya~", fn.Name)
+	}
+	pf := propFunc{name: fn.Name}
+	for _, p := range fn.Params {
+		tn, why := propTypeName(p)
+		if why != "" {
+			return fmt.Errorf("Hiss! property function %s: parameter %s %s, nya~", fn.Name, p.Name, why)
+		}
+		pf.params = append(pf.params, p.Name)
+		pf.typeNames = append(pf.typeNames, tn)
+	}
+	for i, seed := range extractSeeds(fn) {
+		if len(seed) != len(fn.Params) {
+			return fmt.Errorf("fuzz function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
+		}
+		vals := make([]string, len(seed))
+		for j, e := range seed {
+			vals[j] = g.genExprBoxed(e)
+		}
+		pf.examples = append(pf.examples, "{"+strings.Join(vals, ", ")+"}")
+	}
+	g.funcs = append(g.funcs, g.genFuzzBodyFunc(fn))
+	g.propFuncs = append(g.propFuncs, pf)
+	return nil
+}
+
+// emitPropCall writes the call that runs one prop_ function from main.
+func (g *Generator) emitPropCall(pf propFunc) string {
+	var b strings.Builder
+	quote := func(xs []string) string {
+		q := make([]string, len(xs))
+		for i, x := range xs {
+			q[i] = fmt.Sprintf("%q", x)
+		}
+		return "[]string{" + strings.Join(q, ", ") + "}"
+	}
+	args := make([]string, len(pf.params))
+	for i := range args {
+		args[i] = fmt.Sprintf("args[%d]", i)
+	}
+	fmt.Fprintf(&b, "\tmeow_testing.Prop(%q, %s, %s, [][]meow.Value{%s}, func(args ...meow.Value) meow.Value {\n",
+		pf.name, quote(pf.params), quote(pf.typeNames), strings.Join(pf.examples, ", "))
+	fmt.Fprintf(&b, "\t\treturn %s(%s)\n", pf.name, strings.Join(args, ", "))
+	b.WriteString("\t})\n")
+	return b.String()
+}

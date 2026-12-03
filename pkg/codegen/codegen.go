@@ -20,8 +20,9 @@ type Generator struct {
 	topLevel          []string
 	imports           map[string]string // meow pkg name → Go import path
 	testMode          bool
-	testFuncs         []string // names of test_ prefixed functions
-	catwalkFuncs      []string // names of catwalk_ prefixed functions
+	testFuncs         []string   // names of test_ prefixed functions
+	propFuncs         []propFunc // prop_ prefixed functions, with their examples
+	catwalkFuncs      []string   // names of catwalk_ prefixed functions
 	catwalkOutput     CatwalkOutput
 	mutations         map[ast.Expr][]mutation.MutationEntry
 	coverEnabled      bool
@@ -389,6 +390,12 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
+			if strings.HasPrefix(fn.Name, "prop_") {
+				if err := g.addPropFunc(fn); err != nil {
+					return "", err
+				}
+				continue
+			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
 			if strings.HasPrefix(fn.Name, "test_") {
 				if len(fn.Params) != 0 {
@@ -494,6 +501,9 @@ func (g *Generator) emitTest() string {
 		fmt.Fprintf(&b, "\tmeow_testing.Run(meow.NewString(%q), meow.NewFunc(%q, func(args ...meow.Value) meow.Value {\n", name, name)
 		fmt.Fprintf(&b, "\t\treturn %s()\n", name)
 		fmt.Fprintf(&b, "\t}))\n")
+	}
+	for _, pf := range g.propFuncs {
+		b.WriteString(g.emitPropCall(pf))
 	}
 	for _, name := range g.catwalkFuncs {
 		expected := ""

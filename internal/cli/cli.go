@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/135yshr/meow/compiler"
@@ -197,9 +198,26 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	mutate := false
 	cover := false
 	coverProfile := ""
+	propSeed := ""
+	propCount := ""
 
 	for i := 0; i < len(args); i++ {
 		switch {
+		case args[i] == "-seed" || args[i] == "-prop-count":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "Hiss! %s needs a value, nya~\n", args[i])
+				os.Exit(1)
+			}
+			i++
+			if args[i-1] == "-seed" {
+				propSeed = args[i]
+			} else {
+				propCount = args[i]
+			}
+		case strings.HasPrefix(args[i], "-seed="):
+			propSeed = strings.TrimPrefix(args[i], "-seed=")
+		case strings.HasPrefix(args[i], "-prop-count="):
+			propCount = strings.TrimPrefix(args[i], "-prop-count=")
 		case args[i] == "-fuzz":
 			fuzz = true
 		case args[i] == "-fuzztime":
@@ -229,6 +247,23 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 
 	if cover {
 		c.EnableCoverage(coverProfile)
+	}
+
+	if propCount != "" {
+		n, err := strconv.Atoi(propCount)
+		if err != nil || n < 1 {
+			fmt.Fprintf(os.Stderr, "Hiss! -prop-count must be 1 or more, got %q, nya~\n", propCount)
+			os.Exit(1)
+		}
+		c.SetPropCount(n)
+	}
+	if propSeed != "" {
+		n, err := strconv.ParseUint(propSeed, 10, 64)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Hiss! -seed must be a non-negative whole number, got %q, nya~\n", propSeed)
+			os.Exit(1)
+		}
+		c.SetPropSeed(n)
 	}
 
 	if fuzz {
@@ -707,6 +742,8 @@ Patterns:
   file_test.nyan         Run a specific test file
 
 Flags:
+  -seed <n>              Seed for the inputs of prop_ functions (printed on failure)
+  -prop-count <n>        Inputs per prop_ function (default: 100)
   -fuzz                  Run fuzz tests
   -fuzztime <duration>   Fuzz test duration (default: 10s)
   -mutate                Run mutation tests (explicit or auto-discover pairs)
@@ -719,6 +756,7 @@ Examples:
   meow test testdata/...
   meow test testdata/
   meow test math_test.nyan
+  meow test -seed 42 -prop-count 500 math_test.nyan
   meow test -fuzz math_test.nyan
   meow test -fuzz -fuzztime 30s math_test.nyan
   meow test -mutate math.nyan math_test.nyan
