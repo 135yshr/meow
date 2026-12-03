@@ -189,3 +189,11 @@ func TestDivisionIsFlaggedInTheHeader(t *testing.T) {
 		t.Errorf("no division, no warning:\n%s", none.Source)
 	}
 }
+
+// The name the peek's subject is bound to must not be one the function uses.
+func TestAPeekBinderDoesNotShadowTheFunctionsNames(t *testing.T) {
+	r := export(t, "pure fn f(__s int, n int) int {\n  return match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	if !strings.Contains(r.Source, "let __s_ := n") || !strings.Contains(r.Source, "then __s else") {
+		t.Errorf("the binder should be __s_ and the parameter __s left alone:\n%s", r.Source)
+	}
+}

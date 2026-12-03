@@ -563,7 +563,12 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 		return s, typ, nil
 	}
 
-	// The subject is named once, so that it is worked out once.
+	// The subject is named once, so that it is worked out once, under a name
+	// that nothing the function binds already has.
+	binder := "__s"
+	for _, taken := t.vars[binder]; taken; _, taken = t.vars[binder] {
+		binder += "_"
+	}
 	var conds, bodies []string
 	for _, a := range e.Arms {
 		cond := "true"
@@ -573,7 +578,7 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 			if err != nil {
 				return "", "", err
 			}
-			cond = fmt.Sprintf("__s == %s", lit)
+			cond = fmt.Sprintf("%s == %s", binder, lit)
 		case *ast.RangePattern:
 			lo, _, err := t.expr(p.Low, 51)
 			if err != nil {
@@ -583,7 +588,7 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 			if err != nil {
 				return "", "", err
 			}
-			cond = fmt.Sprintf("%s <= __s && __s <= %s", lo, hi)
+			cond = fmt.Sprintf("%s <= %s && %s <= %s", lo, binder, binder, hi)
 		}
 		if a.Guard != nil {
 			g, _, err := t.expr(a.Guard, 36)
@@ -614,7 +619,7 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 		out = fmt.Sprintf("if %s then %s else %s", conds[i], bodies[i], out)
 	}
 	_ = st
-	s := fmt.Sprintf("let __s := %s\n%s", subj, out)
+	s := fmt.Sprintf("let %s := %s\n%s", binder, subj, out)
 	if parent > 0 {
 		s = "(" + s + ")"
 	}

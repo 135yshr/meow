@@ -125,6 +125,16 @@ type pending struct {
 	kind, desc string
 	// goal is what makes the obligation fail: the script asks for it to hold.
 	goal string
+	// assume is how many of the function's requires clauses the obligation may
+	// assume; -1 is all of them.
+	assume int
+}
+
+func assumed(reqs []string, n int) []string {
+	if n < 0 || n > len(reqs) {
+		return reqs
+	}
+	return reqs[:n]
 }
 
 type translator struct {
@@ -137,8 +147,9 @@ type translator struct {
 	// they returned.
 	assumptions []string
 	pendings    []pending
+	assume      int // how many requires clauses may be assumed: all but -1 means that many
 	pc          string // the path condition at the point being translated
-	inContract  bool   // a clause is being translated: it adds no obligations
+	inContract  bool   // a callee's clause is being translated: it adds no obligations
 	names       map[string]int
 	retSort     sort
 }
@@ -151,8 +162,9 @@ func Translate(prog *ast.Program, info *checker.TypeInfo, fn *ast.FuncStmt) (*Ve
 		prog:  map[string]*ast.FuncStmt{},
 		info:  info,
 		fn:    fn,
-		pc:    "true",
-		names: map[string]int{},
+		pc:     "true",
+		assume: -1,
+		names:  map[string]int{},
 	}
 	for _, s := range prog.Stmts {
 		if f, ok := s.(*ast.FuncStmt); ok {
@@ -225,16 +237,19 @@ func (t *translator) translate() (*Verification, error) {
 	}
 
 	// The clauses are read first, in the scope of the parameters alone.
-	t.inContract = true
+	// A division in a clause is as much a failure at run time as one in the
+	// body, so it is an obligation too. A requires clause is evaluated before
+	// the ones after it, so only the ones before it may be assumed for it.
 	var requires []val
-	for _, e := range fn.Requires {
+	for i, e := range fn.Requires {
+		t.assume = i
 		r, err := t.expr(e, env, &boolSort)
 		if err != nil {
 			return nil, err
 		}
 		requires = append(requires, r)
 	}
-	t.inContract = false
+	t.assume = -1
 
 	body, err := t.block(fn.Body, env)
 	if err != nil {
@@ -242,7 +257,6 @@ func (t *translator) translate() (*Verification, error) {
 	}
 	t.defs = append(t.defs, fmt.Sprintf("(define-fun result () %s %s)", ret.smt(), body.term))
 
-	t.inContract = true
 	envR := env.with("result", val{"result", ret})
 	type clause struct {
 		desc string
@@ -256,7 +270,6 @@ func (t *translator) translate() (*Verification, error) {
 		}
 		ensures = append(ensures, clause{"ensures " + ast.ExprString(e), r.term})
 	}
-	t.inContract = false
 
 	reqTerms := make([]string, len(requires))
 	for i, r := range requires {
@@ -271,7 +284,7 @@ func (t *translator) translate() (*Verification, error) {
 	for _, p := range t.pendings {
 		v.Obligations = append(v.Obligations, Obligation{
 			Kind: p.kind, Description: p.desc,
-			Script: t.script(fn.Name, p.desc, reqTerms, p.goal),
+			Script: t.script(fn.Name, p.desc, assumed(reqTerms, p.assume), p.goal),
 		})
 	}
 	return v, nil
@@ -547,7 +560,8 @@ func (t *translator) binary(e *ast.BinaryExpr, env scope, hint *sort) (val, erro
 		if !t.inContract {
 			t.pendings = append(t.pendings, pending{
 				kind: "divisor", desc: fmt.Sprintf("the divisor in %s is not zero", ast.ExprString(e)),
-				goal: and(t.pc, fmt.Sprintf("(= %s %s)", r.term, bvLit(0, s))),
+				goal:   and(t.pc, fmt.Sprintf("(= %s %s)", r.term, bvLit(0, s))),
+				assume: t.assume,
 			})
 		}
 		op := pick("bvsdiv", "bvudiv")
@@ -616,7 +630,8 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 		if !saved {
 			t.pendings = append(t.pendings, pending{
 				kind: "call", desc: fmt.Sprintf("the call %s satisfies requires %s of %s", ast.ExprString(e), ast.ExprString(r), callee.Name),
-				goal: and(t.pc, fmt.Sprintf("(not %s)", rv.term)),
+				goal:   and(t.pc, fmt.Sprintf("(not %s)", rv.term)),
+				assume: t.assume,
 			})
 		}
 	}
