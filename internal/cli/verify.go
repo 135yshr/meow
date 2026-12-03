@@ -107,36 +107,34 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 			status = 1
 			continue
 		}
+		var order []*ast.FuncStmt
 		for _, stmt := range prog.Stmts {
 			fn, ok := stmt.(*ast.FuncStmt)
-			if !ok || !fn.Pure || (len(fn.Requires) == 0 && len(fn.Ensures) == 0) {
-				continue
+			if ok && fn.Pure && (len(fn.Requires) > 0 || len(fn.Ensures) > 0) {
+				order = append(order, fn)
 			}
-			verified++
-			v, err := verify.Translate(prog, info, fn)
-			var unsupported *verify.Unsupported
-			if errors.As(err, &unsupported) {
-				fmt.Fprintf(stdout, "skipped: %s (%s)\n", fn.Name, unsupported.Reason)
-				continue
-			}
-			if err != nil {
-				fmt.Fprintln(stderr, err)
+		}
+		verified += len(order)
+		outcomes, fatal := verifyAll(prog, info, order, z3, timeout)
+		if fatal != nil {
+			fmt.Fprintln(stderr, fatal)
+			return 1
+		}
+		for _, fn := range order {
+			o := outcomes[fn.Name]
+			switch {
+			case o.err != nil:
+				fmt.Fprintln(stderr, o.err)
 				status = 1
-				continue
-			}
-			rep, err := verify.Run(v, z3, timeout)
-			if err != nil {
-				fmt.Fprintln(stderr, err)
-				return 1
-			}
-			switch rep.Status {
-			case verify.Proved:
-				fmt.Fprintf(stdout, "proved: %s\n", rep.Func)
-			case verify.Counterexample:
-				fmt.Fprintf(stdout, "counterexample: %s (%s)\n  breaks: %s\n", rep.Func, rep.Detail, rep.Violates)
+			case o.skipped != "":
+				fmt.Fprintf(stdout, "skipped: %s (%s)\n", fn.Name, o.skipped)
+			case o.rep.Status == verify.Proved:
+				fmt.Fprintf(stdout, "proved: %s\n", fn.Name)
+			case o.rep.Status == verify.Counterexample:
+				fmt.Fprintf(stdout, "counterexample: %s (%s)\n  breaks: %s\n", fn.Name, o.rep.Detail, o.rep.Violates)
 				status = 1
 			default:
-				fmt.Fprintf(stdout, "unknown: %s (%s)\n", rep.Func, rep.Detail)
+				fmt.Fprintf(stdout, "unknown: %s (%s)\n", fn.Name, o.rep.Detail)
 				status = 1
 			}
 		}
@@ -145,4 +143,78 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "No functions to verify: a function needs to be pure and to have a contract, nya~")
 	}
 	return status
+}
+
+// outcome is what became of one function.
+type outcome struct {
+	rep     verify.Report
+	skipped string // the reason, when the function is out of scope
+	err     error
+}
+
+// verifyAll verifies each function of a file. A proof takes the `ensures` of the
+// functions it calls on trust, so it only stands if theirs do: a function whose
+// callee was skipped, disproved, undecided, or is part of a cycle of such
+// assumptions is not reported as proved, but as unknown, saying which. The error
+// is one that stops the whole run.
+func verifyAll(prog *ast.Program, info *checker.TypeInfo, order []*ast.FuncStmt, z3 string, timeout time.Duration) (map[string]*outcome, error) {
+	byName := map[string]*ast.FuncStmt{}
+	for _, fn := range order {
+		byName[fn.Name] = fn
+	}
+	done := map[string]*outcome{}
+	visiting := map[string]bool{}
+	var fatal error
+	var resolve func(fn *ast.FuncStmt) *outcome
+	resolve = func(fn *ast.FuncStmt) *outcome {
+		if o, ok := done[fn.Name]; ok {
+			return o
+		}
+		visiting[fn.Name] = true
+		defer func() { visiting[fn.Name] = false }()
+		o := &outcome{}
+		done[fn.Name] = o
+		v, err := verify.Translate(prog, info, fn)
+		var unsupported *verify.Unsupported
+		switch {
+		case errors.As(err, &unsupported):
+			o.skipped = unsupported.Reason
+			return o
+		case err != nil:
+			o.err = err
+			return o
+		}
+		rep, err := verify.Run(v, z3, timeout)
+		if err != nil {
+			fatal = err
+			return o
+		}
+		o.rep = rep
+		if rep.Status != verify.Proved {
+			return o
+		}
+		for _, callee := range v.Assumes {
+			cf, ok := byName[callee]
+			var reason string
+			switch {
+			case !ok:
+				continue
+			case visiting[callee]:
+				reason = fmt.Sprintf("it and %s each rest on the other's ensures", callee)
+			default:
+				if c := resolve(cf); c.err != nil || c.skipped != "" || c.rep.Status != verify.Proved {
+					reason = fmt.Sprintf("it relies on the ensures of %s, which is not proved", callee)
+				}
+			}
+			if reason != "" {
+				o.rep = verify.Report{Func: fn.Name, Status: verify.Unknown, Detail: reason}
+				break
+			}
+		}
+		return o
+	}
+	for _, fn := range order {
+		resolve(fn)
+	}
+	return done, fatal
 }

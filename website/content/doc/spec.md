@@ -829,7 +829,7 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are bit vectors of their own width, so overflow wraps around as it does in the program. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. Each function is reported as:
+`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are bit vectors of their own width, so overflow wraps around as it does in the program. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the `vow` of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`. Each function is reported as:
 
 | Report | Meaning | Exit status |
 |--------|---------|-------------|

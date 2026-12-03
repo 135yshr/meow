@@ -32,6 +32,10 @@ type Verification struct {
 	Func string
 	// Params are its parameters, which a counterexample assigns.
 	Params []Param
+	// Assumes names the functions whose `ensures` clauses the proof takes on
+	// trust, in the order they are first called. The function is proved only if
+	// those are proved too.
+	Assumes []string
 	// Obligations are the questions, each a complete SMT-LIB script. The
 	// function's contract holds when every one of them is unsatisfiable.
 	Obligations []Obligation
@@ -152,6 +156,7 @@ type translator struct {
 	inContract  bool   // a callee's clause is being translated: it adds no obligations
 	names       map[string]int
 	retSort     sort
+	assumes     []string
 }
 
 // Translate writes the verification conditions of fn, a function of prog that
@@ -224,6 +229,7 @@ func (t *translator) translate() (*Verification, error) {
 	t.retSort = ret
 
 	v := &Verification{Func: fn.Name}
+	defer func() { v.Assumes = t.assumes }()
 	env := scope{}
 	for i, p := range fn.Params {
 		s, why := sortOf(ft.Params[i])
@@ -635,6 +641,9 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 			})
 		}
 	}
+	if len(callee.Ensures) > 0 && !contains(t.assumes, callee.Name) {
+		t.assumes = append(t.assumes, callee.Name)
+	}
 	retName := t.fresh(callee.Name + "_result")
 	t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", retName, ret.smt()))
 	cenv = cenv.with("result", val{retName, ret})
@@ -715,4 +724,13 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 		out = val{fmt.Sprintf("(ite %s %s %s)", arms[i].cond, arms[i].body.term, out.term), out.sort}
 	}
 	return out, nil
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
 }
