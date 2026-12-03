@@ -35,6 +35,9 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `groom` | Add methods to a type | `groom Cat { meow show() string { ... } }` |
 | `self` | Instance reference in methods | `self.name` |
 | `trill` | Pure-function modifier (opt-in purity check) | `trill meow add(a int, b int) int { bring a + b }` |
+| `beg` | Precondition of a function (requires) | `beg x > 0` |
+| `vow` | Postcondition of a function (ensures) | `vow prey >= 0` |
+| `prey` | The returned value, inside a `vow` | `vow prey >= x` |
 
 ## Type Keywords
 
@@ -271,6 +274,29 @@ out of a pure body without being called.
 
 Both rules are about the declaration a name reaches. A pure body may hold a pure
 local of its own where an impure function happens to share the name.
+
+### Contracts (Beg and Vow)
+
+A named function or method may say what it needs (`beg`) and what it promises (`vow`) between its signature and its body. Inside a `vow`, `prey` is the value returned.
+
+```meow
+trill meow abs(x int) int
+  beg x > -9223372036854775807
+  vow prey >= 0
+{
+  sniff (x < 0) { bring -x }
+  bring x
+}
+```
+
+Every clause is checked each time the function runs; a violation is a Furball:
+
+```
+Hiss! abs: requires x > -9223372036854775807 was violated, nya~
+Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
+```
+
+`meow test` also tries each `trill` function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
 ### Struct (Kitty) Definition
 
@@ -745,6 +771,22 @@ Run tests with `meow test`:
 
 ```bash
 meow test my_test.nyan
+```
+
+Functions with the `prop_` prefix are properties, run on generated inputs; `meow test -seed <n> -prop-count <n>` fixes the inputs and their number:
+
+```meow
+meow prop_add_commutative(a int, b int) {
+  judge(a + b == b + a)
+}
+```
+
+The contracts of `trill` functions in the source under test are tried on generated inputs as well, with no property to write.
+
+```bash
+meow test -seed 42 -prop-count 500 my_test.nyan
+meow verify abs.nyan                # prove contracts with z3
+meow verify -timeout 30s ./...
 ```
 
 See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, and other testing functions.

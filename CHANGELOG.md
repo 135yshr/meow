@@ -2,6 +2,7 @@
 
 ## ✨ New Features
 - feat: [prop] Property tests: a `prop_` function in a test file runs on generated inputs, shrinks a failing input, and reports the seed; `meow test` and `whisker test` take `-seed <n>` and `-prop-count <n>` (Issues: [`#210`](https://github.com/135yshr/meow/issues/210) [`#213`](https://github.com/135yshr/meow/issues/213) [`#214`](https://github.com/135yshr/meow/issues/214) [`#215`](https://github.com/135yshr/meow/issues/215))
+- feat: [contract] Contracts: a function or method may carry `requires` / `ensures` clauses (meow: `beg` / `vow`, with `prey` for the returned value) between its signature and its body. They are checked by the checker, checked every time the function runs (a violation is a Furball), tried on generated inputs by `meow test` for each pure function in the source under test, and proved for every input by the new `meow verify` / `whisker verify`, which hand SMT-LIB to z3. `beg`, `vow` and `prey` are now reserved words in meow. (Issues: [`#211`](https://github.com/135yshr/meow/issues/211) [`#216`](https://github.com/135yshr/meow/issues/216) [`#217`](https://github.com/135yshr/meow/issues/217) [`#218`](https://github.com/135yshr/meow/issues/218) [`#219`](https://github.com/135yshr/meow/issues/219) [`#220`](https://github.com/135yshr/meow/issues/220) [`#221`](https://github.com/135yshr/meow/issues/221) [`#222`](https://github.com/135yshr/meow/issues/222))
 
 # [v0.36.0](https://github.com/135yshr/meow/compare/v0.35.0...v0.36.0) (2026-12-03)
 

@@ -1079,6 +1079,7 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 - Functions named `catwalk_*` are output verification tests — they capture stdout and compare it to an expected string.
 - Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
 - `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
+- A `trill` function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
 `judge`, `expect` and `refuse` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that

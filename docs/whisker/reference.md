@@ -256,6 +256,26 @@ import go "strings"               // a Go package
 import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
 ```
 
+### Contracts
+
+A named function or method may say what it needs (`requires`) and what it
+promises (`ensures`) between its signature and its body. Inside an `ensures`,
+`result` is the value returned. Every clause is checked each time the function
+runs, and a violation is an error that `recover` catches:
+
+```whisker
+pure fn abs(x int) int
+  requires x > -9223372036854775807
+  ensures result >= 0
+{
+  if x < 0 { return -x }
+  return x
+}
+```
+
+`whisker test` tries the contract of each `pure fn` in the file under test on
+generated inputs, and `whisker verify` proves it with z3.
+
 ### Tests
 
 A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
@@ -288,6 +308,7 @@ fn catwalk_hello() {
 | `whisker test [files...]` | Run `_test.wsk` files |
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
+| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of `pure fn`s with z3 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
 

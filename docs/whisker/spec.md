@@ -495,6 +495,24 @@ pure fn abs(x int) int
 }
 ```
 
+Every clause is checked each time the function runs: the `requires` clauses on
+the way in, in order, and the `ensures` clauses on the value about to be
+returned, whichever `return` it comes from. A violation is an error carrying
+`Hiss! abs: requires x > 0 was violated, nya~` or `Hiss! abs: ensures result >=
+0 was violated (result = -3), nya~`, which `recover` catches. A clause must be a
+`bool`, may call only pure functions and side-effect-free builtins, and sees the
+parameters and the top-level bindings but not the locals of the body. `result`
+exists only in `ensures`, in a function that returns a value, and a parameter
+called `result` clashes with it.
+
+`whisker test` tries the contract of each `pure fn` in the file under test that
+has an `ensures` and whose parameters are all annotated with a type that can be
+generated, on 100 inputs, discarding those that do not satisfy a `requires`.
+`whisker verify` asks z3 whether any input satisfies every `requires` and still
+breaks an `ensures`, and reports `proved`, `counterexample`, `unknown` or
+`skipped` for each function; it is described in `meow verify` in the Meow
+specification.
+
 A function that declares a result type and whose body is exactly one
 expression statement returns that expression, as a lambda does: `return` may
 be left out. What counts is one expression, not one line, so a pipe that spans

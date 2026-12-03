@@ -805,7 +805,36 @@ trill meow abs(x int) int
 }
 ```
 
+Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A violation is a Furball, so `~>` and `gag` catch it:
+
+```
+Hiss! abs: requires x > 0 was violated, nya~
+Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
+```
+
+The expression in the message is the clause written back in one fixed spelling, so the compiled program and the playground say the same thing. Only the clause that failed is named. A clause that is itself a Furball (a function it called failed) is passed on as it is. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
+
+A clause is checked by the checker before the program runs: it must be a `bool`; it is held to the rules of a `trill` body (it may call other `trill` functions and side-effect-free builtins, and nothing else), so a function does not have to be `trill` to carry a contract but its clauses are always pure; it may name the parameters and the top-level bindings, and not a local of the body; and `prey` is the declared return type, available only in `vow`. A function with no return type has no `prey`, and a parameter called `result` clashes with it in a function that has a `vow`.
+
+Two tools use the contracts:
+
+- `meow test` tries the contract of each `trill` function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`). It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that do not satisfy a `beg`, and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
+
 A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
+
+#### Verify (meow verify)
+
+`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are bit vectors of their own width, so overflow wraps around as it does in the program. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. Each function is reported as:
+
+| Report | Meaning | Exit status |
+|--------|---------|-------------|
+| `proved: f` | no input breaks the contract | 0 |
+| `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
+| `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
+| `skipped: f (reason)` | outside what is translated: a loop, recursion, a float, a string, a litter or a basket | 0 |
+
+A file with no `trill` function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
 ### Return Statement
 

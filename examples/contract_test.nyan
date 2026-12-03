@@ -1,0 +1,12 @@
+# Run: meow test examples/contract_test.nyan
+#
+# contract.nyan is read alongside this file. Its trill functions that have a
+# vow (abs and clamp) are tried on generated inputs with nothing written here.
+
+meow test_abs_of_a_negative() {
+  expect(abs(0 - 5), 5)
+}
+
+meow test_a_broken_precondition_is_a_furball() {
+  judge(is_furball(gag(paw() { clamp(1, 5, 2) })), "lo above hi should be refused")
+}
