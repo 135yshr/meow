@@ -134,6 +134,8 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runLintCommand(args[1:])
 	case "verify":
 		runVerifyCommand(args[1:])
+	case "export":
+		runExportCommand(args[1:])
 	default:
 		// Treat as "run" if the argument looks like a file
 		if len(args) >= 1 && args[0] != "" && args[0][0] != '-' {
@@ -689,6 +691,7 @@ Commands:
   fmt [-w] <files...>          Format .nyan source files
   lint [files/patterns...]     Run static analysis
   verify [files...]            Prove contracts of pure functions with z3
+  export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
 
@@ -778,6 +781,30 @@ Examples:
   meow fmt hello.nyan
   meow fmt -w hello.nyan
   meow fmt examples/fibonacci.nyan`,
+
+		"export": `Usage: meow export lean <file.nyan> [-o out.lean]
+
+Write the pure functions (trill) of a file as Lean 4, so that they can be proved
+about there. Each function becomes a def, ordered so that every one comes after
+those it calls; for each beg / vow of a function, a theorem whose proof is left as
+sorry:
+
+  theorem abs_ensures_1 (x : Int64) (h1 : x > 0) : abs x >= 0 := by sorry
+
+The output goes to standard output, or to the file given with -o. A function that
+cannot be written (it has a loop, uses a litter or a basket, or has a parameter
+with no type) is reported on standard error as "skipped: f (reason)" and does not
+change the exit status; the command fails only when nothing can be written.
+
+Lean's fixed-width integers divide by zero to 0 where Meow raises a Furball, and
+wrap around as Meow's do; the file says so where it matters.
+
+Formats:
+  lean                   Lean 4
+
+Examples:
+  meow export lean abs.nyan
+  meow export lean abs.nyan -o Abs.lean`,
 
 		"verify": `Usage: meow verify [-timeout <duration>] [files/patterns...]
 

@@ -274,7 +274,9 @@ pure fn abs(x int) int
 ```
 
 `whisker test` tries the contract of each `pure fn` in the file under test on
-generated inputs, and `whisker verify` proves it with z3.
+generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
+writes the pure functions as Lean definitions and each `ensures` as a theorem
+with `sorry` for its proof, to be proved there (see `docs/proving-with-lean.md`).
 
 ### Tests
 
@@ -309,6 +311,7 @@ fn catwalk_hello() {
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
 | `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of `pure fn`s with z3 |
+| `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
 

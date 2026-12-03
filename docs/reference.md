@@ -787,6 +787,10 @@ The contracts of `trill` functions in the source under test are tried on generat
 meow test -seed 42 -prop-count 500 my_test.nyan
 meow verify abs.nyan                # prove contracts with z3
 meow verify -timeout 30s ./...
+meow export lean abs.nyan           # write pure functions and contracts as Lean 4
+meow export lean abs.nyan -o Abs.lean
 ```
+
+`meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)` and does not change the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
 See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, and other testing functions.
