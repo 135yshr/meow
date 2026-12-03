@@ -16,17 +16,17 @@ import (
 
 // Generator produces Go source code from a Meow AST.
 type Generator struct {
-	funcs             []string
-	topLevel          []string
-	imports           map[string]string // meow pkg name → Go import path
-	testMode          bool
-	testFuncs         []string   // names of test_ prefixed functions
-	propFuncs         []propFunc // prop_ prefixed functions, with their examples
+	funcs     []string
+	topLevel  []string
+	imports   map[string]string // meow pkg name → Go import path
+	testMode  bool
+	testFuncs []string   // names of test_ prefixed functions
+	propFuncs []propFunc // prop_ prefixed functions, with their examples
 	// contractTargets are the functions whose contracts are tried on generated
 	// inputs, and contractProps those of them that can be.
-	contractTargets map[string]bool
-	contractProps   []contractProp
-	catwalkFuncs      []string   // names of catwalk_ prefixed functions
+	contractTargets   map[string]bool
+	contractProps     []contractProp
+	catwalkFuncs      []string // names of catwalk_ prefixed functions
 	catwalkOutput     CatwalkOutput
 	mutations         map[ast.Expr][]mutation.MutationEntry
 	coverEnabled      bool
