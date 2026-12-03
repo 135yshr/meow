@@ -30,6 +30,9 @@ var Whisker = newDialect(&Dialect{
 		"import":   token.IMPORT,
 	},
 	terms: map[string]string{
+		"beg":     "requires",
+		"vow":     "ensures",
+		"prey":    "result",
 		"nyan":    "let",
 		"bring":   "return",
 		"nab":     "import",

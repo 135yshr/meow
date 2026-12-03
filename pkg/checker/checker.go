@@ -107,6 +107,11 @@ type Checker struct {
 	errors            []*TypeError
 	scopes            []map[string]types.Type
 	currentReturnType types.Type      // return type of the function currently being checked
+	// contractResult says what a bare `result` that nothing defines means in
+	// the contract clause being read: "" outside a clause, "requires" in a
+	// precondition, "void" in a postcondition of a function that returns no
+	// value. It only chooses which message an undefined `result` gets.
+	contractResult string
 	pureFuncs         map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
@@ -1083,6 +1088,10 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 		pt := c.resolveTypeExpr(p.TypeAnn)
 		c.define(p.Name, pt)
 	}
+	// The contract is read where only the parameters and what encloses the
+	// function are in scope: a local of the body is not, so a clause that names
+	// one is an undefined name.
+	c.checkContracts(fn)
 	// Functions written side by side in this body can call each other in either
 	// order, so all their names are registered before any of their bodies is
 	// checked. Registering each one as it is reached would report a call to a
@@ -1104,6 +1113,63 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	if fn.Pure {
 		c.checkPurity(fn)
 	}
+}
+
+// checkContracts checks the clauses between a signature and its body. Each is
+// a condition, so it must be a bool, and each is held to the rules of a pure
+// function's body, since it is evaluated for its value alone: it may call a
+// pure function and a side-effect-free builtin, and nothing else. In an
+// ensures clause, `result` is the value the function returns. A function that
+// is not pure may carry a contract; it is checked as it runs.
+func (c *Checker) checkContracts(fn *ast.FuncStmt) {
+	if len(fn.Requires) == 0 && len(fn.Ensures) == 0 {
+		return
+	}
+	for _, e := range fn.Requires {
+		c.contractResult = "requires"
+		c.checkContractExpr(fn, e, "beg")
+	}
+	if len(fn.Ensures) == 0 {
+		c.contractResult = ""
+		return
+	}
+	for _, p := range fn.Params {
+		if p.Name == "result" {
+			c.addError(p.Pos, "parameter result clashes with %s in the %s clause of %s; rename the parameter", c.term("prey"), c.term("vow"), fn.Name)
+		}
+	}
+	c.pushScope()
+	defer c.popScope()
+	c.contractResult = "void"
+	if fn.ReturnType != nil {
+		c.contractResult = ""
+		if _, isParam := paramNamed(fn.Params, "result"); !isParam {
+			c.define("result", c.currentReturnType)
+		}
+	}
+	for _, e := range fn.Ensures {
+		c.checkContractExpr(fn, e, "vow")
+	}
+	c.contractResult = ""
+}
+
+func paramNamed(params []ast.Param, name string) (ast.Param, bool) {
+	for _, p := range params {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return ast.Param{}, false
+}
+
+func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
+	t := types.Unwrap(c.inferExpr(e))
+	if !types.IsAny(t) {
+		if _, ok := t.(types.BoolType); !ok {
+			c.addError(e.Pos(), "A contract must be a bool, got %s in the %s clause of %s", t, c.term(kind), fn.Name)
+		}
+	}
+	c.checkPurityExpr(fn.Name+"'s "+c.term(kind)+" clause", e)
 }
 
 // impureBuiltins are builtins that perform I/O or control-flow side effects
@@ -1528,7 +1594,14 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.NilType{}
 	case *ast.Ident:
 		if !c.known(e.Name) {
-			c.addError(e.Token.Pos, "undefined variable %s%s", e.Name, c.spelledHint(e.Name))
+			switch {
+			case e.Name == "result" && c.contractResult == "requires":
+				c.addError(e.Token.Pos, "%s can only be used in an %s clause, where it is the value the function returns", c.term("prey"), c.term("vow"))
+			case e.Name == "result" && c.contractResult == "void":
+				c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
+			default:
+				c.addError(e.Token.Pos, "undefined variable %s%s", e.Name, c.spelledHint(e.Name))
+			}
 		}
 		if ft, isFunc := c.info.FuncTypes[e.Name]; isFunc && c.reachesTopLevelFunc(e.Name, ft) {
 			c.info.FuncRefs[e] = true
