@@ -106,13 +106,13 @@ type Checker struct {
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
-	currentReturnType types.Type      // return type of the function currently being checked
+	currentReturnType types.Type // return type of the function currently being checked
 	// contractResult says what a bare `result` that nothing defines means in
 	// the contract clause being read: "" outside a clause, "requires" in a
 	// precondition, "void" in a postcondition of a function that returns no
 	// value. It only chooses which message an undefined `result` gets.
 	contractResult string
-	pureFuncs         map[string]bool // names of functions declared with the trill modifier
+	pureFuncs      map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -2329,6 +2329,11 @@ func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 }
 
 func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
+	// A call that jumps back to the top would skip the contract's checks on the
+	// way in and out, so a function with a contract is called like any other.
+	if len(fn.Requires) > 0 || len(fn.Ensures) > 0 {
+		return false
+	}
 	call, ok := s.Value.(*ast.CallExpr)
 	if !ok {
 		return false

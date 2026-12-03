@@ -132,15 +132,17 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 	fmt.Fprintf(&b, "%s = meow.NewFuncWithArity(%q, %d, func(args ...meow.Value) meow.Value {\n\t%s\n",
 		goIdent(fn.Name), fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
 	b.WriteString(g.callerPrologue())
-	b.WriteString(g.hoistNestedFuncs(fn.Body))
+	var body strings.Builder
+	body.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genStmt(stmt))
+		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewNil()\n")
 	}
+	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("})")
 	return b.String()
 }
@@ -701,6 +703,14 @@ func (g *Generator) emit() string {
 }
 
 func (g *Generator) genFuncDecl(fn *ast.FuncStmt) string {
+	if hasContract(fn) {
+		return g.genContractedFunc(fn)
+	}
+	return g.genPlainFuncDecl(fn)
+}
+
+// genPlainFuncDecl emits a function's own body, without its contract.
+func (g *Generator) genPlainFuncDecl(fn *ast.FuncStmt) string {
 	if g.isFullyTypedFunc(fn) {
 		return g.genTypedFuncDecl(fn)
 	}
@@ -2581,16 +2591,18 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 
 	prevInLearn := g.inLearnMethod
 	g.inLearnMethod = true
+	var body strings.Builder
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genStmt(stmt))
+		body.WriteString("\n")
 	}
 	g.inLearnMethod = prevInLearn
 
 	if !g.blockAlwaysReturns(fn.Body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewNil()\n")
 	}
+	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("}")
 	return b.String()
 }

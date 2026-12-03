@@ -1,0 +1,11 @@
+2
+Hiss! f: requires x > 0 was violated, nya~
+Hiss! f: ensures result >= 0 was violated (result = -3), nya~
+caught
+1
+Hiss! first: requires len(xs) > 0 was violated, nya~
+Hiss! first: requires len(xs) < 3 was violated, nya~
+Hiss! first: ensures result > 0 was violated (result = -4), nya~
+120
+Hiss! fact: requires n >= 0 was violated, nya~
+2

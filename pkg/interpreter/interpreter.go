@@ -438,6 +438,11 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 				child.Define(p.Name, meowrt.NewNil())
 			}
 		}
+		if f := interp.checkRequires(fn, child); f != nil {
+			// A precondition that fails ends the call before the body runs.
+			result = f
+			break
+		}
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -466,9 +471,64 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	// where a failure raises before it can restore anything.
 	result = interp.checkTypedReturn(fn, result)
 	if _, failed := meowrt.AsFurball(result); !failed {
+		result = interp.checkEnsures(fn, closure, args, result)
+	}
+	if _, failed := meowrt.AsFurball(result); !failed {
 		meowrt.Here(caller)
 	}
 	return result
+}
+
+// checkRequires holds a call's arguments, bound in env, to the function's
+// preconditions. It answers the Furball for the first that fails, or for one
+// that is itself a failure, and nil when all hold.
+func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment) *meowrt.Furball {
+	for _, e := range fn.Requires {
+		if f := interp.contractFailure(e, env, func() *meowrt.Furball {
+			return meowrt.RequiresViolated(fn.Name, ast.ExprString(e))
+		}); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// checkEnsures holds the value a function is about to return to its
+// postconditions, with `result` bound to it. It answers the value itself when
+// all hold, and a Furball when one does not.
+func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, args []meowrt.Value, result meowrt.Value) meowrt.Value {
+	if len(fn.Ensures) == 0 {
+		return result
+	}
+	env := closure.Child()
+	for i, p := range fn.Params {
+		if i < len(args) {
+			env.Define(p.Name, interp.sizedParam(fn, i, args[i]))
+		}
+	}
+	env.Define("result", result)
+	for _, e := range fn.Ensures {
+		if f := interp.contractFailure(e, env, func() *meowrt.Furball {
+			return meowrt.EnsuresViolated(fn.Name, ast.ExprString(e), result)
+		}); f != nil {
+			return f
+		}
+	}
+	return result
+}
+
+// contractFailure evaluates one clause. It is nil when the clause holds, the
+// Furball the clause itself became when evaluating it failed, and violated()
+// when it is false.
+func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violated func() *meowrt.Furball) *meowrt.Furball {
+	v := interp.evalExpr(e, env)
+	if f, ok := meowrt.AsFurball(v); ok {
+		return f
+	}
+	if !v.IsTruthy() {
+		return violated()
+	}
+	return nil
 }
 
 // checkTypedReturn holds a fully native-typed function to its declared return
@@ -547,6 +607,9 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 				}
 			}
 
+			if f := interp.checkRequires(method, child); f != nil {
+				return f
+			}
 			var result meowrt.Value
 			func() {
 				defer func() {
@@ -561,10 +624,30 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 				interp.execBlock(method.Body, child)
 			}()
 
-			if result != nil {
+			if result == nil {
+				result = meowrt.NewNil()
+			}
+			if _, failed := meowrt.AsFurball(result); failed || len(method.Ensures) == 0 {
 				return result
 			}
-			return meowrt.NewNil()
+			env := interp.globals.Child()
+			if len(args) > 0 {
+				env.Define("self", args[0])
+			}
+			for j, p := range method.Params {
+				if j+1 < len(args) {
+					env.Define(p.Name, args[j+1])
+				}
+			}
+			env.Define("result", result)
+			for _, e := range method.Ensures {
+				if f := interp.contractFailure(e, env, func() *meowrt.Furball {
+					return meowrt.EnsuresViolated(method.Name, ast.ExprString(e), result)
+				}); f != nil {
+					return f
+				}
+			}
+			return result
 		})
 	}
 }
