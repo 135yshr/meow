@@ -26,7 +26,7 @@ pure fn caller(n int) int
 }
 `)
 	if code == 0 || strings.Contains(out, "proved: caller") || !strings.Contains(out, "unknown: caller") ||
-		!strings.Contains(out, "relies on the ensures of bad") {
+		!strings.Contains(out, "relies on the contract of bad") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
 }

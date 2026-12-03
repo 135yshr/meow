@@ -193,17 +193,17 @@ func verifyAll(prog *ast.Program, info *checker.TypeInfo, order []*ast.FuncStmt,
 		if rep.Status != verify.Proved {
 			return o
 		}
-		for _, callee := range v.Assumes {
+		for _, callee := range v.Calls {
 			cf, ok := byName[callee]
 			var reason string
 			switch {
 			case !ok:
 				continue
 			case visiting[callee]:
-				reason = fmt.Sprintf("it and %s each rest on the other's ensures", callee)
+				reason = fmt.Sprintf("it and %s each rest on the other's contract", callee)
 			default:
 				if c := resolve(cf); c.err != nil || c.skipped != "" || c.rep.Status != verify.Proved {
-					reason = fmt.Sprintf("it relies on the ensures of %s, which is not proved", callee)
+					reason = fmt.Sprintf("it relies on the contract of %s, which is not proved", callee)
 				}
 			}
 			if reason != "" {

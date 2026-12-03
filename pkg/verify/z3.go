@@ -73,6 +73,20 @@ func Run(v *Verification, z3 string, timeout time.Duration) (Report, error) {
 		switch verdict {
 		case "unsat":
 		case "sat":
+			for _, p := range v.Params {
+				if _, ok := model[p.Sym]; !ok {
+					return Report{Func: v.Func, Status: Unknown, Violates: o.Description,
+						Detail: "the solver found a violation but did not give a complete input for it"}, nil
+				}
+			}
+			if len(v.Calls) > 0 {
+				// The solver was given what the callees promise, not what they
+				// do, so the input it found may make a callee do something it
+				// never does.
+				return Report{Func: v.Func, Status: Unknown, Violates: o.Description,
+					Detail: fmt.Sprintf("the solver found %s, but it relies on the contract of %s and not on what it does, so this may not be a real counterexample",
+						formatModel(v.Params, model), strings.Join(v.Calls, ", "))}, nil
+			}
 			return Report{Func: v.Func, Status: Counterexample, Detail: formatModel(v.Params, model), Violates: o.Description}, nil
 		default:
 			if rep.Status == Proved {

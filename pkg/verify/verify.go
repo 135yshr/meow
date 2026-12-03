@@ -32,10 +32,11 @@ type Verification struct {
 	Func string
 	// Params are its parameters, which a counterexample assigns.
 	Params []Param
-	// Assumes names the functions whose `ensures` clauses the proof takes on
-	// trust, in the order they are first called. The function is proved only if
-	// those are proved too.
-	Assumes []string
+	// Calls names the functions whose contracts stand in for their bodies, in
+	// the order they are first called. The proof rests on them: the function is
+	// proved only if they are proved too, and a counterexample that uses what
+	// they promise may not be a real one.
+	Calls []string
 	// Obligations are the questions, each a complete SMT-LIB script. The
 	// function's contract holds when every one of them is unsatisfiable.
 	Obligations []Obligation
@@ -155,12 +156,18 @@ type translator struct {
 	// they returned.
 	assumptions []string
 	pendings    []pending
+	// used holds every symbol the script has declared or defined, so that a
+	// parameter called x_1 and a local called x do not both become x_1.
+	used map[string]bool
+	// active holds the callees whose contracts are being read, to refuse a
+	// contract that comes back to itself.
+	active      map[string]bool
 	assume      int    // how many requires clauses may be assumed: all but -1 means that many
 	pc          string // the path condition at the point being translated
 	inContract  bool   // a callee's clause is being translated: it adds no obligations
 	names       map[string]int
 	retSort     sort
-	assumes     []string
+	calls       []string
 }
 
 // Translate writes the verification conditions of fn, a function of prog that
@@ -174,6 +181,8 @@ func Translate(prog *ast.Program, info *checker.TypeInfo, fn *ast.FuncStmt) (*Ve
 		pc:     "true",
 		assume: -1,
 		names:  map[string]int{},
+		used:   map[string]bool{"result": true},
+		active: map[string]bool{},
 	}
 	for _, s := range prog.Stmts {
 		if f, ok := s.(*ast.FuncStmt); ok {
@@ -213,8 +222,14 @@ func sym(name string) string {
 
 // fresh makes a symbol of the given base that nothing else in the script has.
 func (t *translator) fresh(base string) string {
-	t.names[base]++
-	return fmt.Sprintf("%s_%d", sym(base), t.names[base])
+	for {
+		t.names[base]++
+		name := fmt.Sprintf("%s_%d", sym(base), t.names[base])
+		if !t.used[name] {
+			t.used[name] = true
+			return name
+		}
+	}
 }
 
 func (t *translator) translate() (*Verification, error) {
@@ -233,7 +248,7 @@ func (t *translator) translate() (*Verification, error) {
 	t.retSort = ret
 
 	v := &Verification{Func: fn.Name}
-	defer func() { v.Assumes = t.assumes }()
+	defer func() { v.Calls = t.calls }()
 	env := scope{}
 	for i, p := range fn.Params {
 		s, why := sortOf(ft.Params[i])
@@ -241,6 +256,7 @@ func (t *translator) translate() (*Verification, error) {
 			return nil, unsup("parameter %s: %s", p.Name, why)
 		}
 		name := sym(p.Name)
+		t.used[name] = true
 		t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", name, s.smt()))
 		env[p.Name] = val{name, s}
 		v.Params = append(v.Params, Param{Name: p.Name, Sym: name, Sort: s.smt(), Bits: s.bits, Signed: s.signed})
@@ -261,7 +277,7 @@ func (t *translator) translate() (*Verification, error) {
 	}
 	t.assume = -1
 
-	body, err := t.block(fn.Body, env)
+	body, err := t.block(fn.Body, env, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +358,13 @@ func and(terms ...string) string {
 // block translates a run of statements to the value it returns, as one term.
 // An `if` becomes an `ite` over what follows each of its branches, so that
 // every path, early returns included, is one expression.
-func (t *translator) block(stmts []ast.Stmt, env scope) (val, error) {
+//
+// A statement list that runs out falls through to tail, the value of whatever
+// comes after it; with no tail, running out is an error. What follows an `if`
+// is translated once, in the scope the `if` is written in, and shared by the
+// branches that fall through to it, so a binding made inside a branch cannot
+// reach it and a run of `if`s does not copy it once per path.
+func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) {
 	for i, stmt := range stmts {
 		rest := stmts[i+1:]
 		switch s := stmt.(type) {
@@ -365,14 +387,64 @@ func (t *translator) block(stmts []ast.Stmt, env scope) (val, error) {
 				return val{}, err
 			}
 			saved := t.pc
-			t.pc = and(saved, cond.term)
-			then, err := t.block(append(append([]ast.Stmt{}, s.Body...), rest...), env)
+			notCond := fmt.Sprintf("(not %s)", cond.term)
+			if !ast.ContainsReturn(s.Body) && !ast.ContainsReturn(s.ElseBody) {
+				// Nothing in it can change what is returned. What it divides by
+				// still has to be nonzero, so its statements are read, and the
+				// value thrown away.
+				none := val{"true", boolSort}
+				for _, br := range []struct {
+					pc   string
+					body []ast.Stmt
+				}{{and(saved, cond.term), s.Body}, {and(saved, notCond), s.ElseBody}} {
+					t.pc = br.pc
+					_, err := t.block(br.body, env, &none)
+					t.pc = saved
+					if err != nil {
+						return val{}, err
+					}
+				}
+				continue
+			}
+			thenFalls, elseFalls := !ast.AlwaysReturns(s.Body), !ast.AlwaysReturns(s.ElseBody)
+			// What follows is shared when two paths reach it, or when a branch does
+			// something before it does; where one empty branch is the only way
+			// through, it is simply that branch.
+			join := tail
+			needJoin := len(rest) > 0 &&
+				((thenFalls && elseFalls) || (thenFalls && len(s.Body) > 0) || (elseFalls && len(s.ElseBody) > 0))
+			if needJoin {
+				// The rest runs on the paths that fall through.
+				fall := "true"
+				switch {
+				case thenFalls && !elseFalls:
+					fall = cond.term
+				case elseFalls && !thenFalls:
+					fall = notCond
+				}
+				t.pc = and(saved, fall)
+				k, err := t.block(rest, env, tail)
+				t.pc = saved
+				if err != nil {
+					return val{}, err
+				}
+				name := t.fresh("k")
+				t.defs = append(t.defs, fmt.Sprintf("(define-fun %s () %s %s)", name, k.sort.smt(), k.term))
+				join = &val{name, k.sort}
+			}
+			branch := func(pc string, body []ast.Stmt, falls bool) (val, error) {
+				t.pc = pc
+				defer func() { t.pc = saved }()
+				if len(rest) > 0 && falls && !needJoin {
+					return t.block(rest, env, tail)
+				}
+				return t.block(body, env, join)
+			}
+			then, err := branch(and(saved, cond.term), s.Body, thenFalls)
 			if err != nil {
 				return val{}, err
 			}
-			t.pc = and(saved, fmt.Sprintf("(not %s)", cond.term))
-			other, err := t.block(append(append([]ast.Stmt{}, s.ElseBody...), rest...), env)
-			t.pc = saved
+			other, err := branch(and(saved, notCond), s.ElseBody, elseFalls)
 			if err != nil {
 				return val{}, err
 			}
@@ -388,6 +460,9 @@ func (t *translator) block(stmts []ast.Stmt, env scope) (val, error) {
 		default:
 			return val{}, unsup("it has a statement (%T) that is not supported", stmt)
 		}
+	}
+	if tail != nil {
+		return *tail, nil
 	}
 	return val{}, unsup("a path through it ends without returning a value")
 }
@@ -651,9 +726,14 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 			})
 		}
 	}
-	if len(callee.Ensures) > 0 && !contains(t.assumes, callee.Name) {
-		t.assumes = append(t.assumes, callee.Name)
+	if !contains(t.calls, callee.Name) {
+		t.calls = append(t.calls, callee.Name)
 	}
+	if t.active[callee.Name] {
+		return val{}, unsup("the contract of %s depends on itself", callee.Name)
+	}
+	t.active[callee.Name] = true
+	defer delete(t.active, callee.Name)
 	retName := t.fresh(callee.Name + "_result")
 	t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", retName, ret.smt()))
 	cenv = cenv.with(resultKey, val{retName, ret})
@@ -665,6 +745,46 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 		t.assumptions = append(t.assumptions, fmt.Sprintf("(=> %s %s)", and(append([]string{t.pc}, holds...)...), ev.term))
 	}
 	return val{retName, ret}, nil
+}
+
+// fits reports whether an integer literal bound, written in a pattern, is a
+// value the sort of what is matched can hold. It is compared with exactly at
+// run time, where a bit vector would wrap it into range, so a bound that does
+// not fit is refused rather than narrowed.
+func fits(e ast.Expr, s sort) bool {
+	var v int64
+	neg := false
+	switch e := e.(type) {
+	case *ast.IntLit:
+		if e.Big {
+			return false
+		}
+		v = e.Value
+	case *ast.UnaryExpr:
+		lit, ok := e.Right.(*ast.IntLit)
+		if !ok || e.Op != token.MINUS || lit.Big {
+			return true
+		}
+		v, neg = lit.Value, true
+	default:
+		return true
+	}
+	if s.isBool {
+		return true
+	}
+	if neg {
+		if !s.signed {
+			return v == 0
+		}
+		return s.bits == 64 || v <= int64(1)<<(s.bits-1)
+	}
+	if s.bits == 64 {
+		return !s.signed || v >= 0 // a signed 64-bit literal is never Big
+	}
+	if s.signed {
+		return v < int64(1)<<(s.bits-1)
+	}
+	return v < int64(1)<<s.bits
 }
 
 // match translates a peek over a number or a bool whose arms are literals,
@@ -685,16 +805,24 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 	notBefore := "true"
 	for _, a := range e.Arms {
 		var cond string
+		// The pattern is reached when no earlier arm was taken.
+		t.pc = and(saved, notBefore)
 		switch p := a.Pattern.(type) {
 		case *ast.WildcardPattern:
 			cond = "true"
 		case *ast.LiteralPattern:
+			if !fits(p.Value, subj.sort) {
+				return val{}, unsup("a peek pattern %s does not fit the type of what is matched", ast.ExprString(p.Value))
+			}
 			lit, err := t.expr(p.Value, env, &subj.sort)
 			if err != nil {
 				return val{}, err
 			}
 			cond = fmt.Sprintf("(= %s %s)", subj.term, lit.term)
 		case *ast.RangePattern:
+			if !fits(p.Low, subj.sort) || !fits(p.High, subj.sort) {
+				return val{}, unsup("a peek range %s..%s has a bound that does not fit the type of what is matched", ast.ExprString(p.Low), ast.ExprString(p.High))
+			}
 			lo, err := t.expr(p.Low, env, &subj.sort)
 			if err != nil {
 				return val{}, err
@@ -712,6 +840,8 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 			return val{}, unsup("a peek pattern (%T) that is not a literal, a range or _ is not supported", a.Pattern)
 		}
 		if a.Guard != nil {
+			// The guard is tested once its own pattern has matched.
+			t.pc = and(saved, notBefore, cond)
 			g, err := t.expr(a.Guard, env, &boolSort)
 			if err != nil {
 				return val{}, err
