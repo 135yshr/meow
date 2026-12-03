@@ -422,9 +422,9 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 			needJoin := len(rest) > 0 &&
 				((thenFalls && elseFalls) || (thenFalls && len(s.Body) > 0) || (elseFalls && len(s.ElseBody) > 0))
 			if needJoin {
-				k, err := t.block(rest, tail)
-				if err != nil {
-					return "", err
+				k, kerr := t.block(rest, tail)
+				if kerr != nil {
+					return "", kerr
 				}
 				kn := t.joinName()
 				prefix = fmt.Sprintf("let %s : Unit \u2192 %s := fun _ =>\n%s\n", kn, t.ret, indent(k))

@@ -398,10 +398,10 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 					body []ast.Stmt
 				}{{and(saved, cond.term), s.Body}, {and(saved, notCond), s.ElseBody}} {
 					t.pc = br.pc
-					_, err := t.block(br.body, env, &none)
+					_, berr := t.block(br.body, env, &none)
 					t.pc = saved
-					if err != nil {
-						return val{}, err
+					if berr != nil {
+						return val{}, berr
 					}
 				}
 				continue
@@ -423,10 +423,10 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 					fall = notCond
 				}
 				t.pc = and(saved, fall)
-				k, err := t.block(rest, env, tail)
+				k, kerr := t.block(rest, env, tail)
 				t.pc = saved
-				if err != nil {
-					return val{}, err
+				if kerr != nil {
+					return val{}, kerr
 				}
 				name := t.fresh("k")
 				t.defs = append(t.defs, fmt.Sprintf("(define-fun %s () %s %s)", name, k.sort.smt(), k.term))

@@ -1152,15 +1152,6 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 	c.contractResult = ""
 }
 
-func paramNamed(params []ast.Param, name string) (ast.Param, bool) {
-	for _, p := range params {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return ast.Param{}, false
-}
-
 func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
 	t := types.Unwrap(c.inferExpr(e))
 	if !types.IsAny(t) {
