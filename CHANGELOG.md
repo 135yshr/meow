@@ -1,3 +1,8 @@
+# [v0.36.0](https://github.com/135yshr/meow/compare/v0.35.0...v0.36.0) (2026-12-03)
+
+## ✨ New Features
+- [`8b74832`](https://github.com/135yshr/meow/commit/8b74832)  feat: [whisker] Catch an error with recover(x, fallback) instead of ~&gt; (#209) (Issues: [`#209`](https://github.com/135yshr/meow/issues/209))
+
 # [v0.35.0](https://github.com/135yshr/meow/compare/v0.34.6...v0.35.0) (2026-12-02)
 
 ## ✨ New Features
