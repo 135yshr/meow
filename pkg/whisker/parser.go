@@ -309,8 +309,44 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	defer p.popScope()
 	params := p.parseParamList()
 	ret := p.parseResultType()
+	requires, ensures := p.parseContracts()
 	body := implicitReturn(ret, p.parseBlock())
-	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body}
+	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body,
+		Requires: requires, Ensures: ensures}
+}
+
+// isContractWord reports whether the current token is requires or ensures
+// where a contract clause may start. Both are contextual: past a signature
+// they open a clause, anywhere else they are names like any other, so
+// `let requires = 1` still binds one.
+func (p *Parser) isContractWord() bool {
+	return p.curWord("requires") || p.curWord("ensures")
+}
+
+// parseContracts reads the clauses between a signature and its body: any
+// number of `requires <expr>` and `ensures <expr>`, each on a line of its own
+// or all on one, kept in the order they were written. Inside an ensures
+// clause, `result` is the returned value.
+func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
+	// The body's brace may be on a line of its own, so line breaks before a
+	// clause are skipped here; parseBlock would skip them anyway.
+	p.skipNewlines()
+	for p.isContractWord() {
+		kw := p.advance()
+		if p.curIs(token.NEWLINE, token.LBRACE, token.EOF) || p.isContractWord() {
+			p.errorf(kw.Pos, "expected an expression after %s", kw.Literal)
+			p.skipNewlines()
+			continue
+		}
+		expr := p.parseExpr(precNone)
+		if kw.Literal == "requires" {
+			requires = append(requires, expr)
+		} else {
+			ensures = append(ensures, expr)
+		}
+		p.skipNewlines()
+	}
+	return requires, ensures
 }
 
 // implicitReturn lets a function or method that declares a result type, and
@@ -358,11 +394,13 @@ func (p *Parser) parseMethodDecl() ast.Stmt {
 	p.receiver = &receiver{name: recvName.Literal, depth: len(p.scopes) - 1}
 	params := p.parseParamList()
 	ret := p.parseResultType()
+	requires, ensures := p.parseContracts()
 	body := implicitReturn(ret, p.parseBlock())
 	p.popScope()
 	p.receiver = prev
 
-	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body}
+	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body,
+		Requires: requires, Ensures: ensures}
 	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, Methods: []ast.FuncStmt{fn}}
 }
 
@@ -400,7 +438,7 @@ func (p *Parser) parseParamList() []ast.Param {
 // parseResultType reads a declaration's result type, when one is written
 // before its body.
 func (p *Parser) parseResultType() ast.TypeExpr {
-	if p.curIs(token.LBRACE, token.NEWLINE, token.COMMENT, token.EOF) {
+	if p.curIs(token.LBRACE, token.NEWLINE, token.COMMENT, token.EOF) || p.isContractWord() {
 		return nil
 	}
 	return p.parseType()
@@ -932,6 +970,10 @@ func (p *Parser) parseLambda() ast.Expr {
 	p.pushScope()
 	defer p.popScope()
 	params := p.parseParamList()
+	if p.isContractWord() {
+		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", p.cur.Literal)
+		p.parseContracts() // read past the clauses so one mistake is one error
+	}
 	stmts := p.parseBlock()
 	if len(stmts) == 1 {
 		if es, ok := stmts[0].(*ast.ExprStmt); ok {

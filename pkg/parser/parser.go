@@ -24,6 +24,9 @@ type Parser struct {
 	cur  token.Token
 	peek token.Token
 	errs []*ParseError
+	// inEnsures is set while a vow clause is read: prey, the returned value,
+	// means something only there.
+	inEnsures bool
 }
 
 // New creates a parser from an iter.Seq of tokens.
@@ -149,8 +152,48 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	if p.isTypeToken() {
 		returnType = p.parseTypeExpr()
 	}
+	requires, ensures := p.parseContracts()
 	body := p.parseBlock()
-	return &ast.FuncStmt{Token: tok, Name: name.Literal, Params: params, ReturnType: returnType, Body: body}
+	return &ast.FuncStmt{Token: tok, Name: name.Literal, Params: params, ReturnType: returnType, Body: body,
+		Requires: requires, Ensures: ensures}
+}
+
+// parseContracts reads the contract clauses between a signature and its body:
+// any number of `beg <expr>` (a precondition) and `vow <expr>` (a
+// postcondition), each on a line of its own or all on one, kept in the order
+// they were written.
+func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
+	// The body's brace may be on a line of its own, so line breaks before the
+	// first clause are skipped here; parseBlock would skip them anyway.
+	p.skipNewlines()
+	for p.cur.Type == token.REQUIRES || p.cur.Type == token.ENSURES {
+		tok := p.advance()
+		expr := p.parseContractExpr(tok)
+		if expr == nil {
+			continue
+		}
+		if tok.Type == token.REQUIRES {
+			requires = append(requires, expr)
+		} else {
+			ensures = append(ensures, expr)
+		}
+		p.skipNewlines()
+	}
+	return requires, ensures
+}
+
+// parseContractExpr reads the expression of one clause, whose keyword has just
+// been consumed. It returns nil, after saying so, when there is none.
+func (p *Parser) parseContractExpr(kw token.Token) ast.Expr {
+	if p.curIs(token.NEWLINE, token.LBRACE, token.EOF, token.REQUIRES, token.ENSURES) {
+		p.errs = append(p.errs, newError(kw.Pos, "expected an expression after %s", tokenName(kw.Type)))
+		p.skipNewlines()
+		return nil
+	}
+	prev := p.inEnsures
+	p.inEnsures = kw.Type == token.ENSURES
+	defer func() { p.inEnsures = prev }()
+	return p.parseExpr(0)
 }
 
 func (p *Parser) parsePureFuncStmt() *ast.FuncStmt {
@@ -714,6 +757,12 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseIdent()
 	case token.SELF:
 		return p.parseSelfExpr()
+	case token.RESULT:
+		tok := p.advance()
+		if !p.inEnsures {
+			p.errs = append(p.errs, newError(tok.Pos, "%s, the returned value, can only be used in a %s clause", tokenName(tok.Type), tokenName(token.ENSURES)))
+		}
+		return &ast.Ident{Token: tok, Name: "result"}
 	case token.PRINT:
 		return p.parseKeywordName("nya")
 	case token.FAIL, token.MAP, token.FILTER, token.REDUCE:
@@ -881,6 +930,10 @@ func (p *Parser) parseLambda() ast.Expr {
 	p.expect(token.LPAREN)
 	params := p.parseTypedParamList()
 	p.expect(token.RPAREN)
+	if p.curIs(token.REQUIRES, token.ENSURES) {
+		p.errs = append(p.errs, newError(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", tokenName(p.cur.Type)))
+		p.parseContracts() // read past the clauses so one mistake is one error
+	}
 
 	// The body is parsed as a statement block so that control flow — sniff /
 	// scratch, purr, intermediate nyan bindings — is available inside a lambda.

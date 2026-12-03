@@ -524,6 +524,12 @@ type FuncStmt struct {
 	Body []Stmt
 	// Pure is true when the function was declared with the trill modifier.
 	Pure bool
+	// Requires holds the preconditions written between the signature and the
+	// body (meow: beg, whisker: requires), in the order they were written.
+	Requires []Expr
+	// Ensures holds the postconditions (meow: vow, whisker: ensures), in the
+	// order they were written. `result` (meow: prey) names the returned value.
+	Ensures []Expr
 }
 
 func (n *FuncStmt) Pos() token.Position { return n.Token.Pos }

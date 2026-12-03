@@ -42,7 +42,7 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 27 identifiers are reserved as keywords:
+The following 30 identifiers are reserved as keywords:
 
 ```ebnf
 keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
@@ -50,10 +50,12 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "curl"   | "peek"  | "hiss"     | "nab"   | "flaunt"
         | "catnap" | "yarn"  | "hairball" | "kitty" | "breed"
         | "collar" | "pose"  | "groom"    | "self"  | "trill"
-        | "bolt"   | "slink" .
+        | "bolt"   | "slink" | "beg"      | "vow"   | "prey" .
 ```
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
+`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `let requires = 1` is still a binding there.)
 
 ### Type Keywords
 
@@ -784,6 +786,30 @@ trill meow adds(n int) int {
   bring helper(n)             # the local, and so allowed
 }
 ```
+
+#### Contracts (beg and vow)
+
+A named function or a method may state what it needs and what it promises, between its signature and its body:
+
+```ebnf
+FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+           { Contract } Block .
+Contract = ( "beg" | "vow" ) Expr .
+```
+
+`beg <expr>` is a precondition (`requires`) and `vow <expr>` a postcondition (`ensures`). Inside a `vow` clause, `prey` is the value the function returns. There may be any number of each, in any order; the parser keeps them in the order they were written, separately for `beg` and for `vow`. A clause may sit on a line of its own, or all of them on the line of the signature: the two forms are the same program. The body's `{` may be on a line of its own.
+
+```meow
+trill meow abs(x int) int
+  beg x > -9223372036854775807
+  vow prey >= 0
+{
+  sniff (x < 0) { bring -x }
+  bring x
+}
+```
+
+A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
 
 ### Return Statement
 

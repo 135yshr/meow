@@ -97,6 +97,9 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		return token.EOF
 	}
 
+	clauses, contractBraces := contractLayout(toks)
+	prevClause := false // the token before was a requires/ensures keyword
+
 	for i, tok := range toks {
 		if tok.Type == token.EOF {
 			break
@@ -202,6 +205,30 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 			continue
 		}
 
+		// A contract clause is a line of its own, one step in from the
+		// signature it belongs to; the brace that opens the body of a function
+		// with clauses is a line of its own too, back at the signature's level.
+		if clauses[i] {
+			if !lineStart {
+				writeNewline()
+			}
+			blankCount = 0
+			writeIndent()
+			for range cfg.IndentWidth {
+				buf.WriteByte(' ')
+			}
+			lineStart = false
+			buf.WriteString(tok.Literal)
+			afterUnaryMinus = false
+			firstToken = false
+			prevMeaningful = tok.Type
+			prevClause = true
+			continue
+		}
+		if contractBraces[i] && !lineStart {
+			writeNewline()
+		}
+
 		// Start of a new logical line: write indent
 		if lineStart {
 			blankCount = 0
@@ -237,6 +264,11 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		// Handle LBRACE: increase indent after writing
 		if tok.Type == token.LBRACE {
 			switch {
+			case contractBraces[i]:
+				braces = append(braces, braceBlock)
+				writeNewline()
+				indent++
+				afterBrace = true
 			case opensABasket(prevMeaningful):
 				// A basket keeps whatever shape it was written in: no newline
 				// is forced after the brace, but the indent is there for one
@@ -263,7 +295,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && !isExpressionEnd(prevForUnary) {
+		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary)) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
@@ -271,6 +303,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 
 		firstToken = false
 		prevMeaningful = tok.Type
+		prevClause = false
 	}
 
 	result := buf.String()
@@ -504,4 +537,71 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	}
 	// Default: space between tokens
 	return true
+}
+
+// isClauseWord reports whether a token is the word that opens a contract
+// clause: meow's beg and vow are tokens of their own, Whisker's requires and
+// ensures are ordinary names that mean this only in a signature.
+func isClauseWord(t token.Token) bool {
+	switch t.Type {
+	case token.REQUIRES, token.ENSURES:
+		return true
+	case token.IDENT:
+		return t.Literal == "requires" || t.Literal == "ensures"
+	}
+	return false
+}
+
+// contractLayout finds, in each function or method signature that has contract
+// clauses, the clause keywords and the brace that opens the body. The header
+// runs from `fn`/`meow` and the name to the first brace outside parentheses.
+// A function with no clause is not touched, so a name that happens to be
+// requires or ensures elsewhere is not mistaken for one.
+func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
+	clauses, braces = map[int]bool{}, map[int]bool{}
+	for i, tok := range toks {
+		if tok.Type != token.FUNC {
+			continue
+		}
+		// A lambda's `fn(` has no name; a method's `fn (recv T) name` does.
+		j := i + 1
+		for j < len(toks) && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT) {
+			j++
+		}
+		if j >= len(toks) {
+			continue
+		}
+		if toks[j].Type == token.LPAREN && !opensAReceiver(toks, j, token.FUNC) {
+			continue
+		}
+		depth := 0
+		var found []int
+		brace := -1
+		for k := j; k < len(toks) && brace < 0; k++ {
+			switch toks[k].Type {
+			case token.LPAREN, token.LBRACKET:
+				depth++
+			case token.RPAREN, token.RBRACKET:
+				depth--
+			case token.LBRACE:
+				if depth == 0 {
+					brace = k
+				}
+			case token.RBRACE, token.EOF:
+				k = len(toks) // no body: not a header after all
+			default:
+				if depth == 0 && isClauseWord(toks[k]) {
+					found = append(found, k)
+				}
+			}
+		}
+		if brace < 0 || len(found) == 0 {
+			continue
+		}
+		for _, k := range found {
+			clauses[k] = true
+		}
+		braces[brace] = true
+	}
+	return clauses, braces
 }
