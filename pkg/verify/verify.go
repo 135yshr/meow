@@ -147,7 +147,7 @@ type translator struct {
 	// they returned.
 	assumptions []string
 	pendings    []pending
-	assume      int // how many requires clauses may be assumed: all but -1 means that many
+	assume      int    // how many requires clauses may be assumed: all but -1 means that many
 	pc          string // the path condition at the point being translated
 	inContract  bool   // a callee's clause is being translated: it adds no obligations
 	names       map[string]int
@@ -159,9 +159,9 @@ type translator struct {
 // what is translated.
 func Translate(prog *ast.Program, info *checker.TypeInfo, fn *ast.FuncStmt) (*Verification, error) {
 	t := &translator{
-		prog:  map[string]*ast.FuncStmt{},
-		info:  info,
-		fn:    fn,
+		prog:   map[string]*ast.FuncStmt{},
+		info:   info,
+		fn:     fn,
 		pc:     "true",
 		assume: -1,
 		names:  map[string]int{},
