@@ -191,7 +191,7 @@ type param struct {
 	typ  string
 }
 
-func leanType(t types.Type) (string, string) {
+func leanType(t types.Type) (lean, reason string) {
 	switch t := types.Unwrap(t).(type) {
 	case types.IntType:
 		return "Int64", ""
@@ -286,9 +286,9 @@ func (e *exporter) translate(fn *ast.FuncStmt) (b *body, why string) {
 		if p.TypeAnn == nil {
 			return nil, fmt.Sprintf("parameter %s has no type", p.Name)
 		}
-		lt, why := leanType(ft.Params[i])
-		if why != "" {
-			return nil, fmt.Sprintf("parameter %s: %s", p.Name, why)
+		lt, reason := leanType(ft.Params[i])
+		if reason != "" {
+			return nil, fmt.Sprintf("parameter %s: %s", p.Name, reason)
 		}
 		t.b.params = append(t.b.params, param{p.Name, lt})
 		t.vars[p.Name] = lt
@@ -398,7 +398,7 @@ const precApp, precAtom = 1024, 1025
 
 // expr writes an expression and answers its Lean type when that is known.
 // parent is the precedence of the context, for parentheses.
-func (t *fnTranslator) expr(e ast.Expr, parent int) (string, string, *unsupported) {
+func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsupported) {
 	wrap := func(s string, prec int) string {
 		if parent > prec {
 			return "(" + s + ")"

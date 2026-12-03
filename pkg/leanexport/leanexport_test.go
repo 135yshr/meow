@@ -140,7 +140,7 @@ pure fn mid(x int) int { low(x) + 1 }
 pure fn low(x int) int { x }
 `, leanexport.Options{})
 	i, j, k := strings.Index(r.Source, "def low"), strings.Index(r.Source, "def mid"), strings.Index(r.Source, "def top")
-	if !(i < j && j < k) {
+	if i >= j || j >= k {
 		t.Errorf("a callee is defined before its caller:\n%s", r.Source)
 	}
 }

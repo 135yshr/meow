@@ -57,17 +57,17 @@ func TestGenInt8Range(t *testing.T) {
 }
 
 func TestGenUint64(t *testing.T) {
-	var zero, max bool
+	var zero, top bool
 	for _, v := range genN(t, "uint64", 1, 1000) {
 		s := v.String()
 		if s[0] == '-' {
 			t.Fatalf("uint64 negative: %s", s)
 		}
 		zero = zero || s == "0"
-		max = max || s == "18446744073709551615"
+		top = top || s == "18446744073709551615"
 	}
-	if !zero || !max {
-		t.Errorf("uint64 missed an end: 0=%v max=%v", zero, max)
+	if !zero || !top {
+		t.Errorf("uint64 missed an end: 0=%v max=%v", zero, top)
 	}
 }
 

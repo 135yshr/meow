@@ -20,7 +20,7 @@ type propFunc struct {
 // propTypeName names the generator for a parameter's annotation. The bool is
 // false, with the reason in the string, when the parameter cannot be
 // generated.
-func propTypeName(p ast.Param) (string, string) {
+func propTypeName(p ast.Param) (typeName, reason string) {
 	switch t := p.TypeAnn.(type) {
 	case nil:
 		return "", "has no type annotation, so there is nothing to generate it from"
