@@ -662,6 +662,24 @@ rebound.
 Members of imported packages (`file.snoop`, `http.pounce`, ...) keep their
 Meow names.
 
+### Property tests
+
+In a `*_test.wsk` file, a function named `prop_*` is a property. `whisker test`
+runs it on generated inputs and reports the first that makes it fail.
+
+- Every parameter needs a type annotation, and there must be at least one. The
+  types that can be generated are `int`, `float`, `bool`, `string` and `list`
+  (of ints).
+- An input passes when the body returns with no unhandled error. An error that
+  `recover` catches is not a failure; a panic is.
+- It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
+  first. A generated string or list has 0 to 20 elements.
+- `-seed <n>` fixes the inputs; a failure always prints the seed.
+- A failing input is shrunk, each argument on its own, in at most 1,000
+  attempts. The report shows the shrunk input, the original and the seed.
+- `seed(values...)` as a statement of the body adds an example that runs first
+  and is not counted.
+
 ## Correspondence with Meow
 
 Every one of Meow's 34 keywords, and what it is in Whisker. **Reserved** means

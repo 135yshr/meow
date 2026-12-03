@@ -1,0 +1,26 @@
+# Property test examples
+# Functions with prop_ prefix are run on generated inputs.
+# Run: meow test examples/prop_example_test.nyan
+#      meow test -seed 42 -prop-count 500 examples/prop_example_test.nyan
+
+# A rule that holds for every pair of ints.
+meow prop_add_commutative(a int, b int) {
+  seed(3, 4)
+  judge(a + b == b + a, "a + b should equal b + a")
+}
+
+# Strings take any characters, multi-byte ones included.
+meow prop_concat_length(a string, b string) {
+  expect(len(a + b), len(a) + len(b))
+}
+
+# A list's length is never negative.
+meow prop_length_is_not_negative(xs litter) {
+  seed([1, 2, 3])
+  judge(len(xs) >= 0)
+}
+
+# test_ functions run alongside.
+meow test_known_case() {
+  expect(2 + 2, 4)
+}

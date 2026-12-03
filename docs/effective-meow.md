@@ -348,6 +348,24 @@ meow test_division_by_zero() {
 }
 ```
 
+### `test_`, `prop_` or `fuzz_`?
+
+| Use | When | Run by |
+|-----|------|--------|
+| `test_` | You know the input and the answer: one example, one edge case. | `meow test` |
+| `prop_` | You know a rule that holds for every input (`a + b == b + a`, `len(reverse(xs)) == len(xs)`). The runner finds an input that breaks it and shrinks it to a small one. | `meow test` |
+| `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz` |
+
+Start with `test_` for the cases you can name, add a `prop_` for each rule, and keep `fuzz_` for a function that parses something. A `prop_` run is fast and repeatable (`-seed`), so it belongs in every run of the tests.
+
+```meow
+meow prop_add_commutative(a int, b int) {
+  judge(a + b == b + a)
+}
+```
+
+Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with `meow test -seed 42`.
+
 ### Fuzz testing
 
 Functions with `fuzz_` prefix are run by `meow test -fuzz` on generated inputs. `seed(...)` adds fixed inputs to that run, and does nothing outside it:

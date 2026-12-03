@@ -138,7 +138,7 @@ print(uint8(big))                 // 44
 | `assert(cond [, msg])` | `judge` | Fails unless `cond` holds |
 | `assert_eq(got, want [, msg])` | `expect` | Fails unless `got` and `want` print the same (it compares printed forms, so `assert_eq([1], "[1]")` holds) |
 | `assert_not(cond [, msg])` | `refuse` | Fails if `cond` holds |
-| `seed(values...)` | `seed` | One entry of a fuzz corpus |
+| `seed(values...)` | `seed` | One entry of a fuzz corpus, or one example of a `prop_` function |
 
 An assertion that holds answers with `nil`; one that fails answers with an
 error, which fails the enclosing test under `whisker test` and can be caught
@@ -148,7 +148,18 @@ with `recover` anywhere else.
 fn test_add() {
   assert_eq(1 + 2, 3, "one and two")
 }
+
+fn prop_add_commutative(a int, b int) {
+  seed(3, 4)
+  assert(a + b == b + a)
+}
 ```
+
+A `prop_` function is a property: it runs on 100 generated inputs, and an
+unhandled error fails it. Every parameter needs a type annotation (`int`,
+`float`, `bool`, `string` or `list`) and there must be at least one. A failure
+prints the shrunk input, the original and the seed; `whisker test -seed <n>`
+replays it, `-prop-count <n>` changes the number of inputs.
 
 ## Packages
 

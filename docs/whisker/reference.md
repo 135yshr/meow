@@ -261,6 +261,10 @@ import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
 A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
 alongside it. Functions named `test_*` are tests; `catwalk_*` functions
 compare what they print with the `// Output:` comment at their end.
+Functions named `prop_*` are properties: `whisker test` runs each on 100
+generated inputs (`-prop-count <n>`; `-seed <n>` fixes the inputs) and shrinks
+a failing input. Their parameters need type annotations: `int`, `float`,
+`bool`, `string` or `list`.
 
 ```whisker
 fn test_add() {

@@ -1,3 +1,8 @@
+# Unreleased
+
+## ✨ New Features
+- feat: [prop] Property tests: a `prop_` function in a test file runs on generated inputs, shrinks a failing input, and reports the seed; `meow test` and `whisker test` take `-seed <n>` and `-prop-count <n>` (Issues: [`#210`](https://github.com/135yshr/meow/issues/210) [`#213`](https://github.com/135yshr/meow/issues/213) [`#214`](https://github.com/135yshr/meow/issues/214) [`#215`](https://github.com/135yshr/meow/issues/215))
+
 # [v0.36.0](https://github.com/135yshr/meow/compare/v0.35.0...v0.36.0) (2026-12-03)
 
 ## ✨ New Features

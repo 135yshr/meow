@@ -1316,7 +1316,25 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
 | `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
 | `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
-| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` function's corpus under `meow test -fuzz`; does nothing elsewhere |
+| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
+
+#### Property tests (`prop_`)
+
+In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
+
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). A sized integer type (`int8` … `uint64`) is generated over its whole range.
+- The property passes for an input when its body returns without an unhandled `Furball` (a failed `judge`/`expect`/`refuse`, or any other error that propagates). A `Furball` that `~>` or `gag` catches does not fail it. A panic is a failure too.
+- Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
+- Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
+- A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
+- `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
+
+```meow
+meow prop_add_commutative(a int, b int) {
+  seed(3, 4)
+  judge(a + b == b + a)
+}
+```
 
 ## Error Model
 
