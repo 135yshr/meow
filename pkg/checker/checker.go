@@ -392,7 +392,14 @@ func (c *Checker) bound(name string) bool {
 // a meow builtin written in another dialect, such as to_string in Whisker,
 // which writes string(v). Empty for any other name.
 func (c *Checker) spelledHint(name string) string {
-	if c.dialect == nil || !builtins.Known(name) {
+	if c.dialect == nil {
+		return ""
+	}
+	// What is left of a recover the parser could not read as one.
+	if name == "recover" {
+		return "; recover takes a value and a fallback: recover(x, fallback) or x |> recover(fallback)"
+	}
+	if !builtins.Known(name) {
 		return ""
 	}
 	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {

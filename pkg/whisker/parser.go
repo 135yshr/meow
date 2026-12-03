@@ -818,8 +818,14 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		right := p.parseExpr(prec)
 		switch tok.Type {
 		case token.PIPE:
+			// x |> recover(fallback) is recover(x, fallback).
+			if fallback, ok := p.pipedRecover(right); ok {
+				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback}
+				continue
+			}
 			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
 		case token.TILDEARROW:
+			p.errorf(tok.Pos, "Whisker has no ~>; write recover(x, fallback) or x |> recover(fallback)")
 			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
@@ -1001,11 +1007,34 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				p.advance()
 			}
 			p.expect(token.RPAREN)
+			// recover(x, fallback) is x, or fallback when x fails.
+			if p.isRecover(left) && len(args) == 2 {
+				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1]}
+				continue
+			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
 		default:
 			return left
 		}
 	}
+}
+
+// isRecover reports whether fn names the predeclared recover, which nothing
+// the program bound has taken over. recover is not a function: its value
+// argument has to be watched while it is worked out, which no call can do
+// for a typed function that fails, so it is read as a catch expression.
+func (p *Parser) isRecover(fn ast.Expr) bool {
+	ident, ok := fn.(*ast.Ident)
+	return ok && ident.Name == "recover" && !p.boundFrom("recover", 0)
+}
+
+// pipedRecover answers the fallback of `|> recover(fallback)`.
+func (p *Parser) pipedRecover(right ast.Expr) (ast.Expr, bool) {
+	call, ok := right.(*ast.CallExpr)
+	if !ok || !p.isRecover(call.Fn) || len(call.Args) != 1 {
+		return nil, false
+	}
+	return call.Args[0], true
 }
 
 // --- match ---

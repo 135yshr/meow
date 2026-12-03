@@ -76,7 +76,7 @@ print(x + 1)            // 0 — overflow wraps around
 let big = 300
 print(uint8(big))       // 44 — a conversion keeps the low bits
 let z uint = 0
-print(1 / z ~> 0)       // 0 — division by zero can be caught
+print(recover(1 / z, 0)) // 0 — division by zero can be caught
 ```
 
 Two different integer types never meet in one operation: convert one of them.
@@ -91,7 +91,7 @@ print(string(42) + "!")   // 42!
 print(int("42") + 1)      // 43
 print(float(2))           // 2
 print(int(3.9))           // 3
-print(int("cat") ~> 0)    // 0 — text that is not a number is an error
+print(recover(int("cat"), 0)) // 0 — text that is not a number is an error
 ```
 
 ## Operators
@@ -102,12 +102,11 @@ print(int("cat") ~> 0)    // 0 — text that is not a number is an error
 | `==` `!=` `<` `>` `<=` `>=` | Comparison |
 | `&&` `\|\|` `!` | Logic |
 | `\|>` | Pipe: `x \|> f(y)` is `f(x, y)` |
-| `~>` | Catch: the right side when the left fails |
 | `..` | Inclusive range in `for` and in patterns |
 | `=>` | Match arm |
 | `.` | Member access |
 
-Precedence, loosest first: `~>`, `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
+Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
 `|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes and members.
 
 ## Comments
@@ -182,6 +181,10 @@ match n {
 
 ### Error Handling
 
+`recover(x, fallback)` is `x`, or `fallback` when `x` fails. A function as
+the fallback receives the error. It reads well at the end of a pipe too:
+`x |> recover(fallback)`.
+
 ```whisker
 fn divide(a int, b int) int {
   if b == 0 {
@@ -190,8 +193,9 @@ fn divide(a int, b int) int {
   return a / b
 }
 
-let safe = divide(10, 0) ~> 0
-let handled = divide(10, 0) ~> fn(err error) { 42 }
+let safe = recover(divide(10, 0), 0)                        // 0
+let handled = recover(divide(10, 0), fn(err error) { 42 })  // 42
+let piped = divide(10, 0) |> recover(-1)                    // -1
 let result = try(fn() { divide(10, 0) })
 if is_error(result) { print("caught:", result) }
 ```

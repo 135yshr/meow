@@ -1,0 +1,18 @@
+// recover(x, fallback) is x, or fallback when x fails; a function as the
+// fallback receives the error. At the end of a pipe it is x |> recover(fallback).
+fn divide(a int, b int) int {
+  if b == 0 {
+    fail("division by zero")
+  }
+  return a / b
+}
+
+print(recover(divide(10, 2), 0))
+print(recover(divide(10, 0), 0))
+print(recover(divide(10, 0), fn(e error) { "caught: " + string(e) }))
+print("42" |> int() |> recover(0), "cat" |> int() |> recover(0))
+print(recover(recover(divide(1, 0), divide(2, 0)), -1))
+
+// A failure deep inside a typed function is caught too.
+fn whole(x float) int { int(x) }
+print(recover(whole(99999999999999999999.0), -2))
