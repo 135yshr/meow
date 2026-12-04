@@ -795,6 +795,6 @@ meow export lean abs.nyan           # write pure functions and contracts as Lean
 meow export lean abs.nyan -o Abs.lean
 ```
 
-`meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)` and does not change the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
+`meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function that is not `trill` as `skipped: f (not pure)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
 See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, and other testing functions.

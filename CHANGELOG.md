@@ -1,3 +1,13 @@
+# [v0.40.0](https://github.com/135yshr/meow/compare/v0.39.0...v0.40.0) (2026-12-04)
+
+## ✨ New Features
+- [`e1a151e`](https://github.com/135yshr/meow/commit/e1a151e)  feat: Report the functions and methods &#x60;export lean&#x60; leaves out (#235) (Issues: [`#235`](https://github.com/135yshr/meow/issues/235) [`#230`](https://github.com/135yshr/meow/issues/230))
+
+# [v0.39.0](https://github.com/135yshr/meow/compare/v0.38.0...v0.39.0) (2026-12-04)
+
+## ✨ New Features
+- [`6ae4004`](https://github.com/135yshr/meow/commit/6ae4004)  feat: [whisker] Reach Go packages directly, and read a Go record field with a dot (#233) (Issues: [`#233`](https://github.com/135yshr/meow/issues/233))
+
 # [v0.38.0](https://github.com/135yshr/meow/compare/v0.37.4...v0.38.0) (2026-12-04)
 
 ## ✨ New Features

@@ -791,8 +791,10 @@ sorry:
 
 The output goes to standard output, or to the file given with -o. A function that
 cannot be written (it has a loop, uses a litter or a basket, or has a parameter
-with no type) is reported on standard error as "skipped: f (reason)" and does not
-change the exit status; the command fails only when nothing can be written.
+with no type) is reported on standard error as "skipped: f (reason)". So is
+a function that is not trill ("skipped: f (not pure)") and a method of a groom
+block ("skipped: T.m (a method)"), in the order they appear in the file. None of
+them changes the exit status; the command fails only when nothing can be written.
 
 Lean's fixed-width integers divide by zero to 0 where Meow raises a Furball, and
 wrap around as Meow's do; the file says so where it matters.
@@ -941,6 +943,8 @@ func say(s string) string {
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
 		"pure functions (trill)", "pure functions (pure fn)",
+		"a function that is not trill", "a function that is not pure fn",
+		"a method of a groom\nblock", "a method",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,
