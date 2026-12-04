@@ -1,3 +1,8 @@
+# [v0.37.0](https://github.com/135yshr/meow/compare/v0.36.0...v0.37.0) (2026-12-04)
+
+## ✨ New Features
+- [`fdcb033`](https://github.com/135yshr/meow/commit/fdcb033)  feat: property tests, contracts, verify and Lean export (#213–#225) (#226) (Issues: [`#213`](https://github.com/135yshr/meow/issues/213) [`#225`](https://github.com/135yshr/meow/issues/225) [`#226`](https://github.com/135yshr/meow/issues/226) [`#210`](https://github.com/135yshr/meow/issues/210) [`#211`](https://github.com/135yshr/meow/issues/211) [`#212`](https://github.com/135yshr/meow/issues/212) [`#213`](https://github.com/135yshr/meow/issues/213) [`#214`](https://github.com/135yshr/meow/issues/214) [`#215`](https://github.com/135yshr/meow/issues/215) [`#216`](https://github.com/135yshr/meow/issues/216) [`#217`](https://github.com/135yshr/meow/issues/217) [`#218`](https://github.com/135yshr/meow/issues/218) [`#219`](https://github.com/135yshr/meow/issues/219) [`#220`](https://github.com/135yshr/meow/issues/220) [`#221`](https://github.com/135yshr/meow/issues/221) [`#222`](https://github.com/135yshr/meow/issues/222) [`#223`](https://github.com/135yshr/meow/issues/223) [`#224`](https://github.com/135yshr/meow/issues/224) [`#225`](https://github.com/135yshr/meow/issues/225) [`#210`](https://github.com/135yshr/meow/issues/210) [`#211`](https://github.com/135yshr/meow/issues/211) [`#212`](https://github.com/135yshr/meow/issues/212))
+
 # Unreleased
 
 ## ✨ New Features
