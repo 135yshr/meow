@@ -1072,9 +1072,14 @@ The report has five fields:
 The position says whose mistake it is. A `requires` is the caller's to keep, so
 its position is the call that broke it, where the called function's name is
 written. An `ensures` is the function's own promise, so its position is the
-function, where its `fn` begins. A function that is reached as a value (passed
-to `map`, held in a variable, or piped into) has no call to point at, and its
-`requires` reports the statement the call was made from.
+function, where its `fn` begins. A `requires` is reported at the call for a call of
+a named function written with any number of arguments, none included, and for a
+call written as a pipe, `x |> f(y)` or `x |> f`, where the call is the name after
+the pipe. The calls that are not of that kind have no call to point at, and
+report the statement they were made from: a call through a function value (a
+function held in a variable, or passed to `map`), a method call, and a partially
+applied function, which is completed by a call through a function value. `whisker
+run`, `whisker build` and the playground report the same position for each.
 
 ```text
 main.wsk:20:7: contract violated: clamp requires lo <= hi

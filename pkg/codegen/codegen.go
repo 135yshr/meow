@@ -1573,10 +1573,11 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			for i, a := range e.Args {
 				args[i] = g.genTypedExpr(a)
 			}
+			goType := ""
 			if n := len(args); n > 0 && n <= len(ft.Params) {
-				g.noteSite(ident, args, goTypeString(ft.Params[n-1]))
+				goType = goTypeString(ft.Params[n-1])
 			}
-			return fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(args, ", "))
+			return g.siteCall(ident, args, goType)
 		}
 	}
 
@@ -2302,11 +2303,11 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 						nativeArgs[i] = unboxToNative(args[i], ft.Params[i])
 					}
 				}
+				goType := ""
 				if n := len(nativeArgs); n > 0 {
-					g.noteSite(ident, nativeArgs, goTypeString(ft.Params[n-1]))
+					goType = goTypeString(ft.Params[n-1])
 				}
-				call := fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(nativeArgs, ", "))
-				return boxNativeCall(call, ft.Return)
+				return boxNativeCall(g.siteCall(ident, nativeArgs, goType), ft.Return)
 			}
 		} else {
 			// Not in FuncTypes → must be a variable holding a function value
@@ -2320,10 +2321,9 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 			return fmt.Sprintf("meow.Call(%s)", goIdent(ident.Name))
 		}
 	}
-	if g.typeInfo != nil && len(args) > 0 {
+	if g.typeInfo != nil {
 		if _, ok := g.namedFunc(ident); ok {
-			g.noteSite(ident, args, "meow.Value")
-			argStr = strings.Join(args, ", ")
+			return g.siteCall(ident, args, "meow.Value")
 		}
 	}
 	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)

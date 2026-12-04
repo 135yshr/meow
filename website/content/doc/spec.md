@@ -941,7 +941,7 @@ The report has five fields:
 | `values` | basket | each name the clause mentions that has a value to show, and that value: the parameters, and for a `vow` also `prey` | `lo = 5`, `hi = 2` |
 | `position` | string | who is answerable, as `file:line:column` | `main.nyan:20:7` |
 
-The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A function that is reached as a value (passed to `lick`, held in a variable, or piped into) has no call to point at, and its `beg` reports the statement the call was made from.
+The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A `beg` is reported at the call for a call of a named function written with any number of arguments, none included, and for a call written as a pipe, `x |=| f(y)` or `x |=| f`, where the call is the name after the pipe. The calls that are not of that kind have no call to point at, and report the statement they were made from: a call through a function value (a function held in a variable, or passed to `lick`), a method call, and a partially applied function, which is completed by a call through a function value. `meow run`, `meow build` and the playground report the same position for each.
 
 ```text
 main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~

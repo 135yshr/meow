@@ -966,11 +966,7 @@ func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Va
 	// backends drift: the pipe's copy read the name as a variable and so could
 	// not see a builtin at all.
 	if ident, ok := e.Fn.(*ast.Ident); ok {
-		// A function with a precondition is told where it is called from, now
-		// that the arguments are worked out, to report it if the call breaks it.
-		if fn, has := interp.funcDefs[ident.Name]; has && len(fn.Requires) > 0 {
-			meowrt.NoteSite(e.Pos().String())
-		}
+		interp.noteSite(ident, len(args))
 		return interp.evalCallByName(ident, args, env)
 	}
 
@@ -988,6 +984,19 @@ func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Va
 		return meowrt.Call(fn, args...)
 	}
 	panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+}
+
+// noteSite tells a function with a precondition where it is called from, now
+// that the arguments are worked out, to report it if the call breaks it. It is
+// the position of the name the call is written with, which is where the
+// compiled program notes it too. A call that supplies fewer arguments than the
+// function takes is a partial application: the function is not entered, and it
+// is completed by a call through a function value, which is reported at the
+// statement it is in.
+func (interp *Interpreter) noteSite(ident *ast.Ident, nargs int) {
+	if fn, has := interp.funcDefs[ident.Name]; has && len(fn.Requires) > 0 && nargs >= len(fn.Params) {
+		meowrt.NoteSite(ident.Pos().String())
+	}
 }
 
 func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr, env *Environment) meowrt.Value {
@@ -1147,6 +1156,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 
 		// Handle ident call
 		if ident, ok := call.Fn.(*ast.Ident); ok {
+			interp.noteSite(ident, len(args))
 			return interp.evalCallByName(ident, args, env)
 		}
 
@@ -1170,6 +1180,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	// die with "undefined variable nya", because a builtin lives in the call
 	// dispatch and never in the environment.
 	if ident, ok := e.Right.(*ast.Ident); ok {
+		interp.noteSite(ident, 1)
 		return interp.evalCallByName(ident, []meowrt.Value{left}, env)
 	}
 

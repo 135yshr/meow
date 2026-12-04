@@ -50,18 +50,28 @@ func (g *Generator) collectContracted(prog *ast.Program) {
 	}
 }
 
-// noteSite wraps the last argument of a call of a function that has a
-// precondition so that, once every argument is worked out and just before the
-// function is entered, the program notes where the call is (meow.Site). goType
-// is the Go type of that argument. A call with no arguments has nothing to wrap,
-// and a call that does not go through here — by value, through a pipe — is
-// reported at the statement it is in.
-func (g *Generator) noteSite(ident *ast.Ident, args []string, goType string) {
-	if len(args) == 0 || !g.contracted[ident.Name] {
-		return
+// siteCall writes the call of a top-level function with the arguments given.
+// When the function has a precondition, the program notes where the call is
+// (meow.Site) once every argument is worked out and just before the function is
+// entered: the last argument is wrapped, or, a call with no arguments having
+// none to wrap, the call itself (meow.CallAt). goType is the Go type of the last
+// argument.
+//
+// The position is that of the name the call is written with, in a pipe too. A
+// call that does not go through here is reported at the statement it is in: one
+// by value, a method, and a partial application, which is completed by a call
+// by value.
+func (g *Generator) siteCall(ident *ast.Ident, args []string, goType string) string {
+	name := goIdent(ident.Name)
+	if g.contracted[ident.Name] {
+		pos := ident.Pos().String()
+		if len(args) == 0 {
+			return fmt.Sprintf("meow.CallAt(%q, %s)", pos, name)
+		}
+		last := len(args) - 1
+		args = append(args[:last:last], fmt.Sprintf("meow.Site[%s](%q, %s)", goType, pos, args[last]))
 	}
-	last := len(args) - 1
-	args[last] = fmt.Sprintf("meow.Site[%s](%q, %s)", goType, ident.Pos().String(), args[last])
+	return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
 }
 
 // takeSite is the first thing a function with a precondition does: read where

@@ -127,12 +127,17 @@ func Betray(fn meowrt.Value) (result meowrt.Value) {
 		}
 		return assertionFailure(fmt.Sprintf("Hiss! %s expects a function, got %s, nya~", name, fn.Type()))
 	}
+	// A violation is raised from inside the function that broke its contract,
+	// which leaves the program pointing there. Taken here, it goes back to
+	// where betray was called, so what fails next is reported where it happens.
+	here := meowrt.Where()
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
 		if v, ok := meowrt.AsViolation(r); ok {
+			meowrt.Here(here)
 			result = v.Value()
 			return
 		}

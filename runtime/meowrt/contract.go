@@ -97,6 +97,13 @@ func Site[T any](pos string, v T) T {
 	return v
 }
 
+// CallAt is Site for a call with no argument to wrap: it notes where the call
+// is made from, then makes it.
+func CallAt[T any](pos string, f func() T) T {
+	site = pos
+	return f()
+}
+
 // NoteSite is Site for a caller that has no argument to wrap, the interpreter.
 func NoteSite(pos string) { site = pos }
 
