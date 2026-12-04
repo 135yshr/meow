@@ -48,6 +48,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* The sticky header is 3.5rem tall: a heading reached by a link stops below it. */
+  scroll-padding-top: 4.5rem;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -912,6 +914,14 @@ pre code {
 .doc-content th {
   font-weight: 600;
   background: var(--color-bg-alt);
+}
+/* A table wider than the screen scrolls inside its box instead of widening the page. */
+.table-scroll {
+  overflow-x: auto;
+  margin-bottom: 1.5rem;
+}
+.table-scroll > table {
+  margin-bottom: 0;
 }
 
 .doc-content blockquote {
