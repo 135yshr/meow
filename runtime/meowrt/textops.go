@@ -174,7 +174,7 @@ func sortableKind(items []Value) (string, *Furball) {
 			continue
 		}
 		if kind != this {
-			return "", NewFurball("Hiss! sort cannot order a litter holding both %s and %s, nya~", kind, this)
+			return "", NewFurball("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
 		}
 	}
 	return kind, nil

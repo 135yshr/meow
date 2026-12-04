@@ -178,10 +178,22 @@ func (f *Func) Call(args ...Value) Value {
 type Furball struct {
 	Message string
 	Handled bool
+	// Raised marks a Furball the program raised itself (fail): its message is
+	// the program's own words after the runtime's "Hiss!", so only that
+	// "Hiss!" is put in the dialect's voice when it prints.
+	Raised bool
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
-func (e *Furball) String() string { return Say(e.Message) }
+func (e *Furball) String() string { return e.said(e.Message) }
+
+// said is text, a message of e's, in the program's dialect's voice.
+func (e *Furball) said(text string) string {
+	if e.Raised {
+		return sayRaised(text)
+	}
+	return Say(text)
+}
 func (e *Furball) IsTruthy() bool { return false }
 
 // List represents a list value.

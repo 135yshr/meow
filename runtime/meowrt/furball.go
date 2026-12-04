@@ -44,7 +44,7 @@ func Recover(left, fallback Value) Value {
 // replacing the previous panic-based termination.
 func ExitOnFurball(v Value) {
 	if f, ok := v.(*Furball); ok {
-		fmt.Fprintln(os.Stderr, Say(Located(f.Message)))
+		fmt.Fprintln(os.Stderr, f.said(Located(f.Message)))
 		os.Exit(1)
 	}
 }

@@ -59,9 +59,9 @@ func Hiss(args ...Value) Value {
 		parts[i] = v.String()
 	}
 	if len(parts) == 0 {
-		return &Furball{Message: "Hiss!"}
+		return &Furball{Message: "Hiss!", Raised: true}
 	}
-	return &Furball{Message: "Hiss! " + strings.Join(parts, " ")}
+	return &Furball{Message: "Hiss! " + strings.Join(parts, " "), Raised: true}
 }
 
 // Call invokes a function value with the given arguments.
@@ -299,7 +299,7 @@ func markHandled(f *Furball) *Furball {
 	if f.Handled {
 		return f
 	}
-	return &Furball{Message: f.Message, Handled: true}
+	return &Furball{Message: f.Message, Handled: true, Raised: f.Raised}
 }
 
 // GagOr calls fn (a zero-argument Func) and returns its result.

@@ -72,16 +72,28 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := interpret(t, dialect.Whisker, string(src))
 			// The two print the same values; Whisker says them in its own
-			// words: nil, and errors without meow's "Hiss!" and "nya~".
-			want := dialect.Whisker.Say(strings.ReplaceAll(interpret(t, dialect.Meow, string(meowSrc)), "catnap", "nil"))
+			// words: nil, and errors without meow's "Hiss!" and "nya~". That
+			// is rewriting meow's output, so it holds only while the program
+			// prints none of those words as text of its own.
+			if spoken.Match(meowSrc) {
+				t.Fatal("the meow program has catnap, Hiss! or nya~ in a string; compare it with an explicit expected output instead")
+			}
+			got := interpret(t, dialect.Whisker, string(src))
+			want := dialect.Whisker.Say(catnap.ReplaceAllString(interpret(t, dialect.Meow, string(meowSrc)), "nil"))
 			if got != want {
 				t.Errorf("Whisker printed\n%s\nmeow printed\n%s", got, want)
 			}
 		})
 	}
 }
+
+// spoken finds catnap, Hiss! or nya~ inside a string literal of a meow program,
+// and catnap the word nil prints as.
+var (
+	spoken = regexp.MustCompile(`"[^"\n]*(catnap|Hiss!|nya~)[^"\n]*"`)
+	catnap = regexp.MustCompile(`\bcatnap\b`)
+)
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{

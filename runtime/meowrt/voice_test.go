@@ -15,6 +15,17 @@ func TestRevoice(t *testing.T) {
 		{"Hiss! boom", "error: boom"},
 		{"caught: Hiss! division by zero", "caught: error: division by zero"},
 		{"no marker at all", "no marker at all"},
+		// Only the markers meow's messages put at the ends change; the same
+		// words inside a file name or a value are what the message reports.
+		{"Hiss! Cannot read nya~.wsk, nya~: open nya~.wsk: no such file",
+			"error: Cannot read nya~.wsk: open nya~.wsk: no such file"},
+		{`Hiss! the number of cases must be 1 or more, got "nya~", nya~`,
+			`error: the number of cases must be 1 or more, got "nya~"`},
+		{`    s = "a nya~"`, `    s = "a nya~"`},
+		{"x Hiss! y", "x Hiss! y"},
+		{"Hiss! Hiss! is a cat sound, nya~", "error: Hiss! is a cat sound"},
+		{"  FAIL: test_a - panic: Hiss! boom, nya~", "  FAIL: test_a - panic: error: boom"},
+		{"a.wsk:1:1: Hiss! a, nya~\na.wsk:2:1: Hiss! b, nya~", "a.wsk:1:1: error: a\na.wsk:2:1: error: b"},
 	} {
 		if got := Revoice(tc.in, whisker); got != tc.want {
 			t.Errorf("Revoice(%q) = %q, want %q", tc.in, got, tc.want)
@@ -50,5 +61,36 @@ func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	// by them reads Message, and only printing changes.
 	if f.Message != "Hiss! Division by zero, nya~" {
 		t.Errorf("the message changed: %q", f.Message)
+	}
+}
+
+// An error the program raises with fail is its own words after the runtime's
+// "Hiss!": a "nya~" in them is the program's, and stays.
+func TestARaisedErrorKeepsTheProgramsWords(t *testing.T) {
+	defer UseWords(nil)
+	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
+	for msg, want := range map[string]string{
+		"hello, nya~":      "error: hello, nya~",
+		"Hiss! is a sound": "error: Hiss! is a sound",
+		"purr nya~ purr":   "error: purr nya~ purr",
+	} {
+		f, ok := Hiss(NewString(msg)).(*Furball)
+		if !ok {
+			t.Fatalf("Hiss(%q) is not an error", msg)
+		}
+		if got := f.String(); got != want {
+			t.Errorf("fail(%q) prints %q, want %q", msg, got, want)
+		}
+	}
+}
+
+// A raised error keeps its mark when it is handed to the program (gag,
+// recover), so it still prints the program's own words.
+func TestAHandledRaisedErrorKeepsTheProgramsWords(t *testing.T) {
+	defer UseWords(nil)
+	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
+	handled := Gag(NewFunc("f", func(args ...Value) Value { return Hiss(NewString("hello, nya~")) }))
+	if got := handled.String(); got != "error: hello, nya~" {
+		t.Errorf("a handled fail prints %q", got)
 	}
 }

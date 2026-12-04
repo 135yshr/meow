@@ -33,24 +33,94 @@ func Say(msg string) string {
 	return Revoice(msg, words)
 }
 
-// Revoice is msg in the voice the table gives: its word for "Hiss!" in place
-// of each "Hiss!", and its word for "nya~" in place of each "nya~". An empty
-// word drops the marker along with the separator before it, so that
+// sayRaised is Say for a message the program raised itself (fail): only the
+// "Hiss!" the runtime put in front of it is the runtime's, and everything after
+// it is the program's own text, kept as it was written.
+func sayRaised(msg string) string {
+	if hiss, ok := words["Hiss!"]; ok {
+		return Revoice(msg, map[string]string{"Hiss!": hiss})
+	}
+	return msg
+}
+
+// Revoice is msg in the voice the table gives: its word for the "Hiss!" that
+// opens a message, and its word for the "nya~" that closes one. Only those two
+// markers change, where meow's messages put them, line by line:
+//
+//   - "Hiss!" at the start of a line, or after a "file:line:col: " or other
+//     "...: " prefix, the first such one on the line;
+//   - ", nya~" or " nya~" at the end of a line, before a closing "!", or before
+//     the ": " that leads into an operating-system error, the first such one.
+//
+// A "Hiss!" or "nya~" anywhere else is part of what the message reports — a
+// file name, a value, the program's own words — and is left alone. An empty
+// word drops the marker along with the separator next to it, so that
 // "Hiss! Division by zero, nya~" can become "error: Division by zero". A table
 // with neither word, meow's included, leaves msg as it is.
 func Revoice(msg string, table map[string]string) string {
-	if hiss, ok := table["Hiss!"]; ok && hiss != "Hiss!" {
-		if hiss == "" {
-			msg = strings.ReplaceAll(msg, "Hiss! ", "")
-		}
-		msg = strings.ReplaceAll(msg, "Hiss!", hiss)
+	hiss, okH := table["Hiss!"]
+	okH = okH && hiss != "Hiss!"
+	nya, okN := table["nya~"]
+	okN = okN && nya != "nya~"
+	if !okH && !okN {
+		return msg
 	}
-	if nya, ok := table["nya~"]; ok && nya != "nya~" {
-		if nya == "" {
-			msg = strings.ReplaceAll(msg, ", nya~", "")
-			msg = strings.ReplaceAll(msg, " nya~", "")
+	lines := strings.Split(msg, "\n")
+	for i, line := range lines {
+		if okH {
+			line = revoiceHiss(line, hiss)
 		}
-		msg = strings.ReplaceAll(msg, "nya~", nya)
+		if okN {
+			line = revoiceNya(line, nya)
+		}
+		lines[i] = line
 	}
-	return msg
+	return strings.Join(lines, "\n")
+}
+
+// revoiceHiss puts w in place of the line's opening "Hiss!".
+func revoiceHiss(line, w string) string {
+	for from := 0; ; {
+		i := strings.Index(line[from:], "Hiss!")
+		if i < 0 {
+			return line
+		}
+		i += from
+		if i == 0 || strings.HasSuffix(line[:i], ": ") {
+			rest := line[i+len("Hiss!"):]
+			if w == "" {
+				rest = strings.TrimPrefix(rest, " ")
+			}
+			return line[:i] + w + rest
+		}
+		from = i + len("Hiss!")
+	}
+}
+
+// revoiceNya puts w in place of the line's closing "nya~".
+func revoiceNya(line, w string) string {
+	for from := 0; ; {
+		i := strings.Index(line[from:], "nya~")
+		if i < 0 {
+			return line
+		}
+		i += from
+		end := i + len("nya~")
+		after := line[end:]
+		closes := after == "" || after == "!" || strings.HasPrefix(after, ": ")
+		sep := ""
+		switch {
+		case strings.HasSuffix(line[:i], ", "):
+			sep = ", "
+		case strings.HasSuffix(line[:i], " "):
+			sep = " "
+		}
+		if closes && sep != "" {
+			if w == "" {
+				return line[:i-len(sep)] + after
+			}
+			return line[:i] + w + after
+		}
+		from = end
+	}
 }

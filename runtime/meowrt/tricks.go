@@ -68,7 +68,7 @@ func DispatchMethod(obj Value, methodName string, args ...Value) Value {
 		sum = k.Sum
 	}
 	if typeName == "" {
-		return &Furball{Message: fmt.Sprintf("Hiss! cannot call method %s on non-kitty value, nya~", methodName)}
+		return &Furball{Message: fmt.Sprintf("Hiss! cannot call method %s on non-%s value, nya~", methodName, Word("kitty"))}
 	}
 	fn, ok := LookupMethod(typeName, methodName)
 	if !ok && sum != "" {
