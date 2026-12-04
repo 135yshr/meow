@@ -45,7 +45,7 @@ func expectString(funcName string, v meowrt.Value) (string, error) {
 		return "", fmt.Errorf("%s expects a String, got <nil>", funcName)
 	}
 	if f, ok := v.(*meowrt.Furball); ok {
-		return "", errors.New(f.Message)
+		return "", errors.New(f.Msg())
 	}
 	s, ok := v.(*meowrt.String)
 	if !ok {

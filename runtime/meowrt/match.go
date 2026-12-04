@@ -3,6 +3,7 @@ package meowrt
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // MatchRange checks if a value is within an integer range [low, high].
@@ -57,6 +58,16 @@ func constructed(v Value) Value {
 		return f.Payload
 	}
 	return v
+}
+
+// payloadFormats counts the payloads structuredMessage has written out, for a
+// test to see that a caught error never has its value formatted.
+var payloadFormats atomic.Int64
+
+// structuredMessage is the message of an error that carries v.
+func structuredMessage(v Value) string {
+	payloadFormats.Add(1)
+	return "Hiss! " + showValue(v)
 }
 
 // showValue is v as it is written in a program: a string in quotes, a variant

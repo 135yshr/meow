@@ -41,7 +41,7 @@ func Scram(args ...Value) Value {
 func ScramOrHiss(args ...Value) Value {
 	v := Scram(args...)
 	if f, ok := v.(*Furball); ok {
-		panic(f.Message)
+		panic(f.Msg())
 	}
 	return v
 }

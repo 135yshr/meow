@@ -1,6 +1,9 @@
 package meowrt
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func badDigit(ch string) Value {
 	return NewVariant("ParseError", "BadDigit", []string{"ch"}, NewString(ch))
@@ -16,7 +19,7 @@ func TestHissWithAUserValueCarriesIt(t *testing.T) {
 	if f.Payload != v {
 		t.Errorf("payload = %v, want the variant", f.Payload)
 	}
-	if want := `Hiss! BadDigit("x")`; f.Message != want {
+	if want := `Hiss! BadDigit("x")`; f.Msg() != want {
 		t.Errorf("message = %q, want %q", f.Message, want)
 	}
 	if !f.Raised {
@@ -34,8 +37,8 @@ func TestHissWithOtherArgumentsIsAMessage(t *testing.T) {
 	}
 	for want, args := range cases {
 		f := Hiss(args...).(*Furball)
-		if f.Message != want || f.Payload != nil {
-			t.Errorf("Hiss = %q payload %v, want %q and no payload", f.Message, f.Payload, want)
+		if f.Msg() != want || f.Payload != nil {
+			t.Errorf("Hiss = %q payload %v, want %q and no payload", f.Msg(), f.Payload, want)
 		}
 	}
 	two := Hiss(badDigit("x"), badDigit("y")).(*Furball)
@@ -115,5 +118,39 @@ func TestAStructuredErrorIsShownAsItsValue(t *testing.T) {
 	}
 	if !IsFurball(Hiss(badDigit("x"))).IsTruthy() {
 		t.Error("is_error is false for a structured error")
+	}
+}
+
+func deepPayload(depth int) Value {
+	v := badDigit("x")
+	for i := 0; i < depth; i++ {
+		v = NewVariant("Chain", "Link", []string{"next"}, v)
+	}
+	return v
+}
+
+// An error that is caught and never printed does not write out the value it
+// carries: that would be work for nothing, and quadratic in how deep the value
+// nests.
+func TestACaughtStructuredErrorDoesNotFormatItsPayload(t *testing.T) {
+	before := payloadFormats.Load()
+	f := Hiss(deepPayload(2000)).(*Furball)
+	again := Hiss(f).(*Furball)
+	handled := markHandled(again)
+	func() {
+		defer func() { _ = recover() }()
+		Propagate(again)
+	}()
+	if handled.Payload == nil {
+		t.Fatal("the handled error lost its value")
+	}
+	if got := payloadFormats.Load() - before; got != 0 {
+		t.Fatalf("the payload was formatted %d times, want 0", got)
+	}
+	if msg := handled.Msg(); !strings.HasPrefix(msg, "Hiss! Link(Link(") {
+		t.Errorf("message = %.30q", msg)
+	}
+	if got := payloadFormats.Load() - before; got != 1 {
+		t.Errorf("asking for the message formatted the payload %d times, want 1", got)
 	}
 }

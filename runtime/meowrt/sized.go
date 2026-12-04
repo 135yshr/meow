@@ -148,7 +148,7 @@ func AsSized[T Number](v Value) T {
 	case *Float:
 		return T(v.Val)
 	case *Furball:
-		panic(v.Message)
+		panic(v.Msg())
 	case nil:
 		panic("Hiss! expected a number but got nil, nya~")
 	}

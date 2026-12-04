@@ -63,7 +63,7 @@ func Hiss(args ...Value) Value {
 	if len(args) == 1 {
 		switch v := args[0].(type) {
 		case *Kitty:
-			return &Furball{Message: "Hiss! " + showValue(v), Raised: true, Payload: v}
+			return &Furball{Raised: true, Payload: v}
 		case *Furball:
 			if v.Payload != nil {
 				return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
@@ -286,7 +286,11 @@ func Gag(fn Value) (result Value) {
 				panic(sig)
 			}
 			raised, isRaised := r.(Raised)
-			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true, Raised: isRaised, Payload: raised.Payload}
+			if isRaised {
+				result = &Furball{Message: raised.Message, Handled: true, Raised: true, Payload: raised.Payload}
+			} else {
+				result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true}
+			}
 		}
 		if fb, ok := result.(*Furball); ok {
 			result = markHandled(fb)
@@ -306,7 +310,7 @@ func Gag(fn Value) (result Value) {
 func Propagate(v Value) Value {
 	if f, ok := v.(*Furball); ok && !f.Handled {
 		if f.Raised {
-			panic(Raised{Message: f.Message, Payload: f.Payload})
+			panic(f.AsRaised())
 		}
 		panic(f.Message)
 	}
