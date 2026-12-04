@@ -30,3 +30,28 @@ func TestColonEqualsIsOneToken(t *testing.T) {
 		t.Errorf("literal is %q, want :=", tok.Literal)
 	}
 }
+
+// A lone | is the bar of `int | error`; || and the pipes keep their own tokens.
+func TestLoneBarIsOneToken(t *testing.T) {
+	type tc struct {
+		d    *dialect.Dialect
+		src  string
+		want []token.TokenType
+	}
+	for _, c := range []tc{
+		{dialect.Whisker, "int | error", []token.TokenType{token.IDENT, token.BAR, token.IDENT, token.EOF}},
+		{dialect.Whisker, "int|error", []token.TokenType{token.IDENT, token.BAR, token.IDENT, token.EOF}},
+		{dialect.Whisker, "a || b", []token.TokenType{token.IDENT, token.OR, token.IDENT, token.EOF}},
+		{dialect.Whisker, "a |> f", []token.TokenType{token.IDENT, token.PIPE, token.IDENT, token.EOF}},
+		{dialect.Meow, "a |=| f", []token.TokenType{token.IDENT, token.PIPE, token.IDENT, token.EOF}},
+		{dialect.Meow, "int | furball", []token.TokenType{token.TYPE_INT, token.BAR, token.TYPE_ERROR, token.EOF}},
+	} {
+		var got []token.TokenType
+		for _, tok := range collect(lexer.NewWithDialect(c.src, "t", c.d)) {
+			got = append(got, tok.Type)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q lexes to %v, want %v", c.src, got, c.want)
+		}
+	}
+}

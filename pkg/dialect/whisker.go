@@ -107,6 +107,7 @@ var Whisker = newDialect(&Dialect{
 		token.COLON:    ":",
 		token.ARROW:    "=>",
 		token.PIPE:     "|>",
+		token.BAR:      "|",
 		token.DOTDOT:   "..",
 		token.DOT:      ".",
 	},
