@@ -925,20 +925,84 @@ trill meow abs(x int) int
 }
 ```
 
-Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A violation is a Furball, so `~>` and `gag` catch it:
+Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
 
-```
-Hiss! abs: requires x > 0 was violated, nya~
-Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
+A clause that does not hold is a *defect*, not an error. A contract is the program's own promise about itself: a `beg` that does not hold means a function was called wrongly, a `vow` that does not hold means it answered wrongly, and a correct program never meets either. So nothing in the language handles one. `~>` and `gag` do not catch it, `is_furball` never sees it, and there is no form that turns it into a value. The program stops, writes a report to standard error and ends with exit status 3. (1 stays the status of an error nothing handled. 2 is never used: the Go runtime ends a program with 2 for a panic of its own, which a report could not be told from.) There is no transition period; a program that used to catch a violation now ends at it, and the report says where.
+
+`meow lint` flags a `~>` or a `gag` around a call to a function that has a contract, since its handler can never see a violation.
+
+The report has five fields:
+
+| Field | Type | Meaning | Example |
+|-------|------|---------|---------|
+| `kind` | string | `"beg"` or `"vow"` | `beg` |
+| `function` | string | the function whose contract it is | `clamp` |
+| `clause` | string | the clause that did not hold, written back in one fixed spelling, with `prey` for the returned value | `lo <= hi` |
+| `values` | basket | each name the clause mentions that has a value to show, and that value: the parameters, and for a `vow` also `prey` | `lo = 5`, `hi = 2` |
+| `position` | string | who is answerable, as `file:line:column` | `main.nyan:20:7` |
+
+The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A function that is reached as a value (passed to `lick`, held in a variable, or piped into) has no call to point at, and its `beg` reports the statement the call was made from.
+
+```text
+main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
+  lo = 5
+  hi = 2
 ```
 
-The expression in the message is the clause written back in one fixed spelling, so the compiled program and the playground say the same thing. Only the clause that failed is named. A clause that is itself a Furball (a function it called failed) is passed on as it is. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
+```text
+math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
+  prey = -3
+```
+
+The wording points the same way: a `beg` was ignored (the caller's), a `vow` was broken (the function's). `Yowl!` is a different cry from `Hiss!`: a hiss is an error, which a program may handle, and a yowl is a defect, which ends it. The clause and the names are written in Meow's own words, `beg`, `vow` and `prey`, even though the checker and the compiler hold them under neutral names. A value is shown cut to 80 characters, the rest of it replaced by `…`; the `values` field holds the whole value.
+
+A clause that is itself a Furball (a function it called failed) is an ordinary error, passed on as it is.
+
+#### Contracts or errors
+
+A contract states what is true of a correct program. What depends on the world outside it is not that, so it is not a contract: a number a user typed, the contents of a file, the answer of a server. A correct program meets all of those going wrong, and each one has to be a value the program can handle. Check it where it comes in, with `hiss`, and let the contract guard what lies behind that check:
+
+```meow
+# The contract: a caller that gets this wrong has a bug.
+meow clamp(x int, lo int, hi int) int
+  beg lo <= hi
+{
+  sniff (x < lo) { bring lo }
+  sniff (x > hi) { bring hi }
+  bring x
+}
+
+# The door: the range comes from outside, so it is checked as an error.
+meow clamp_input(x int, lo int, hi int) int | furball {
+  sniff (lo > hi) { hiss("lo is above hi") }
+  bring clamp(x, lo, hi)
+}
+
+nya(clamp_input(15, 0, 10))                          # => 10
+nya(clamp_input(1, 5, 2) ~> "the range is wrong")     # => the range is wrong
+```
+
+#### Looking at a violation (betray)
+
+A test of a contract has to see the violation happen, and this is the one place a defect is looked at. `betray(fn)` calls `fn()` and passes when the call breaks a contract, answering with the report as a value whose five fields can be read; it fails when `fn` runs to the end, and when it fails with an ordinary error, since an error is not what was asked for.
+
+```meow
+meow test_clamp_rejects_inverted_range() {
+  nyan v = betray(paw() { clamp(1, 5, 2) })
+  expect(v.kind, "beg")
+  expect(v.clause, "lo <= hi")
+}
+```
+
+`betray` is a builtin like `judge` and works wherever a program is written, not only in a test file, but a program that wants to carry on after a broken contract has no other way to say so: a test is where it belongs.
+
+Under `meow test`, a test that ends at a broken contract fails, and is reported with the report of the violation, and the tests after it run. The run ends with status 1 as it does for any failed test; 3 is the status of a program that stopped at a defect. `-fuzz` fails a case that breaks a contract with the same report and the input that did it, and `-mutate` kills a mutant that makes a test fail in this way.
 
 A clause is checked by the checker before the program runs: it must be a `bool`; it is held to the rules of a `trill` body (it may call other `trill` functions and side-effect-free builtins, and nothing else), so a function does not have to be `trill` to carry a contract but its clauses are always pure; it may name the parameters and the top-level bindings, and not a local of the body; and `prey` is the declared return type, available only in `vow`. A function with no return type has no `prey`, and a parameter called `result` clashes with it in a function that has a `vow`.
 
 Two tools use the contracts:
 
-- `meow test` tries the contract of each `trill` function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that do not satisfy a `beg`, and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow test` tries the contract of each `trill` function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
 - `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
 
 A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
@@ -1495,6 +1559,7 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
 | `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
 | `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
+| `betray` | `betray(fn)` → report or furball | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
 | `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
 
 #### Property tests (`prop_`)
@@ -1537,7 +1602,7 @@ Errors in Meow use a panic/recover model:
 
 3. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string, and, for a structured error, the value it was raised with.
 
-4. **Catching errors**: Three mechanisms:
+4. **Catching errors**: Three mechanisms, none of which catches a broken contract (a defect; see item 7):
    - `gag(fn)` — calls `fn()` and catches panics, returning a `Furball` on error.
    - `expr ~> fallback` — evaluates `expr`; if it panics, uses `fallback` instead, as it stands (a function is not called).
    - `expr ~> err { ... }` — evaluates `expr`; if it panics, runs the block with the `Furball` bound to `err`, and the block's value is the result.
@@ -1551,6 +1616,18 @@ Errors in Meow use a panic/recover model:
    ```
 
    The prefix is on the report only. A `Furball` caught with `gag` or `~>` carries the message alone, so a program that prints or matches one sees what it always did. A structured error reports the value it carries: an unhandled `hiss(BadDigit("x"))` is reported as `Hiss! BadDigit("x")`.
+
+7. **Defects**: An error is something the outside world does to a program, and a correct program meets errors: a missing file, text that is not a number. A *defect* is a mistake in the program itself, which a correct program does not make. A broken `beg` or `vow` is the one defect the language reports (see [Contracts](#contracts-beg-and-vow)). It is not a `Furball`: `~>`, `gag` and `is_furball` do not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report that says whose mistake it was. Division by zero, an index out of range, recursion that is too deep, and a failed `judge` or `expect` stay errors. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process.
+
+   A program's exit status says how it ended:
+
+   | Status | Meaning |
+   |--------|---------|
+   | 0 | ran to the end, or `scram(0)` |
+   | 1 | an error nothing handled, a build that failed, or a test run with a failure |
+   | 3 | a contract was broken (a defect) |
+   | any other 0 to 255 | what the program gave to `scram` |
+   | 2 | never used by meow: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `nab go` |
 
 ## Program Structure
 

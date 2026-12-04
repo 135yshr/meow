@@ -312,12 +312,17 @@ trill meow abs(x int) int
 }
 ```
 
-Every clause is checked each time the function runs; a violation is a Furball:
+Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: `~>` and `gag` do not catch it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
 
+```text
+main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
+  lo = 5
+  hi = 2
+math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
+  prey = -3
 ```
-Hiss! abs: requires x > -9223372036854775807 was violated, nya~
-Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
-```
+
+`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
 
 `meow test` also tries each `trill` function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
@@ -848,4 +853,4 @@ meow export lean abs.nyan -o Abs.lean
 
 `meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function that is not `trill` as `skipped: f (not pure)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
-See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, and other testing functions.
+See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, `betray`, and other testing functions.

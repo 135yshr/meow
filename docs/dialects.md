@@ -62,10 +62,18 @@ closes it with `nya~`; those two are terms like any other, and Whisker's are
 `error:` and nothing, so its programs and its tool say `error: Division by
 zero` where meow says `Hiss! Division by zero, nya~`. Messages are still
 written in meow's voice and keep it inside, since some code tells a failure
-apart by its words (a broken `requires`, for one); `Dialect.Say` and
+apart by its words; `Dialect.Say` and
 `meowrt.Say` put a message in the dialect's voice where it is printed: a
 `Furball`'s `String`, an uncaught error, the test runner's lines, the `whisker`
 tool's own messages and the playground's.
+
+A broken contract is not an error and has a voice of its own, the `Yowl!`
+term: meow opens its report with `Yowl!` and closes it with `nya~` (`Yowl! abs
+broke its vow: prey >= 0, nya~`), and Whisker says `contract violated:` and
+names the clause (`contract violated: abs ensures result >= 0`). The report
+is not a `Furball`, so it is built in the runtime's voice, from the terms
+`Yowl!`, `beg`, `vow` and `prey`, rather than put through `Say`; the clause
+is quoted in the program's own words (`prey` or `result`).
 
 The interpreter does the same for the one message that says part of the
 program back — an import the playground cannot load — once
