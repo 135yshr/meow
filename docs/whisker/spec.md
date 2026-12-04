@@ -1427,8 +1427,10 @@ runs it on generated inputs and reports the first that makes it fail.
 
    `fail(V)` with exactly one argument whose value is of a type the program
    defined (a variant of a sum type, a struct, or a new type) raises a
-   *structured error*: an error that carries `V`. Its message is `V` as the
-   program would write it, such as `BadDigit("x")`. Any other call, whether it
+   *structured error*: an error that carries `V`. Its message is `V` written
+   out with its type's name and its fields, a string in quotes: `BadDigit("x")`
+   for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type.
+   (`print` of the value itself writes a string without its quotes.) Any other call, whether it
    has two or more arguments or only strings, numbers and the like, raises an
    error with a message alone.
 2. **Error values.** An error is a value of type `error` carrying its message,

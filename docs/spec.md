@@ -1415,7 +1415,7 @@ Errors in Meow use a panic/recover model:
 
 1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions; `hiss` adds no suffix, so its message appears exactly as the program wrote it.
 
-   `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` as the program would write it, such as `BadDigit("x")`. Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
+   `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. (`nya` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
 
 2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string, and, for a structured error, the value it was raised with.
 

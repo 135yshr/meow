@@ -36,7 +36,7 @@ hiss("bad value:", x)
 
 This function never returns.
 
-With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` raises an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` as it is written. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
+With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` raises an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
 
 ```meow
 kitty ParseError {

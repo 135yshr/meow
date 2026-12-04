@@ -48,7 +48,9 @@ A typed function that ends in `fail` still needs a `return` on its other paths.
 With exactly one argument whose value is of a type the program defined (a
 variant of a sum type, a struct, or a new type), `fail(V)` raises an error that
 carries `V`, and `match` takes it apart with constructor patterns. The error
-prints as `V` does. With two or more arguments, or arguments that are only
+prints `V` written out with its type's name and its fields, a string in quotes:
+`BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for
+a new type. With two or more arguments, or arguments that are only
 strings, numbers and the like, it is a message as above, and `match` sends it
 to the `_` arm.
 
