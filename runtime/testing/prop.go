@@ -97,7 +97,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 	for i, tn := range typeNames {
 		g, ok := GenFor(tn)
 		if !ok {
-			return recordProp(name, false, fmt.Sprintf("Hiss! cannot generate a value of type %s, nya~", tn))
+			return recordProp(name, false, fmt.Sprintf(meowrt.Say("Hiss! cannot generate a value of type %s, nya~"), tn))
 		}
 		gens[i] = g
 	}
@@ -121,7 +121,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 		fmt.Fprintf(&b, "\n    %s", formatArgs(names, small))
 		if sf != nil && sf.Msg != "" {
-			fmt.Fprintf(&b, "\n    %s", sf.Msg)
+			fmt.Fprintf(&b, "\n    %s", sf.said())
 		}
 		if formatArgs(names, small) != formatArgs(names, args) {
 			fmt.Fprintf(&b, "\n    original: %s", formatArgs(names, args))
@@ -195,11 +195,11 @@ func panicMessage(r any) string {
 func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (fail *Failure) {
 	defer func() {
 		if r := recover(); r != nil {
-			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r)}
+			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r), Said: "panic: " + meowrt.SayPanic(r)}
 		}
 	}()
 	if f, ok := meowrt.AsFurball(fn(args...)); ok {
-		return &Failure{Kind: FailAssert, Msg: f.Message}
+		return &Failure{Kind: FailAssert, Msg: f.Message, Said: f.String()}
 	}
 	return nil
 }
@@ -232,7 +232,9 @@ func recordSkip(name, detail string) meowrt.Value {
 }
 
 // recordProp prints the line for a prop_ function and records its result for
-// the summary, the way Run does for a test_ function.
+// the summary, the way Run does for a test_ function. detail is already in the
+// program's voice: it quotes the inputs that failed, which are printed as they
+// were generated.
 func recordProp(name string, passed bool, detail string) meowrt.Value {
 	status := "PASS"
 	if !passed {
@@ -242,7 +244,7 @@ func recordProp(name string, passed bool, detail string) meowrt.Value {
 		fmt.Fprintf(output, "  %s: %s %s\n", status, name, detail)
 		results = append(results, testResult{name: name, passed: true})
 	} else {
-		fmt.Fprintf(output, "  %s: %s - %s\n", status, name, meowrt.Say(detail))
+		fmt.Fprintf(output, "  %s: %s - %s\n", status, name, detail)
 		results = append(results, testResult{name: name, passed: false, msg: detail})
 	}
 	return meowrt.NewBool(passed)
