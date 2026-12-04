@@ -136,9 +136,9 @@ func Run(args ...meowrt.Value) meowrt.Value {
 			if r := recover(); r != nil {
 				passed = false
 				if tf, ok := r.(testFailure); ok {
-					msg = tf.message
+					msg = meowrt.Say(tf.message)
 				} else {
-					msg = fmt.Sprintf("%v", r)
+					msg = meowrt.Say(fmt.Sprintf("%v", r))
 				}
 			}
 		}()
@@ -206,9 +206,9 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 			if rec := recover(); rec != nil {
 				passed = false
 				if tf, ok := rec.(testFailure); ok {
-					msg = tf.message
+					msg = meowrt.Say(tf.message)
 				} else {
-					msg = fmt.Sprintf("panic: %v", rec)
+					msg = meowrt.Say(fmt.Sprintf("panic: %v", rec))
 				}
 			}
 		}()
