@@ -50,13 +50,22 @@ program in the steps below.
    program).
 
 2. **Check what the formatter does not decide.**
-   - `recover(x, handler)` where `handler` is a variable that holds a function
-     became `x catch handler`. A function after `catch` or `~>` is a value now
-     and is no longer called, so the program means something different. The
-     same holds for meow's `x ~> handler`, which the formatter does not touch.
-     `whisker lint` and `meow lint` report every one of these
-     (`catch-function`); write `x catch err { handler(err) }` (meow:
-     `x ~> err { handler(err) }`).
+   - `recover(x, handler)` where `handler` may hold a function: the formatter
+     leaves it as written (step 1), and the compiler reports it as a leftover
+     `recover` and says to write `x catch err { handler(err) }`. Convert it by
+     hand to that form; writing `x catch handler` would return the function
+     instead of calling it.
+   - meow's `x ~> handler` was already spelled that way, so nothing reports it
+     as old syntax, and it now means something different: a function after `~>`
+     (Whisker: `catch`) is a value and is no longer called, so the expression
+     yields `handler` itself. Check each one by hand and write
+     `x ~> err { handler(err) }` where the function was meant to be called.
+     `whisker lint` and `meow lint` help (`catch-function`) but do not see
+     everything: they know a name holds a function only when the same file
+     declares it as one (a function, a binding of a lambda, a name written with
+     a function type). A name bound to another name (`h := report`, then
+     `x catch h`; meow: `nyan h = report`, then `x ~> h`), or a function that
+     comes from another file, is not reported.
    - A Whisker test function named `catwalk_*` is an error: `whisker test`
      stops and says to rename it. Rename each one, for example with
      `sed -i 's/catwalk_/example_/g' *_test.wsk`. meow keeps `catwalk_*`.
@@ -68,7 +77,9 @@ program in the steps below.
      ends at it with exit status 3. Fix the call that broke the contract, or,
      if the condition depends on outside input, check it with `fail` / `hiss`
      where it comes in. `whisker lint` and `meow lint` flag such a handler
-     (`catch-contract`). A test of a contract uses `assert_violates` (meow:
+     (`catch-contract`) only when the function's contract is in the same file:
+     a test file that catches `clamp` declared in `app.wsk` gets no warning, so
+     look for those by hand. A test of a contract uses `assert_violates` (meow:
      `betray`).
 
 3. **Compile and test.** `whisker run`, `whisker lint` and `whisker test` (meow:
@@ -118,7 +129,9 @@ block for now.
   fallback of `x ~> handler` is the function `handler` itself. A handler is
   written `x ~> err { handler(err) }`. This is the one change that is not a
   compile error, since the program still means something; the linters flag a
-  name that holds a function in that place (the `catch-function` rule).
+  name that the same file declares as a function in that place (the
+  `catch-function` rule). A name bound to another name, or a function from
+  another file, is not flagged.
 
 ### Result types: `int | error` says a function can fail — #239
 
@@ -288,7 +301,8 @@ and nothing handles it: a program that caught a violation with `~>`, `catch`,
   tries on generated inputs, `-fuzz` and `-mutate` still see violations.
 - `meow lint` and `whisker lint` flag a `~>` / `catch` / `gag` / `try` around a
   call to a function that has a contract (`catch-contract`), since its handler
-  can never see a violation. A handler with more to catch, around a function
+  can never see a violation. The rule sees a contract only in the same file as
+  the call. A handler with more to catch, around a function
   that is also declared to fail or around another call that may fail, is left
   alone.
 - What depends on input from outside is not a contract. Check it where it comes

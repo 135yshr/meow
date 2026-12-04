@@ -194,8 +194,8 @@ Output:
 Process data through a pipeline:
 
 ```meow
-meow double(x int) { x * 2 }
-meow add_one(x int) { x + 1 }
+meow double(x int) int { bring x * 2 }
+meow add_one(x int) int { bring x + 1 }
 
 # Build a pipeline
 [1, 2, 3]
