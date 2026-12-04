@@ -332,7 +332,7 @@ Every clause is checked each time the function runs, and a violation is a Furbal
 | A check on every call | `meow run` | A clause that does not hold is a Furball |
 | A check on many inputs | `meow test` | Tries the `vow` of each pure `trill` function in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
 | A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
-| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped |
+| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped; so is one that is not `trill`, and so is a method, each reported on standard error |
 
 A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
 

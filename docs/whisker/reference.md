@@ -277,6 +277,10 @@ pure fn abs(x int) int
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
 writes the pure functions as Lean definitions and each `ensures` as a theorem
 with `sorry` for its proof, to be proved there (see `docs/proving-with-lean.md`).
+A function that is not pure is reported on standard error as
+`skipped: f (not pure)`, and a method as `skipped: T.m (a method)`, along with
+any `pure fn` that cannot be written, in the order they appear in the file; none
+of them changes the exit status.
 
 ### Tests
 

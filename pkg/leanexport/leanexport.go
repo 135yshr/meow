@@ -31,13 +31,22 @@ type Skipped struct {
 	Reason string
 }
 
-// Result is a Lean file and what became of each pure function.
+// Reasons a definition is left out that do not depend on how it is written.
+const (
+	reasonNotPure = "not pure"
+	reasonMethod  = "a method"
+)
+
+// Result is a Lean file and what became of each function.
 type Result struct {
 	// Source is the Lean file.
 	Source string
 	// Exported are the functions written out, in the order of the file.
 	Exported []string
-	// Skipped are the pure functions that were left out.
+	// Skipped are what was left out, and why: the functions that are not pure
+	// and the methods (which never are), and the pure functions that cannot be
+	// written, all in the order of the file; then, after those, the contracts
+	// that cannot be stated.
 	Skipped []Skipped
 }
 
@@ -58,11 +67,23 @@ type Options struct {
 func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 	e := &exporter{info: info, funcs: map[string]*ast.FuncStmt{}, opts: opts}
 	var order []*ast.FuncStmt
+	// declared is every definition in the file that is not exported as it
+	// stands, in file order. A pure function has no reason yet: whether it can
+	// be written is settled below.
+	var declared []Skipped
 	for _, s := range prog.Stmts {
-		if f, ok := s.(*ast.FuncStmt); ok {
-			e.funcs[f.Name] = f
-			if f.Pure {
-				order = append(order, f)
+		switch s := s.(type) {
+		case *ast.FuncStmt:
+			e.funcs[s.Name] = s
+			if s.Pure {
+				order = append(order, s)
+				declared = append(declared, Skipped{Func: s.Name})
+			} else {
+				declared = append(declared, Skipped{s.Name, reasonNotPure})
+			}
+		case *ast.LearnStmt:
+			for i := range s.Methods {
+				declared = append(declared, Skipped{s.TypeName + "." + s.Methods[i].Name, reasonMethod})
 			}
 		}
 	}
@@ -94,9 +115,12 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 	}
 
 	res := &Result{}
-	for _, f := range order {
-		if why, ok := reasons[f.Name]; ok {
-			res.Skipped = append(res.Skipped, Skipped{f.Name, why})
+	for _, sk := range declared {
+		if sk.Reason == "" {
+			sk.Reason = reasons[sk.Func]
+		}
+		if sk.Reason != "" {
+			res.Skipped = append(res.Skipped, sk)
 		}
 	}
 

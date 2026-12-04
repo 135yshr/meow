@@ -47,8 +47,12 @@ Every `trill` function becomes a `def`, each after the functions it calls. Every
 `vow` becomes a theorem: the `beg` clauses are its hypotheses (`h1`, `h2`, ...) and
 the `vow` is its conclusion. A function that cannot be written (a loop, a litter,
 a basket, a parameter with no type) is reported on standard error as
-`skipped: f (reason)`, and so is any function that calls it; the export fails
-only when there is nothing to write at all.
+`skipped: f (reason)`, and so is any function that calls it. What is not `trill`
+is left out too, and said so: a function that is not is reported as
+`skipped: f (not pure)`, and a method (a function in a `groom` block, which is
+never pure) as `skipped: T.m (a method)`. The lines come in the order the
+declarations appear in the file; the export fails only when there is nothing to
+write at all, and then the lines are printed first.
 
 ## 2. Replace each `sorry` with a proof
 
