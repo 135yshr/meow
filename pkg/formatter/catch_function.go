@@ -55,6 +55,7 @@ func isBasicType(toks []token.Token, i int) bool {
 
 // nonFunctionNames lists the names the file binds, and binds only to literals.
 func nonFunctionNames(toks []token.Token) map[string]bool {
+	arm := armBindings(toks)
 	literal := map[string]bool{}
 	unsafe := map[string]bool{}
 	at := func(i int) token.TokenType {
@@ -94,7 +95,7 @@ func nonFunctionNames(toks []token.Token) map[string]bool {
 			unsafe[name] = true
 			continue
 		}
-		if (prev == token.LPAREN || prev == token.COMMA) && inParameters(toks, i) || inForHeader(toks, i) {
+		if (prev == token.LPAREN || prev == token.COMMA) && inParameters(toks, i) || inForHeader(toks, i) || arm[i] {
 			unsafe[name] = true
 		}
 	}
@@ -191,4 +192,35 @@ func literalValue(toks []token.Token, i int) bool {
 		return false
 	}
 	return cleanEnd(toks, end)
+}
+
+// armBindings marks the tokens a match arm binds: the names inside the
+// parentheses of a pattern, Some(d) or Pair(a, Some(b)), that is followed by
+// `=>`, and a bare binding pattern, `d =>`. One pass, so a long line costs no
+// more than its length.
+func armBindings(toks []token.Token) []bool {
+	marked := make([]bool, len(toks))
+	var open []int
+	for i, t := range toks {
+		switch t.Type {
+		case token.LPAREN:
+			open = append(open, i)
+		case token.RPAREN:
+			if len(open) == 0 {
+				continue
+			}
+			start := open[len(open)-1]
+			open = open[:len(open)-1]
+			if i+1 < len(toks) && toks[i+1].Type == token.ARROW {
+				for j := start; j < i; j++ {
+					marked[j] = true
+				}
+			}
+		case token.ARROW:
+			if i > 0 && toks[i-1].Type == token.IDENT {
+				marked[i-1] = true
+			}
+		}
+	}
+	return marked
 }

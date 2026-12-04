@@ -99,6 +99,10 @@ func TestFormatWhiskerRecoverFunctionFallbackKept(t *testing.T) {
 		"unknown name":        "a := recover(parse(\"\"), imported)\n",
 		"bound to a call":     "d := pick()\na := recover(parse(\"\"), d)\n",
 		"one binding is a fn": "d := 1\nfn k() {\n  d := fn(e error) int { 0 }\n}\na := recover(parse(\"\"), d)\n",
+		"match arm binding":   "d := 0\nfn pick(o Opt) int {\n  return match o {\n    Some(d) => recover(parse(\"\"), d),\n    _ => 0,\n  }\n}\n",
+		"nested arm binding":  "d := 0\nfn pick(o Opt) int {\n  return match o {\n    Pair(a, Some(d)) => parse(\"\") |> recover(d),\n    _ => 0,\n  }\n}\n",
+		"bare arm binding":    "d := 0\nfn pick(o Opt) int {\n  return match o {\n    d => recover(parse(\"\"), d),\n  }\n}\n",
+		"lambda parameter":    "d := 0\nf := fn(d) int { return recover(parse(\"\"), d) }\n",
 	}
 	for name, in := range left {
 		t.Run("left/"+name, func(t *testing.T) {
