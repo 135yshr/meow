@@ -1,0 +1,66 @@
+# hiss(V) with one value of a type you defined makes an error that carries V.
+# A handler takes it apart with peek, kind by kind. Any other hiss is a
+# message, and a message-only error falls to the _ arm.
+
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+# A kitty of one kind works the same way.
+kitty ParseFailed {
+  line: int
+  col: int
+}
+
+collar Code = int
+
+meow parse(s string) string {
+  sniff (s == "") { hiss(Empty) }
+  sniff (s == "x") { hiss(BadDigit("x")) }
+  sniff (s == "at") { hiss(ParseFailed(3, 7)) }
+  sniff (s == "code") { hiss(Code(404)) }
+  sniff (s == "msg") { hiss("just words") }
+  sniff (s == "two") { hiss("two", "words") }
+  bring "ok " + s
+}
+
+meow kind(s string) string {
+  bring parse(s) ~> err {
+    peek(err) {
+      BadDigit(c) => "bad digit " + c,
+      ParseFailed(l, c) => "failed at " + to_string(l) + ":" + to_string(c),
+      Code(n) => "code " + to_string(n),
+      Empty => "empty",
+      _ => "other: " + to_string(err)
+    }
+  }
+}
+
+nya(kind("x"))
+nya(kind(""))
+nya(kind("at"))
+nya(kind("code"))
+nya(kind("msg"))
+nya(kind("two"))
+nya(kind("abc"))
+
+# An error the runtime raises is not one of your types.
+nya(to_string(1 / 0) ~> err { peek(err) { Empty => "empty", _ => "runtime" } })
+
+# The error reads as the value it carries.
+nya(parse("x") ~> err {
+  nya(err)
+  "unused"
+})
+
+# is_furball and gag work as before, and what gag returns still matches.
+nyan caught = gag(paw() { parse("x") })
+nya(is_furball(caught))
+nya(peek(caught) { BadDigit(c) => c, _ => "no" })
+
+# Hissing the error again keeps what it carries.
+meow again(s string) string {
+  bring parse(s) ~> err { hiss(err) }
+}
+nya(again("at") ~> err { peek(err) { ParseFailed(l, c) => to_string(l * c), _ => "0" } })

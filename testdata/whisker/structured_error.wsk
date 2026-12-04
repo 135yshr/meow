@@ -1,0 +1,67 @@
+// equivalent: testdata/structured_error.nyan
+// fail(V) with one value of a type you defined makes an error that carries V.
+// A handler takes it apart with match, kind by kind. Any other fail is a
+// message, and a message-only error falls to the _ arm.
+
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+// A struct of one kind works the same way.
+type ParseFailed struct {
+  line int
+  col int
+}
+
+type Code int
+
+fn parse(s string) string {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit("x")) }
+  if s == "at" { fail(ParseFailed(3, 7)) }
+  if s == "code" { fail(Code(404)) }
+  if s == "msg" { fail("just words") }
+  if s == "two" { fail("two", "words") }
+  return "ok " + s
+}
+
+fn kind(s string) string {
+  return parse(s) catch err {
+    match err {
+      BadDigit(c) => "bad digit " + c,
+      ParseFailed(l, c) => "failed at " + string(l) + ":" + string(c),
+      Code(n) => "code " + string(n),
+      Empty => "empty",
+      _ => "other: " + string(err)
+    }
+  }
+}
+
+print(kind("x"))
+print(kind(""))
+print(kind("at"))
+print(kind("code"))
+print(kind("msg"))
+print(kind("two"))
+print(kind("abc"))
+
+// An error the runtime raises is not one of your types.
+print(string(1 / 0) catch err { match err { Empty => "empty", _ => "runtime" } })
+
+// The error reads as the value it carries.
+print(parse("x") catch err {
+  print(err)
+  "unused"
+})
+
+// is_error and try work as before, and what try returns still matches.
+caught := try(fn() { parse("x") })
+print(is_error(caught))
+print(match caught { BadDigit(c) => c, _ => "no" })
+
+// Failing with the error again keeps what it carries.
+fn again(s string) string {
+  return parse(s) catch err { fail(err) }
+}
+print(again("at") catch err { match err { ParseFailed(l, c) => string(l * c), _ => "0" } })

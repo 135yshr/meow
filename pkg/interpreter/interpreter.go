@@ -18,6 +18,10 @@ import (
 // surfaces this as the program's error result.
 func propagateFurball(v meowrt.Value) {
 	if f, ok := v.(*meowrt.Furball); ok && !f.Handled {
+		if f.Payload != nil {
+			// An error that carries a value keeps it, for a handler to match.
+			panic(meowrt.Raised{Message: f.Message, Payload: f.Payload})
+		}
 		panic(f.Message)
 	}
 }
@@ -136,6 +140,8 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				// side of the playground.
 				if msg, ok := r.(string); ok {
 					err = fmt.Errorf("%s", meowrt.Located(msg))
+				} else if raised, ok := r.(meowrt.Raised); ok {
+					err = fmt.Errorf("%s", meowrt.Located(raised.Message))
 				} else {
 					err = fmt.Errorf("internal error: %v", r)
 				}

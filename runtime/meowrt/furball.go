@@ -69,7 +69,7 @@ func RunMain(fn func() Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			if raised, ok := r.(Raised); ok {
-				r = Raised{Located(raised.Message)}
+				r = Raised{Message: Located(raised.Message), Payload: raised.Payload}
 			} else {
 				r = Located(fmt.Sprint(r))
 			}

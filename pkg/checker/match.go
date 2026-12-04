@@ -40,7 +40,8 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = types.AnyType{}
 		}
 	}
-	if _, ok := subjectType.(types.SumType); !ok {
+	_, subjectIsError := subjectType.(types.FurballType)
+	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError {
 		// Nothing says what the subject is, so the first variant an arm names
 		// does: every other arm has to take apart the same sum.
 		var first types.Type
@@ -147,6 +148,11 @@ func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Typ
 func (c *Checker) checkConstructorFits(name string, pos token.Position, want types.Type) {
 	w := c.completeType(types.Unwrap(want))
 	if w == nil || types.IsAny(w) {
+		return
+	}
+	if _, isError := w.(types.FurballType); isError {
+		// An error may carry a value of any user-defined type (fail(V)), so
+		// any constructor can match one.
 		return
 	}
 	if _, isPose := w.(types.TrickType); isPose {

@@ -182,6 +182,12 @@ type Furball struct {
 	// the program's own words after the runtime's "Hiss!", so only that
 	// "Hiss!" is put in the dialect's voice when it prints.
 	Raised bool
+	// Payload is the user-defined value (a variant, a struct or a collar) the
+	// program failed with: fail(BadDigit("x")). A constructor pattern in match
+	// is tried against it, so a handler can tell one kind of error from
+	// another. It is nil for an error that carries only a message, which is
+	// every error the runtime raises itself.
+	Payload Value
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
@@ -500,7 +506,7 @@ func TryAsBool(v Value) (bool, *Furball) {
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -510,7 +516,7 @@ func AsInt(v Value) int64 {
 func AsByte(v Value) byte {
 	n, f := TryAsByte(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -520,7 +526,7 @@ func AsByte(v Value) byte {
 func AsFloat(v Value) float64 {
 	n, f := TryAsFloat(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -530,7 +536,7 @@ func AsFloat(v Value) float64 {
 func AsString(v Value) string {
 	s, f := TryAsString(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return s
 }
@@ -540,7 +546,7 @@ func AsString(v Value) string {
 func AsBool(v Value) bool {
 	b, f := TryAsBool(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return b
 }
@@ -561,4 +567,14 @@ func BuiltinFunc(name string, arity int, fn func(args ...Value) Value) *Func {
 		}
 		return fn(args...)
 	})
+}
+
+// panicWith raises f out of a typed function as a Go panic, the bridge back to
+// an error the boundary's recover makes. An error that carries a value panics
+// with it, so the value survives the trip.
+func panicWith(f *Furball) {
+	if f.Payload != nil {
+		panic(Raised{Message: f.Message, Payload: f.Payload})
+	}
+	panic(f.Message)
 }
