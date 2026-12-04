@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -17,16 +18,41 @@ import (
 // Parentheses are put back where precedence needs them. A construct it does not
 // write out (a lambda, a match, a map) is shown as `…`.
 func ExprString(e Expr) string {
-	return exprString(e, 0, "result")
+	return exprString(e, 0, &exprCtx{res: "result"})
 }
 
-// ExprStringIn is ExprString with the returned value written as result, the
-// word a dialect has for it: `result` in Whisker, `prey` in meow. A contract
-// violation quotes its clause in the program's own words, so the one place
-// that spells a dialect's word is the caller, and the rest of the text is still
-// this one function's.
-func ExprStringIn(e Expr, result string) string {
-	return exprString(e, 0, result)
+// exprCtx is how an expression is spelled: the word for the returned value, and
+// the dialect whose names the builtins are written under, nil for none.
+type exprCtx struct {
+	res string
+	d   *dialect.Dialect
+}
+
+// callee writes the name of what a call or a pipe calls. A builtin is written
+// as the dialect spells it, which is not always the name the program was read
+// with: the AST holds meow's name for a builtin that is a keyword (Whisker's
+// filter is read as picky) and the written name for the rest.
+func (x *exprCtx) callee(e Expr, parent int) string {
+	if id, ok := e.(*Ident); ok && x.d != nil {
+		if canonical, isBuiltin := x.d.Builtin(id.Name); isBuiltin {
+			id = &Ident{Name: canonical}
+		}
+		if spelled, ok := x.d.BuiltinName(id.Name); ok {
+			return spelled
+		}
+	}
+	return exprString(e, parent, x)
+}
+
+// ExprStringIn is ExprString in a dialect's words: the returned value is
+// written as the dialect has it (`result` in Whisker, `prey` in meow), and so is
+// each builtin called (Whisker's `filter` where meow says `picky`). A contract
+// violation quotes its clause in the program's own words. A nil dialect is meow.
+func ExprStringIn(e Expr, d *dialect.Dialect) string {
+	if d == nil {
+		d = dialect.Meow
+	}
+	return exprString(e, 0, &exprCtx{res: d.Term("prey"), d: d})
 }
 
 // ClauseNames lists the names a contract clause mentions, once each in the order
@@ -103,7 +129,7 @@ var binOps = map[token.TokenType]string{
 
 const precUnary, precPostfix = 7, 8
 
-func exprString(e Expr, parent int, res string) string {
+func exprString(e Expr, parent int, x *exprCtx) string {
 	switch e := e.(type) {
 	case *IntLit:
 		if e.Big {
@@ -125,7 +151,7 @@ func exprString(e Expr, parent int, res string) string {
 	case *Ident:
 		return e.Name
 	case *ResultExpr:
-		return res
+		return x.res
 	case *SelfExpr:
 		return "self"
 	case *UnaryExpr:
@@ -133,7 +159,7 @@ func exprString(e Expr, parent int, res string) string {
 		if e.Op == token.NOT {
 			op = "!"
 		}
-		s := op + exprString(e.Right, precUnary, res)
+		s := op + exprString(e.Right, precUnary, x)
 		if parent > precUnary {
 			return "(" + s + ")"
 		}
@@ -146,7 +172,7 @@ func exprString(e Expr, parent int, res string) string {
 		}
 		// Operators associate to the left, so an equal-precedence operand on
 		// the right needs its parentheses.
-		s := exprString(e.Left, p, res) + " " + op + " " + exprString(e.Right, p+1, res)
+		s := exprString(e.Left, p, x) + " " + op + " " + exprString(e.Right, p+1, x)
 		if parent > p {
 			return "(" + s + ")"
 		}
@@ -154,21 +180,21 @@ func exprString(e Expr, parent int, res string) string {
 	case *CallExpr:
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
-			args[i] = exprString(a, 0, res)
+			args[i] = exprString(a, 0, x)
 		}
-		return exprString(e.Fn, precPostfix, res) + "(" + strings.Join(args, ", ") + ")"
+		return x.callee(e.Fn, precPostfix) + "(" + strings.Join(args, ", ") + ")"
 	case *MemberExpr:
-		return exprString(e.Object, precPostfix, res) + "." + e.Member
+		return exprString(e.Object, precPostfix, x) + "." + e.Member
 	case *IndexExpr:
-		return exprString(e.Left, precPostfix, res) + "[" + exprString(e.Index, 0, res) + "]"
+		return exprString(e.Left, precPostfix, x) + "[" + exprString(e.Index, 0, x) + "]"
 	case *ListLit:
 		items := make([]string, len(e.Items))
 		for i, a := range e.Items {
-			items[i] = exprString(a, 0, res)
+			items[i] = exprString(a, 0, x)
 		}
 		return "[" + strings.Join(items, ", ") + "]"
 	case *PipeExpr:
-		s := exprString(e.Left, 1, res) + " |> " + exprString(e.Right, 1, res)
+		s := exprString(e.Left, 1, x) + " |> " + x.callee(e.Right, 1)
 		if parent > 0 {
 			return "(" + s + ")"
 		}

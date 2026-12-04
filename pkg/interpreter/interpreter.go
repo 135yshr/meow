@@ -598,7 +598,7 @@ func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, p
 			kv = append(kv, name, env.Get(name))
 		}
 	}
-	meowrt.Violated(kind, fn.Name, ast.ExprStringIn(e, interp.resultWord()), pos, kv...)
+	meowrt.Violated(kind, fn.Name, ast.ExprStringIn(e, interp.dialect), pos, kv...)
 }
 
 // checkTypedReturn holds a fully native-typed function to its declared return

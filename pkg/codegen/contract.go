@@ -113,7 +113,7 @@ func (g *Generator) violated(fn *ast.FuncStmt, e ast.Expr, ensures bool) string 
 			fmt.Fprintf(&kv, ", %q, %s", name, g.genIdent(&ast.Ident{Name: name}))
 		}
 	}
-	return fmt.Sprintf("meow.Violated(%s, %q, %q, %s%s)", kind, fn.Name, ast.ExprStringIn(e, g.resultWord()), pos, kv.String())
+	return fmt.Sprintf("meow.Violated(%s, %q, %q, %s%s)", kind, fn.Name, ast.ExprStringIn(e, g.dialect), pos, kv.String())
 }
 
 // hasContract reports whether fn has any contract clause.
