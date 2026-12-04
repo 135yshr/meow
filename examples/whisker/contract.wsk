@@ -36,7 +36,7 @@ print(abs(-5))
 print(clamp(15, 0, 10))
 report(3)
 
-// A violation is an error, so recover catches it.
-print(recover(abs(-9223372036854775807 - 1), "caught: abs of the smallest int"))
-print(recover(clamp(1, 5, 2), "caught: lo is above hi"))
-print(recover(report(-1), "caught: report needs a non-negative number"))
+// A violation is an error, so catch takes it.
+print(abs(-9223372036854775807 - 1) catch "caught: abs of the smallest int")
+print(clamp(1, 5, 2) catch "caught: lo is above hi")
+print(report(-1) catch "caught: report needs a non-negative number")

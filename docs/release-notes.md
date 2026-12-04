@@ -4,6 +4,56 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## `catch` and the `~>` handler form; `recover` is retired — #238
+
+Whisker has a `catch` operator, and meow's `~>` has a handler form, the same
+construct under two spellings. Each has two forms:
+
+```whisker
+a := parse(s) catch 0                       // a default value
+b := parse(s) catch err { handle(err) }     // a handler: err is the error
+c := read(path) |> parse() catch 0          // catch takes the whole pipe
+```
+
+```meow
+nyan a = parse(s) ~> 0
+nyan b = parse(s) ~> err { handle(err) }
+```
+
+`catch` has the lowest precedence of any operator and is a contextual keyword,
+so `catch := 1` is still a binding. In the header of an `if`, `for` or `match`,
+`x catch name {` is read as a default value and the brace starts the body, as
+Go reads a composite literal there; put the handler form in parentheses to use
+it in a header. meow writes every header's subject in parentheses, so it has no
+such case. `return`, `break` and `continue` are compile errors inside a handler
+block for now.
+
+**Breaking change, no migration period.**
+
+- `recover` is gone from Whisker. `recover(x, y)` and `x |> recover(y)` are
+  compile errors that name `catch`. `whisker fmt` rewrites them:
+  `recover(x, 0)` becomes `x catch 0`, and `recover(x, fn(err error) { ... })`
+  becomes `x catch err { ... }`.
+- meow's `x ~> paw(err) { ... }` is a compile error that points at
+  `x ~> err { ... }`. `meow fmt` rewrites it.
+- A function after `~>` or `catch` is a value and is no longer called: the
+  fallback of `x ~> handler` is the function `handler` itself. A handler is
+  written `x ~> err { handler(err) }`. This is the one change that is not a
+  compile error, since the program still means something; `meow lint` and
+  `whisker lint` flag a name that holds a function in that place (the
+  `catch-function` rule).
+
+```sh
+whisker fmt -w *.wsk
+meow fmt -w *.nyan
+```
+
+The formatter leaves a form it cannot move without a risk of changing its
+meaning (a call spread over lines or holding a comment, a handler in a header)
+as written, and the compiler's message says what to write.
+
+---
+
 ## Whisker: bindings are written `:=` — #242
 
 A Whisker binding is now `x := 1`, and `x int := 1` with a type, the order a

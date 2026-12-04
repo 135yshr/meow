@@ -39,6 +39,11 @@ type Dialect struct {
 	// that began a binding is then reserved and refused, so that the error can
 	// point at `:=`.
 	ShortBinding bool
+	// Catch is the contextual word that spells the catch operator, `x catch 0`
+	// and `x catch err { ... }`. Empty when the dialect writes it with the
+	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
+	// dialect that has a word refuses `~>` and points at it.
+	Catch string
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that

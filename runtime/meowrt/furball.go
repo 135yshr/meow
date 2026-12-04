@@ -26,17 +26,30 @@ func AsFurball(v Value) (*Furball, bool) {
 	return f, true
 }
 
-// Recover implements the `~>` operator without panic/recover.
-// If left is a Furball, it returns fallback (called with the Furball when
-// fallback is a Func, otherwise returned as-is). Otherwise left is returned.
+// Recover implements `x ~> value` (Whisker: `x catch value`) without
+// panic/recover. If left is a Furball it returns fallback exactly as given: a
+// function is a value like any other and is never called. Otherwise left is
+// returned.
 func Recover(left, fallback Value) Value {
-	if f, ok := left.(*Furball); ok {
-		if fn, fok := fallback.(*Func); fok {
-			return callWithArity("~>", fn, f)
-		}
+	if _, ok := left.(*Furball); ok {
 		return fallback
 	}
 	return left
+}
+
+// RecoverWith implements `x ~> err { ... }` (Whisker: `x catch err { ... }`).
+// If left is a Furball, handler (a one-parameter Func) is called with it and
+// its result is the result. Otherwise left is returned and handler is not run.
+func RecoverWith(left, handler Value) Value {
+	f, ok := left.(*Furball)
+	if !ok {
+		return left
+	}
+	fn, ok := handler.(*Func)
+	if !ok {
+		return &Furball{Message: fmt.Sprintf("Hiss! ~> expects a handler, got %s, nya~", handler.Type())}
+	}
+	return callWithArity("~>", fn, f)
 }
 
 // ExitOnFurball prints v's message to stderr and exits with code 1 if v is

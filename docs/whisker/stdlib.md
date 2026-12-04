@@ -30,7 +30,7 @@ print([1, 2, 3])           // [1, 2, 3]
 #### `fail(args...)`
 
 Raise an error whose message is the arguments joined with spaces. It fails the
-expression it is in, which `recover` can catch.
+expression it is in, which `catch` can take.
 
 ```whisker
 fn divide(a int, b int) int {
@@ -39,7 +39,7 @@ fn divide(a int, b int) int {
   }
   return a / b
 }
-print(recover(divide(1, 0), -1))   // -1
+print(divide(1, 0) catch -1)   // -1
 print(try(fn() { fail("bad value:", 42) }))   // error: bad value: 42
 ```
 
@@ -82,10 +82,10 @@ shell, cron job or CI step that started it what it found.
 A status outside 0 to 255, or one that is not an int, is refused rather than
 wrapped — a shell would see only the low eight bits, and `exit(256)` would read
 as success. The program then carries on, and `exit` answers with an error that
-`recover` can catch.
+`catch` can take.
 
 ```whisker
-print(recover(exit(300), "refused"))   // refused
+print(exit(300) catch "refused")   // refused
 exit(1)
 ```
 
@@ -118,7 +118,7 @@ print(filter(nums, fn(x) { x % 2 == 0 }))          // [2, 4]
 print(reduce(nums, 0, fn(acc, x) { acc + x }))     // 15
 print(nums |> map(fn(x) { x * x }) |> reverse)     // [25, 16, 9, 4, 1]
 print(sort(["pear", "apple"]))                     // [apple, pear]
-print(recover(sort([1, "a"]), "mixed"))            // mixed
+print(sort([1, "a"]) catch "mixed")            // mixed
 print(len("hello"), len({"a": 1, "b": 2}))         // 5 2
 ```
 
@@ -176,13 +176,13 @@ Every conversion is the target type's name, as
 [the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
 `string(x)`, and the sized types `uint8(x)`, `int64(x)`, `float32(x)`. A
 numeric type reads a string as a number, ignoring space around it, and text
-that is not one is an error, which `recover` catches. Everything a program takes
+that is not one is an error, which `catch` takes. Everything a program takes
 from outside — the environment, a file, an HTTP body — arrives as text, so this
 is how a number gets in.
 
 ```whisker
 print(int("42") + 1)              // 43
-print(recover(int("forty"), 0))   // 0
+print(int("forty") catch 0)   // 0
 print(int(3.7), int(true))        // 3 1
 print(float(42), float("3.5"))    // 42 3.5
 print(string(7) + " lives")       // 7 lives
@@ -216,11 +216,11 @@ print(join(to_runes("abc"), ""))    // abc
 The assertions work anywhere, not only under `whisker test`. One that holds
 answers with `nil`; one that fails answers with an error carrying its message,
 which fails the enclosing test under `whisker test` and can be caught with
-`recover` anywhere else.
+`catch` anywhere else.
 
 ```whisker
 print(assert(1 == 1, "one is one"))              // nil
-print(recover(assert(1 == 2, "nope"), "caught")) // caught
+print(assert(1 == 2, "nope") catch "caught") // caught
 ```
 
 See [Testing](#testing) for how test files are run.
@@ -336,7 +336,7 @@ import go "strings"
 import go "strconv"
 
 print(strings.repeat("ab", 3))              // ababab
-print(recover(strconv.atoi("x"), "not a number"))   // not a number
+print(strconv.atoi("x") catch "not a number")   // not a number
 ```
 
 A package is called by the last element of its path (`os` for `"os"`). A name
@@ -350,7 +350,7 @@ print(rand.int_n(1) == 0)           // true
 
 Go's own spelling works too: `strings.ToUpper` and `strings.to_upper` are the
 same function. A Go function that returns an `error` as its last result gives
-an error value when it fails, which `try`, `is_error` and `recover` handle like
+an error value when it fails, which `try`, `is_error` and `catch` handle like
 any other.
 
 ### The usual jobs
@@ -375,7 +375,7 @@ import go "strings"
 os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
 names := strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
-print(recover(os.read_file("missing.txt"), "no such file"))   // no such file
+print(os.read_file("missing.txt") catch "no such file")   // no such file
 ```
 
 An HTTP reply is a record: its fields are read with a dot, and its body is held

@@ -177,7 +177,7 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		w.expr(e.Right)
 	case *ast.CatchExpr:
 		w.expr(e.Left)
-		w.expr(e.Right)
+		w.expr(e.Fallback())
 	case *ast.MatchExpr:
 		w.expr(e.Subject)
 		for _, arm := range e.Arms {

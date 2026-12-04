@@ -162,6 +162,6 @@ var unpairedWhisker = map[string]bool{
 	"runtime_words.wsk": true,
 	// Converts by a type's name, which meow spells to_int and to_string.
 	"conversions.wsk": true,
-	// Writes recover where meow writes ~>, and uses Whisker's conversions.
-	"recover.wsk": true,
+	// Uses Whisker's conversions, which meow spells to_int and to_string.
+	"catch.wsk": true,
 }

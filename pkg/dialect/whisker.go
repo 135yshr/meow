@@ -19,6 +19,8 @@ var Whisker = newDialect(&Dialect{
 	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
 	ShortBinding: true,
 	Prefixes:     Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
+	// catch is a contextual word, so it is still a name everywhere else.
+	Catch: "catch",
 	// catwalk_ was meow's word for the output-comparing test; Whisker took
 	// example_ instead and keeps no migration period.
 	RetiredPrefixes: map[string]string{"catwalk_": "example_"},

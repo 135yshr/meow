@@ -65,6 +65,7 @@ func New() *Linter {
 			&UnreachableCodeRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
+			&CatchFunctionRule{},
 		},
 	}
 }
@@ -75,8 +76,11 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 	l := New()
 	if d != dialect.Meow {
 		for i, r := range l.rules {
-			if _, ok := r.(*ShadowsBuiltinRule); ok {
+			switch r.(type) {
+			case *ShadowsBuiltinRule:
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
+			case *CatchFunctionRule:
+				l.rules[i] = &CatchFunctionRule{Dialect: d}
 			}
 		}
 	}

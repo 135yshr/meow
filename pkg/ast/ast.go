@@ -228,14 +228,38 @@ func (n *PipeExpr) Pos() token.Position { return n.Token.Pos }
 func (n *PipeExpr) nodeTag()            {}
 func (n *PipeExpr) exprTag()            {}
 
-// CatchExpr represents an error recovery expression (expr ~> fallback).
+// CatchExpr represents an error-handling expression: `expr ~> fallback` and
+// `expr ~> err { ... }` in meow, `expr catch fallback` and
+// `expr catch err { ... }` in Whisker. It is one construct in two spellings.
+//
+// It has two forms. With a default value, Right is the value: it is the result
+// as it stands, even when it is a function, and is never called. With a
+// handler, Handler is a one-parameter lambda that is called with the error and
+// whose value is the result, and Right is nil.
 type CatchExpr struct {
-	// Token is the ~> operator token.
+	// Token is the ~> operator token, or the catch word.
 	Token token.Token
 	// Left is the expression that may fail.
 	Left Expr
-	// Right is the fallback expression.
+	// Right is the default value; nil when Handler is set.
 	Right Expr
+	// Handler is the handler block, a lambda whose one parameter is bound to
+	// the error; nil for the default-value form.
+	Handler *LambdaExpr
+	// Recover is set when the expression was written as Whisker's retired
+	// recover(x, fallback) or x |> recover(fallback). The parsers still read
+	// the form so that the checker can refuse it with a pointer to catch and
+	// the formatter can rewrite it.
+	Recover bool
+}
+
+// Fallback returns what stands in for a failed Left: the handler when there is
+// one, otherwise the default value (nil once a mutation has removed it).
+func (n *CatchExpr) Fallback() Expr {
+	if n.Handler != nil {
+		return n.Handler
+	}
+	return n.Right
 }
 
 func (n *CatchExpr) Pos() token.Position { return n.Token.Pos }

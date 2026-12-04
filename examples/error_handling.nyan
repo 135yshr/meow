@@ -37,5 +37,5 @@ nyan normal = divide(10, 2) ~> 0
 nya("normal:", normal)
 
 # fallback with a handler function
-nyan handled = divide(10, 0) ~> paw(err furball) { 42 }
+nyan handled = divide(10, 0) ~> err { 42 }
 nya("handled:", handled)

@@ -139,8 +139,8 @@ nya("Is error?", is_furball(result))
 nyan safe = hiss("oops") ~> 42
 nya("Safe value:", safe)
 
-# ~> with function fallback
-nyan handled = hiss("fail") ~> paw(err string) { "recovered" }
+# ~> with a handler block
+nyan handled = hiss("fail") ~> err { "recovered" }
 nya("Handled:", handled)`
     },
     {

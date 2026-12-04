@@ -28,6 +28,10 @@ type Parser struct {
 	// inEnsures is set while a vow clause is read: prey, the returned value,
 	// means something only there.
 	inEnsures bool
+	// inContract is set while a beg or vow clause is read: the brace after
+	// `x ~> name` there opens the function's body, so it is a default value.
+	// Brackets inside the clause clear it.
+	inContract bool
 }
 
 // New creates a parser from an iter.Seq of tokens.
@@ -188,7 +192,9 @@ func (p *Parser) parseContractExpr(kw token.Token) ast.Expr {
 	}
 	prev := p.inEnsures
 	p.inEnsures = kw.Type == token.ENSURES
-	defer func() { p.inEnsures = prev }()
+	outer := p.inContract
+	p.inContract = true
+	defer func() { p.inEnsures, p.inContract = prev, outer }()
 	return p.parseExpr(0)
 }
 
@@ -327,6 +333,9 @@ func (p *Parser) isTypeToken() bool {
 func (p *Parser) parseBlock() []ast.Stmt {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
+	outer := p.inContract
+	p.inContract = false
+	defer func() { p.inContract = outer }()
 	p.skipNewlines()
 	var stmts []ast.Stmt
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
@@ -700,8 +709,38 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 			break
 		}
 		left = p.parseInfix(left, prec)
+		if ce, ok := left.(*ast.CatchExpr); ok && ce.Handler != nil {
+			p.endsWithHandler()
+		}
 	}
 	return left
+}
+
+// endsWithHandler is called once a handler block has been read: the catch
+// expression ends there, so only another ~> may follow it (#238). Any other
+// operator, call, member or index would bind to the whole catch or to its
+// block, which the reader cannot tell at a glance, so it is an error.
+func (p *Parser) endsWithHandler() {
+	at := p.cur
+	switch {
+	case p.cur.Type == token.TILDEARROW:
+		return
+	case p.cur.Type == token.NEWLINE && p.peek.Type == token.PIPE:
+		at = p.peek
+	case p.infixPrec(p.cur.Type) > 0 || p.curIs(token.LPAREN, token.DOT, token.LBRACKET):
+	default:
+		return
+	}
+	p.errs = append(p.errs, newError(at.Pos, "a ~> handler block ends the expression; parenthesise the catch expression, (x ~> err { ... }), to go on with it"))
+}
+
+// parseNested reads an expression inside brackets, where a contract clause's
+// rule for ~> no longer applies.
+func (p *Parser) parseNested() ast.Expr {
+	outer := p.inContract
+	p.inContract = false
+	defer func() { p.inContract = outer }()
+	return p.parseExpr(0)
 }
 
 // continueAcrossPipeLine lets a chain be written down the page:
@@ -801,11 +840,36 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 		return &ast.PipeExpr{Token: tok, Left: left, Right: right}
 	}
 	if tok.Type == token.TILDEARROW {
+		// `x ~> err { ... }` is the handler form: a name and a block. Meow
+		// writes every header's subject in parentheses, so the brace after a
+		// name here is never the start of a body.
+		if !p.inContract && p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
+			name := p.advance()
+			stmts := p.parseBlock()
+			return &ast.CatchExpr{Token: tok, Left: left, Handler: HandlerLambda(tok, name, stmts)}
+		}
 		right := p.parseExpr(prec)
 		return &ast.CatchExpr{Token: tok, Left: left, Right: right}
 	}
 	right := p.parseExpr(prec)
 	return &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
+}
+
+// HandlerLambda is the handler of `x ~> err { ... }`: a lambda of one
+// parameter, err, whose body is the block. A block of a single expression is
+// kept as that expression, as a lambda's is. Whisker's parser builds its
+// handlers the same way.
+func HandlerLambda(tok, name token.Token, stmts []ast.Stmt) *ast.LambdaExpr {
+	params := []ast.Param{{Name: name.Literal, Pos: name.Pos}}
+	if len(stmts) == 1 {
+		if exprStmt, ok := stmts[0].(*ast.ExprStmt); ok {
+			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr}
+		}
+	}
+	if stmts == nil {
+		stmts = []ast.Stmt{}
+	}
+	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
 }
 
 func (p *Parser) parseInt() ast.Expr {
@@ -906,17 +970,17 @@ func (p *Parser) parseArgList() []ast.Expr {
 	if p.cur.Type == token.RPAREN {
 		return args
 	}
-	args = append(args, p.parseExpr(0))
+	args = append(args, p.parseNested())
 	for p.cur.Type == token.COMMA {
 		p.advance()
-		args = append(args, p.parseExpr(0))
+		args = append(args, p.parseNested())
 	}
 	return args
 }
 
 func (p *Parser) parseGrouped() ast.Expr {
 	p.advance() // consume (
-	expr := p.parseExpr(0)
+	expr := p.parseNested()
 	p.expect(token.RPAREN)
 	return expr
 }
@@ -956,14 +1020,14 @@ func (p *Parser) parseListLit() ast.Expr {
 	var items []ast.Expr
 	p.skipNewlines()
 	if p.cur.Type != token.RBRACKET {
-		items = append(items, p.parseExpr(0))
+		items = append(items, p.parseNested())
 		for p.cur.Type == token.COMMA {
 			p.advance()
 			p.skipNewlines()
 			if p.cur.Type == token.RBRACKET {
 				break
 			}
-			items = append(items, p.parseExpr(0))
+			items = append(items, p.parseNested())
 		}
 	}
 	p.skipNewlines()
@@ -976,9 +1040,9 @@ func (p *Parser) parseMapLit() ast.Expr {
 	var keys, vals []ast.Expr
 	p.skipNewlines()
 	if p.cur.Type != token.RBRACE {
-		key := p.parseExpr(0)
+		key := p.parseNested()
 		p.expect(token.COLON)
-		val := p.parseExpr(0)
+		val := p.parseNested()
 		keys = append(keys, key)
 		vals = append(vals, val)
 		for p.cur.Type == token.COMMA {
@@ -987,9 +1051,9 @@ func (p *Parser) parseMapLit() ast.Expr {
 			if p.cur.Type == token.RBRACE {
 				break
 			}
-			key = p.parseExpr(0)
+			key = p.parseNested()
 			p.expect(token.COLON)
-			val = p.parseExpr(0)
+			val = p.parseNested()
 			keys = append(keys, key)
 			vals = append(vals, val)
 		}
@@ -1032,7 +1096,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 
 func (p *Parser) parseIndex(left ast.Expr) ast.Expr {
 	tok := p.advance() // consume [
-	index := p.parseExpr(0)
+	index := p.parseNested()
 	p.expect(token.RBRACKET)
 	return &ast.IndexExpr{Token: tok, Left: left, Index: index}
 }
@@ -1040,7 +1104,7 @@ func (p *Parser) parseIndex(left ast.Expr) ast.Expr {
 func (p *Parser) parseMatch() ast.Expr {
 	tok := p.advance() // consume peek
 	p.expect(token.LPAREN)
-	subject := p.parseExpr(0)
+	subject := p.parseNested()
 	p.expect(token.RPAREN)
 	p.skipNewlines()
 	p.expect(token.LBRACE)
@@ -1051,10 +1115,10 @@ func (p *Parser) parseMatch() ast.Expr {
 		var guard ast.Expr
 		if p.cur.Type == token.IF {
 			p.advance() // consume sniff
-			guard = p.parseExpr(0)
+			guard = p.parseNested()
 		}
 		p.expect(token.ARROW)
-		body := p.parseExpr(0)
+		body := p.parseNested()
 		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {

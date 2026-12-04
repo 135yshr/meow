@@ -2554,16 +2554,21 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 }
 
 func (g *Generator) genCatch(e *ast.CatchExpr) string {
-	// Left side is wrapped in a thunk so GagOr can both (a) propagate Furball
-	// values from the untyped path, and (b) recover from panics raised by
-	// typed function bodies — without this, evaluating a typed expression
+	// Left side is wrapped in a thunk so GagOr/GagWith can both (a) propagate
+	// Furball values from the untyped path, and (b) recover from panics raised
+	// by typed function bodies — without this, evaluating a typed expression
 	// inline would bypass ~>'s recovery.
 	left := g.genExpr(e.Left)
-	right := g.genExpr(e.Right)
-	return fmt.Sprintf(
-		"meow.GagOr(meow.NewFunc(\"~>\", func(args ...meow.Value) meow.Value {\n"+
+	thunk := fmt.Sprintf(
+		"meow.NewFunc(\"~>\", func(args ...meow.Value) meow.Value {\n"+
 			"\treturn %s\n"+
-			"}), %s)", left, right)
+			"})", left)
+	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
+	// the value as it stands: a function there is not called.
+	if e.Handler != nil {
+		return fmt.Sprintf("meow.GagWith(%s, %s)", thunk, g.genExpr(e.Handler))
+	}
+	return fmt.Sprintf("meow.GagOr(%s, %s)", thunk, g.genExpr(e.Right))
 }
 
 func (g *Generator) genMatch(e *ast.MatchExpr) string {

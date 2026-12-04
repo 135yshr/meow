@@ -1,5 +1,5 @@
 // equivalent: examples/error_handling.nyan
-// Demonstrates fail, try, is_error, and recover
+// Demonstrates fail, try, is_error, and catch
 
 fn divide(a int, b int) int {
   if b == 0 {
@@ -26,16 +26,16 @@ if is_error(ok) {
   print("ok:", ok)
 }
 
-// --- recover: concise error recovery ---
+// --- catch: concise error recovery ---
 
 // fallback to a default value
-safe := recover(divide(10, 0), 0)
+safe := divide(10, 0) catch 0
 print("safe:", safe)
 
 // no error — original result is returned
-normal := recover(divide(10, 2), 0)
+normal := divide(10, 2) catch 0
 print("normal:", normal)
 
 // fallback with a handler function
-handled := recover(divide(10, 0), fn(err error) { 42 })
+handled := divide(10, 0) catch err { 42 }
 print("handled:", handled)

@@ -32,7 +32,7 @@ file.stalk("input.txt")
 ```meow
 nab "http"
 
-nyan response = http.pounce("https://httpbin.org/get") ~> paw(err) {
+nyan response = http.pounce("https://httpbin.org/get") ~> err {
   nya("Request failed:", err)
   "{}"
 }
@@ -64,7 +64,7 @@ nyan data = {
   "color": "orange"
 }
 
-nyan response = http.toss("https://httpbin.org/post", data) ~> paw(err) {
+nyan response = http.toss("https://httpbin.org/post", data) ~> err {
   nya("POST failed:", err)
   "{}"
 }
@@ -318,7 +318,7 @@ Handle different error scenarios:
 nab "http"
 
 meow fetch_data(url string) string {
-  bring http.pounce(url) ~> paw(err) {
+  bring http.pounce(url) ~> err {
     nya("Failed to fetch " + url + ":", err)
     "[]"
   }
@@ -338,7 +338,7 @@ meow risky_parse(input string) {
   bring input
 }
 
-nyan result = risky_parse("") ~> paw(err) {
+nyan result = risky_parse("") ~> err {
   nya("Parse error handled:", err)
   "default"
 }
@@ -352,8 +352,8 @@ nab "file"
 
 meow get_config() string {
   bring file.snoop("config.json")
-    ~> paw(err) { file.snoop("config.default.json") }
-    ~> paw(err) { "{}" }
+    ~> err { file.snoop("config.default.json") }
+    ~> err { "{}" }
 }
 ```
 

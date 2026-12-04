@@ -28,6 +28,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
+| `Catch` | the contextual word that spells the catch operator, or none when it is written with the tail `~>` | none: `x ~> 0`, `x ~> err { ... }` | `catch`: `x catch 0`, `x catch err { ... }` |
 | `ShortBinding` | whether a binding is written `name := value` (and `name T := value`) instead of with a keyword | no: `nyan x = 1`, or a bare `x = 1` | yes |
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test_`, `prop_`, `fuzz_`, `example_` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example_` |
@@ -269,9 +270,30 @@ Whisker (`Prefixes.Output`; the other test prefixes are the same).
 
 meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
 `|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except
-that Whisker has no `~>`: it writes `recover(x, fallback)`, or
-`x |> recover(fallback)`. meow's keywords are ordinary names in Whisker:
-`nyan := 1` is valid there.
+the tail `~>`, which Whisker spells `catch` (below). meow's keywords are
+ordinary names in Whisker: `nyan := 1` is valid there.
+
+### `catch` and `~>` are one construct
+
+`x ~> 0` and `x ~> err { ... }` in meow, `x catch 0` and `x catch err { ... }`
+in Whisker, are one node in the shared AST, `ast.CatchExpr`, spelled two ways.
+The node has a default value (`Right`) or a handler (`Handler`, a lambda of one
+parameter, the error), never both; a handler is told from a default value by
+the name and block it is written with, not by what the value turns out to be at
+run time. A function written as a default value is returned, never called.
+
+The Whisker dialect's `Catch` field holds the word. It is contextual: the
+Whisker parser reads it as an operator after an operand (the lowest precedence
+there is) and leaves it an ordinary name everywhere else, so `catch := 1` is a
+binding. Whisker refuses `~>`, and meow has no word for it.
+
+Both parsers keep reading the forms they retired, so that the checker can
+refuse them with a pointer to the new spelling and the formatter can rewrite
+them: Whisker's `recover(x, v)` and `x |> recover(v)` (marked `Recover` on the
+node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). A dialect with
+parentheses around every header's subject, as meow has, needs no rule about a
+brace after a name; Whisker's parser reads `x catch name {` in an `if`, `for`
+or `match` header as a default value, and the brace as the body.
 
 The builtins Whisker renames are those in its builtin table in
 `pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`fail`, `gag`→`try`,

@@ -108,7 +108,7 @@ nyan port = to_int(port_str) ~> 8080
 ### `~>` with handler — Use when you need to inspect the error
 
 ```meow
-nyan result = http.pounce(url) ~> paw(err) {
+nyan result = http.pounce(url) ~> err {
   nya("Request failed:", err)
   "{}"
 }
