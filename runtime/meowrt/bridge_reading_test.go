@@ -300,3 +300,29 @@ func TestAMapKeyDoesNotHideAMethod(t *testing.T) {
 		t.Errorf("q.get(\"a\") gave %s, want 1", got)
 	}
 }
+
+// verdict has a field OK and a method Ok, which Go allows: they differ in case.
+type verdict struct {
+	OK     bool
+	Reason string
+}
+
+func (v verdict) Ok() string { return "method" }
+
+// A method the name spells exactly is the method, though the field OK is held
+// under ok too; the field is still read by key, and the other fields with a dot.
+func TestAMethodIsNotHiddenByAFieldThatDiffersInCase(t *testing.T) {
+	made := meowrt.CallGo("check", func() verdict { return verdict{OK: true, Reason: "fine"} })
+	if _, isFunc := meowrt.GetMember(made, "ok").(*meowrt.Func); !isFunc {
+		t.Errorf("v.ok gave %s, want the method", meowrt.GetMember(made, "ok"))
+	}
+	if got := meowrt.CallMember(made, "ok"); got.String() != "method" {
+		t.Errorf("v.ok() gave %s", got)
+	}
+	if got := made.(*meowrt.Map).Items["ok"]; got.String() != "true" {
+		t.Errorf("v[\"ok\"] gave %s, want the field", got)
+	}
+	if got := meowrt.GetMember(made, "reason"); got.String() != "fine" {
+		t.Errorf("v.reason gave %s, want the field", got)
+	}
+}

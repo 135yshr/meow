@@ -1090,17 +1090,20 @@ func GetMember(recv Value, name string) Value {
 	}
 	// A record read from Go is a basket of its fields, under the names a
 	// program writes (status_code), and a field is reached with a dot as well:
-	// by that name, or by the spelling Go gives it (StatusCode). Go gives no
-	// type a field and a method of the same name, so a name reaches one of
-	// them at most. Only a struct is a record: a map from Go that has methods
-	// (url.Values) holds keys the program chose, and a key named like a method
-	// does not hide it.
+	// by that name, or by the spelling Go gives it (StatusCode). Only a struct
+	// is a record: a map from Go that has methods (url.Values) holds keys the
+	// program chose, and a key named like a method does not hide it. A method
+	// the name spells exactly is the method even when a field has the same name
+	// in lower case (a field OK beside a method Ok); the field is then reached
+	// with brackets.
 	if m, isMap := recv.(*Map); isMap && isStruct(target) {
-		if field, has := m.Get(name); has {
-			return field
-		}
-		if field, has := m.Get(snake(name)); has {
-			return field
+		if _, _, isMethod := methodOf(target, goMethodName(name)); !isMethod {
+			if field, has := m.Get(name); has {
+				return field
+			}
+			if field, has := m.Get(snake(name)); has {
+				return field
+			}
 		}
 	}
 	if method := goMethodName(name); !isDeref(recv, name) {
