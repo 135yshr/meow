@@ -15,7 +15,7 @@ kitty ParseFailed {
 
 collar Code = int
 
-meow parse(s string) string {
+meow parse(s string) string | furball {
   sniff (s == "") { hiss(Empty) }
   sniff (s == "x") { hiss(BadDigit("x")) }
   sniff (s == "at") { hiss(ParseFailed(3, 7)) }
@@ -60,7 +60,7 @@ nya(is_furball(caught))
 nya(peek(caught) { BadDigit(c) => c, _ => "no" })
 
 # Hissing the error again keeps what it carries.
-meow again(s string) string {
+meow again(s string) string | furball {
   bring parse(s) ~> err { hiss(err) }
 }
 nya(again("at") ~> err { peek(err) { ParseFailed(l, c) => to_string(l * c), _ => "0" } })

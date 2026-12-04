@@ -869,6 +869,13 @@ func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	return b.String()
 }
 
+// failsOnReturn reports whether a return statement is in a function that may
+// fail and returns something that may be an error, which then fails the
+// function.
+func (g *Generator) failsOnReturn(s *ast.ReturnStmt) bool {
+	return g.typeInfo != nil && g.typeInfo.FailReturns[s]
+}
+
 // isTailCall reports whether a return statement is a tail call of the function
 // being generated as a loop.
 func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
@@ -1017,6 +1024,16 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
+	}
+	if g.failsOnReturn(s) {
+		// The value may be an error, and returning an error fails with it. The
+		// function returns a native type and has no way to hand an error back,
+		// so it is raised, as a failure in a typed body always is.
+		boxed := fmt.Sprintf("meow.Propagate(meow.Reraise(%s))", g.genTypedExpr(s.Value))
+		if g.currentReturnType != nil && !types.IsAny(g.currentReturnType) {
+			boxed = unboxToNative(boxed, g.currentReturnType)
+		}
+		return fmt.Sprintf("return meow.Returning(__caller, %s)", boxed)
 	}
 	t := g.getExprType(s.Value)
 	if t != nil && !types.IsAny(t) {
@@ -1724,6 +1741,9 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 			return g.genTailCall(s, g.genExpr)
 		}
 		if s.Value != nil {
+			if g.failsOnReturn(s) {
+				return fmt.Sprintf("return meow.Returning(__caller, meow.Reraise(%s))", g.genExpr(s.Value))
+			}
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
 		return "return meow.Returning(__caller, meow.NewNil())"

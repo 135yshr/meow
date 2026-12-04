@@ -31,7 +31,7 @@ collar Code = int
 		`nya(is_furball(gag(paw() { hiss(BadDigit("x")) })))`:                                                               "true",
 		`nya(peek(gag(paw() { hiss(BadDigit("x")) })) { BadDigit(c) => c, _ => "no" })`:                                     "x",
 		`nya(hiss(BadDigit("x")) ~> err { hiss(err) } ~> err { peek(err) { BadDigit(c) => c, _ => "no" } })`:                "x",
-		"meow f() int {\n  hiss(BadDigit(\"t\"))\n  bring 1\n}\nnya(f() ~> err { peek(err) { BadDigit(c) => 9, _ => 0 } })": "9",
+		"meow f() int | furball {\n  hiss(BadDigit(\"t\"))\n  bring 1\n}\nnya(f() ~> err { peek(err) { BadDigit(c) => 9, _ => 0 } })": "9",
 	} {
 		if got := strings.TrimSpace(runMeow(t, prelude+body)); got != want {
 			t.Errorf("%q printed %q, want %q", body, got, want)

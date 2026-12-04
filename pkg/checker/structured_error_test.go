@@ -77,8 +77,8 @@ func TestAMatchOnAnErrorNamingOnlyAKittyOrACollarNeedsAnArmForTheRest(t *testing
 
 func TestAMatchOnAnErrorNamingOnlyAStructOrANewTypeSpeaksWhisker(t *testing.T) {
 	for name, src := range map[string]string{
-		"struct":   "type P struct {\n  line int\n  col int\n}\nfn boom() string {\n  fail(\"words\")\n  return \"x\"\n}\nprint(boom() catch err { match err { P(a, b) => \"p\" } })\n",
-		"new type": "type Code int\nfn boom() string {\n  fail(\"words\")\n  return \"x\"\n}\nprint(boom() catch err { match err { Code(n) => \"c\" } })\n",
+		"struct":   "type P struct {\n  line int\n  col int\n}\nfn boom() string | error {\n  fail(\"words\")\n  return \"x\"\n}\nprint(boom() catch err { match err { P(a, b) => \"p\" } })\n",
+		"new type": "type Code int\nfn boom() string | error {\n  fail(\"words\")\n  return \"x\"\n}\nprint(boom() catch err { match err { Code(n) => \"c\" } })\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			prog, perrs := whisker.Parse(src, "t.wsk")
