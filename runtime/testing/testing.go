@@ -25,9 +25,10 @@ func assertionFailure(msg string) meowrt.Value {
 }
 
 type testResult struct {
-	name   string
-	passed bool
-	msg    string
+	name    string
+	passed  bool
+	skipped bool // could not be run: neither passed nor failed
+	msg     string
 }
 
 var (
@@ -248,19 +249,27 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 func Report(args ...meowrt.Value) meowrt.Value {
 	passed := 0
 	failed := 0
+	skipped := 0
 	for _, r := range results {
-		if r.passed {
+		switch {
+		case r.skipped:
+			skipped++
+		case r.passed:
 			passed++
-		} else {
+		default:
 			failed++
 		}
 	}
 
 	fmt.Fprintln(output)
+	skips := ""
+	if skipped > 0 {
+		skips = fmt.Sprintf(" (%d skipped)", skipped)
+	}
 	if failed == 0 {
-		fmt.Fprintf(output, "All %d tests passed, nya~!\n", passed)
+		fmt.Fprintf(output, "All %d tests passed%s, nya~!\n", passed, skips)
 	} else {
-		fmt.Fprintf(output, "%d passed, %d failed, nya~\n", passed, failed)
+		fmt.Fprintf(output, "%d passed, %d failed%s, nya~\n", passed, failed, skips)
 	}
 
 	if failed > 0 {

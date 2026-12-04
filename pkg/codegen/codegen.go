@@ -16,11 +16,16 @@ import (
 
 // Generator produces Go source code from a Meow AST.
 type Generator struct {
-	funcs             []string
-	topLevel          []string
-	imports           map[string]string // meow pkg name → Go import path
-	testMode          bool
-	testFuncs         []string // names of test_ prefixed functions
+	funcs     []string
+	topLevel  []string
+	imports   map[string]string // meow pkg name → Go import path
+	testMode  bool
+	testFuncs []string   // names of test_ prefixed functions
+	propFuncs []propFunc // prop_ prefixed functions, with their examples
+	// contractTargets are the functions whose contracts are tried on generated
+	// inputs, and contractProps those of them that can be.
+	contractTargets   map[string]bool
+	contractProps     []contractProp
 	catwalkFuncs      []string // names of catwalk_ prefixed functions
 	catwalkOutput     CatwalkOutput
 	mutations         map[ast.Expr][]mutation.MutationEntry
@@ -131,15 +136,17 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 	fmt.Fprintf(&b, "%s = meow.NewFuncWithArity(%q, %d, func(args ...meow.Value) meow.Value {\n\t%s\n",
 		goIdent(fn.Name), fn.Name, len(fn.Params), g.genLambdaParamBindings(fn.Params))
 	b.WriteString(g.callerPrologue())
-	b.WriteString(g.hoistNestedFuncs(fn.Body))
+	var body strings.Builder
+	body.WriteString(g.hoistNestedFuncs(fn.Body))
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genStmt(stmt))
+		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewNil()\n")
 	}
+	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("})")
 	return b.String()
 }
@@ -389,7 +396,14 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
+			if strings.HasPrefix(fn.Name, "prop_") {
+				if err := g.addPropFunc(fn); err != nil {
+					return "", err
+				}
+				continue
+			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
+			g.addContractProp(fn)
 			if strings.HasPrefix(fn.Name, "test_") {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
@@ -494,6 +508,12 @@ func (g *Generator) emitTest() string {
 		fmt.Fprintf(&b, "\tmeow_testing.Run(meow.NewString(%q), meow.NewFunc(%q, func(args ...meow.Value) meow.Value {\n", name, name)
 		fmt.Fprintf(&b, "\t\treturn %s()\n", name)
 		fmt.Fprintf(&b, "\t}))\n")
+	}
+	for _, pf := range g.propFuncs {
+		b.WriteString(g.emitPropCall(pf))
+	}
+	for _, cp := range g.contractProps {
+		b.WriteString(g.emitContractCall(cp))
 	}
 	for _, name := range g.catwalkFuncs {
 		expected := ""
@@ -691,6 +711,14 @@ func (g *Generator) emit() string {
 }
 
 func (g *Generator) genFuncDecl(fn *ast.FuncStmt) string {
+	if hasContract(fn) {
+		return g.genContractedFunc(fn)
+	}
+	return g.genPlainFuncDecl(fn)
+}
+
+// genPlainFuncDecl emits a function's own body, without its contract.
+func (g *Generator) genPlainFuncDecl(fn *ast.FuncStmt) string {
 	if g.isFullyTypedFunc(fn) {
 		return g.genTypedFuncDecl(fn)
 	}
@@ -1053,6 +1081,11 @@ func (g *Generator) getExprType(expr ast.Expr) types.Type {
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
+	if _, ok := expr.(*ast.ResultExpr); ok {
+		if _, native := g.nativeVars[resultVar]; native {
+			return resultVar
+		}
+	}
 	t := g.getExprType(expr)
 	// Handle match expressions specially: they always produce meow.Value
 	// but may contain typed variables that need boxing.
@@ -1966,6 +1999,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genMatch(e)
 	case *ast.SelfExpr:
 		return "self"
+	case *ast.ResultExpr:
+		return g.resultRef()
 	case *ast.MemberExpr:
 		// Check if this is a self.field access in a learn method
 		if _, isSelf := e.Object.(*ast.SelfExpr); isSelf {
@@ -2571,16 +2606,18 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 
 	prevInLearn := g.inLearnMethod
 	g.inLearnMethod = true
+	var body strings.Builder
 	for _, stmt := range fn.Body {
-		b.WriteString("\t")
-		b.WriteString(g.genStmt(stmt))
-		b.WriteString("\n")
+		body.WriteString("\t")
+		body.WriteString(g.genStmt(stmt))
+		body.WriteString("\n")
 	}
 	g.inLearnMethod = prevInLearn
 
 	if !g.blockAlwaysReturns(fn.Body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewNil()\n")
 	}
+	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("}")
 	return b.String()
 }

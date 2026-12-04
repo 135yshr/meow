@@ -106,8 +106,15 @@ type Checker struct {
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
-	currentReturnType types.Type      // return type of the function currently being checked
-	pureFuncs         map[string]bool // names of functions declared with the trill modifier
+	currentReturnType types.Type // return type of the function currently being checked
+	// contractResult says what a bare `result` that nothing defines means in
+	// the contract clause being read: "" outside a clause, "requires" in a
+	// precondition, "void" in a postcondition of a function that returns no
+	// value. It only chooses which message an undefined `result` gets.
+	contractResult string
+	// inContractClause is set while any contract clause is read.
+	inContractClause bool
+	pureFuncs        map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -991,6 +998,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			pt := c.resolveTypeExpr(p.TypeAnn)
 			c.define(p.Name, pt)
 		}
+		c.checkContracts(m)
 		for _, stmt := range m.Body {
 			c.checkStmt(stmt)
 		}
@@ -1083,6 +1091,10 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 		pt := c.resolveTypeExpr(p.TypeAnn)
 		c.define(p.Name, pt)
 	}
+	// The contract is read where only the parameters and what encloses the
+	// function are in scope: a local of the body is not, so a clause that names
+	// one is an undefined name.
+	c.checkContracts(fn)
 	// Functions written side by side in this body can call each other in either
 	// order, so all their names are registered before any of their bodies is
 	// checked. Registering each one as it is reached would report a call to a
@@ -1104,6 +1116,59 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	if fn.Pure {
 		c.checkPurity(fn)
 	}
+}
+
+// resultScopeName is where the returned value is kept while the ensures clauses
+// are checked: a name no program can write, so that a parameter or a binding of
+// the program's own, whatever it is called, is never taken for it.
+const resultScopeName = "\x00result"
+
+// checkContracts checks the clauses between a signature and its body. Each is
+// a condition, so it must be a bool, and each is held to the rules of a pure
+// function's body, since it is evaluated for its value alone: it may call a
+// pure function and a side-effect-free builtin, and nothing else. In an
+// ensures clause, `result` is the value the function returns. A function that
+// is not pure may carry a contract; it is checked as it runs.
+func (c *Checker) checkContracts(fn *ast.FuncStmt) {
+	if len(fn.Requires) == 0 && len(fn.Ensures) == 0 {
+		return
+	}
+	for _, e := range fn.Requires {
+		c.contractResult = "requires"
+		c.checkContractExpr(fn, e, "beg")
+	}
+	if len(fn.Ensures) == 0 {
+		c.contractResult = ""
+		return
+	}
+	for _, p := range fn.Params {
+		if p.Name == "result" {
+			c.addError(p.Pos, "parameter result clashes with %s in the %s clause of %s; rename the parameter", c.term("prey"), c.term("vow"), fn.Name)
+		}
+	}
+	c.pushScope()
+	defer c.popScope()
+	c.contractResult = "void"
+	if fn.ReturnType != nil {
+		c.contractResult = ""
+		c.define(resultScopeName, c.currentReturnType)
+	}
+	for _, e := range fn.Ensures {
+		c.checkContractExpr(fn, e, "vow")
+	}
+	c.contractResult = ""
+}
+
+func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
+	c.inContractClause = true
+	defer func() { c.inContractClause = false }()
+	t := types.Unwrap(c.inferExpr(e))
+	if !types.IsAny(t) {
+		if _, ok := t.(types.BoolType); !ok {
+			c.addError(e.Pos(), "A contract must be a bool, got %s in the %s clause of %s", t, c.term(kind), fn.Name)
+		}
+	}
+	c.checkPurityExpr(fn.Name+"'s "+c.term(kind)+" clause", e)
 }
 
 // impureBuiltins are builtins that perform I/O or control-flow side effects
@@ -1196,7 +1261,7 @@ func (c *Checker) checkPurityStmt(fnName string, stmt ast.Stmt) {
 
 func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 	switch e := expr.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.SelfExpr:
+	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.SelfExpr, *ast.ResultExpr:
 		// leaves: nothing to walk
 	case *ast.Ident:
 		// Step 2: a bare reference to a non-pure user function (passing it as a
@@ -1304,15 +1369,25 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 			// same reason an in-scope function value is left alone below.
 			// Judging by the name rather than by the declaration it reaches is
 			// what #137 and #138 fixed for functions; a builtin gets the same
-			// treatment now that a binding can take its name (#154).
+			// treatment now that a binding can take its name (#154). In a
+			// contract, though, the binding was written outside any pure body,
+			// so nothing has judged it there either.
+			if c.holdsUncheckedFunction(name) {
+				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
+			}
 		case impureBuiltins[c.canon(name)]:
 			c.addError(e.Token.Pos, "pure function %s must not call impure builtin %s", fnName, name)
 		case pureBuiltins[c.canon(name)]:
 			// allowed
 		default:
 			// Everything left is an unknown ident — a kitty or collar
-			// constructor, or an in-scope function value — and carries no
-			// impure top-level function to leak.
+			// constructor, or an in-scope function value. A function value
+			// written inside a body is checked where it is written; a contract
+			// has no body, so whatever a variable it calls holds was written
+			// outside it and nothing has judged it.
+			if c.holdsUncheckedFunction(name) {
+				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
+			}
 		}
 	case *ast.MemberExpr:
 		// A member call is either an imported-package call (file.snoop(...)) or
@@ -1334,6 +1409,26 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 	for _, arg := range e.Args {
 		c.checkPurityExpr(fnName, arg)
 	}
+}
+
+// holdsUncheckedFunction reports whether a name called in a contract clause is
+// a variable, whose function nobody has checked for purity: a top-level binding
+// was written outside any pure body, and a parameter's function comes from the
+// caller. A constructor is not a variable.
+func (c *Checker) holdsUncheckedFunction(name string) bool {
+	if _, ok := c.info.KittyTypes[name]; ok {
+		return false
+	}
+	if _, ok := c.info.CollarTypes[name]; ok {
+		return false
+	}
+	if _, ok := c.info.VariantSum[name]; ok {
+		return false
+	}
+	// A trill body is judged after its scope has closed, so which binding a
+	// name reached there cannot be asked again; a contract is judged while its
+	// scope is open, and there any variable's function came from outside.
+	return c.inContractClause && c.bound(name)
 }
 
 // blockAlwaysReturns checks if all control-flow paths end with a return statement.
@@ -1528,7 +1623,14 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.NilType{}
 	case *ast.Ident:
 		if !c.known(e.Name) {
-			c.addError(e.Token.Pos, "undefined variable %s%s", e.Name, c.spelledHint(e.Name))
+			switch {
+			case e.Name == "result" && c.contractResult == "requires":
+				c.addError(e.Token.Pos, "%s can only be used in an %s clause, where it is the value the function returns", c.term("prey"), c.term("vow"))
+			case e.Name == "result" && c.contractResult == "void":
+				c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
+			default:
+				c.addError(e.Token.Pos, "undefined variable %s%s", e.Name, c.spelledHint(e.Name))
+			}
 		}
 		if ft, isFunc := c.info.FuncTypes[e.Name]; isFunc && c.reachesTopLevelFunc(e.Name, ft) {
 			c.info.FuncRefs[e] = true
@@ -1652,6 +1754,14 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			}
 			c.addError(e.Token.Pos, "%s has no field or method %s", kt.Name, e.Member)
 		}
+		return types.AnyType{}
+	case *ast.ResultExpr:
+		// The returned value is bound under a name no program can write, so a
+		// binding of the program's own called result is never taken for it.
+		if c.bound(resultScopeName) {
+			return c.lookup(resultScopeName)
+		}
+		c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
 		return types.AnyType{}
 	case *ast.SelfExpr:
 		for i := len(c.scopes) - 1; i >= 0; i-- {
@@ -2256,6 +2366,11 @@ func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 }
 
 func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
+	// A call that jumps back to the top would skip the contract's checks on the
+	// way in and out, so a function with a contract is called like any other.
+	if len(fn.Requires) > 0 || len(fn.Ensures) > 0 {
+		return false
+	}
 	call, ok := s.Value.(*ast.CallExpr)
 	if !ok {
 		return false

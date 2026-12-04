@@ -31,6 +31,10 @@ type Compiler struct {
 	logger       *slog.Logger
 	coverEnabled bool
 	coverProfile string
+	// propSeed and propCount, when set, are handed to the test binary for its
+	// prop_ functions.
+	propSeed  *uint64
+	propCount int
 	// goPins holds the versions the program pinned its Go imports to, by
 	// import path. It is read where the program is, and used where the build's
 	// go.mod is written. An import with no pin is left for the toolchain to
@@ -47,6 +51,27 @@ func New(logger *slog.Logger) *Compiler {
 	}
 	return &Compiler{logger: logger}
 }
+
+// propEnv is the seed and the number of cases a test binary is given for its
+// prop_ functions, as the environment it reads them from. It is whatever
+// -seed and -prop-count set, and nothing when they were not given.
+func (c *Compiler) propEnv() []string {
+	var env []string
+	if c.propSeed != nil {
+		env = append(env, "MEOW_PROP_SEED="+strconv.FormatUint(*c.propSeed, 10))
+	}
+	if c.propCount > 0 {
+		env = append(env, "MEOW_PROP_COUNT="+strconv.Itoa(c.propCount))
+	}
+	return env
+}
+
+// SetPropSeed fixes the seed the prop_ functions of a test run draw their
+// inputs from.
+func (c *Compiler) SetPropSeed(seed uint64) { c.propSeed = &seed }
+
+// SetPropCount sets how many inputs each prop_ function is run on.
+func (c *Compiler) SetPropCount(n int) { c.propCount = n }
 
 // EnableCoverage activates statement coverage for test runs.
 func (c *Compiler) EnableCoverage(profile string) {
@@ -278,7 +303,10 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 
 	// Second pass: normal lex + parse.
 	prog := &ast.Program{}
-	for _, f := range files {
+	// The functions of the source under test: their contracts are tried on
+	// generated inputs, with no property written for them.
+	var contractTargets []string
+	for i, f := range files {
 		part, err := c.parse(f.text, f.name)
 		if err != nil {
 			return "", err
@@ -286,6 +314,13 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 		stmts := part.Stmts
 		if len(prog.Stmts) > 0 {
 			stmts = dropRepeatedTypeDecls(prog.Stmts, stmts)
+		}
+		if companion != nil && i == 0 {
+			for _, st := range stmts {
+				if fn, ok := st.(*ast.FuncStmt); ok {
+					contractTargets = append(contractTargets, fn.Name)
+				}
+			}
 		}
 		prog.Stmts = append(prog.Stmts, stmts...)
 	}
@@ -309,6 +344,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	c.logger.Debug("generating test Go code", "file", filename)
 	gen := codegen.NewTest()
 	gen.SetTypeInfo(typeInfo)
+	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
 	}
@@ -553,9 +589,11 @@ func (c *Compiler) RunTest(nyanPath string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
+	cmd.Env = os.Environ()
 	if c.coverProfile != "" {
-		cmd.Env = append(os.Environ(), "MEOW_COVERPROFILE="+c.coverProfile)
+		cmd.Env = append(cmd.Env, "MEOW_COVERPROFILE="+c.coverProfile)
 	}
+	cmd.Env = append(cmd.Env, c.propEnv()...)
 	if err := cmd.Run(); err != nil {
 		// An exit status means the binary ran and spoke for itself. Anything
 		// else means it never started, and only this says so.
@@ -668,6 +706,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 
 	// Run mutation tests
 	runner := mutation.NewRunner(binPath, 10*time.Second)
+	runner.Env = c.propEnv()
 	results := runner.RunAll(mutants)
 
 	// Report

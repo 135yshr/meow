@@ -42,7 +42,7 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 27 identifiers are reserved as keywords:
+The following 30 identifiers are reserved as keywords:
 
 ```ebnf
 keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
@@ -50,10 +50,12 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "curl"   | "peek"  | "hiss"     | "nab"   | "flaunt"
         | "catnap" | "yarn"  | "hairball" | "kitty" | "breed"
         | "collar" | "pose"  | "groom"    | "self"  | "trill"
-        | "bolt"   | "slink" .
+        | "bolt"   | "slink" | "beg"      | "vow"   | "prey" .
 ```
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
+`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `let requires = 1` is still a binding there.)
 
 ### Type Keywords
 
@@ -785,6 +787,59 @@ trill meow adds(n int) int {
 }
 ```
 
+#### Contracts (beg and vow)
+
+A named function or a method may state what it needs and what it promises, between its signature and its body:
+
+```ebnf
+FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+           { Contract } Block .
+Contract = ( "beg" | "vow" ) Expr .
+```
+
+`beg <expr>` is a precondition (`requires`) and `vow <expr>` a postcondition (`ensures`). Inside a `vow` clause, `prey` is the value the function returns. There may be any number of each, in any order; the parser keeps them in the order they were written, separately for `beg` and for `vow`. A clause may sit on a line of its own, or all of them on the line of the signature: the two forms are the same program. The body's `{` may be on a line of its own.
+
+```meow
+trill meow abs(x int) int
+  beg x > -9223372036854775807
+  vow prey >= 0
+{
+  sniff (x < 0) { bring -x }
+  bring x
+}
+```
+
+Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A violation is a Furball, so `~>` and `gag` catch it:
+
+```
+Hiss! abs: requires x > 0 was violated, nya~
+Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
+```
+
+The expression in the message is the clause written back in one fixed spelling, so the compiled program and the playground say the same thing. Only the clause that failed is named. A clause that is itself a Furball (a function it called failed) is passed on as it is. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
+
+A clause is checked by the checker before the program runs: it must be a `bool`; it is held to the rules of a `trill` body (it may call other `trill` functions and side-effect-free builtins, and nothing else), so a function does not have to be `trill` to carry a contract but its clauses are always pure; it may name the parameters and the top-level bindings, and not a local of the body; and `prey` is the declared return type, available only in `vow`. A function with no return type has no `prey`, and a parameter called `result` clashes with it in a function that has a `vow`.
+
+Two tools use the contracts:
+
+- `meow test` tries the contract of each `trill` function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that do not satisfy a `beg`, and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
+
+A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
+
+#### Verify (meow verify)
+
+`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are bit vectors of their own width, so overflow wraps around as it does in the program. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
+
+| Report | Meaning | Exit status |
+|--------|---------|-------------|
+| `proved: f` | no input breaks the contract | 0 |
+| `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
+| `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
+| `skipped: f (reason)` | outside what is translated: a loop, recursion, a float, a string, a litter or a basket | 0 |
+
+A file with no `trill` function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
+
 ### Return Statement
 
 ```ebnf
@@ -1320,7 +1375,25 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
 | `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
 | `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
-| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` function's corpus under `meow test -fuzz`; does nothing elsewhere |
+| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
+
+#### Property tests (`prop_`)
+
+In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
+
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). A sized integer type (`int8` … `uint64`) is generated over its whole range.
+- The property passes for an input when its body returns without an unhandled `Furball` (a failed `judge`/`expect`/`refuse`, or any other error that propagates). A `Furball` that `~>` or `gag` catches does not fail it. A panic is a failure too.
+- Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
+- Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
+- A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
+- `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
+
+```meow
+meow prop_add_commutative(a int, b int) {
+  seed(3, 4)
+  judge(a + b == b + a)
+}
+```
 
 ## Error Model
 

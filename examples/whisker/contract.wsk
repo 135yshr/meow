@@ -1,0 +1,42 @@
+// Contracts: what a function needs (requires) and what it promises (ensures).
+// result is the value it returns, inside an ensures.
+// Run:    whisker run examples/whisker/contract.wsk
+// Test:   whisker test examples/whisker/contract_test.wsk
+// Prove:  whisker verify examples/whisker/contract.wsk   (needs z3)
+
+// Always passes: -x cannot overflow once the smallest int is excluded.
+pure fn abs(x int) int
+  requires x > -9223372036854775807
+  ensures result >= 0
+{
+  if x < 0 { return -x }
+  return x
+}
+
+// Two ensures: the result lies between the bounds.
+pure fn clamp(x int, lo int, hi int) int
+  requires lo <= hi
+  ensures result >= lo
+  ensures result <= hi
+{
+  if x < lo { return lo }
+  if x > hi { return hi }
+  return x
+}
+
+// A function that is not pure may carry a contract too; it is checked as it runs.
+fn report(x int) int
+  requires x >= 0
+{
+  print("report: ", x)
+  return x
+}
+
+print(abs(-5))
+print(clamp(15, 0, 10))
+report(3)
+
+// A violation is an error, so recover catches it.
+print(recover(abs(-9223372036854775807 - 1), "caught: abs of the smallest int"))
+print(recover(clamp(1, 5, 2), "caught: lo is above hi"))
+print(recover(report(-1), "caught: report needs a non-negative number"))

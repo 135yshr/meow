@@ -97,6 +97,13 @@ const (
 
 	// Function modifiers
 	PURE // pure-function modifier (meow: trill)
+
+	// Contract clauses, written between a signature and its body. Whisker
+	// reads requires, ensures and result as contextual words, so only meow's
+	// lexer makes these tokens.
+	REQUIRES // precondition clause (meow: beg, whisker: requires)
+	ENSURES  // postcondition clause (meow: vow, whisker: ensures)
+	RESULT   // the returned value, inside an ensures clause (meow: prey, whisker: result)
 	keywordsEnd
 )
 

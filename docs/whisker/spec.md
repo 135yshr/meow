@@ -74,10 +74,12 @@ everywhere else:
 | `struct` | after `type Name` | a struct (or sum) type |
 | `interface` | after `type Name` | an interface type |
 | `pure` | before `fn` at the start of a declaration | a pure function |
+| `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
+| `result` | inside an `ensures` clause | the value the function returns |
 | `in` | after the loop variables of `for` | the subject of a loop |
 | `go` | directly after `import` | the path names a Go package |
 
-`let in = 1`, `let struct = 2` and `let pure = 3` are valid bindings.
+`let in = 1`, `let struct = 2`, `let pure = 3` and `let requires = 4` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -461,7 +463,9 @@ without `let` declares `x` just as `let x = 1` does.
 ### Function Declaration
 
 ```ebnf
-FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ TypeExpr ] Block .
+FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+            { Contract } Block .
+Contract  = ( "requires" | "ensures" ) Expr .
 ParamList = Param { "," Param } .
 Param     = identifier [ TypeExpr ] .
 Block     = "{" { Stmt } "}" .
@@ -472,6 +476,42 @@ both are `int`.
 
 A `pure fn` may call only other pure functions and side-effect-free builtins;
 calling `print` from one is a compile error.
+
+Between the signature and the body, any number of contract clauses may be
+written: `requires <expr>` is a precondition, `ensures <expr>` a postcondition,
+and inside an `ensures` clause `result` is the returned value. The clauses keep
+the order they were written in, may share the signature's line or sit on lines
+of their own, and are allowed on named functions and methods, not on a lambda.
+`whisker fmt` writes each clause on its own line, indented two spaces, with the
+opening brace on a line of its own.
+
+```whisker
+pure fn abs(x int) int
+  requires x > -9223372036854775807
+  ensures result >= 0
+{
+  if x < 0 { return -x }
+  return x
+}
+```
+
+Every clause is checked each time the function runs: the `requires` clauses on
+the way in, in order, and the `ensures` clauses on the value about to be
+returned, whichever `return` it comes from. A violation is an error carrying
+`Hiss! abs: requires x > 0 was violated, nya~` or `Hiss! abs: ensures result >=
+0 was violated (result = -3), nya~`, which `recover` catches. A clause must be a
+`bool`, may call only pure functions and side-effect-free builtins, and sees the
+parameters and the top-level bindings but not the locals of the body. `result`
+exists only in `ensures`, in a function that returns a value, and a parameter
+called `result` clashes with it.
+
+`whisker test` tries the contract of each `pure fn` in the file under test that
+has an `ensures` and whose parameters are all annotated with a type that can be
+generated, on 100 inputs, discarding those that do not satisfy a `requires`.
+`whisker verify` asks z3 whether any input satisfies every `requires` and still
+breaks an `ensures`, and reports `proved`, `counterexample`, `unknown` or
+`skipped` for each function; it is described in `meow verify` in the Meow
+specification.
 
 A function that declares a result type and whose body is exactly one
 expression statement returns that expression, as a lambda does: `return` may
@@ -662,9 +702,27 @@ rebound.
 Members of imported packages (`file.snoop`, `http.pounce`, ...) keep their
 Meow names.
 
+### Property tests
+
+In a `*_test.wsk` file, a function named `prop_*` is a property. `whisker test`
+runs it on generated inputs and reports the first that makes it fail.
+
+- Every parameter needs a type annotation, and there must be at least one. The
+  types that can be generated are `int`, `float`, `bool`, `string` and `list`
+  (of ints).
+- An input passes when the body returns with no unhandled error. An error that
+  `recover` catches is not a failure; a panic is.
+- It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
+  first. A generated string or list has 0 to 20 elements.
+- `-seed <n>` fixes the inputs; a failure always prints the seed.
+- A failing input is shrunk, each argument on its own, in at most 1,000
+  attempts. The report shows the shrunk input, the original and the seed.
+- `seed(values...)` as a statement of the body adds an example that runs first
+  and is not counted.
+
 ## Correspondence with Meow
 
-Every one of Meow's 34 keywords, and what it is in Whisker. **Reserved** means
+Every one of Meow's 37 keywords, and what it is in Whisker. **Reserved** means
 a Whisker reserved word; **contextual**, a contextual keyword; **predeclared**,
 a predeclared identifier; **syntax**, a form written without a word of its
 own; **removed**, no counterpart.
@@ -700,6 +758,9 @@ own; **removed**, no counterpart.
 | `kitty` | `type X struct { … }` | contextual (`struct`) |
 | `pose` | `type X interface { … }` | contextual (`interface`) |
 | `trill` | `pure fn` | contextual (`pure`) |
+| `beg` | `requires` | contextual (`requires`) |
+| `vow` | `ensures` | contextual (`ensures`) |
+| `prey` | `result` | contextual (`result`) |
 | `breed` | `type X = T` | syntax |
 | `collar` | `type X T` | syntax |
 | `groom` | `fn (x X) m() { … }` | syntax |

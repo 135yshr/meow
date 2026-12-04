@@ -23,7 +23,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 
 | Field | What it holds | meow | Whisker |
 |---|---|---|---|
-| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (34 words) | `let`→`LET`, `fn`→`FUNC`, ... (11 words) |
+| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (37 words) | `let`→`LET`, `fn`→`FUNC`, ... (11 words) |
 | builtins | each builtin name the dialect accepts → its canonical name | identity: `nya`→`nya` | `print`→`nya`, `map`→`lick`, ... |
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |

@@ -256,11 +256,37 @@ import go "strings"               // a Go package
 import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
 ```
 
+### Contracts
+
+A named function or method may say what it needs (`requires`) and what it
+promises (`ensures`) between its signature and its body. Inside an `ensures`,
+`result` is the value returned. Every clause is checked each time the function
+runs, and a violation is an error that `recover` catches:
+
+```whisker
+pure fn abs(x int) int
+  requires x > -9223372036854775807
+  ensures result >= 0
+{
+  if x < 0 { return -x }
+  return x
+}
+```
+
+`whisker test` tries the contract of each `pure fn` in the file under test on
+generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
+writes the pure functions as Lean definitions and each `ensures` as a theorem
+with `sorry` for its proof, to be proved there (see `docs/proving-with-lean.md`).
+
 ### Tests
 
 A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
 alongside it. Functions named `test_*` are tests; `catwalk_*` functions
 compare what they print with the `// Output:` comment at their end.
+Functions named `prop_*` are properties: `whisker test` runs each on 100
+generated inputs (`-prop-count <n>`; `-seed <n>` fixes the inputs) and shrinks
+a failing input. Their parameters need type annotations: `int`, `float`,
+`bool`, `string` or `list`.
 
 ```whisker
 fn test_add() {
@@ -284,6 +310,8 @@ fn catwalk_hello() {
 | `whisker test [files...]` | Run `_test.wsk` files |
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
+| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of `pure fn`s with z3 |
+| `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
 

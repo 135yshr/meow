@@ -45,6 +45,9 @@ var Meow = newDialect(&Dialect{
 		"litter":   token.TYPE_LIST,
 		"basket":   token.TYPE_MAP,
 		"trill":    token.PURE,
+		"beg":      token.REQUIRES,
+		"vow":      token.ENSURES,
+		"prey":     token.RESULT,
 	},
 	// meow's syntax errors have always named a keyword token by the upper-cased
 	// cat word (`expected NYAN ...`). The token types were renamed to neutral
@@ -76,6 +79,9 @@ var Meow = newDialect(&Dialect{
 		token.BREAK:      "BOLT",
 		token.CONTINUE:   "SLINK",
 		token.PURE:       "TRILL",
+		token.REQUIRES:   "BEG",
+		token.ENSURES:    "VOW",
+		token.RESULT:     "PREY",
 		token.TYPE_ERROR: "TYPE_FURBALL",
 		token.TYPE_LIST:  "TYPE_LITTER",
 		token.TYPE_MAP:   "TYPE_BASKET",

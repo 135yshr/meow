@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/135yshr/meow/compiler"
@@ -131,6 +132,10 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runFmtCommand(args[1:])
 	case "lint":
 		runLintCommand(args[1:])
+	case "verify":
+		runVerifyCommand(args[1:])
+	case "export":
+		runExportCommand(args[1:])
 	default:
 		// Treat as "run" if the argument looks like a file
 		if len(args) >= 1 && args[0] != "" && args[0][0] != '-' {
@@ -197,9 +202,26 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	mutate := false
 	cover := false
 	coverProfile := ""
+	propSeed, propCount := "", ""
+	seedGiven, countGiven := false, false
 
 	for i := 0; i < len(args); i++ {
 		switch {
+		case args[i] == "-seed" || args[i] == "-prop-count":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "Hiss! %s needs a value, nya~\n", args[i])
+				os.Exit(1)
+			}
+			i++
+			if args[i-1] == "-seed" {
+				propSeed, seedGiven = args[i], true
+			} else {
+				propCount, countGiven = args[i], true
+			}
+		case strings.HasPrefix(args[i], "-seed="):
+			propSeed, seedGiven = strings.TrimPrefix(args[i], "-seed="), true
+		case strings.HasPrefix(args[i], "-prop-count="):
+			propCount, countGiven = strings.TrimPrefix(args[i], "-prop-count="), true
 		case args[i] == "-fuzz":
 			fuzz = true
 		case args[i] == "-fuzztime":
@@ -229,6 +251,23 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 
 	if cover {
 		c.EnableCoverage(coverProfile)
+	}
+
+	if countGiven {
+		n, err := strconv.Atoi(propCount)
+		if err != nil || n < 1 {
+			fmt.Fprintf(os.Stderr, "Hiss! -prop-count must be 1 or more, got %q, nya~\n", propCount)
+			os.Exit(1)
+		}
+		c.SetPropCount(n)
+	}
+	if seedGiven {
+		n, err := strconv.ParseUint(propSeed, 10, 64)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Hiss! -seed must be a non-negative whole number, got %q, nya~\n", propSeed)
+			os.Exit(1)
+		}
+		c.SetPropSeed(n)
 	}
 
 	if fuzz {
@@ -651,6 +690,8 @@ Commands:
   test [files...]              Run _test.nyan files
   fmt [-w] <files...>          Format .nyan source files
   lint [files/patterns...]     Run static analysis
+  verify [files...]            Prove contracts of pure functions with z3
+  export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
 
@@ -707,6 +748,8 @@ Patterns:
   file_test.nyan         Run a specific test file
 
 Flags:
+  -seed <n>              Seed for the inputs of prop_ functions (printed on failure)
+  -prop-count <n>        Inputs per prop_ function (default: 100)
   -fuzz                  Run fuzz tests
   -fuzztime <duration>   Fuzz test duration (default: 10s)
   -mutate                Run mutation tests (explicit or auto-discover pairs)
@@ -719,6 +762,7 @@ Examples:
   meow test testdata/...
   meow test testdata/
   meow test math_test.nyan
+  meow test -seed 42 -prop-count 500 math_test.nyan
   meow test -fuzz math_test.nyan
   meow test -fuzz -fuzztime 30s math_test.nyan
   meow test -mutate math.nyan math_test.nyan
@@ -737,6 +781,56 @@ Examples:
   meow fmt hello.nyan
   meow fmt -w hello.nyan
   meow fmt examples/fibonacci.nyan`,
+
+		"export": `Usage: meow export lean <file.nyan> [-o out.lean]
+
+Write the pure functions (trill) of a file as Lean 4, so that they can be proved
+about there. Each function becomes a def, ordered so that every one comes after
+those it calls; for each beg / vow of a function, a theorem whose proof is left as
+sorry:
+
+  theorem abs_ensures_1 (x : Int64) (h1 : x > 0) : abs x >= 0 := by sorry
+
+The output goes to standard output, or to the file given with -o. A function that
+cannot be written (it has a loop, uses a litter or a basket, or has a parameter
+with no type) is reported on standard error as "skipped: f (reason)" and does not
+change the exit status; the command fails only when nothing can be written.
+
+Lean's fixed-width integers divide by zero to 0 where Meow raises a Furball, and
+wrap around as Meow's do; the file says so where it matters.
+
+Formats:
+  lean                   Lean 4
+
+Examples:
+  meow export lean abs.nyan
+  meow export lean abs.nyan -o Abs.lean`,
+
+		"verify": `Usage: meow verify [-timeout <duration>] [files/patterns...]
+
+Prove that no input breaks a contract. For each pure function that has a
+contract (requires / ensures, written beg / vow in meow), meow asks the z3 solver
+whether some input satisfies every requires and still breaks an ensures. z3 must
+be on the PATH.
+
+Each function is reported as one of:
+  proved: f                           no input breaks its contract
+  counterexample: f (x = -128)        this input does; the exit status is 1
+  unknown: f (reason)                 z3 did not decide in time; the exit status is 1
+  skipped: f (reason)                 outside what can be proved (loops, recursion,
+                                      float, string, litter, basket); no effect on the
+                                      exit status
+
+Integers are bit vectors of their own width, so overflow wraps around as it does
+in the program. A division adds a proof that the divisor is not zero.
+
+Flags:
+  -timeout <duration>    Time given to z3 for each obligation of a function, so a
+                         function with several can take several times as long (default: 10s)
+
+Examples:
+  meow verify abs.nyan
+  meow verify -timeout 30s ./...`,
 
 		"lint": `Usage: meow lint [files/patterns...]
 

@@ -1077,7 +1077,9 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 
 - Functions named `test_*` are automatically wrapped with `run()` and `report()`.
 - Functions named `catwalk_*` are output verification tests — they capture stdout and compare it to an expected string.
-- Test functions must take no parameters.
+- Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
+- `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
+- A `trill` function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
 `judge`, `expect` and `refuse` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that
@@ -1137,11 +1139,16 @@ refuse(is_furball(42), "42 should not be a furball")
 A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
 `seed(...)` call written as a statement of its own directly in the function
 body adds one fixed input to the corpus that `meow test -fuzz` runs the
-function with. A call nested inside a `sniff`, `purr` or other block, or used
+function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff`, `purr` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
-are passed to the function's parameters in order, and each must be a literal:
-an int, float, string or bool, optionally with a leading `-` on a number. Any
-other expression, such as `seed(1 + 2)`, is read as `0`. Anywhere else (`meow test` without `-fuzz`,
+are passed to the function's parameters in order. In a `fuzz_` function each
+must be a literal: an int, float, string or bool, optionally with a leading `-`
+on a number; any other expression, such as `seed(1 + 2)`, is read as `0`. In a
+`prop_` function an argument may be any expression (`seed([1, 2, 3])`), worked
+out before the generated inputs are tried, and so before the body runs: it may
+not use a parameter or a name the body binds at its top level (a name bound
+only inside a nested block is not in scope there, so the seed means the
+top-level one). Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
 are still evaluated, and it answers with `catnap`, or with the first unhandled
 Furball among them.
@@ -1155,6 +1162,30 @@ meow fuzz_add_commutative(a int, b int) {
 ```
 
 Run with `meow test -fuzz`.
+
+### Property tests
+
+```meow
+meow prop_length_is_not_negative(xs litter) {
+  seed([1, 2, 3])
+  judge(len(xs) >= 0)
+}
+
+meow prop_small(x int) {
+  judge(x < 10)
+}
+```
+
+Run on a file that holds both, the second fails and the report names the smallest input found:
+
+```
+$ meow test -seed 42 -prop-count 500 math_test.nyan
+  PASS: prop_length_is_not_negative (500 cases)
+  FAIL: prop_small - falsified after 6 cases
+    x = 10
+    original: x = 98765
+    seed: 42
+```
 
 ### `testing.run(name, fn)`
 

@@ -524,6 +524,12 @@ type FuncStmt struct {
 	Body []Stmt
 	// Pure is true when the function was declared with the trill modifier.
 	Pure bool
+	// Requires holds the preconditions written between the signature and the
+	// body (meow: beg, whisker: requires), in the order they were written.
+	Requires []Expr
+	// Ensures holds the postconditions (meow: vow, whisker: ensures), in the
+	// order they were written. `result` (meow: prey) names the returned value.
+	Ensures []Expr
 }
 
 func (n *FuncStmt) Pos() token.Position { return n.Token.Pos }
@@ -757,6 +763,19 @@ type SelfExpr struct {
 func (n *SelfExpr) Pos() token.Position { return n.Token.Pos }
 func (n *SelfExpr) nodeTag()            {}
 func (n *SelfExpr) exprTag()            {}
+
+// ResultExpr is the value a function returns, written in one of its ensures
+// clauses (meow: prey, whisker: result). It is a node of its own, and not an
+// Ident named result, so that a binding the program calls result is never
+// mistaken for it.
+type ResultExpr struct {
+	// Token is the prey or result token.
+	Token token.Token
+}
+
+func (n *ResultExpr) Pos() token.Position { return n.Token.Pos }
+func (n *ResultExpr) nodeTag()            {}
+func (n *ResultExpr) exprTag()            {}
 
 // ExprStmt represents an expression used as a statement.
 type ExprStmt struct {
