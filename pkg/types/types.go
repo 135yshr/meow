@@ -46,7 +46,12 @@ func (NilType) String() string     { return "nil" }
 func (NilType) Equals(t Type) bool { _, ok := Unwrap(t).(NilType); return ok }
 
 // FurballType represents an error (Furball) type.
-type FurballType struct{}
+//
+// Carries, when set, is the type of the value the error is known to carry: the
+// error a handler is given for a call to a function that fails with only a
+// ParseError carries a ParseError. It is nil for an error nothing is known
+// about, which is every other error — a message, or a runtime fault.
+type FurballType struct{ Carries Type }
 
 func (FurballType) String() string     { return "furball" }
 func (FurballType) Equals(t Type) bool { _, ok := Unwrap(t).(FurballType); return ok }
@@ -98,8 +103,20 @@ func (m MapType) Equals(t Type) bool {
 // FuncType represents a function type.
 type FuncType struct {
 	Params []Type
+	// Return is the type of the value returned on success. A function that
+	// fails and returns no value on success (`fn validate(x int) error`) has an
+	// unknown Return and a Fail.
 	Return Type
+	// Fail is what the function declares it may fail with: nil when it declares
+	// nothing, a FurballType (with no Carries) for `| error`, and the type
+	// itself for `| ParseError`. It is not part of whether two function types
+	// agree: the check on what a call may do with a failure is made where the
+	// call is written.
+	Fail Type
 }
+
+// Fails reports whether the function declares that it may fail.
+func (f FuncType) Fails() bool { return f.Fail != nil }
 
 // String writes a function type the way a program writes one: paw(int) bool.
 // An unknown return type is left out, as it is written.
@@ -113,11 +130,26 @@ func (f FuncType) String() string {
 		s.WriteString(p.String())
 	}
 	s.WriteString(")")
-	if f.Return != nil && !IsAny(f.Return) {
-		s.WriteString(" ")
-		s.WriteString(f.Return.String())
-	}
+	writeResult(&s, f.Return, f.Fail, Type.String)
 	return s.String()
+}
+
+// writeResult writes the result of a function type: its return type, then
+// `| error` (or the type it fails with) when it may fail. A function that
+// fails and returns no value writes the error alone.
+func writeResult(s *strings.Builder, ret, fail Type, spell func(Type) string) {
+	hasRet := ret != nil && !IsAny(ret)
+	if hasRet {
+		s.WriteString(" ")
+		s.WriteString(spell(ret))
+	}
+	if fail != nil {
+		if hasRet {
+			s.WriteString(" |")
+		}
+		s.WriteString(" ")
+		s.WriteString(spell(fail))
+	}
 }
 
 // Equals reports whether two function types agree. A parameter or return
@@ -240,6 +272,8 @@ type TrickMethodSig struct {
 	Name       string
 	ParamTypes []Type
 	ReturnType Type
+	// Fail is what the method declares it may fail with; see FuncType.Fail.
+	Fail Type
 }
 
 // TrickType represents a trick (interface) definition.
@@ -293,10 +327,7 @@ func Spell(t Type, spell func(string) string) string {
 			s.WriteString(Spell(p, spell))
 		}
 		s.WriteString(")")
-		if t.Return != nil && !IsAny(t.Return) {
-			s.WriteString(" ")
-			s.WriteString(Spell(t.Return, spell))
-		}
+		writeResult(&s, t.Return, t.Fail, func(x Type) string { return Spell(x, spell) })
 		return s.String()
 	}
 	return t.String()
