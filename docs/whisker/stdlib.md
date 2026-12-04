@@ -353,7 +353,7 @@ any other.
 | To | Import | Write |
 |----|--------|-------|
 | Read a file | `os` | `string(os.read_file(path))` |
-| Read a file's lines | `os`, `strings` | `strings.split(strings.trim_space(string(os.read_file(path))), "\n")` |
+| Read a file's lines | `os`, `strings` | `strings.split(strings.trim_suffix(string(os.read_file(path)), "\n"), "\n")` |
 | Write a file | `os` | `os.write_file(path, to_bytes(text), 420)` (420 is the mode 0644) |
 | Read an environment variable | `os` | `os.getenv(name)`, or `os.lookup_env(name)` for `[value, is_set]` |
 | Read the program's arguments | `os` | `tail(os.Args)`, since the first element is the program itself |
@@ -368,7 +368,7 @@ import go "os"
 import go "strings"
 
 os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
-let names = strings.split(strings.trim_space(string(os.read_file("cats.txt"))), "\n")
+let names = strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
 print(recover(os.read_file("missing.txt"), "no such file"))   // no such file
 ```
@@ -436,4 +436,7 @@ print(me["account"])
 print(me["arn"])
 ```
 
-Each call into Go is given thirty seconds.
+A Go function whose first parameter is a `context.Context` is given one that
+expires thirty seconds after the call starts, and the function has to check it
+to stop early. A Go function without a context parameter has no deadline, so a
+call such as `http.get` can run for as long as Go lets it.

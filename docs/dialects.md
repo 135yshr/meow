@@ -226,8 +226,10 @@ The others keep their names.
 
 meow's own packages (`file`, `http`, `env`, `clock`, `random`, `json` and
 `testing`) have no counterpart in Whisker. A dialect with a `GoInstead` table
-(`pkg/dialect/dialect.go`) refuses an import of one of them, or of any name that
-is not a Go import path, and the checker's error names what to write instead:
-`import go "os"` for `file`, `assert` for `testing`. The Go packages reached with
+(`pkg/dialect/dialect.go`) refuses every import written without `go`, including
+one that happens to be a Go path, such as `import "strings"`; an import written
+with `go` is never refused. The checker's error names what to write instead:
+`import go "os"` for `file`, `assert` for `testing`, and for any other name the
+form `import go "path"`. The Go packages reached with
 `nab go` / `import go` are the same in both, and so is how the bridge reads their
 values, including a Go struct's field with a dot.

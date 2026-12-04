@@ -163,8 +163,8 @@ Operator precedence, from loosest to tightest:
 ## Types
 
 Whisker is gradually typed. Every value carries its type at run time, so a
-program with no annotations at all still runs, and a wrong operation is an
-error when it happens. An annotation states a type ahead of time: the checker
+program whose bindings and lambda parameters carry no annotations still runs,
+and a wrong operation is an error when it happens. An annotation states a type ahead of time: the checker
 then refuses a program that contradicts it before it runs, and the compiler
 generates native Go code for the annotated parts instead of code that handles
 any value. Where an annotation is left out, the type is inferred when it can
@@ -394,8 +394,10 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
   `nil`. And any two values of [new types](#type-declarations) may be compared:
   two of the same type compare their underlying values, and two of different
   types are never equal. Two different struct types are not excepted.
-- `&&` and `||` need `bool` operands and evaluate the right side only when the
-  left does not decide the answer.
+- `&&` and `||` need `bool` operands wherever the checker can tell their types
+  (see [Truthiness](#truthiness) for the operands whose type is known only at
+  run time), and evaluate the right side only when the left does not decide the
+  answer.
 
 ```whisker
 let m = {"a": "A"}
@@ -991,8 +993,8 @@ A dict is walked in sorted key order, so a program's output does not change
 from run to run.
 
 The count and element forms are written the same way, so which one a loop
-means depends on its subject: a list is walked element by element, and anything
-else is read as a count. When the subject's type is known ahead of time the
+means depends on its subject: a list is walked element by element, a dict by
+key, and anything else is read as a count. When the subject's type is known ahead of time the
 choice is made while compiling; otherwise it is made when the loop runs, with
 the same answer.
 
