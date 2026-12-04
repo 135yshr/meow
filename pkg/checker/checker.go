@@ -4,6 +4,7 @@ package checker
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -377,8 +378,8 @@ func (c *Checker) callArgs(e *ast.CallExpr) []ast.Expr {
 }
 
 func (c *Checker) lookup(name string) types.Type {
-	for i := len(c.scopes) - 1; i >= 0; i-- {
-		if t, ok := c.scopes[i][name]; ok {
+	for _, scope := range slices.Backward(c.scopes) {
+		if t, ok := scope[name]; ok {
 			return t
 		}
 	}
@@ -387,8 +388,8 @@ func (c *Checker) lookup(name string) types.Type {
 
 // bound reports whether name is bound in any enclosing scope.
 func (c *Checker) bound(name string) bool {
-	for i := len(c.scopes) - 1; i >= 0; i-- {
-		if _, ok := c.scopes[i][name]; ok {
+	for _, scope := range slices.Backward(c.scopes) {
+		if _, ok := scope[name]; ok {
 			return true
 		}
 	}
@@ -678,7 +679,7 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// Both AliasType and CollarType snapshots can become stale, so we check
 	// both wrapper kinds in each entry.
 	maxIter := len(c.info.AliasTypes) + len(c.info.CollarTypes)
-	for i := 0; i < maxIter; i++ {
+	for range maxIter {
 		changed := false
 		for name, at := range c.info.AliasTypes {
 			if refreshed, ok := c.refreshUnderlying(at.Underlying); ok {
@@ -1764,8 +1765,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
 		return types.AnyType{}
 	case *ast.SelfExpr:
-		for i := len(c.scopes) - 1; i >= 0; i-- {
-			if t, ok := c.scopes[i]["self"]; ok {
+		for _, scope := range slices.Backward(c.scopes) {
+			if t, ok := scope["self"]; ok {
 				return t
 			}
 		}

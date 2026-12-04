@@ -139,7 +139,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 	if contractOf != "" {
 		return runContract(name, contractOf, gens, fn, r, count, fail)
 	}
-	for i := 0; i < count; i++ {
+	for i := range count {
 		args := make([]meowrt.Value, len(gens))
 		for j, g := range gens {
 			// Each argument starts at its own edge, so the edge phase pairs

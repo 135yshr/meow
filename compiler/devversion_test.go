@@ -49,8 +49,7 @@ func TestARunThatFailsToBuildIsNotTakenForTheProgramsExit(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the build to fail")
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		t.Errorf("a build failure was reported as the program's exit status: %v", err)
 	}
 }

@@ -35,7 +35,7 @@ func TestWhatFollowsAnIfIsOutsideTheBranchLocals(t *testing.T) {
 func TestARunOfIfsIsWrittenOnce(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("pure fn f(x int) int {\n")
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		fmt.Fprintf(&b, "  if x == %d {\n    let y = x\n    if y > 5 { return y }\n  }\n", i)
 	}
 	b.WriteString("  return x\n}\n")

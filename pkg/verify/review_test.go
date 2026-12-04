@@ -38,7 +38,7 @@ func TestAContinuationDoesNotSeeABranchLocal(t *testing.T) {
 func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("pure fn f(x int) int\n  ensures result == x\n{\n")
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		fmt.Fprintf(&b, "  if x == %d { return x }\n  if x < 0 { let y = x }\n", i)
 	}
 	b.WriteString("  return x\n}\n")

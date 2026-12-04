@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -376,10 +377,8 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 	if len(cols) == 0 {
 		return nil, len(rows) == 0
 	}
-	for _, r := range rows {
-		if allIrrefutable(r) {
-			return nil, false
-		}
+	if slices.ContainsFunc(rows, allIrrefutable) {
+		return nil, false
 	}
 	ctors := c.columnConstructors(rows, cols[0])
 	if ctors == nil || !c.namesConstructorIn(rows) {

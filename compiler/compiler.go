@@ -257,8 +257,7 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 		// A build that fails because `go` exited non-zero is still a failure to
 		// build. Handed up as it came, it would be taken for the program's own
 		// exit status, which the caller passes through without a word.
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return errors.New(err.Error())
 		}
 		return err
@@ -296,9 +295,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	c.logger.Debug("extracting catwalk outputs", "file", test.name)
 	catwalkOutputs := codegen.CatwalkOutput{}
 	for _, f := range files {
-		for name, out := range codegen.ExtractCatwalkOutputsWith(c.lexer(f.text, f.name).Tokens(), c.Dialect().LineComment) {
-			catwalkOutputs[name] = out
-		}
+		maps.Copy(catwalkOutputs, codegen.ExtractCatwalkOutputsWith(c.lexer(f.text, f.name).Tokens(), c.Dialect().LineComment))
 	}
 
 	// Second pass: normal lex + parse.
@@ -597,8 +594,7 @@ func (c *Compiler) RunTest(nyanPath string) error {
 	if err := cmd.Run(); err != nil {
 		// An exit status means the binary ran and spoke for itself. Anything
 		// else means it never started, and only this says so.
-		var exited *exec.ExitError
-		if errors.As(err, &exited) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return &TestsFailed{Err: err}
 		}
 		return err
@@ -718,7 +714,7 @@ var validGoVersion = regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`)
 
 // defaultGoVersion is the go directive used when no meow source tree is in
 // scope to read one from.
-const defaultGoVersion = "1.26"
+const defaultGoVersion = "1.27"
 
 // goVersionFor returns the go directive for the generated module. Inside the
 // meow source tree it mirrors that tree's go.mod; outside it there is no go.mod
@@ -731,23 +727,23 @@ func goVersionFor(modRoot string) string {
 }
 
 // readGoVersion parses a go.mod file and returns the Go version directive.
-// Falls back to "1.26" if the file cannot be read or parsed.
+// Falls back to defaultGoVersion if the file cannot be read or parsed.
 func readGoVersion(path string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "1.26"
+		return defaultGoVersion
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "go ") {
-			fields := strings.Fields(strings.TrimPrefix(line, "go "))
+		if after, ok := strings.CutPrefix(line, "go "); ok {
+			fields := strings.Fields(after)
 			if len(fields) > 0 && validGoVersion.MatchString(fields[0]) {
 				return fields[0]
 			}
-			return "1.26"
+			return defaultGoVersion
 		}
 	}
-	return "1.26"
+	return defaultGoVersion
 }
 
 // meowModulePath is the import path of the module that hosts runtime/*, which
@@ -918,7 +914,7 @@ func isMeowModuleRoot(dir string) bool {
 
 // modulePath extracts the module path from go.mod content.
 func modulePath(content string) string {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if after, ok := strings.CutPrefix(line, "module "); ok {
 			path := strings.TrimSpace(after)
@@ -988,8 +984,8 @@ func writeShape(b *strings.Builder, v reflect.Value) {
 			return
 		}
 		b.WriteString(v.Type().String() + "{")
-		for i := range v.NumField() {
-			writeShape(b, v.Field(i))
+		for _, field := range v.Fields() {
+			writeShape(b, field)
 			b.WriteString(",")
 		}
 		b.WriteString("}")

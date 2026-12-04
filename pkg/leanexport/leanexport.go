@@ -14,6 +14,7 @@ package leanexport
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -189,12 +190,7 @@ const (
 )
 
 func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }
 
 type exporter struct {
@@ -293,7 +289,7 @@ func leanString(s string) string {
 var leanReserved = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`def theorem lemma fun let if then else match with where do end in mutual namespace
+	for w := range strings.FieldsSeq(`def theorem lemma fun let if then else match with where do end in mutual namespace
 		open import instance structure inductive class example at from have show by return for while break continue
 		variable universe section abbrev axiom partial unsafe private protected noncomputable macro syntax deriving
 		attribute local set_option suffices calc this Type Prop Sort fun λ forall exists termination_by decreasing_by

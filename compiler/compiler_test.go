@@ -231,8 +231,7 @@ func runSource(t *testing.T, source string) int {
 
 	cmd := exec.Command(binPath)
 	err := cmd.Run()
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exitErr.ExitCode()
 	}
 	if err != nil {
@@ -296,8 +295,7 @@ func TestScramRefusedInsideATypedFunction(t *testing.T) {
 
 	out, err := exec.Command(binPath).CombinedOutput()
 
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		t.Fatalf("got %v and output %q, want a failure", err, string(out))
 	}
 	if !strings.Contains(string(out), "0 to 255") {
@@ -423,8 +421,7 @@ func TestRunTestMarksOnlyABinaryThatRan(t *testing.T) {
 		t.Fatalf("got %T (%v), want the tests to be marked as having run", err, err)
 	}
 	// What it carries is an exit status, and nothing else ever should be.
-	var exited *exec.ExitError
-	if !errors.As(err, &exited) {
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		t.Errorf("got %T underneath, want an exit status", ran.Err)
 	}
 

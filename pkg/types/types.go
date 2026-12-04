@@ -1,5 +1,7 @@
 package types
 
+import "strings"
+
 // Type represents a Meow type.
 type Type interface {
 	String() string
@@ -102,18 +104,20 @@ type FuncType struct {
 // String writes a function type the way a program writes one: paw(int) bool.
 // An unknown return type is left out, as it is written.
 func (f FuncType) String() string {
-	s := "paw("
+	var s strings.Builder
+	s.WriteString("paw(")
 	for i, p := range f.Params {
 		if i > 0 {
-			s += ", "
+			s.WriteString(", ")
 		}
-		s += p.String()
+		s.WriteString(p.String())
 	}
-	s += ")"
+	s.WriteString(")")
 	if f.Return != nil && !IsAny(f.Return) {
-		s += " " + f.Return.String()
+		s.WriteString(" ")
+		s.WriteString(f.Return.String())
 	}
-	return s
+	return s.String()
 }
 
 // Equals reports whether two function types agree. A parameter or return
@@ -279,18 +283,21 @@ func Spell(t Type, spell func(string) string) string {
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
 	case FuncType:
-		s := spell("paw") + "("
+		var s strings.Builder
+		s.WriteString(spell("paw"))
+		s.WriteString("(")
 		for i, p := range t.Params {
 			if i > 0 {
-				s += ", "
+				s.WriteString(", ")
 			}
-			s += Spell(p, spell)
+			s.WriteString(Spell(p, spell))
 		}
-		s += ")"
+		s.WriteString(")")
 		if t.Return != nil && !IsAny(t.Return) {
-			s += " " + Spell(t.Return, spell)
+			s.WriteString(" ")
+			s.WriteString(Spell(t.Return, spell))
 		}
-		return s
+		return s.String()
 	}
 	return t.String()
 }

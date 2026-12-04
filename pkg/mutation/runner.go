@@ -59,7 +59,7 @@ func (r *Runner) runOne(id MutantID) bool {
 		return err != nil // a test that failed has killed the mutant
 	case <-time.After(r.TestTimeout):
 		cmd.Process.Kill()
-		<-done
+		<-done      //nolint:errcheck // killed on purpose, so the error it exits with says nothing
 		return true // a test that hangs has killed the mutant too
 	}
 }

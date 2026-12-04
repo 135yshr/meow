@@ -12,7 +12,7 @@ go build ./cmd/meow
 go test ./...
 ```
 
-**Requires Go 1.26+**
+**Requires Go 1.27+**
 
 ## How to Contribute
 

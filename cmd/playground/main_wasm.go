@@ -24,14 +24,14 @@ type result struct {
 }
 
 // runMeow runs a meow program; the meow playground calls it.
-func runMeow(_ js.Value, args []js.Value) interface{} {
+func runMeow(_ js.Value, args []js.Value) any {
 	return runIn(dialect.Meow, args)
 }
 
 // runWhisker runs a Whisker program; the Whisker playground calls it. Both
 // dialects share one WASM build: only the parser and the checker's builtin
 // names differ.
-func runWhisker(_ js.Value, args []js.Value) interface{} {
+func runWhisker(_ js.Value, args []js.Value) any {
 	return runIn(dialect.Whisker, args)
 }
 
@@ -42,7 +42,7 @@ func parse(d *dialect.Dialect, source string) (*ast.Program, []*parser.ParseErro
 	return parser.New(lexer.New(source, "playground.nyan").Tokens()).Parse()
 }
 
-func runIn(d *dialect.Dialect, args []js.Value) interface{} {
+func runIn(d *dialect.Dialect, args []js.Value) any {
 	if len(args) < 1 {
 		b, _ := json.Marshal(result{Error: "no source provided"})
 		return string(b)
