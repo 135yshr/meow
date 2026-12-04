@@ -278,3 +278,25 @@ func TestAFieldOfAGoRecordIsReachedWithADot(t *testing.T) {
 		t.Error("a name that is neither a field nor a method should fail")
 	}
 }
+
+// bag is a named map with a method, as url.Values is.
+type bag map[string][]string
+
+func (b bag) Get(key string) string {
+	if v := b[key]; len(v) > 0 {
+		return v[0]
+	}
+	return ""
+}
+
+// A map from Go that has methods holds keys the program chose, and a key named
+// like a method does not hide it: only a struct's fields are read with a dot.
+func TestAMapKeyDoesNotHideAMethod(t *testing.T) {
+	made := meowrt.CallGo("query", func() bag { return bag{"get": {"x"}, "a": {"1"}} })
+	if _, isFunc := meowrt.GetMember(made, "get").(*meowrt.Func); !isFunc {
+		t.Errorf("q.get gave %s, want the method", meowrt.GetMember(made, "get"))
+	}
+	if got := meowrt.CallMember(made, "get", meowrt.NewString("a")); got.String() != "1" {
+		t.Errorf("q.get(\"a\") gave %s, want 1", got)
+	}
+}

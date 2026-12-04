@@ -1092,8 +1092,10 @@ func GetMember(recv Value, name string) Value {
 	// program writes (status_code), and a field is reached with a dot as well:
 	// by that name, or by the spelling Go gives it (StatusCode). Go gives no
 	// type a field and a method of the same name, so a name reaches one of
-	// them at most.
-	if m, isRecord := recv.(*Map); isRecord {
+	// them at most. Only a struct is a record: a map from Go that has methods
+	// (url.Values) holds keys the program chose, and a key named like a method
+	// does not hide it.
+	if m, isMap := recv.(*Map); isMap && isStruct(target) {
 		if field, has := m.Get(name); has {
 			return field
 		}
@@ -1109,6 +1111,15 @@ func GetMember(recv Value, name string) Value {
 	return NewFunc(name, func(args ...Value) Value {
 		return CallMember(recv, name, args...)
 	})
+}
+
+// isStruct reports whether v, a Go value, is a struct or a pointer to one.
+func isStruct(v any) bool {
+	t := reflect.TypeOf(v)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t != nil && t.Kind() == reflect.Struct
 }
 
 // isDeref reports whether a member is deref asked of a pointer to a plain
