@@ -159,7 +159,9 @@ A `prop_` function is a property: it runs on 100 generated inputs, and an
 unhandled error fails it. Every parameter needs a type annotation (`int`,
 `float`, `bool`, `string` or `list`) and there must be at least one. A failure
 prints the shrunk input, the original and the seed; `whisker test -seed <n>`
-replays it, `-prop-count <n>` changes the number of inputs.
+replays it, `-prop-count <n>` changes the number of inputs. A `seed(...)` example
+is worked out before the body runs, so it may not use a parameter or a name the
+body binds at its top level.
 
 ## Packages
 

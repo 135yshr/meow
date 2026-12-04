@@ -888,6 +888,12 @@ func say(s string) string {
 	title := strings.ToUpper(d.Name[:1]) + d.Name[1:]
 	return strings.NewReplacer(
 		".nyan", d.Ext,
+		// Words only meow spells this way; whisker writes the neutral ones.
+		"requires / ensures, written beg / vow in meow", "requires / ensures",
+		"for each beg / vow of a function", "for each requires / ensures of a function",
+		"pure functions (trill)", "pure functions (pure fn)",
+		"a litter or a basket", "a list or a dict",
+		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,
 		"meow", d.Name,
 		"after bring", "after return",

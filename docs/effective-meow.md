@@ -305,6 +305,41 @@ nyan email = Email("nyantyu@meow.cat")
 nya("Contact: " + email.value)
 ```
 
+## Contracts
+
+### Say what a function needs and promises
+
+When a function has a rule worth stating once, put it between the signature and the body: `beg` for what the caller must give, `vow` for what the function guarantees. Inside a `vow`, `prey` is the value returned.
+
+```meow
+trill meow clamp(x int, lo int, hi int) int
+  beg lo <= hi
+  vow prey >= lo
+  vow prey <= hi
+{
+  sniff (x < lo) { bring lo }
+  sniff (x > hi) { bring hi }
+  bring x
+}
+```
+
+Every clause is checked each time the function runs, and a violation is a Furball: `Hiss! clamp: requires lo <= hi was violated, nya~`. Write one clause per rule, so the message names the rule that broke.
+
+### Let the tools use the contract
+
+| You want | Run | What it does |
+|----------|-----|--------------|
+| A check on every call | `meow run` | A clause that does not hold is a Furball |
+| A check on many inputs | `meow test` | Tries the `vow` of each pure `trill` function in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
+| A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
+| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped |
+
+A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
+
+### Keep a contract smaller than the body
+
+A `vow` that repeats the body proves nothing: `vow prey == x + 1` on a function that returns `x + 1` cannot fail. State what is true of the result whichever way it was worked out (`prey >= 0`, `len(prey) == len(xs)`), and keep `beg` for what the function really cannot do without. See [`examples/contract.nyan`](https://github.com/135yshr/meow/blob/main/examples/contract.nyan).
+
 ## Testing Patterns
 
 ### `test_` vs `catwalk_`
@@ -354,7 +389,7 @@ meow test_division_by_zero() {
 |-----|------|--------|
 | `test_` | You know the input and the answer: one example, one edge case. | `meow test` |
 | `prop_` | You know a rule that holds for every input (`a + b == b + a`, `len(reverse(xs)) == len(xs)`). The runner finds an input that breaks it and shrinks it to a small one. | `meow test` |
-| `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz` |
+| `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz <file>` (with no file it runs only the files named `fuzz_*.nyan`) |
 
 Start with `test_` for the cases you can name, add a `prop_` for each rule, and keep `fuzz_` for a function that parses something. A `prop_` run is fast and repeatable (`-seed`), so it belongs in every run of the tests.
 
@@ -364,7 +399,7 @@ meow prop_add_commutative(a int, b int) {
 }
 ```
 
-Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with `meow test -seed 42`.
+Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
 
 ### Fuzz testing
 
