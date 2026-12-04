@@ -6,6 +6,7 @@ package docs_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -104,4 +105,40 @@ func trimBlank(lines []string) []string {
 		lines = lines[1:]
 	}
 	return lines
+}
+
+// relativeMarkdownLink matches `](spec.md)` and `](spec.md#anchor)`: a link
+// written for GitHub, where it names a file next to the document.
+var relativeMarkdownLink = regexp.MustCompile(`\]\(([^)\s#:/][^)\s#:]*\.md)(#[^)\s]*)?\)`)
+
+// TestEveryRelativeLinkOfTheWebsiteNamesAPage checks that the links the website
+// copies inherit from the documents lead somewhere. The site's render-link
+// hook turns a link to `spec.md` into the page Hugo serves for it, and does
+// nothing when the site has no such page: the link is left as written and
+// opens a 404. A document linked to before it had a copy there, and this is
+// how that is found.
+func TestEveryRelativeLinkOfTheWebsiteNamesAPage(t *testing.T) {
+	site := filepath.Join("..", "website", "content")
+	files, err := filepath.Glob(filepath.Join(site, "doc", "*.md"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no website documents found (%v)", err)
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range relativeMarkdownLink.FindAllStringSubmatch(string(data), -1) {
+			name := filepath.Base(m[1])
+			found := false
+			for _, section := range []string{"doc", "learn"} {
+				if _, err := os.Stat(filepath.Join(site, section, name)); err == nil {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s links to %s, which is not a page of the website", filepath.Base(file), m[1])
+			}
+		}
+	}
 }
