@@ -38,7 +38,7 @@ nya(lick(nums, paw(v) { v * 2 }))
 nya(picky(nums, paw(v) { v % 2 == 0 }))
 nya(curl(nums, 0, paw(acc, v) { acc + v }))
 
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) { hiss("division by zero") }
   bring a / b
 }

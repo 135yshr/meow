@@ -261,7 +261,7 @@ meow catwalk_greeting() {
 ```meow
 nab "testing"
 
-meow safe_divide(a int, b int) int {
+meow safe_divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }

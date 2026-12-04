@@ -279,7 +279,7 @@ func (p *Parser) parseStmt() ast.Stmt {
 			return p.finishBinding(nameTok, nil)
 		case startsType(p.peek().Type):
 			nameTok := p.advance()
-			typeAnn := p.parseType()
+			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
 				p.errorf(nameTok.Pos, "%s %s = ... is not a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn), nameTok.Literal, typeString(typeAnn))
 				p.advance()
@@ -335,7 +335,7 @@ func (p *Parser) parseLetStmt() ast.Stmt {
 	nameTok := p.advance()
 	var typeAnn ast.TypeExpr
 	if p.cur.Type != token.ASSIGN {
-		typeAnn = p.parseType()
+		typeAnn = p.parseValueType()
 	}
 	if typeAnn != nil && typeString(typeAnn) != "" {
 		p.errorf(tok.Pos, "let no longer begins a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn))
@@ -353,6 +353,8 @@ func typeString(t ast.TypeExpr) string {
 		return t.Name
 	case *ast.NamedType:
 		return t.Name
+	case *ast.ResultType:
+		return typeString(t.Value) + " | " + typeString(t.Err)
 	case *ast.FuncTypeExpr:
 		params := make([]string, len(t.Params))
 		for i, param := range t.Params {
@@ -491,7 +493,7 @@ func (p *Parser) parseParamList() []ast.Param {
 		nameTok := p.expect(token.IDENT)
 		var typeAnn ast.TypeExpr
 		if !p.curIs(token.COMMA, token.RPAREN) {
-			typeAnn = p.parseType()
+			typeAnn = p.parseValueType()
 		}
 		params = append(params, ast.Param{Name: nameTok.Literal, TypeAnn: typeAnn, Pos: nameTok.Pos})
 		p.bind(nameTok.Literal)
@@ -512,13 +514,44 @@ func (p *Parser) parseParamList() []ast.Param {
 	return params
 }
 
+// parseValueType reads the type of a binding, a parameter or a field. A |
+// after it is for a function's result type, so it is said where it belongs and
+// the error type after it is read past.
+func (p *Parser) parseValueType() ast.TypeExpr {
+	t := p.parseType()
+	if p.cur.Type == token.BAR {
+		bar := p.advance()
+		p.errorf(bar.Pos, "| error belongs to the result type of a function, as in fn f() int | error; a variable, parameter or field has a type of one kind")
+		p.parseType()
+	}
+	return t
+}
+
 // parseResultType reads a declaration's result type, when one is written
 // before its body.
 func (p *Parser) parseResultType() ast.TypeExpr {
 	if p.curIs(token.LBRACE, token.NEWLINE, token.COMMENT, token.EOF) || p.isContractWord() {
 		return nil
 	}
-	return p.parseType()
+	return p.parseResultUnion()
+}
+
+// parseResultUnion reads a result type: a type, and when a | follows, the one
+// error type that may take its place, as in `int | error`. A second | is
+// refused here, since the right of the bar holds exactly one.
+func (p *Parser) parseResultUnion() ast.TypeExpr {
+	value := p.parseType()
+	if p.cur.Type != token.BAR {
+		return value
+	}
+	bar := p.advance()
+	errType := p.parseType()
+	for p.cur.Type == token.BAR {
+		extra := p.advance()
+		p.errorf(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a type with a variant for each and write | on that")
+		p.parseType()
+	}
+	return &ast.ResultType{Token: bar, Value: value, Err: errType}
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
@@ -732,7 +765,7 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	var fields []ast.KittyField
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		fieldName := p.expect(token.IDENT)
-		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: p.parseType()})
+		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: p.parseValueType()})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
 			p.advance()
@@ -760,7 +793,7 @@ func (p *Parser) parseVariants() []ast.KittyVariant {
 				fieldName := p.expect(token.IDENT)
 				var typeAnn ast.TypeExpr
 				if !p.curIs(token.COMMA, token.RPAREN, token.NEWLINE) {
-					typeAnn = p.parseType()
+					typeAnn = p.parseValueType()
 				}
 				v.Fields = append(v.Fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
 				p.skipNewlines()
@@ -797,7 +830,7 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 		p.popScope()
 		var ret ast.TypeExpr
 		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
-			ret = p.parseType()
+			ret = p.parseResultUnion()
 		}
 		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret})
 		p.skipNewlines()
@@ -865,7 +898,7 @@ func (p *Parser) parseFuncType() ast.TypeExpr {
 	p.expect(token.RPAREN)
 	var ret ast.TypeExpr
 	if startsType(p.cur.Type) {
-		ret = p.parseType()
+		ret = p.parseResultUnion()
 	}
 	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
 }

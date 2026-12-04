@@ -70,7 +70,7 @@ func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 		},
 		{
 			"not handled, from a typed function",
-			"meow f() int {\n  hiss(ParseFailed(1, 2))\n  bring 1\n}\nnya(f())\n",
+			"meow f() int | furball {\n  hiss(ParseFailed(1, 2))\n  bring 1\n}\nnya(f())\n",
 			"",
 			"prog.nyan:10:3: Hiss! ParseFailed{line: 1, col: 2}",
 		},

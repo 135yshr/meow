@@ -295,6 +295,31 @@ parentheses around every header's subject, as meow has, needs no rule about a
 brace after a name; Whisker's parser reads `x catch name {` in an `if`, `for`
 or `match` header as a default value, and the brace as the body.
 
+### `int | error` and `int | furball` are one signature
+
+A function that can fail says so in its result type: `fn parse(s string) int |
+error` in Whisker, `meow parse(s string) int | furball` in meow. The two read
+into one node, `ast.ResultType`, with the type returned on success in `Value`
+and the one error type in `Err`. The bar is its own token, `token.BAR`, in both
+dialects, and neither names it any other way. `error` and `furball` are the
+same type word (the table above), so the right of the bar is a `BasicType` named
+`furball` in both ASTs, or a `NamedType` for a type the program defined
+(`int | ParseError`).
+
+A result of `error` or `furball` alone is not a `ResultType` but the same
+`BasicType`: the checker reads it as a function that returns no value on
+success and may fail. Only that one type word is special; `fn make()
+ParseError` returns a value.
+
+The checker keeps what a function declares in `types.FuncType.Fail` (nil when it
+declares nothing, `FurballType` for `| error`, the type itself for `|
+ParseError`), apart from `Return`, so that codegen and the interpreter, which
+read `Return`, are not told anything new. What they do read is
+`TypeInfo.FailReturns`: the `return` statements in such a function whose value
+may be an error, which both backends raise instead of handing back. Messages
+that name the signature are spelled by the dialect: `int | error` and
+`fail` in Whisker, `int | furball` and `hiss` in meow.
+
 The builtins Whisker renames are those in its builtin table in
 `pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`fail`, `gag`→`try`,
 `is_furball`→`is_error`, `scram`→`exit`, `lick`→`map`, `picky`→`filter`,

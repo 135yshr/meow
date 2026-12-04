@@ -262,6 +262,11 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
+			if interp.typeInfo != nil && interp.typeInfo.FailReturns[s] {
+				// Returning an error from a function that may fail fails
+				// with it, as the compiled program does.
+				val = meowrt.Reraise(val)
+			}
 		} else {
 			val = meowrt.NewNil()
 		}

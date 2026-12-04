@@ -41,6 +41,7 @@ const (
 	DOTDOT     // ..
 	ARROW      // =>
 	DEFINE     // :=
+	BAR        // | (the bar of `int | error`)
 
 	// Delimiters
 	LPAREN   // (

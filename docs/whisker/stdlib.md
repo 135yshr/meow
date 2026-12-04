@@ -33,7 +33,7 @@ Raise an error whose message is the arguments joined with spaces. It fails the
 expression it is in, which `catch` can take.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
@@ -60,7 +60,7 @@ type ParseError struct {
   BadDigit(ch string)
 }
 
-fn parse(s string) int {
+fn parse(s string) int | error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)
@@ -79,7 +79,7 @@ fails, answer with the error instead of failing. The error is then a handled
 value, which can be printed, stored and passed along.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }

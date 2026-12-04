@@ -304,7 +304,7 @@ Always include a wildcard `_` as the last arm to ensure all cases are covered.
 Use `hiss` to raise an error:
 
 ```meow
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }

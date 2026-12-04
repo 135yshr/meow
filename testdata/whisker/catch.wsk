@@ -2,7 +2,7 @@
 // is a value, and is not called. x catch err { ... } runs the block with the
 // error, and the block's value is the result. catch is the lowest precedence,
 // so it takes a whole pipe.
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }

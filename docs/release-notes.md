@@ -4,6 +4,77 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## Result types: `int | error` says a function can fail — #239
+
+A function that can fail says so in its result type. In Whisker it is
+`int | error`, in meow `int | furball`; the two mean the same:
+
+```whisker
+fn divide(a int, b int) int | error {
+  if b == 0 { fail("division by zero") }
+  return a / b
+}
+
+fn parse(s string) int | ParseError { ... }
+
+fn validate(x int) error {           // returns no value, and may fail
+  if x < 0 { fail("negative") }
+}
+```
+
+```meow
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") }
+  bring a / b
+}
+```
+
+- The right of `|` holds exactly one error type: `error` (meow: `furball`) for a
+  failure of any kind, or a type of your own such as a sum type, a struct or a
+  new type for that kind alone. `int | string` and `int | ParseError |
+  IOError` are compile errors.
+- A function that declares a result type and calls `fail` (meow: `hiss`), or
+  calls a function that can fail without handling the call with `catch`, `~>`,
+  `try` or `gag`, must itself be declared `| error`. It is a compile error
+  otherwise, and the message says what to write. A failure the function does not
+  handle flows to its caller, so a function declared `| error` needs no `catch`
+  to call another. **This is the one change that can make an existing program
+  stop compiling**: add `| error` (meow: `| furball`) to each such signature, or
+  handle the call.
+- Not checked, as before: a function with no result type, a lambda and the top
+  level, which still fail at run time. A failure an operation causes (division
+  by zero, an index out of range) is not counted either; it flows as it always
+  did.
+- `| ParseError` is strict. Only a `ParseError` may be passed to `fail` there,
+  and calling a function that can fail with another kind (or with plain
+  `error`) has to be handled, converting it:
+  `lookup(s) catch err { fail(NotFound) }`. In the handler of a call to a `|
+  ParseError` function, `err` is known to carry a `ParseError`. A `match` on it
+  still needs a `_` arm, since a runtime fault can arrive there too.
+- `error` alone as the result is a function that returns no value on success and
+  may fail. Only `error` is special: `fn make() ParseError` returns a value.
+- A function declared `| error` or `error` that returns an error value (the
+  `err` from a handler, or what `try` returned) fails with that error, as in Go.
+  It can no longer return an error as an ordinary value.
+- `pure fn` (meow: `trill`) still cannot call `fail`, and `pure fn f() int |
+  error` is a compile error that says so. `verify` and the Lean export are
+  unchanged.
+- A result type is also a function type's: `f fn(string) int | error := parse`.
+  `whisker fmt` and `meow fmt` write `int | error`.
+- A function that can fail is accepted only where a function type or an
+  interface method says it may: a `fn(string) int` parameter no longer takes
+  `parse`, so a failure cannot slip past the check. **Existing code can stop
+  compiling**: declare that parameter, field or method `| error` (meow:
+  `| furball`). A function that cannot fail, one with no result type and a
+  lambda are still accepted anywhere.
+- `s |> parse` is checked like `s |> parse()`, and a call of a function that
+  returns `error` alone is a statement: binding it or passing it on is a compile
+  error (`validate returns no value`).
+- Both backends, the compiled program and the playground's interpreter, give the
+  same results.
+
+---
+
 ## Structured errors: `fail` and `hiss` carry a value — #237
 
 `fail(V)` (meow: `hiss(V)`) with exactly one argument whose value is of a type
@@ -17,7 +88,7 @@ type ParseError struct {
   BadDigit(ch string)
 }
 
-fn parse(s string) int {
+fn parse(s string) int | error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)

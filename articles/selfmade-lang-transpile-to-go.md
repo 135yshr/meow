@@ -804,7 +804,7 @@ typed パスの `genTypedCall` は、これに加えて**戻り値型が分か�
 Meow のエラーは例外ではなく**値**です。`Furball`（毛玉）という型を持っていて、これが式の結果として返ってきます。
 
 ```nyan
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }

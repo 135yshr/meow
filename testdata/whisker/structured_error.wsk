@@ -16,7 +16,7 @@ type ParseFailed struct {
 
 type Code int
 
-fn parse(s string) string {
+fn parse(s string) string | error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit("x")) }
   if s == "at" { fail(ParseFailed(3, 7)) }
@@ -61,7 +61,7 @@ print(is_error(caught))
 print(match caught { BadDigit(c) => c, _ => "no" })
 
 // Failing with the error again keeps what it carries.
-fn again(s string) string {
+fn again(s string) string | error {
   return parse(s) catch err { fail(err) }
 }
 print(again("at") catch err { match err { ParseFailed(l, c) => string(l * c), _ => "0" } })

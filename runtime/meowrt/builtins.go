@@ -317,6 +317,19 @@ func Propagate(v Value) Value {
 	return v
 }
 
+// Reraise returns v, as an error that fails again if it is an error value.
+//
+// A function that declares it may fail (`int | error`, or `error`) fails with
+// an error it returns, as a Go function does: an error got from a handler or
+// from try is a value to the code that holds it, and returning it is what
+// makes it a failure again. Any other value is returned as it is.
+func Reraise(v Value) Value {
+	if f, ok := v.(*Furball); ok && f.Handled {
+		return &Furball{Message: f.Message, Raised: f.Raised, Payload: f.Payload}
+	}
+	return v
+}
+
 // markHandled returns a new Furball with the same message marked as handled,
 // preserving the original for any code path that still references it.
 func markHandled(f *Furball) *Furball {

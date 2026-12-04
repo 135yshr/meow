@@ -1,7 +1,7 @@
 # Error Handling in Meow
 # Demonstrates hiss, gag, is_furball, and the ~> operator
 
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }

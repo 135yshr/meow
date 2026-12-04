@@ -59,7 +59,7 @@ Bound before the program starts, and bindable again.
 | `float32` | 32-bit floating point | `f float32 := 1.5` |
 | `string` | UTF-8 string | `name string := "Hoge"` |
 | `bool` | Boolean | `ok bool := true` |
-| `error` | Error value | `fn(err error) { ... }` |
+| `error` | Error value; after a `\|` in a signature, "may fail" | `fn(err error) { ... }`, `fn f() int \| error` |
 | `list` | List of values | `nums list := [1, 2, 3]` |
 | `dict` | Map from string keys to values | `ages dict := {"hoge": 3}` |
 | `fn(T, ...) R` | Function | `f fn(int) int := fn(x) { x * 2 }` |
@@ -68,6 +68,28 @@ Annotations are optional on bindings and lambda parameters. A named function's
 parameters need a type, and so does its result when it returns a value.
 `fn add(a, b int)` gives both parameters `int`. A function with a result type
 whose body is one expression returns it without `return`.
+
+A function that can fail says so with `| error` after its result type. The
+right of `|` is one error type: `error` for any failure, or a type of your own
+(`int | ParseError`) for that kind alone. `error` written alone is a function
+that returns no value and may fail:
+
+```whisker
+fn divide(a int, b int) int | error {
+  if b == 0 { fail("division by zero") }
+  return a / b
+}
+
+fn validate(x int) error {
+  if x < 0 { fail("negative") }
+}
+
+fn parse(s string) int | ParseError { ... }
+```
+
+A function with a result type that calls `fail`, or calls a function that may
+fail without handling it, must itself be declared `| error`. See the
+[spec](spec.md#result-types).
 
 ### Integers
 
@@ -106,6 +128,7 @@ print(int("cat") catch 0) // 0 — text that is not a number is an error
 | `..` | Inclusive range in `for` and in patterns |
 | `=>` | Match arm |
 | `.` | Member access |
+| `\|` | Separates a result type from the error it may fail with: `int \| error` |
 
 Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
 `|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes and members.
@@ -192,7 +215,7 @@ the error in `err`, and the block's value is the result. `catch` takes a whole
 pipe, so it ends one well: `read(path) |> parse() catch 0`.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
@@ -216,7 +239,7 @@ type ParseError struct {
   BadDigit(ch string)
 }
 
-fn parse(s string) int {
+fn parse(s string) int | error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)

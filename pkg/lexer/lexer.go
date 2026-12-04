@@ -280,10 +280,11 @@ var oneCharOperators = map[rune]token.TokenType{
 	']': token.RBRACKET,
 	',': token.COMMA,
 	':': token.COLON,
+	'|': token.BAR,
 }
 
 // readOperator reads an operator or a delimiter. A character that is neither
-// is ILLEGAL, and so is one that only begins an operator — a lone & or |.
+// is ILLEGAL, and so is one that only begins an operator — a lone &.
 func (l *Lexer) readOperator(pos token.Position) token.Token {
 	r := l.advance()
 	two := string(r) + string(l.peek())

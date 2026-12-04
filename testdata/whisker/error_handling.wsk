@@ -1,7 +1,7 @@
 // equivalent: examples/error_handling.nyan
 // Demonstrates fail, try, is_error, and catch
 
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
