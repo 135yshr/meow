@@ -258,7 +258,12 @@ func (t *translator) translate() (*Verification, error) {
 		if why != "" {
 			return nil, unsup("parameter %s: %s", p.Name, why)
 		}
+		// A parameter is given a symbol nothing else has, the returned
+		// value's `result` included; its own name stays in Param.Name.
 		name := sym(p.Name)
+		if t.used[name] {
+			name = t.fresh(p.Name)
+		}
 		t.used[name] = true
 		t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", name, s.smt()))
 		env[p.Name] = val{name, s}
@@ -734,6 +739,18 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 	t.inContract = true
 	defer func() { t.inContract = saved }()
 
+	if !contains(t.calls, callee.Name) {
+		t.calls = append(t.calls, callee.Name)
+	}
+	// The callee is marked once its arguments are read, so half(half(n)) is
+	// two calls, and before any of its clauses, so that a requires or an
+	// ensures that comes back to it is refused rather than read for ever.
+	if t.active[callee.Name] {
+		return val{}, unsup("the contract of %s depends on itself", callee.Name)
+	}
+	t.active[callee.Name] = true
+	defer delete(t.active, callee.Name)
+
 	var holds []string
 	for _, r := range callee.Requires {
 		rv, err := t.expr(r, cenv, &boolSort)
@@ -749,14 +766,6 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 			})
 		}
 	}
-	if !contains(t.calls, callee.Name) {
-		t.calls = append(t.calls, callee.Name)
-	}
-	if t.active[callee.Name] {
-		return val{}, unsup("the contract of %s depends on itself", callee.Name)
-	}
-	t.active[callee.Name] = true
-	defer delete(t.active, callee.Name)
 	retName := t.fresh(callee.Name + "_result")
 	t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", retName, ret.smt()))
 	cenv = cenv.with(resultKey, val{retName, ret})
