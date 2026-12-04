@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"syscall/js"
@@ -26,6 +25,8 @@ type result struct {
 	// error: the report is the same text a compiled program prints before it
 	// ends with status 3.
 	Defect bool `json:"defect,omitempty"`
+	// Heading names a defect in the dialect's voice, to stand above its report.
+	Heading string `json:"heading,omitempty"`
 }
 
 // runMeow runs a meow program; the meow playground calls it.
@@ -85,8 +86,8 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	// (250000) to get a catchable "recursion depth exceeded" rather than a crash.
 	interp.SetDepthLimit(10_000)
 	if err := interp.RunSafe(prog); err != nil {
-		_, defect := errors.AsType[*interpreter.ViolationError](err)
-		b, _ := json.Marshal(result{Output: buf.String(), Error: d.Say(err.Error()), Defect: defect})
+		f := interpreter.Describe(err, d)
+		b, _ := json.Marshal(result{Output: buf.String(), Error: f.Message, Defect: f.Defect, Heading: f.Heading})
 		return string(b)
 	}
 

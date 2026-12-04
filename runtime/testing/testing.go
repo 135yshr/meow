@@ -160,7 +160,21 @@ func Betray(fn meowrt.Value) (result meowrt.Value) {
 // notAViolation is Betray's failure for a function that failed with an error,
 // which is a different thing from breaking a contract and is said to be.
 func notAViolation(name, msg string) meowrt.Value {
-	return assertionFailure(fmt.Sprintf("Hiss! %s expected the function to break a contract, but it failed with an error: %s", name, msg))
+	return assertionFailure(fmt.Sprintf("Hiss! %s expected the function to break a contract, but it failed with an error: %s, nya~", name, bare(msg)))
+}
+
+// bare is an error's message without the opener and the closer it was said
+// with, so that it can sit inside a message that has its own: the framing is
+// said once, in the program's voice, and what the error reported is left to
+// read as the sentence's own end. What the error says is kept as it is.
+func bare(msg string) string {
+	msg = strings.TrimPrefix(msg, "Hiss! ")
+	for _, closer := range []string{", nya~", " nya~"} {
+		if trimmed, ok := strings.CutSuffix(msg, closer); ok {
+			return trimmed
+		}
+	}
+	return msg
 }
 
 // Refuse asserts that a condition is falsy.

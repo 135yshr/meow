@@ -269,3 +269,25 @@ func TestBetrayFailsWhenNothingIsBroken(t *testing.T) {
 		}
 	}
 }
+
+// What betray quotes of an error is its message without the opener and closer
+// it was said with, so the failure reads once, in the program's voice.
+func TestBetrayFailureNamesTheErrorOnce(t *testing.T) {
+	for _, tt := range []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Meow, "betray(paw() { 1 / 0 })\n",
+			"prog.nyan:1:1: Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
+		{dialect.Whisker, "assert_violates(fn() { 1 / 0 })\n",
+			"prog.wsk:1:1: error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"},
+	} {
+		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+			got := run(t, tt.d, tt.src)
+			if said := tt.d.Say(got.stderr); said != tt.want {
+				t.Errorf("%s %s: stderr %q, want %q", tt.d.Name, name, said, tt.want)
+			}
+		}
+	}
+}

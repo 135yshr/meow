@@ -123,3 +123,36 @@ func TestContractPropDoesNotDropAnotherFunctionsBeg(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// The failure says its framing once: the error it quotes is given without its
+// own opener and closer, in each dialect's voice.
+func TestBetrayFailureReadsCleanlyOnceInEachVoice(t *testing.T) {
+	setup(t)
+	fails := func(msg meowrt.Value) *meowrt.Func {
+		return meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { return msg })
+	}
+	for name, tt := range map[string]struct {
+		fn   *meowrt.Func
+		want string
+	}{
+		"a runtime error": {fails(meowrt.NewFurball("Hiss! Division by zero, nya~")),
+			"Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
+		"a raised error": {meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("boom"))) }),
+			"Hiss! betray expected the function to break a contract, but it failed with an error: boom, nya~"},
+	} {
+		f, ok := meowtest.Betray(tt.fn).(*meowrt.Furball)
+		if !ok {
+			t.Fatalf("%s: not a failure", name)
+		}
+		if got := f.String(); got != tt.want {
+			t.Errorf("%s: meow says %q, want %q", name, got, tt.want)
+		}
+	}
+
+	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": "", "betray": "assert_violates"})
+	t.Cleanup(func() { meowrt.UseWords(nil) })
+	f, _ := meowtest.Betray(fails(meowrt.NewFurball("Hiss! Division by zero, nya~"))).(*meowrt.Furball)
+	if want := "error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"; f.String() != want {
+		t.Errorf("whisker says %q, want %q", f.String(), want)
+	}
+}

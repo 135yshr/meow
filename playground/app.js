@@ -121,12 +121,19 @@ function run() {
 
             if (result.error) {
                 // A broken contract is a defect, not an error: the run stopped
-                // at it, and a compiled program would end with status 3.
-                const heading = result.defect ? "--- Contract violated (status 3) ---" : "--- Error ---";
-                output.textContent = result.output
-                    ? result.output + "\n" + heading + "\n" + result.error
-                    : result.error;
-                output.className = result.output ? "" : "error";
+                // at it, and a compiled program would end with status 3. Its
+                // heading comes from the compiler, in the dialect's voice, and
+                // is shown whether or not the program printed anything first.
+                if (result.defect) {
+                    const heading = result.heading || "--- Contract violated (status 3) ---";
+                    output.textContent = (result.output ? result.output + "\n" : "") + heading + "\n" + result.error;
+                    output.className = result.output ? "" : "error";
+                } else {
+                    output.textContent = result.output
+                        ? result.output + "\n--- Error ---\n" + result.error
+                        : result.error;
+                    output.className = result.output ? "" : "error";
+                }
             } else {
                 output.textContent = result.output || "(no output)";
                 output.className = "";

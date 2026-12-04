@@ -1,6 +1,7 @@
 package interpreter
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -169,6 +170,42 @@ type ViolationError struct {
 }
 
 func (e *ViolationError) Error() string { return e.Violation.Report() }
+
+// Failure is how a run that ended in an error or a defect is shown to the
+// playground.
+type Failure struct {
+	// Message is what to print, in the program's voice.
+	Message string
+	// Defect is set when the run stopped at a broken contract.
+	Defect bool
+	// Heading names a defect, in the dialect's voice, to stand above its report
+	// wherever it is shown; it is empty for an error.
+	Heading string
+}
+
+// Describe says how a run's error is shown. An error is put in the dialect's
+// voice as a whole. A defect's report already is: its framing is written in the
+// dialect's words, and its values are the program's own, so it is left as it is
+// — passing it through the dialect's voice would rewrite a string value that
+// happens to hold "Hiss!" or "nya~".
+func Describe(err error, d *dialect.Dialect) Failure {
+	if d == nil {
+		d = dialect.Meow
+	}
+	if _, defect := errors.AsType[*ViolationError](err); defect {
+		return Failure{Message: err.Error(), Defect: true, Heading: defectHeading(d)}
+	}
+	return Failure{Message: d.Say(err.Error())}
+}
+
+// defectHeading is the line a defect's report stands under: meow says it as it
+// says everything, Whisker with its own plain words for a contract.
+func defectHeading(d *dialect.Dialect) string {
+	if lead := d.Term("Yowl!"); lead != "Yowl!" {
+		return "--- " + lead + " the program stopped (status 3) ---"
+	}
+	return "--- Yowl! A contract was broken and the program stopped (status 3), nya~ ---"
+}
 
 // ExitCode reports the status the last run asked to end with. A run that
 // reached the end on its own reports 0, as a process that ran out of statements
