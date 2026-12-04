@@ -138,11 +138,12 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				// Prefixed with where the program was, the way a compiled one
 				// reports a failure, so the same program reads the same either
 				// side of the playground.
-				if msg, ok := r.(string); ok {
-					err = fmt.Errorf("%s", meowrt.Located(msg))
-				} else if raised, ok := r.(meowrt.Raised); ok {
-					err = fmt.Errorf("%s", meowrt.Located(raised.Message))
-				} else {
+				switch v := r.(type) {
+				case string:
+					err = fmt.Errorf("%s", meowrt.Located(v))
+				case meowrt.Raised:
+					err = fmt.Errorf("%s", meowrt.Located(v.Message))
+				default:
 					err = fmt.Errorf("internal error: %v", r)
 				}
 			}
