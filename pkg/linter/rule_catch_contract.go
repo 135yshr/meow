@@ -20,6 +20,13 @@ import (
 // The linter has no types, so a call is of a contracted function when its name
 // is one the program declares with a contract; a method call, when any method of
 // that name has one.
+//
+// A catch that has more to catch than the contract is left alone: around a call
+// of a function that is declared to fail (`| error`, `| T`, `error`; meow
+// `| furball`, `furball`), or around any other call that may fail, it is there
+// for those failures. Only a catch whose one possible use is the contract is
+// reported. A failure the linter cannot see without types, a division by zero
+// or an index out of range, does not count.
 type CatchContractRule struct {
 	// Dialect decides how the operator and the builtins are spelled; nil is meow.
 	Dialect *dialect.Dialect
@@ -33,6 +40,7 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 		d = dialect.Meow
 	}
 	functions, methods := map[string]bool{}, map[string]bool{}
+	failing, failingMethods := map[string]bool{}, map[string]bool{}
 	hasContract := func(fn *ast.FuncStmt) bool { return len(fn.Requires) > 0 || len(fn.Ensures) > 0 }
 	for node := range ast.Preorder(prog) {
 		switch n := node.(type) {
@@ -40,10 +48,16 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 			if hasContract(n) {
 				functions[n.Name] = true
 			}
+			if declaresFailure(n) {
+				failing[n.Name] = true
+			}
 		case *ast.LearnStmt:
 			for i := range n.Methods {
 				if hasContract(&n.Methods[i]) {
 					methods[n.Methods[i].Name] = true
+				}
+				if declaresFailure(&n.Methods[i]) {
+					failingMethods[n.Methods[i].Name] = true
 				}
 			}
 		}
@@ -52,8 +66,39 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 		return
 	}
 
-	// contractedCall is the first call under e of a function with a contract.
+	// mayFail reports whether e holds a call that may fail with an error.
+	mayFail := func(e ast.Node) bool {
+		for node := range ast.Preorder(e) {
+			switch n := node.(type) {
+			case *ast.CallExpr:
+				switch fn := n.Fn.(type) {
+				case *ast.Ident:
+					if failing[fn.Name] {
+						return true
+					}
+					if canonical, ok := d.Builtin(fn.Name); ok && canonical == "hiss" {
+						return true
+					}
+				case *ast.MemberExpr:
+					if failingMethods[fn.Member] {
+						return true
+					}
+				}
+			case *ast.PipeExpr:
+				if id, ok := n.Right.(*ast.Ident); ok && failing[id.Name] {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	// contractedCall is the first call under e of a function with a contract,
+	// when nothing in e may fail with an error as well.
 	contractedCall := func(e ast.Node) (name string, found bool) {
+		if mayFail(e) {
+			return "", false
+		}
 		for node := range ast.Preorder(e) {
 			switch n := node.(type) {
 			case *ast.CallExpr:
@@ -113,4 +158,16 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 			}
 		}
 	}
+}
+
+// declaresFailure reports whether fn is declared to fail: its result type is
+// written `T | error` or `error`, meow `T | furball` or `furball`.
+func declaresFailure(fn *ast.FuncStmt) bool {
+	switch t := fn.ReturnType.(type) {
+	case *ast.ResultType:
+		return true
+	case *ast.BasicType:
+		return t.Name == "furball"
+	}
+	return false
 }
