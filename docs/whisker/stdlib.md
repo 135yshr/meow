@@ -45,6 +45,31 @@ print(try(fn() { fail("bad value:", 42) }))   // error: bad value: 42
 
 A typed function that ends in `fail` still needs a `return` on its other paths.
 
+With exactly one argument whose value is of a type the program defined (a
+variant of a sum type, a struct, or a new type), `fail(V)` raises an error that
+carries `V`, and `match` takes it apart with constructor patterns. The error
+prints as `V` does. With two or more arguments, or arguments that are only
+strings, numbers and the like, it is a message as above, and `match` sends it
+to the `_` arm.
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+print(parse("x") catch err {
+  match err { BadDigit(c) => len(c), _ => 0 }
+})                                    // 1
+print(try(fn() { parse("x") }))       // error: BadDigit("x")
+```
+
 #### `try(fn)`
 
 Call a function of no arguments. If it succeeds, answer with its result; if it

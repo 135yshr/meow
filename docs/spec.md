@@ -1415,14 +1415,16 @@ Errors in Meow use a panic/recover model:
 
 1. **Raising errors**: `hiss("message")` panics with the message `"Hiss! message"`. Error messages are suffixed with `", nya~"` when raised from runtime functions; `hiss` adds no suffix, so its message appears exactly as the program wrote it.
 
-2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string.
+   `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` as the program would write it, such as `BadDigit("x")`. Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
+
+2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string, and, for a structured error, the value it was raised with.
 
 3. **Catching errors**: Three mechanisms:
    - `gag(fn)` — calls `fn()` and catches panics, returning a `Furball` on error.
    - `expr ~> fallback` — evaluates `expr`; if it panics, uses `fallback` instead, as it stands (a function is not called).
    - `expr ~> err { ... }` — evaluates `expr`; if it panics, runs the block with the `Furball` bound to `err`, and the block's value is the result.
 
-4. **Checking errors**: `is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise.
+4. **Checking errors**: `is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise. It is `yarn` for a structured error too. A `peek` on an error, in a `~>` handler or on what `gag` returned, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `hiss(ParseFailed(3, 7))` for a kitty. An error with a message alone, and every error the runtime raises, matches no constructor, so a `peek` that names constructors needs a `_` arm.
 
 5. **Reporting errors**: A failure nothing catches ends the program, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
@@ -1430,7 +1432,7 @@ Errors in Meow use a panic/recover model:
    probe.nyan:12:3: Hiss! Cannot read "3 " as an Int, nya~
    ```
 
-   The prefix is on the report only. A `Furball` caught with `gag` or `~>` carries the message alone, so a program that prints or matches one sees what it always did.
+   The prefix is on the report only. A `Furball` caught with `gag` or `~>` carries the message alone, so a program that prints or matches one sees what it always did. A structured error reports the value it carries: an unhandled `hiss(BadDigit("x"))` is reported as `Hiss! BadDigit("x")`.
 
 ## Program Structure
 

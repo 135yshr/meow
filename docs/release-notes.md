@@ -4,6 +4,52 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## Structured errors: `fail` and `hiss` carry a value — #237
+
+`fail(V)` (meow: `hiss(V)`) with exactly one argument whose value is of a type
+the program defined, a variant of a sum type, a struct or a new type, raises an
+error that carries `V`. A handler takes it apart with `match` (meow: `peek`) and
+constructor patterns, kind by kind:
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+print(parse("x") catch err {
+  match err { BadDigit(c) => 1, Empty => 2, _ => 3 }   // 1
+})
+```
+
+```meow
+nya(parse("x") ~> err { peek(err) { BadDigit(c) => 1, Empty => 2, _ => 3 } })
+```
+
+- Any other call, two or more arguments or only strings and numbers, is the
+  message form it always was, and a message-only error falls to the `_` arm, as
+  does every error the runtime raises (`Division by zero` and the like).
+- An error that carries a value prints as that value: `error: BadDigit("x")` in
+  Whisker, `Hiss! BadDigit("x")` in meow. Unhandled, it ends the program with
+  exit status 1, after `file:line:column:` as before.
+- `is_error` and `is_furball` are true for it, `try` and `gag` are unchanged,
+  and what they return can be passed straight to `match`. `fail(err)` on a
+  caught structured error raises it again with its value.
+- In a `catch` or `~>` handler, `err` is now known to be an error, so its arms
+  may name constructors of different types, and a `match` on it that names
+  constructors needs a `_` arm. The same holds for a parameter of type `error`
+  (meow: `furball`).
+- Both backends, the compiled program and the playground's interpreter, give the
+  same results.
+
+---
+
 ## `catch` and the `~>` handler form; `recover` is retired — #238
 
 Whisker has a `catch` operator, and meow's `~>` has a handler form, the same

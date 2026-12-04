@@ -206,6 +206,32 @@ result := try(fn() { divide(10, 0) })
 if is_error(result) { print("caught:", result) }
 ```
 
+`fail` takes a value of a type you defined as well as a message. An error that
+carries one is taken apart by kind with `match`; a message-only error, and any
+error the runtime raises, falls to `_`:
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+kind := parse("x") catch err {
+  match err {
+    BadDigit(c) => 1,
+    Empty => 2,
+    _ => 3
+  }
+}
+print(kind)   // 1
+```
+
 ### Lists and the Pipe
 
 ```whisker
