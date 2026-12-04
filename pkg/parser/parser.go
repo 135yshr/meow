@@ -134,7 +134,7 @@ func (p *Parser) parseVarStmt() *ast.VarStmt {
 	name := p.expect(token.IDENT)
 	var typeAnn ast.TypeExpr
 	if p.isTypeToken() {
-		typeAnn = p.parseTypeExpr()
+		typeAnn = p.parseValueTypeExpr()
 	}
 	p.expect(token.ASSIGN)
 	value := p.parseExpr(0)
@@ -240,7 +240,7 @@ func (p *Parser) parseParam() ast.Param {
 	name := p.expect(token.IDENT)
 	var typeAnn ast.TypeExpr
 	if p.isTypeToken() {
-		typeAnn = p.parseTypeExpr()
+		typeAnn = p.parseValueTypeExpr()
 	}
 	return ast.Param{Name: name.Literal, TypeAnn: typeAnn, Pos: name.Pos}
 }
@@ -271,6 +271,19 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %s (%q)", tokenName(tok.Type), tok.Literal))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
+}
+
+// parseValueTypeExpr reads the type of a binding, a parameter or a field. A |
+// after it is for a function's result type, so it is said where it belongs and
+// the error type after it is read past.
+func (p *Parser) parseValueTypeExpr() ast.TypeExpr {
+	t := p.parseTypeExpr()
+	if p.cur.Type == token.BAR {
+		bar := p.advance()
+		p.errs = append(p.errs, newError(bar.Pos, "| furball belongs to the result type of a function, as in meow f() int | furball; a variable, parameter or field has a type of one kind"))
+		p.parseTypeExpr()
+	}
+	return t
 }
 
 // parseResultTypeExpr reads a result type: a type, and when a | follows, the
@@ -512,7 +525,7 @@ func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		fieldName := p.expect(token.IDENT)
 		p.expect(token.COLON)
-		typeAnn := p.parseTypeExpr()
+		typeAnn := p.parseValueTypeExpr()
 		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
@@ -548,7 +561,7 @@ func (p *Parser) parseKittyVariants() []ast.KittyVariant {
 				var typeAnn ast.TypeExpr
 				if p.cur.Type == token.COLON {
 					p.advance()
-					typeAnn = p.parseTypeExpr()
+					typeAnn = p.parseValueTypeExpr()
 				}
 				v.Fields = append(v.Fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
 				p.skipNewlines()

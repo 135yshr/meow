@@ -279,7 +279,7 @@ func (p *Parser) parseStmt() ast.Stmt {
 			return p.finishBinding(nameTok, nil)
 		case startsType(p.peek().Type):
 			nameTok := p.advance()
-			typeAnn := p.parseType()
+			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
 				p.errorf(nameTok.Pos, "%s %s = ... is not a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn), nameTok.Literal, typeString(typeAnn))
 				p.advance()
@@ -335,7 +335,7 @@ func (p *Parser) parseLetStmt() ast.Stmt {
 	nameTok := p.advance()
 	var typeAnn ast.TypeExpr
 	if p.cur.Type != token.ASSIGN {
-		typeAnn = p.parseType()
+		typeAnn = p.parseValueType()
 	}
 	if typeAnn != nil && typeString(typeAnn) != "" {
 		p.errorf(tok.Pos, "let no longer begins a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn))
@@ -493,7 +493,7 @@ func (p *Parser) parseParamList() []ast.Param {
 		nameTok := p.expect(token.IDENT)
 		var typeAnn ast.TypeExpr
 		if !p.curIs(token.COMMA, token.RPAREN) {
-			typeAnn = p.parseType()
+			typeAnn = p.parseValueType()
 		}
 		params = append(params, ast.Param{Name: nameTok.Literal, TypeAnn: typeAnn, Pos: nameTok.Pos})
 		p.bind(nameTok.Literal)
@@ -512,6 +512,19 @@ func (p *Parser) parseParamList() []ast.Param {
 		}
 	}
 	return params
+}
+
+// parseValueType reads the type of a binding, a parameter or a field. A |
+// after it is for a function's result type, so it is said where it belongs and
+// the error type after it is read past.
+func (p *Parser) parseValueType() ast.TypeExpr {
+	t := p.parseType()
+	if p.cur.Type == token.BAR {
+		bar := p.advance()
+		p.errorf(bar.Pos, "| error belongs to the result type of a function, as in fn f() int | error; a variable, parameter or field has a type of one kind")
+		p.parseType()
+	}
+	return t
 }
 
 // parseResultType reads a declaration's result type, when one is written
@@ -752,7 +765,7 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	var fields []ast.KittyField
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
 		fieldName := p.expect(token.IDENT)
-		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: p.parseType()})
+		fields = append(fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: p.parseValueType()})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
 			p.advance()
@@ -780,7 +793,7 @@ func (p *Parser) parseVariants() []ast.KittyVariant {
 				fieldName := p.expect(token.IDENT)
 				var typeAnn ast.TypeExpr
 				if !p.curIs(token.COMMA, token.RPAREN, token.NEWLINE) {
-					typeAnn = p.parseType()
+					typeAnn = p.parseValueType()
 				}
 				v.Fields = append(v.Fields, ast.KittyField{Name: fieldName.Literal, TypeAnn: typeAnn})
 				p.skipNewlines()
