@@ -510,7 +510,31 @@ In test mode (`GenerateTest`), the codegen:
 1. Auto-imports the testing package
 2. Collects `test_` prefixed functions and wraps them with `meow_testing.Run()`
 3. Collects `catwalk_` prefixed functions and wraps them with `meow_testing.Catwalk()`
-4. Appends `meow_testing.Report()` at the end of `main()`
+4. Collects `prop_` prefixed functions and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
+5. Wraps each `trill` function that has a `vow` in the source file under test with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`)
+6. Appends `meow_testing.Report()` at the end of `main()`
+
+## Contracts, Properties and Proofs
+
+A function may carry `beg` and `vow` clauses between its signature and its body (`requires` and `ensures` in Whisker). The clauses are kept in `FuncStmt.Requires` and `FuncStmt.Ensures`, and `prey` (`result`) is an `ast.ResultExpr`. Four stages read them.
+
+### Checking (`pkg/checker/`)
+
+`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it. A clause obeys the rules of a pure function: it may call `trill` functions and pure builtins, and not a variable, whose function nobody has checked.
+
+### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
+
+`genContractedFunc` moves the body into `__meow_body_<name>`, and the function itself checks every `beg` on the way in, calls the body, binds the result to `__result`, and checks every `vow` on the way out. A violation is `meowrt.RequiresViolated` or `meowrt.EnsuresViolated`, a Furball that names the clause and, for a `vow`, the result. A function with a contract is not turned into a loop by the self tail call rewrite, because its `vow` has to see each result. The interpreter does the same in `checkRequires` and `checkEnsures`, so the playground agrees.
+
+### Property tests (`pkg/codegen/prop.go`, `runtime/testing/`)
+
+A `prop_` function is collected in test mode and run by `testing.Prop` on generated inputs: `gen.go` produces the edge values of a type first and random values after them, and `shrink.go` shrinks a failing input one argument at a time in at most 1,000 steps. `compiler.propEnv` hands the seed and the count of `-seed` and `-prop-count` to the test binary as `MEOW_PROP_SEED` and `MEOW_PROP_COUNT`; a failure always prints the seed, so a run can be replayed. A `seed(...)` example is worked out before the body, so the codegen refuses one that names a parameter or a name the body binds at its top level.
+
+### Proofs (`pkg/verify/`, `pkg/leanexport/`)
+
+`verify.Translate` turns a `trill` function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another `trill` function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
+
+`leanexport.Export` writes the same functions as Lean 4: a `def` for each, ordered after what it calls (functions that call each other go in a `mutual` block), and a theorem `f_ensures_N` for each `vow`, with the `beg` clauses as hypotheses and `sorry` for the proof. Where Lean and Meow differ (division by zero is `0` in Lean) the file says so at the top. Both packages read the checked AST and never run the program.
 
 ## Compiler Orchestration (`compiler/`)
 

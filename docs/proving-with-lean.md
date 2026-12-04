@@ -7,7 +7,8 @@ and prove it there.
 
 This guide takes one function from a Meow file to a finished proof. Whisker is
 the same with `whisker` for `meow`, `pure fn` for `trill meow`, and `requires` /
-`ensures` / `result` for `beg` / `vow` / `prey`.
+`ensures` / `result` for `beg` / `vow` / `prey`; the Lean file it writes says
+`Whisker` where this one says `Meow`, in its first comment and its namespace.
 
 ## 1. Export
 

@@ -12,7 +12,7 @@ import (
 
 // paired names the documents that exist twice: once here, and once under
 // website/content/doc for Hugo to serve.
-var paired = []string{"spec", "reference", "stdlib", "internals"}
+var paired = []string{"spec", "reference", "stdlib", "internals", "proving-with-lean"}
 
 // TestTheWebsiteSaysWhatTheDocumentsSay checks each pair line by line.
 //

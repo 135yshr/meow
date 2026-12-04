@@ -82,12 +82,14 @@ flowchart LR
             formatter["formatter/ — Code formatter<br/>formatter.go"]
             linter["linter/ — Code linter<br/>linter.go"]
             mutation["mutation/ — Mutation testing<br/>mutation.go"]
+            verify["verify/ — Contracts to SMT-LIB, proved by z3 (meow verify)<br/>verify.go, z3.go"]
+            leanexport["leanexport/ — Pure functions and contracts to Lean 4 (meow export lean)<br/>leanexport.go"]
         end
         subgraph runtime["runtime/"]
             meowrt["meowrt/ — Core runtime: Value, operators, builtins<br/>value.go, operators.go, builtins.go, list.go"]
             file["file/ — File I/O (snoop, stalk)<br/>file.go"]
             http["http/ — HTTP client (pounce, toss, knead, swat, prowl)<br/>http.go"]
-            testing["testing/ — Test framework (judge, expect, refuse, run)<br/>testing.go"]
+            testing["testing/ — Test framework (judge, expect, refuse, run), property tests<br/>testing.go, prop.go, gen.go, shrink.go"]
             coverage["coverage/ — Statement coverage tracking<br/>coverage.go"]
         end
         examples["examples/ — Sample .nyan programs"]

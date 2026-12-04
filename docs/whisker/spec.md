@@ -718,7 +718,9 @@ runs it on generated inputs and reports the first that makes it fail.
 - A failing input is shrunk, each argument on its own, in at most 1,000
   attempts. The report shows the shrunk input, the original and the seed.
 - `seed(values...)` as a statement of the body adds an example that runs first
-  and is not counted.
+  and is not counted. It is worked out before the generated inputs and before
+  the body, so its values may not use a parameter or a name the body binds at
+  its top level; a top-level name of the file may be used.
 
 ## Correspondence with Meow
 

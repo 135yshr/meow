@@ -81,6 +81,9 @@ Hello, Nyantyu!
 - **Pattern matching** — `peek` expression with ranges and wildcards
 - **Pipe operator** — Chain operations with `|=|`
 - **Cat error messages** — `Hiss! "x" is not defined, nya~`
+- **Contracts** — `beg` (precondition) and `vow` (postcondition) between a signature and its body, checked on every call
+- **Property tests** — a `prop_` function runs on generated inputs and shrinks a failure to a small one
+- **Proofs** — `meow verify` proves a contract with z3; `meow export lean` writes pure functions and their contracts as Lean 4
 - **Modern Go internals** — Built with `iter.Seq`, `iter.Pull`, generics, `go:embed`
 
 ## Installation
@@ -131,7 +134,8 @@ for i in 1..3 {
 ```
 
 Whisker files use the `.wsk` extension and the `whisker` command, which has the
-same subcommands as `meow` (`run`, `build`, `transpile`, `test`, `fmt`, `lint`).
+same subcommands as `meow` (`run`, `build`, `transpile`, `test`, `fmt`, `lint`,
+`verify`, `export lean`).
 Both binaries are released together under one version.
 
 ### Install
@@ -310,6 +314,9 @@ nyan result = peek(score) {
 | `picky` | Filter list | `picky(nums, paw(x) { x > 0 })` |
 | `curl` | Reduce list | `curl(nums, 0, paw(a, x) { a + x })` |
 | `peek` | Pattern match | `peek(v) { 0 => "zero", _ => "other" }` |
+| `beg` | Precondition of a function | `beg x > 0` |
+| `vow` | Postcondition of a function | `vow prey >= 0` |
+| `prey` | The returned value, inside a `vow` | `vow prey >= lo` |
 | `hiss` | Raise error | `hiss("something went wrong")` |
 | `gag` | Catch errors | `gag(paw() { risky() })` |
 | `is_furball` | Check if error | `is_furball(result)` |
@@ -360,10 +367,14 @@ Usage:
   meow <command> [arguments]
 
 Commands:
-  run <file.nyan>              Run a .nyan file
+  run <file.nyan> [args...]    Run a .nyan file, passing args to the program
   build <file.nyan> [-o name]  Build a binary
   transpile <file.nyan>        Show generated Go code
   test [files...]              Run _test.nyan files
+  fmt [-w] <files...>          Format .nyan source files
+  lint [files/patterns...]     Run static analysis
+  verify [files...]            Prove contracts of pure functions with z3
+  export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
 
@@ -402,6 +413,8 @@ Check the [`examples/`](examples/) directory:
 | [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `gag`, `is_furball`, `~>` demo |
 | [`trick_example.nyan`](examples/trick_example.nyan) | `pose`, `groom`, `self` demo |
 | [`pure_function.nyan`](examples/pure_function.nyan) | `trill` pure functions with compile-time purity checks |
+| [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
+| [`prop_example_test.nyan`](examples/prop_example_test.nyan) | `prop_` property tests with `seed` examples |
 | [`file_io.nyan`](examples/file_io.nyan) | File I/O with `nab "file"` |
 | [`http_example.nyan`](examples/http_example.nyan) | HTTP client with `nab "http"` |
 | [`go_import.nyan`](examples/go_import.nyan) | Calling Go packages directly with `nab go` |
@@ -421,7 +434,9 @@ meow/
 │   ├── ast/                 # AST node definitions + tree walker
 │   ├── parser/              # Pratt parser (iter.Pull)
 │   ├── checker/             # Type checker (gradual typing)
-│   └── codegen/             # AST → Go source generation
+│   ├── codegen/             # AST → Go source generation
+│   ├── verify/              # Contracts → SMT-LIB, proved by z3 (meow verify)
+│   └── leanexport/          # Pure functions and contracts → Lean 4 (meow export lean)
 ├── runtime/
 │   ├── meowrt/              # Core: Value, operators, builtins
 │   ├── file/                # File I/O (nab "file")
