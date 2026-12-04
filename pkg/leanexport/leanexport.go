@@ -309,6 +309,8 @@ type fnTranslator struct {
 	result string
 	// joins counts the functions made for what follows an `if`.
 	joins int
+	// locals are the names the function binds anywhere in its body.
+	locals map[string]bool
 }
 
 type unsupported struct{ reason string }
@@ -324,7 +326,8 @@ func (e *exporter) translate(fn *ast.FuncStmt) (b *body, why string) {
 	if !ok {
 		return nil, "its type is unknown"
 	}
-	t := &fnTranslator{e: e, fn: fn, vars: map[string]string{}, b: &body{calls: map[string]bool{}}}
+	t := &fnTranslator{e: e, fn: fn, vars: map[string]string{}, b: &body{calls: map[string]bool{}}, locals: map[string]bool{}}
+	boundNames(fn.Body, t.locals)
 	for i, p := range fn.Params {
 		if p.TypeAnn == nil {
 			return nil, fmt.Sprintf("parameter %s has no type", p.Name)
@@ -413,7 +416,18 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 				return "", err
 			}
 			if !ast.ContainsReturn(s.Body) && !ast.ContainsReturn(s.ElseBody) {
-				// Nothing in it can change what is returned, and it has no effect.
+				// Nothing in it can change what is returned, and it has no
+				// effect; but what it does still has to be something Lean can
+				// say, and a division in it still has to be warned of, so it is
+				// read and its text thrown away.
+				for _, br := range [][]ast.Stmt{s.Body, s.ElseBody} {
+					if len(br) == 0 {
+						continue
+					}
+					if _, err := t.block(br, "()"); err != nil {
+						return "", err
+					}
+				}
 				continue
 			}
 			thenFalls, elseFalls := !ast.AlwaysReturns(s.Body), !ast.AlwaysReturns(s.ElseBody)
@@ -463,10 +477,8 @@ func (t *fnTranslator) joinName() string {
 	for {
 		t.joins++
 		n := fmt.Sprintf("__k%d", t.joins)
-		if _, bound := t.vars[n]; !bound {
-			if _, fn := t.e.funcs[n]; !fn {
-				return n
-			}
+		if !t.nameTaken(n) {
+			return n
 		}
 	}
 }
@@ -633,6 +645,16 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 	if err != nil {
 		return "", "", err
 	}
+	if st == "" {
+		// Built from literals alone, the subject has no type Lean can see and
+		// would be a Nat, where `1 - 2` is 0; it is given the checker's type.
+		if ty, ok := t.e.info.ExprTypes[e.Subject]; ok {
+			if lt, why := leanType(ty); why == "" {
+				subj = fmt.Sprintf("(%s : %s)", subj, lt)
+				st = lt
+			}
+		}
+	}
 	simple := true
 	for _, a := range e.Arms {
 		switch p := a.Pattern.(type) {
@@ -755,8 +777,29 @@ func (t *fnTranslator) nameTaken(n string) bool {
 	if _, bound := t.vars[n]; bound {
 		return true
 	}
+	if t.locals[n] {
+		return true
+	}
 	_, fn := t.e.funcs[n]
 	return fn
+}
+
+// boundNames lists every name a run of statements binds, at any depth, so a
+// name made up outside a branch is not hidden by one bound inside it.
+func boundNames(stmts []ast.Stmt, into map[string]bool) {
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.VarStmt:
+			into[s.Name] = true
+		case *ast.IfStmt:
+			boundNames(s.Body, into)
+			boundNames(s.ElseBody, into)
+		case *ast.RangeStmt:
+			boundNames(s.Body, into)
+		case *ast.WhileStmt:
+			boundNames(s.Body, into)
+		}
+	}
 }
 
 // isLeanLiteral reports whether a pattern's value is a literal Lean can match.
