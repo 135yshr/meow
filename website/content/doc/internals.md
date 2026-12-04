@@ -515,7 +515,7 @@ In test mode (`GenerateTest`), the codegen:
 2. Collects `test_` prefixed functions and wraps them with `meow_testing.Run()`
 3. Collects `catwalk_` prefixed functions and wraps them with `meow_testing.Catwalk()`
 4. Collects `prop_` prefixed functions and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
-5. Wraps each `trill` function that has a `vow` in the source file under test with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`)
+5. Wraps each pure `trill` function that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`
 
 ## Contracts, Properties and Proofs
@@ -524,7 +524,7 @@ A function may carry `beg` and `vow` clauses between its signature and its body 
 
 ### Checking (`pkg/checker/`)
 
-`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it. A clause obeys the rules of a pure function: it may call `trill` functions and pure builtins, and not a variable, whose function nobody has checked.
+`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it: a function with a `vow` and a parameter of that name is refused, with a message that asks for the parameter to be renamed. A clause obeys the rules of a pure function: it may call `trill` functions and pure builtins, and not a variable, whose function nobody has checked.
 
 ### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
 

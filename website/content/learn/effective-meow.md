@@ -281,9 +281,9 @@ Every clause is checked each time the function runs, and a violation is a Furbal
 | You want | Run | What it does |
 |----------|-----|--------------|
 | A check on every call | `meow run` | A clause that does not hold is a Furball |
-| A check on many inputs | `meow test` | Tries each `trill` function's `vow` on generated inputs, with no property to write |
+| A check on many inputs | `meow test` | Tries the `vow` of each pure `trill` function in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
 | A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
-| A proof of anything else | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove there |
+| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped |
 
 A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
 
@@ -340,7 +340,7 @@ meow test_division_by_zero() {
 |-----|------|--------|
 | `test_` | You know the input and the answer: one example, one edge case. | `meow test` |
 | `prop_` | You know a rule that holds for every input (`a + b == b + a`, `len(reverse(xs)) == len(xs)`). The runner finds an input that breaks it and shrinks it to a small one. | `meow test` |
-| `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz` |
+| `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz <file>` (with no file it runs only the files named `fuzz_*.nyan`) |
 
 Start with `test_` for the cases you can name, add a `prop_` for each rule, and keep `fuzz_` for a function that parses something. A `prop_` run is fast and repeatable (`-seed`), so it belongs in every run of the tests.
 
@@ -350,7 +350,7 @@ meow prop_add_commutative(a int, b int) {
 }
 ```
 
-Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with `meow test -seed 42`.
+Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
 
 ### Fuzz testing
 

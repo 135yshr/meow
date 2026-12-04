@@ -57,8 +57,10 @@ only when there is nothing to write at all.
 ## 2. Replace each `sorry` with a proof
 
 A `sorry` is a promise to prove it later; Lean accepts the file with warnings
-until you do. Put the proof in the same file, or in a second file that imports
-this one. For a fixed-width integer the tool to reach for is `bv_decide` (it turns
+until you do. Put the proof in the same file. (A second file that imports this
+one can state the theorem again under a name of its own, after `open Meow`
+(`open Whisker` for a Whisker program), but the exported theorem keeps its
+`sorry`.) For a fixed-width integer the tool to reach for is `bv_decide` (it turns
 the statement into a bit-vector problem for a SAT solver) or `omega` for
 arithmetic over unbounded `Int`. `bv_decide` lives in `Std`, so add its import
 as the first line of the file (an import has to come before everything else,
