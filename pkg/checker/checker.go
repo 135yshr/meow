@@ -162,6 +162,11 @@ type Checker struct {
 	// being checked. A call there is handled, so it is not held to the rules
 	// for a failure that flows out of the function.
 	handledDepth int
+	// unhandled holds what each call that may fail declared it may fail with,
+	// for the calls met since the enclosing function or lambda began that are
+	// not under a catch. A typed binding outside a checked function reads it to
+	// see whether its value comes from one.
+	unhandled []types.Type
 	// calleeFail is what each call's callee declares it may fail with, for the
 	// calls to a function that may fail.
 	calleeFail map[*ast.CallExpr]types.Type
@@ -1129,16 +1134,17 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 }
 
 func (c *Checker) checkVarStmt(s *ast.VarStmt) {
+	before := len(c.unhandled)
 	valType := c.inferExpr(s.Value)
 	declType := c.resolveTypeExpr(s.TypeAnn)
 	// A binding with a type written says what its value is, so a call that may
-	// fail cannot stand there unhandled, even outside a function whose own
+	// fail cannot stand in it unhandled, even outside a function whose own
 	// signature is checked: there is nothing to say the failure flows out.
-	if call, ok := s.Value.(*ast.CallExpr); ok && s.TypeAnn != nil && c.failCtx == nil && c.handledDepth == 0 {
-		if fail, mayFail := c.calleeFail[call]; mayFail {
-			c.addError(s.Token.Pos, "%s is declared as %s but its value comes from a call that may fail (%s) and is not handled; write %s",
-				s.Name, declType, c.typeName(fail), c.catchForms())
-		}
+	// Whatever form the call takes in the value — alone, in arithmetic, piped
+	// into — it is the same call.
+	if s.TypeAnn != nil && c.failCtx == nil && c.handledDepth == 0 && len(c.unhandled) > before {
+		c.addError(s.Token.Pos, "%s is declared as %s but its value comes from a call that may fail (%s) and is not handled; write %s",
+			s.Name, declType, c.typeName(c.unhandled[before]), c.catchForms())
 	}
 
 	// Reject same-scope redeclaration (shadowing in inner scopes is allowed)
@@ -1615,10 +1621,11 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		}
 		return
 	}
+	rawType := c.inferExpr(s.Value)
 	if ctx := c.failCtx; ctx != nil && ctx.fails != nil {
 		// A function that may fail returns an error by failing with it, so an
 		// error is no value to hand back. What try gave is not known to be one.
-		valType := c.inferExpr(s.Value)
+		valType := rawType
 		switch types.Unwrap(valType).(type) {
 		case types.FurballType:
 			c.info.FailReturns[s] = true
@@ -1638,7 +1645,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 			return
 		}
 	}
-	valType := c.adaptConst(s.Value, c.inferExpr(s.Value), c.currentReturnType)
+	valType := c.adaptConst(s.Value, rawType, c.currentReturnType)
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
 			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.poseNote(c.currentReturnType, valType))
@@ -1846,6 +1853,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.checkBuiltinArity(right, 1)
 		}
 		rightType := c.inferExpr(e.Right)
+		if name, ok := e.Right.(*ast.Ident); ok {
+			c.checkPipedName(e, name, rightType)
+		}
 		if ft, ok := rightType.(types.FuncType); ok {
 			return ft.Return
 		}
@@ -2061,7 +2071,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		if c.reachesBuiltin(ident.Name) {
 			c.noteBuiltin(ident)
 			if c.canon(ident.Name) == "hiss" {
-				c.checkFailCall(e)
+				c.checkFailCall(e.Token.Pos, args)
 			}
 			switch c.canon(ident.Name) {
 			case "to_int":
@@ -2686,13 +2696,17 @@ type failContext struct {
 // function that declares no result type is not checked: it may call fail and
 // anything that fails, as it always could.
 func (c *Checker) enterFailContext(name string, declared bool, ret, fail types.Type, bare bool) func() {
-	prev, prevDepth := c.failCtx, c.handledDepth
+	prev, prevDepth, prevUnhandled := c.failCtx, c.handledDepth, len(c.unhandled)
 	c.handledDepth = 0
 	c.failCtx = nil
 	if declared {
 		c.failCtx = &failContext{name: name, ret: ret, fails: fail, noValue: bare}
 	}
-	return func() { c.failCtx, c.handledDepth = prev, prevDepth }
+	return func() {
+		c.failCtx, c.handledDepth = prev, prevDepth
+		// What happens inside is not part of the expression around it.
+		c.unhandled = c.unhandled[:prevUnhandled]
+	}
 }
 
 // isBareError reports whether a declared result type is `error` alone.
@@ -2740,21 +2754,21 @@ func (c *Checker) checkFailKind(pos token.Position, ctx *failContext, what strin
 
 // checkFailCall checks a call of fail (meow: hiss) against what the function
 // being checked declares.
-func (c *Checker) checkFailCall(e *ast.CallExpr) {
+func (c *Checker) checkFailCall(pos token.Position, args []ast.Expr) {
 	ctx := c.failCtx
 	if ctx == nil || c.handledDepth > 0 {
 		return
 	}
 	if ctx.fails == nil {
-		c.addError(e.Token.Pos, "Function %s declares return type %s but calls %s, so it may fail; declare it may fail by writing %s",
+		c.addError(pos, "Function %s declares return type %s but calls %s, so it may fail; declare it may fail by writing %s",
 			ctx.name, c.typeName(ctx.ret), c.term("hiss"), c.mayFail(ctx))
 		return
 	}
-	if len(e.Args) != 1 {
-		c.checkFailKind(e.Token.Pos, ctx, c.term("hiss")+" with "+fmt.Sprint(len(e.Args))+" arguments", types.StringType{})
+	if len(args) != 1 {
+		c.checkFailKind(pos, ctx, c.term("hiss")+" with "+fmt.Sprint(len(args))+" arguments", types.StringType{})
 		return
 	}
-	c.checkFailKind(e.Token.Pos, ctx, "the value given to "+c.term("hiss"), c.info.ExprTypes[e.Args[0]])
+	c.checkFailKind(pos, ctx, "the value given to "+c.term("hiss"), c.info.ExprTypes[args[0]])
 }
 
 // noteFailingCall records a call whose callee declares it may fail, and checks
@@ -2766,6 +2780,30 @@ func (c *Checker) noteFailingCall(e *ast.CallExpr, ft types.FuncType, callee str
 		return
 	}
 	c.calleeFail[e] = ft.Fail
+	c.checkFailing(e.Token.Pos, ft.Fail, callee)
+}
+
+// checkPipedName checks a bare name on the right of a pipe, which is a call of
+// it with the one value piped in: a function that may fail there is a failing
+// call, and fail there is a call of fail.
+func (c *Checker) checkPipedName(e *ast.PipeExpr, name *ast.Ident, t types.Type) {
+	if c.reachesBuiltin(name.Name) {
+		if c.canon(name.Name) == "hiss" {
+			c.checkFailCall(e.Token.Pos, []ast.Expr{e.Left})
+		}
+		return
+	}
+	if ft, ok := types.Unwrap(t).(types.FuncType); ok && ft.Fail != nil && len(ft.Params) <= 1 {
+		c.checkFailing(e.Token.Pos, ft.Fail, name.Name)
+	}
+}
+
+// checkFailing checks a call that may fail with fail, written at pos and not
+// handled by a catch, against what the function being checked declares.
+func (c *Checker) checkFailing(pos token.Position, fail types.Type, callee string) {
+	if c.handledDepth == 0 {
+		c.unhandled = append(c.unhandled, fail)
+	}
 	ctx := c.failCtx
 	if ctx == nil || c.handledDepth > 0 {
 		return
@@ -2774,15 +2812,15 @@ func (c *Checker) noteFailingCall(e *ast.CallExpr, ft types.FuncType, callee str
 		callee = "a function"
 	}
 	if ctx.fails == nil {
-		c.addError(e.Token.Pos, "Function %s declares return type %s but calls %s, which may fail, without handling it; declare it may fail by writing %s, or handle the failure with %s",
+		c.addError(pos, "Function %s declares return type %s but calls %s, which may fail, without handling it; declare it may fail by writing %s, or handle the failure with %s",
 			ctx.name, c.typeName(ctx.ret), callee, c.mayFail(ctx), c.catchHandlerForm())
 		return
 	}
 	if _, anyKind := ctx.fails.(types.FurballType); anyKind {
 		return
 	}
-	if !ctx.fails.Equals(ft.Fail) {
-		c.addError(e.Token.Pos, "Function %s fails with %s only, but calls %s, which may fail with %s; convert it with %s and fail with a %s",
-			ctx.name, c.typeName(ctx.fails), callee, c.typeName(ft.Fail), c.catchHandlerForm(), c.typeName(ctx.fails))
+	if !ctx.fails.Equals(fail) {
+		c.addError(pos, "Function %s fails with %s only, but calls %s, which may fail with %s; convert it with %s and fail with a %s",
+			ctx.name, c.typeName(ctx.fails), callee, c.typeName(fail), c.catchHandlerForm(), c.typeName(ctx.fails))
 	}
 }
