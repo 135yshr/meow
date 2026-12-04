@@ -150,7 +150,7 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	p.expect(token.RPAREN)
 	var returnType ast.TypeExpr
 	if p.isTypeToken() {
-		returnType = p.parseTypeExpr()
+		returnType = p.parseResultTypeExpr()
 	}
 	requires, ensures := p.parseContracts()
 	body := p.parseBlock()
@@ -273,6 +273,24 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	}
 }
 
+// parseResultTypeExpr reads a result type: a type, and when a | follows, the
+// one error type that may take its place, as in `int | furball`. A second | is
+// refused here, since the right of the bar holds exactly one.
+func (p *Parser) parseResultTypeExpr() ast.TypeExpr {
+	value := p.parseTypeExpr()
+	if p.cur.Type != token.BAR {
+		return value
+	}
+	bar := p.advance()
+	errType := p.parseTypeExpr()
+	for p.cur.Type == token.BAR {
+		extra := p.advance()
+		p.errs = append(p.errs, newError(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a kitty with a variant for each and write | on that"))
+		p.parseTypeExpr()
+	}
+	return &ast.ResultType{Token: bar, Value: value, Err: errType}
+}
+
 // parseFuncTypeExpr reads a function type: paw, the parameter types in
 // parentheses, and the return type when one follows.
 //
@@ -293,7 +311,7 @@ func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
 	p.expect(token.RPAREN)
 	var ret ast.TypeExpr
 	if p.isReturnTypeToken() {
-		ret = p.parseTypeExpr()
+		ret = p.parseResultTypeExpr()
 	}
 	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
 }
@@ -323,7 +341,7 @@ func (p *Parser) isTypeToken() bool {
 		// indicates it's a type annotation (= for assignment, , for param list,
 		// ) for closing params, { for function body).
 		switch p.peek.Type {
-		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE:
+		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE, token.BAR:
 			return true
 		}
 	}
@@ -586,7 +604,7 @@ func (p *Parser) parseTrickStmt() *ast.TrickStmt {
 		p.expect(token.RPAREN)
 		var returnType ast.TypeExpr
 		if p.isTypeToken() {
-			returnType = p.parseTypeExpr()
+			returnType = p.parseResultTypeExpr()
 		}
 		methods = append(methods, ast.TrickMethod{
 			Name:       methodName.Literal,

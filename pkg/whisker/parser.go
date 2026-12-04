@@ -353,6 +353,8 @@ func typeString(t ast.TypeExpr) string {
 		return t.Name
 	case *ast.NamedType:
 		return t.Name
+	case *ast.ResultType:
+		return typeString(t.Value) + " | " + typeString(t.Err)
 	case *ast.FuncTypeExpr:
 		params := make([]string, len(t.Params))
 		for i, param := range t.Params {
@@ -518,7 +520,25 @@ func (p *Parser) parseResultType() ast.TypeExpr {
 	if p.curIs(token.LBRACE, token.NEWLINE, token.COMMENT, token.EOF) || p.isContractWord() {
 		return nil
 	}
-	return p.parseType()
+	return p.parseResultUnion()
+}
+
+// parseResultUnion reads a result type: a type, and when a | follows, the one
+// error type that may take its place, as in `int | error`. A second | is
+// refused here, since the right of the bar holds exactly one.
+func (p *Parser) parseResultUnion() ast.TypeExpr {
+	value := p.parseType()
+	if p.cur.Type != token.BAR {
+		return value
+	}
+	bar := p.advance()
+	errType := p.parseType()
+	for p.cur.Type == token.BAR {
+		extra := p.advance()
+		p.errorf(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a type with a variant for each and write | on that")
+		p.parseType()
+	}
+	return &ast.ResultType{Token: bar, Value: value, Err: errType}
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
@@ -797,7 +817,7 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 		p.popScope()
 		var ret ast.TypeExpr
 		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
-			ret = p.parseType()
+			ret = p.parseResultUnion()
 		}
 		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret})
 		p.skipNewlines()
@@ -865,7 +885,7 @@ func (p *Parser) parseFuncType() ast.TypeExpr {
 	p.expect(token.RPAREN)
 	var ret ast.TypeExpr
 	if startsType(p.cur.Type) {
-		ret = p.parseType()
+		ret = p.parseResultUnion()
 	}
 	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
 }
