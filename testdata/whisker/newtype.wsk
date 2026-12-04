@@ -5,8 +5,8 @@
 type UserId int
 type Email string
 
-let id = UserId(42)
-let email = Email("nyantyu@meow.cat")
+id := UserId(42)
+email := Email("nyantyu@meow.cat")
 
 print(id)
 print(email)
@@ -18,8 +18,8 @@ print("User " + string(id.value) + ": " + email.value)
 type Temperature int
 type Humidity int
 
-let temp = Temperature(72)
-let humid = Humidity(72)
+temp := Temperature(72)
+humid := Humidity(72)
 if temp != humid {
   print("Temperature and Humidity are distinct types!")
 }

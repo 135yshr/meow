@@ -15,6 +15,7 @@ func TestSyntaxErrorsNameTokensAsMeowAlwaysHas(t *testing.T) {
 		"trill nyan x = 1\n": "expected meow after trill but got NYAN",
 		"nyan meow = 1\n":    "expected IDENT but got MEOW",
 		"nyan x = bring\n":   `unexpected token BRING ("bring")`,
+		"nyan x := 1\n":      `expected ASSIGN but got COLON_ASSIGN (":=")`,
 	} {
 		_, errs := parser.New(lexer.New(src, "t.nyan").Tokens()).Parse()
 		var msgs []string

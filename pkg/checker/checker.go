@@ -1055,9 +1055,15 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 			// immutable: it declares a new variable that shadows the outer one
 			// for the rest of the block, leaving the outer value untouched.
 			// Reporting it beats silently doing nothing useful.
-			c.addError(s.Token.Pos,
-				"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s %s to declare a new one",
-				s.Name, c.term("nyan"), s.Name)
+			if c.dialect != nil && c.dialect.ShortBinding {
+				c.addError(s.Token.Pos,
+					"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s := ... to declare a new one",
+					s.Name, s.Name)
+			} else {
+				c.addError(s.Token.Pos,
+					"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s %s to declare a new one",
+					s.Name, c.term("nyan"), s.Name)
+			}
 		}
 	}
 

@@ -55,7 +55,7 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
 
-`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `let requires = 1` is still a binding there.)
+`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `requires := 1` is still a binding there.)
 
 ### Type Keywords
 

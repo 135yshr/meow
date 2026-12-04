@@ -16,7 +16,9 @@ var Whisker = newDialect(&Dialect{
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
-	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
+	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
+	ShortBinding: true,
+	Prefixes:     Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
 	// catwalk_ was meow's word for the output-comparing test; Whisker took
 	// example_ instead and keeps no migration period.
 	RetiredPrefixes: map[string]string{"catwalk_": "example_"},
@@ -92,6 +94,7 @@ var Whisker = newDialect(&Dialect{
 		token.NEWLINE:  "end of line",
 		token.EOF:      "end of file",
 		token.ASSIGN:   "=",
+		token.DEFINE:   ":=",
 		token.LPAREN:   "(",
 		token.RPAREN:   ")",
 		token.LBRACE:   "{",

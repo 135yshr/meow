@@ -10,7 +10,7 @@ These eleven words cannot be used as names.
 
 | Word | Meaning | Example |
 |------|---------|---------|
-| `let` | Bind a name | `let x = 42` |
+| `let` | Reserved, but binds nothing: write `x := 42` | `x := 42` |
 | `fn` | Function, method or lambda | `fn add(a int, b int) int { a + b }` |
 | `return` | Return a value | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
@@ -49,19 +49,19 @@ Bound before the program starts, and bindable again.
 
 | Type | Meaning | Example |
 |------|---------|---------|
-| `int` | 64-bit signed integer, the default | `let x int = 42` |
-| `int8` `int16` `int32` `int64` | Signed integers | `let t int8 = -5` |
-| `uint` `uint8` `uint16` `uint32` `uint64` | Unsigned integers (`uint` is 64-bit) | `let b uint8 = 255` |
-| `byte` | Same type as `uint8` | `let c byte = 65` |
-| `rune` | Same type as `int32` | `let r rune = 97` |
-| `float`, `float64` | 64-bit floating point | `let pi float = 3.14` |
-| `float32` | 32-bit floating point | `let f float32 = 1.5` |
-| `string` | UTF-8 string | `let name string = "Hoge"` |
-| `bool` | Boolean | `let ok bool = true` |
+| `int` | 64-bit signed integer, the default | `x int := 42` |
+| `int8` `int16` `int32` `int64` | Signed integers | `t int8 := -5` |
+| `uint` `uint8` `uint16` `uint32` `uint64` | Unsigned integers (`uint` is 64-bit) | `b uint8 := 255` |
+| `byte` | Same type as `uint8` | `c byte := 65` |
+| `rune` | Same type as `int32` | `r rune := 97` |
+| `float`, `float64` | 64-bit floating point | `pi float := 3.14` |
+| `float32` | 32-bit floating point | `f float32 := 1.5` |
+| `string` | UTF-8 string | `name string := "Hoge"` |
+| `bool` | Boolean | `ok bool := true` |
 | `error` | Error value | `fn(err error) { ... }` |
-| `list` | List of values | `let nums list = [1, 2, 3]` |
-| `dict` | Map from string keys to values | `let ages dict = {"hoge": 3}` |
-| `fn(T, ...) R` | Function | `let f fn(int) int = fn(x) { x * 2 }` |
+| `list` | List of values | `nums list := [1, 2, 3]` |
+| `dict` | Map from string keys to values | `ages dict := {"hoge": 3}` |
+| `fn(T, ...) R` | Function | `f fn(int) int := fn(x) { x * 2 }` |
 
 Annotations are optional on bindings and lambda parameters. A named function's
 parameters need a type, and so does its result when it returns a value.
@@ -71,11 +71,11 @@ whose body is one expression returns it without `return`.
 ### Integers
 
 ```whisker
-let x uint8 = 255
+x uint8 := 255
 print(x + 1)            // 0 — overflow wraps around
-let big = 300
+big := 300
 print(uint8(big))       // 44 — a conversion keeps the low bits
-let z uint = 0
+z uint := 0
 print(recover(1 / z, 0)) // 0 — division by zero can be caught
 ```
 
@@ -122,12 +122,12 @@ Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
 ### Bindings
 
 ```whisker
-let x = 42
-let name string = "Hoge"
-y = 3                   // without let: the same as let y = 3
+x := 42
+name string := "Hoge"
 ```
 
-A binding cannot be rebound.
+A binding cannot be rebound; `:=` in an inner scope makes a new one. `let` is
+reserved, but it no longer binds anything.
 
 ### Functions and Lambdas
 
@@ -137,16 +137,16 @@ fn greet(name string) string {
 }
 fn square(x int) int { x * x }            // one expression: return may be left out
 
-let double = fn(x) { x * 2 }
-let add = fn(a int, b int) { a + b }
-let add5 = add(5)                         // partial application
+double := fn(x) { x * 2 }
+add := fn(a int, b int) { a + b }
+add5 := add(5)                         // partial application
 print(add5(3), double(4))                 // 8 8
 ```
 
 ### Conditionals
 
 ```whisker
-let n = 9
+n := 9
 if n % 15 == 0 {
   print("FizzBuzz")
 } else if n % 3 == 0 {
@@ -164,7 +164,7 @@ for i in 1..5 { print(i) }               // 1 to 5
 for w in ["a", "b"] { print(w) }         // each element
 for i, w in ["a", "b"] { print(i, w) }   // index and element
 for k, v in {"a": 1} { print(k, v) }     // key and value
-let ready = true
+ready := true
 for ready { break }                      // while ready holds
 for { break }                            // until break
 ```
@@ -172,7 +172,7 @@ for { break }                            // until break
 ### Pattern Matching
 
 ```whisker
-let size = fn(n) {
+size := fn(n) {
   match n {
     0 => "zero",
     1..9 => "small",
@@ -197,18 +197,18 @@ fn divide(a int, b int) int {
   return a / b
 }
 
-let safe = recover(divide(10, 0), 0)                        // 0
-let handled = recover(divide(10, 0), fn(err error) { 42 })  // 42
-let piped = divide(10, 0) |> recover(-1)                    // -1
-let result = try(fn() { divide(10, 0) })
+safe := recover(divide(10, 0), 0)                        // 0
+handled := recover(divide(10, 0), fn(err error) { 42 })  // 42
+piped := divide(10, 0) |> recover(-1)                    // -1
+result := try(fn() { divide(10, 0) })
 if is_error(result) { print("caught:", result) }
 ```
 
 ### Lists and the Pipe
 
 ```whisker
-let nums = [1, 2, 3, 4]
-let total = nums
+nums := [1, 2, 3, 4]
+total := nums
   |> filter(fn(x) { x % 2 == 0 })
   |> map(fn(x) { x * x })
   |> reduce(0, fn(acc, x) { acc + x })
@@ -220,14 +220,14 @@ print(total)   // 20
 ```whisker
 type Nickname = string            // alias: the same type as string
 type UserId int                   // new type: distinct from int
-let id = UserId(42)
+id := UserId(42)
 print(id.value)                   // 42
 
 type Point struct {
   x int
   y int
 }
-let p = Point(3, 4)
+p := Point(3, 4)
 print(p.x)                        // 3
 
 type Shape struct {               // a sum type: one of the variants

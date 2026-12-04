@@ -78,7 +78,7 @@ func TestSizedTypes(t *testing.T) {
 func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
 	r := export(t, `pure fn classify(x int) int {
   if x < 0 { return -1 }
-  let y = x * 2
+  y := x * 2
   if y > 100 {
     return 2
   } else {
@@ -147,7 +147,7 @@ pure fn low(x int) int { x }
 
 func TestWhatCannotBeExportedSaysWhy(t *testing.T) {
 	r := export(t, `pure fn loop(n int) int {
-  for i in 0..n { let t = i }
+  for i in 0..n { t := i }
   return n
 }
 pure fn lst(xs list) int { 1 }

@@ -20,7 +20,7 @@ func skipped(r *leanexport.Result) map[string]string {
 func TestWhatFollowsAnIfIsOutsideTheBranchLocals(t *testing.T) {
 	r := export(t, `pure fn f(b bool, x int) int {
   if b {
-    let x = x + 1
+    x := x + 1
     if x > 100 { return 0 }
   }
   return x
@@ -36,7 +36,7 @@ func TestARunOfIfsIsWrittenOnce(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("pure fn f(x int) int {\n")
 	for i := range 30 {
-		fmt.Fprintf(&b, "  if x == %d {\n    let y = x\n    if y > 5 { return y }\n  }\n", i)
+		fmt.Fprintf(&b, "  if x == %d {\n    y := x\n    if y > 5 { return y }\n  }\n", i)
 	}
 	b.WriteString("  return x\n}\n")
 	r := export(t, b.String(), leanexport.Options{})
@@ -76,7 +76,7 @@ pure fn f_ensures_1(x int) int { x }
 }
 
 func TestALetTakesTheCheckersType(t *testing.T) {
-	r := export(t, "pure fn f(x int) bool {\n  let y = 1 - 2\n  return y == 0\n}\n", leanexport.Options{})
+	r := export(t, "pure fn f(x int) bool {\n  y := 1 - 2\n  return y == 0\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "let y : Int64 := 1 - 2") {
 		t.Errorf("a let without a type is a Nat in Lean:\n%s", r.Source)
 	}

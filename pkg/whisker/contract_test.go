@@ -154,7 +154,7 @@ func TestContractsOnMethods(t *testing.T) {
 }
 
 func TestRequiresAndEnsuresAreNamesInWhisker(t *testing.T) {
-	prog, errs := parse(dialect.Whisker, "let requires = 1\nlet ensures = 2\nprint(requires + ensures)\n")
+	prog, errs := parse(dialect.Whisker, "requires := 1\nensures := 2\nprint(requires + ensures)\n")
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -197,7 +197,7 @@ func TestContractOnALambdaIsRefused(t *testing.T) {
 		d   *dialect.Dialect
 		src string
 	}{
-		"whisker": {dialect.Whisker, "let f = fn(x int) requires x > 0 { x }\n"},
+		"whisker": {dialect.Whisker, "f := fn(x int) requires x > 0 { x }\n"},
 		"meow":    {dialect.Meow, "nyan f = paw(x int) beg x > 0 { x }\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

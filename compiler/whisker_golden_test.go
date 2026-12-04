@@ -65,13 +65,13 @@ func TestWhiskerGoldenFiles(t *testing.T) {
 
 func TestSizedIntegerCompileErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"let b uint8 = 300\n":                             "300 overflows uint8",
-		"let a int = 1\nlet b uint = 2\nprint(a + b)\n":   "mismatched types int and uint",
-		"let a int8 = 1\nlet b int16 = 2\nprint(a < b)\n": "mismatched types int8 and int16",
-		"let x = 18446744073709551615\n":                  "18446744073709551615 overflows int",
-		"print(uint8(300))\n":                             "300 overflows uint8",
-		"let u uint = -1\n":                               "-1 overflows uint",
-		"fn f(a uint8) uint8 { return a }\nf(256)\n":      "256 overflows uint8",
+		"b uint8 := 300\n":                           "300 overflows uint8",
+		"a int := 1\nb uint := 2\nprint(a + b)\n":    "mismatched types int and uint",
+		"a int8 := 1\nb int16 := 2\nprint(a < b)\n":  "mismatched types int8 and int16",
+		"x := 18446744073709551615\n":                "18446744073709551615 overflows int",
+		"print(uint8(300))\n":                        "300 overflows uint8",
+		"u uint := -1\n":                             "-1 overflows uint",
+		"fn f(a uint8) uint8 { return a }\nf(256)\n": "256 overflows uint8",
 	} {
 		err := compileWhisker(src)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -98,8 +98,8 @@ func TestMeowHasNoSizedIntegers(t *testing.T) {
 // program names uint8 to being that, not the predeclared numeric type.
 func TestADeclaredTypeTakesANumericTypesName(t *testing.T) {
 	for _, src := range []string{
-		"type uint8 struct { v int }\nlet x = uint8(1)\nprint(x.v)\n",
-		"type uint8 string\nlet x = uint8(\"a\")\nprint(x.value)\n",
+		"type uint8 struct { v int }\nx := uint8(1)\nprint(x.v)\n",
+		"type uint8 string\nx := uint8(\"a\")\nprint(x.value)\n",
 	} {
 		if err := compileWhisker(src); err != nil {
 			t.Errorf("%q: %v", src, err)

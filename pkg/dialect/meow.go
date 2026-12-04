@@ -83,6 +83,7 @@ var Meow = newDialect(&Dialect{
 		token.REQUIRES:   "BEG",
 		token.ENSURES:    "VOW",
 		token.RESULT:     "PREY",
+		token.DEFINE:     "COLON_ASSIGN", // := is Whisker's binding; meow reads it as a stray
 		token.TYPE_ERROR: "TYPE_FURBALL",
 		token.TYPE_LIST:  "TYPE_LITTER",
 		token.TYPE_MAP:   "TYPE_BASKET",

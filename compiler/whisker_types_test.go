@@ -20,14 +20,14 @@ func compileWhisker(source string) error {
 }
 
 func TestANewTypeIsNotTheTypeItWraps(t *testing.T) {
-	err := compileWhisker("type Age int\nfn years(n int) int { return n }\nlet a = Age(3)\nyears(a)\n")
+	err := compileWhisker("type Age int\nfn years(n int) int { return n }\na := Age(3)\nyears(a)\n")
 	if err == nil {
 		t.Fatal("passing an Age where an int is wanted compiled, want a type error")
 	}
 }
 
 func TestAnAliasIsTheTypeItNames(t *testing.T) {
-	if err := compileWhisker("type Age = int\nfn years(n int) int { return n }\nlet a Age = 3\nyears(a)\n"); err != nil {
+	if err := compileWhisker("type Age = int\nfn years(n int) int { return n }\na Age := 3\nyears(a)\n"); err != nil {
 		t.Fatalf("passing an alias of int as an int: %v", err)
 	}
 }
@@ -51,11 +51,11 @@ fn (x X) show() {
 }
 
 fn (x X) shadowed() {
-  let x = "inner"
+  x := "inner"
   print(x)
 }
 
-let x = X(7)
+x := X(7)
 x.show()
 X(8).show()
 x.shadowed()

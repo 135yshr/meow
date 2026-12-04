@@ -264,33 +264,103 @@ func (p *Parser) parseStmt() ast.Stmt {
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
 			return p.parsePureFuncStmt()
 		}
-		// `name = value` declares name, as `let name = value` does. The
-		// name is read as a name before anything else can read it as a
-		// predeclared constant: `true = 1` binds true.
-		if p.peek().Type == token.ASSIGN {
+		// `name := value` and `name T := value` bind a name. The name is read
+		// as a name before anything else can read it as a predeclared
+		// constant: `true := 1` binds true. Two names in a row cannot start
+		// an expression, so a second one (or fn) after the first is a type.
+		switch {
+		case p.peek().Type == token.DEFINE:
 			nameTok := p.advance()
-			p.advance() // =
-			value := p.parseExpr(precNone)
-			p.consumeTerminator()
-			p.bind(nameTok.Literal)
-			return &ast.VarStmt{Token: nameTok, Name: nameTok.Literal, Value: value, Implicit: true}
+			p.advance() // :=
+			return p.finishBinding(nameTok, nil)
+		case startsType(p.peek().Type):
+			nameTok := p.advance()
+			typeAnn := p.parseType()
+			if p.cur.Type == token.ASSIGN {
+				p.errorf(nameTok.Pos, "%s %s = ... is not a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn), nameTok.Literal, typeString(typeAnn))
+				p.advance()
+				return p.finishBinding(nameTok, typeAnn)
+			}
+			p.expect(token.DEFINE)
+			return p.finishBinding(nameTok, typeAnn)
+		case p.peek().Type == token.ASSIGN:
+			return p.parseAssign(p.advance())
 		}
 	}
 	return p.parseExprStmtOrAssign()
 }
 
+// finishBinding reads the value of a binding whose name, and type if it has
+// one, are read, and binds the name once the value is read: in `x := x + 1`
+// the x on the right is the one from outside.
+func (p *Parser) finishBinding(nameTok token.Token, typeAnn ast.TypeExpr) ast.Stmt {
+	value := p.parseExpr(precNone)
+	p.consumeTerminator()
+	p.bind(nameTok.Literal)
+	return &ast.VarStmt{Token: nameTok, Name: nameTok.Literal, TypeAnn: typeAnn, Value: value}
+}
+
+// parseAssign reads `name = value`, whose name has been read. Bindings are
+// immutable and there is no reassignment, so it is only ever an error: for a
+// name that is bound, the checker says so and points at `:=`, which declares a
+// new one; for one that is not, the statement was meant to be a binding, and
+// is refused here with `:=`.
+func (p *Parser) parseAssign(nameTok token.Token) ast.Stmt {
+	p.advance() // =
+	if !p.boundFrom(nameTok.Literal, 0) && !p.isReceiver(nameTok.Literal) {
+		p.errorf(nameTok.Pos, "%s = ... is not a binding; write %s := ... (with a type, write %s <type> := ...)", nameTok.Literal, nameTok.Literal, nameTok.Literal)
+	}
+	value := p.parseExpr(precNone)
+	p.consumeTerminator()
+	p.bind(nameTok.Literal)
+	return &ast.VarStmt{Token: nameTok, Name: nameTok.Literal, Value: value, Implicit: true}
+}
+
+// parseLetStmt reads the retired `let x = v` and `let x T = v`. It is read
+// all the same, so that the one error can point at the `:=` form to write.
 func (p *Parser) parseLetStmt() ast.Stmt {
 	tok := p.advance() // let
-	nameTok := p.expect(token.IDENT)
+	if p.cur.Type != token.IDENT {
+		p.errorf(tok.Pos, "let is reserved and no longer begins a binding; write x := ... (with a type, write x <type> := ...)")
+		// The one error says it; the rest of the line is read and dropped.
+		if p.cur.Type == token.ASSIGN || p.cur.Type == token.DEFINE {
+			p.advance()
+		}
+		return p.finishBinding(token.Token{Type: token.IDENT, Literal: "_", Pos: tok.Pos}, nil)
+	}
+	nameTok := p.advance()
 	var typeAnn ast.TypeExpr
 	if p.cur.Type != token.ASSIGN {
 		typeAnn = p.parseType()
 	}
+	if typeAnn != nil && typeString(typeAnn) != "" {
+		p.errorf(tok.Pos, "let no longer begins a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn))
+	} else {
+		p.errorf(tok.Pos, "let no longer begins a binding; write %s := ...", nameTok.Literal)
+	}
 	p.expect(token.ASSIGN)
-	value := p.parseExpr(precNone)
-	p.consumeTerminator()
-	p.bind(nameTok.Literal)
-	return &ast.VarStmt{Token: tok, Name: nameTok.Literal, TypeAnn: typeAnn, Value: value}
+	return p.finishBinding(nameTok, typeAnn)
+}
+
+// typeString writes a type as it is written in source.
+func typeString(t ast.TypeExpr) string {
+	switch t := t.(type) {
+	case *ast.BasicType:
+		return t.Name
+	case *ast.NamedType:
+		return t.Name
+	case *ast.FuncTypeExpr:
+		params := make([]string, len(t.Params))
+		for i, param := range t.Params {
+			params[i] = typeString(param)
+		}
+		s := "fn(" + strings.Join(params, ", ") + ")"
+		if t.Return != nil {
+			s += " " + typeString(t.Return)
+		}
+		return s
+	}
+	return "T"
 }
 
 func (p *Parser) parsePureFuncStmt() ast.Stmt {
@@ -317,7 +387,7 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 // isContractWord reports whether the current token is requires or ensures
 // where a contract clause may start. Both are contextual: past a signature
 // they open a clause, anywhere else they are names like any other, so
-// `let requires = 1` still binds one.
+// `requires := 1` still binds one.
 func (p *Parser) isContractWord() bool {
 	return p.curWord("requires") || p.curWord("ensures")
 }
@@ -797,11 +867,7 @@ func (p *Parser) parseFuncType() ast.TypeExpr {
 func (p *Parser) parseExprStmtOrAssign() ast.Stmt {
 	expr := p.parseExpr(precNone)
 	if ident, ok := expr.(*ast.Ident); ok && p.cur.Type == token.ASSIGN {
-		p.advance()
-		value := p.parseExpr(precNone)
-		p.consumeTerminator()
-		p.bind(ident.Name)
-		return &ast.VarStmt{Token: ident.Token, Name: ident.Name, Value: value, Implicit: true}
+		return p.parseAssign(ident.Token)
 	}
 	if !p.curIs(token.NEWLINE, token.EOF, token.RBRACE, token.COMMENT) {
 		p.errorf(p.cur.Pos, "unexpected %s after a statement", describe(p.cur))

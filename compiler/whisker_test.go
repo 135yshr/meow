@@ -92,7 +92,7 @@ func TestWhiskerLoopsMeanWhatPurrMeans(t *testing.T) {
 		{"for x in [1, 2] { print(x) }\n", "purr x ([1, 2]) { nya(x) }\n"},
 		{"for i, x in [1, 2] { print(i, x) }\n", "purr i, x ([1, 2]) { nya(i, x) }\n"},
 		{"for i in 1..3 { print(i) }\n", "purr i (1..3) { nya(i) }\n"},
-		{"let i = 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "nyan i = 0\npurr (i < 3) {\n  nya(i)\n  bolt\n}\n"},
+		{"i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "nyan i = 0\npurr (i < 3) {\n  nya(i)\n  bolt\n}\n"},
 		{"for {\n  break\n}\n", "purr (yarn) {\n  bolt\n}\n"},
 	} {
 		if got, want := transpile(t, dialect.Whisker, pair.whisker), transpile(t, dialect.Meow, pair.meow); got != want {
@@ -103,14 +103,14 @@ func TestWhiskerLoopsMeanWhatPurrMeans(t *testing.T) {
 
 func TestWhiskerNamesThatCompile(t *testing.T) {
 	for _, src := range []string{
-		"let print = 1\n",                    // a predeclared function can be bound again
-		"let print = 1\nlet x = print + 1\n", // and read as the binding
-		"let in = 1\n",                       // contextual keywords are names
-		"let struct = 2\n",                   //
-		"let pure = 3\n",                     //
-		"let nyan = 5\nprint(nyan)\n",        // meow's keywords are names
-		"let true = 0\nlet y = true + 1\n",   // so are the predeclared constants
-		"let x = fn(nil) { nil }\nprint(x(1))\n",
+		"print := 1\n",                 // a predeclared function can be bound again
+		"print := 1\nx := print + 1\n", // and read as the binding
+		"in := 1\n",                    // contextual keywords are names
+		"struct := 2\n",                //
+		"pure := 3\n",                  //
+		"nyan := 5\nprint(nyan)\n",     // meow's keywords are names
+		"true := 0\ny := true + 1\n",   // so are the predeclared constants
+		"x := fn(nil) { nil }\nprint(x(1))\n",
 	} {
 		c := compiler.New(nil)
 		c.SetDialect(dialect.Whisker)
@@ -122,8 +122,8 @@ func TestWhiskerNamesThatCompile(t *testing.T) {
 
 func TestWhiskerRefusesReservedWordsAndMeowBuiltins(t *testing.T) {
 	for src, want := range map[string]string{
-		"let for = 1\n":            `expected a name but got for`,
-		"let match = 1\n":          `expected a name but got match`,
+		"for := 1\n":               `unexpected :=`,
+		"match := 1\n":             `unexpected :=`,
 		"nya(1)\n":                 `undefined variable nya`,
 		"lick([1], fn(x) { x })\n": `undefined variable lick`,
 	} {
