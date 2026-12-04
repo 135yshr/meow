@@ -58,23 +58,29 @@ func RecoverWith(left, handler Value) Value {
 func ExitOnFurball(v Value) {
 	if f, ok := v.(*Furball); ok {
 		fmt.Fprintln(os.Stderr, f.said(Located(f.Msg())))
-		os.Exit(1)
+		exit(1)
 	}
 }
 
 // RunMain invokes fn (the generated __meow_main) and surfaces any failure
 // — a returned Furball OR an internal panic from typed As*/hiss paths — as
 // a clean stderr message + exit 1, without exposing Go's runtime traceback.
+// A broken contract is not a failure of that kind: its report is printed and
+// the status is 3 (see Violation).
 func RunMain(fn func() Value) {
 	defer func() {
 		if r := recover(); r != nil {
+			if v, ok := r.(*Violation); ok {
+				reportAndExit(v)
+				return
+			}
 			if raised, ok := r.(Raised); ok {
 				r = Raised{Message: Located(raised.Msg()), Payload: raised.Payload}
 			} else {
 				r = Located(fmt.Sprint(r))
 			}
 			fmt.Fprintln(os.Stderr, SayPanic(r))
-			os.Exit(1)
+			exit(1)
 		}
 	}()
 	ExitOnFurball(fn())

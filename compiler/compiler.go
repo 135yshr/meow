@@ -103,6 +103,8 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 
 	c.logger.Debug("generating Go code", "file", filename)
 	gen := codegen.New()
+	// The generator says a contract's clause in the program's own words.
+	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
 	raw, err := gen.Generate(prog)
 	if err != nil {

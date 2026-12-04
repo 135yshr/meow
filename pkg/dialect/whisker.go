@@ -76,6 +76,9 @@ var Whisker = newDialect(&Dialect{
 		// it with "nya~"; Whisker says "error:" and closes with nothing.
 		"Hiss!": "error:",
 		"nya~":  "",
+		// A broken contract is not an error and has a voice of its own: meow
+		// says Yowl!, and Whisker names what happened.
+		"Yowl!": "contract violated:",
 	},
 	tokenNames: map[token.TokenType]string{
 		token.LET:      "let",
@@ -128,6 +131,7 @@ var Whisker = newDialect(&Dialect{
 	"judge":      "assert",
 	"expect":     "assert_eq",
 	"refuse":     "assert_not",
+	"betray":     "assert_violates",
 	// A conversion is the target type's name, as in Go: int(v), float(v),
 	// string(v), like uint8(v). A call of int or float is a conversion (see
 	// the checker); these renames make the bare names reach the same builtins

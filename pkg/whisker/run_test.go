@@ -348,6 +348,8 @@ var unpaired = map[string]bool{
 	"conversions.wsk": true,
 	// Uses Whisker's conversions, which meow spells to_int and to_string.
 	"catch.wsk": true,
+	// Quotes its clauses in the program's words: result, where meow's has prey.
+	"contract.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {

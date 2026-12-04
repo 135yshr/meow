@@ -326,6 +326,12 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value) {
 	defer func() {
 		if r := recover(); r != nil {
+			// A Go library calling back into the program may be running a
+			// function whose contract broke; that is the program's defect and
+			// goes on to end it, not a failure of the library.
+			if viol, ok := r.(*Violation); ok {
+				panic(viol)
+			}
 			v = NewFurball("Hiss! %s came apart: %v, nya~", what, r)
 		}
 	}()

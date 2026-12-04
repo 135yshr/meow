@@ -2161,7 +2161,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
 				return types.AnyType{}
-			case "judge", "expect", "refuse":
+			case "judge", "expect", "refuse", "betray":
 				return types.AnyType{}
 			}
 		}

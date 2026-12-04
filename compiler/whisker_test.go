@@ -164,4 +164,7 @@ var unpairedWhisker = map[string]bool{
 	"conversions.wsk": true,
 	// Uses Whisker's conversions, which meow spells to_int and to_string.
 	"catch.wsk": true,
+	// A contract quotes its clause in the program's words, result and not prey,
+	// and the Go it is generated into holds that text.
+	"contract.wsk": true,
 }

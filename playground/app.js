@@ -120,8 +120,11 @@ function run() {
             const result = JSON.parse(jsonResult);
 
             if (result.error) {
+                // A broken contract is a defect, not an error: the run stopped
+                // at it, and a compiled program would end with status 3.
+                const heading = result.defect ? "--- Contract violated (status 3) ---" : "--- Error ---";
                 output.textContent = result.output
-                    ? result.output + "\n--- Error ---\n" + result.error
+                    ? result.output + "\n" + heading + "\n" + result.error
                     : result.error;
                 output.className = result.output ? "" : "error";
             } else {

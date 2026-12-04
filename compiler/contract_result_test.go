@@ -23,10 +23,11 @@ meow g() int
 {
   bring 7
 }
-nya(gag(paw() { f() }))
+nya(betray(paw() { f() }).clause)
+nya(betray(paw() { f() }).values)
 nya(g())
 `)
-	want := "Hiss! f: ensures result == result was violated (result = 8), nya~\n7\n"
+	want := "prey == result\n{prey: 8}\n7\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -49,9 +50,9 @@ meow h(result int) int
 }
 nya(flagged())
 nya(h(5))
-nya(gag(paw() { h(0) }))
+nya(betray(paw() { h(0) }).clause)
 `)
-	want := "1\n5\nHiss! h: requires result > 0 was violated, nya~\n"
+	want := "1\n5\nresult > 0\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}

@@ -26,9 +26,12 @@ type Generator struct {
 	// contractTargets are the functions whose contracts are tried on generated
 	// inputs, and contractProps those of them that can be.
 	contractTargets map[string]bool
-	contractProps   []contractProp
-	catwalkFuncs    []string // names of the output-comparing test functions
-	catwalkOutput   CatwalkOutput
+	// contracted names the top-level functions that have a precondition, so a
+	// call of one can note where it is made from.
+	contracted    map[string]bool
+	contractProps []contractProp
+	catwalkFuncs  []string // names of the output-comparing test functions
+	catwalkOutput CatwalkOutput
 	// dialect is the surface language the program was written in; nil is meow.
 	// Its table says which prefixes mark a test function.
 	dialect           *dialect.Dialect
@@ -345,6 +348,7 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 		return "", err
 	}
 	g.collectKittyDefs(prog)
+	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
@@ -413,6 +417,7 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	}
 	prefixes := g.prefixes()
 	g.collectKittyDefs(prog)
+	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
@@ -1497,7 +1502,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("panic(meow.Raise(%s))", strings.Join(args, ", "))
-	case "judge", "expect", "refuse":
+	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)
 		args := make([]string, len(e.Args))
@@ -1567,6 +1572,9 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args := make([]string, len(e.Args))
 			for i, a := range e.Args {
 				args[i] = g.genTypedExpr(a)
+			}
+			if n := len(args); n > 0 && n <= len(ft.Params) {
+				g.noteSite(ident, args, goTypeString(ft.Params[n-1]))
 			}
 			return fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(args, ", "))
 		}
@@ -2294,6 +2302,9 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 						nativeArgs[i] = unboxToNative(args[i], ft.Params[i])
 					}
 				}
+				if n := len(nativeArgs); n > 0 {
+					g.noteSite(ident, nativeArgs, goTypeString(ft.Params[n-1]))
+				}
 				call := fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(nativeArgs, ", "))
 				return boxNativeCall(call, ft.Return)
 			}
@@ -2307,6 +2318,12 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 				return fmt.Sprintf("meow.Call(%s, %s)", goIdent(ident.Name), argStr)
 			}
 			return fmt.Sprintf("meow.Call(%s)", goIdent(ident.Name))
+		}
+	}
+	if g.typeInfo != nil && len(args) > 0 {
+		if _, ok := g.namedFunc(ident); ok {
+			g.noteSite(ident, args, "meow.Value")
+			argStr = strings.Join(args, ", ")
 		}
 	}
 	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)

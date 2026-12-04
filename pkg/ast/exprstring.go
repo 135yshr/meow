@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -16,7 +17,63 @@ import (
 // Parentheses are put back where precedence needs them. A construct it does not
 // write out (a lambda, a match, a map) is shown as `…`.
 func ExprString(e Expr) string {
-	return exprString(e, 0)
+	return exprString(e, 0, "result")
+}
+
+// ExprStringIn is ExprString with the returned value written as result, the
+// word a dialect has for it: `result` in Whisker, `prey` in meow. A contract
+// violation quotes its clause in the program's own words, so the one place
+// that spells a dialect's word is the caller, and the rest of the text is still
+// this one function's.
+func ExprStringIn(e Expr, result string) string {
+	return exprString(e, 0, result)
+}
+
+// ClauseNames lists the names a contract clause mentions, once each in the order
+// they are first met: identifiers, and `result` for the returned value. A
+// violation reports the value of each that is a parameter or the result.
+func ClauseNames(e Expr) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	var visit func(v reflect.Value)
+	visit = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			switch n := v.Interface().(type) {
+			case *Ident:
+				add(n.Name)
+				return
+			case *ResultExpr:
+				add("result")
+				return
+			case *SelfExpr:
+				add("self")
+				return
+			}
+			visit(v.Elem())
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				if v.Type().Field(i).IsExported() {
+					visit(v.Field(i))
+				}
+			}
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				visit(v.Index(i))
+			}
+		}
+	}
+	visit(reflect.ValueOf(e))
+	return out
 }
 
 // binary operator precedence, loosest first.
@@ -46,7 +103,7 @@ var binOps = map[token.TokenType]string{
 
 const precUnary, precPostfix = 7, 8
 
-func exprString(e Expr, parent int) string {
+func exprString(e Expr, parent int, res string) string {
 	switch e := e.(type) {
 	case *IntLit:
 		if e.Big {
@@ -68,7 +125,7 @@ func exprString(e Expr, parent int) string {
 	case *Ident:
 		return e.Name
 	case *ResultExpr:
-		return "result"
+		return res
 	case *SelfExpr:
 		return "self"
 	case *UnaryExpr:
@@ -76,7 +133,7 @@ func exprString(e Expr, parent int) string {
 		if e.Op == token.NOT {
 			op = "!"
 		}
-		s := op + exprString(e.Right, precUnary)
+		s := op + exprString(e.Right, precUnary, res)
 		if parent > precUnary {
 			return "(" + s + ")"
 		}
@@ -89,7 +146,7 @@ func exprString(e Expr, parent int) string {
 		}
 		// Operators associate to the left, so an equal-precedence operand on
 		// the right needs its parentheses.
-		s := exprString(e.Left, p) + " " + op + " " + exprString(e.Right, p+1)
+		s := exprString(e.Left, p, res) + " " + op + " " + exprString(e.Right, p+1, res)
 		if parent > p {
 			return "(" + s + ")"
 		}
@@ -97,21 +154,21 @@ func exprString(e Expr, parent int) string {
 	case *CallExpr:
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
-			args[i] = exprString(a, 0)
+			args[i] = exprString(a, 0, res)
 		}
-		return exprString(e.Fn, precPostfix) + "(" + strings.Join(args, ", ") + ")"
+		return exprString(e.Fn, precPostfix, res) + "(" + strings.Join(args, ", ") + ")"
 	case *MemberExpr:
-		return exprString(e.Object, precPostfix) + "." + e.Member
+		return exprString(e.Object, precPostfix, res) + "." + e.Member
 	case *IndexExpr:
-		return exprString(e.Left, precPostfix) + "[" + exprString(e.Index, 0) + "]"
+		return exprString(e.Left, precPostfix, res) + "[" + exprString(e.Index, 0, res) + "]"
 	case *ListLit:
 		items := make([]string, len(e.Items))
 		for i, a := range e.Items {
-			items[i] = exprString(a, 0)
+			items[i] = exprString(a, 0, res)
 		}
 		return "[" + strings.Join(items, ", ") + "]"
 	case *PipeExpr:
-		s := exprString(e.Left, 1) + " |> " + exprString(e.Right, 1)
+		s := exprString(e.Left, 1, res) + " |> " + exprString(e.Right, 1, res)
 		if parent > 0 {
 			return "(" + s + ")"
 		}

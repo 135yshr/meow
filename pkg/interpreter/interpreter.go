@@ -130,7 +130,14 @@ func (interp *Interpreter) SetStepLimit(limit int64) {
 func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			switch r.(type) {
+			switch rec := r.(type) {
+			case *meowrt.Violation:
+				// A broken contract is a defect: the run stops with its report
+				// and the status a compiled program would end with. There is no
+				// process to end here, so the status is read with ExitCode and
+				// the error says it was a defect, not an error.
+				interp.exitCode = meowrt.ExitContract
+				err = &ViolationError{Violation: rec}
 			case stepLimitExceeded:
 				err = fmt.Errorf("%s", meowrt.Located(
 					fmt.Sprintf("Hiss! step limit exceeded (%d steps), nya~", interp.stepLimit)))
@@ -152,6 +159,16 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 	interp.Run(prog)
 	return nil
 }
+
+// ViolationError is what RunSafe answers with when the program stopped at a
+// broken contract. Its text is the report a compiled program prints, so that
+// the same program says the same either side of the playground; the type is
+// how a caller tells a defect from an error.
+type ViolationError struct {
+	Violation *meowrt.Violation
+}
+
+func (e *ViolationError) Error() string { return e.Violation.Report() }
 
 // ExitCode reports the status the last run asked to end with. A run that
 // reached the end on its own reports 0, as a process that ran out of statements
@@ -411,6 +428,9 @@ func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
 }
 
 func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, closure *Environment) meowrt.Value {
+	// Where this call was made from, read before anything the function runs can
+	// move the program: a precondition that fails is reported there.
+	site := meowrt.TakeSite()
 	if len(args) < len(fn.Params) {
 		// Partial application: capture supplied args and return a new function
 		captured := make([]meowrt.Value, len(args))
@@ -450,7 +470,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 				child.Define(p.Name, meowrt.NewNil())
 			}
 		}
-		if f := interp.checkRequires(fn, child); f != nil {
+		if f := interp.checkRequires(fn, child, site); f != nil {
 			// A precondition that fails ends the call before the body runs.
 			result = f
 			break
@@ -497,12 +517,13 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 const resultName = "\x00result"
 
 // checkRequires holds a call's arguments, bound in env, to the function's
-// preconditions. It answers the Furball for the first that fails, or for one
-// that is itself a failure, and nil when all hold.
-func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment) *meowrt.Furball {
+// preconditions. It answers the Furball for a clause that is itself a failure,
+// and nil when all hold; one that does not hold is a defect, reported at site,
+// the call that broke it.
+func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment, site string) *meowrt.Furball {
 	for _, e := range fn.Requires {
-		if f := interp.contractFailure(e, env, func() *meowrt.Furball {
-			return meowrt.RequiresViolated(fn.Name, ast.ExprString(e))
+		if f := interp.contractFailure(e, env, func() {
+			interp.violated(meowrt.KindBeg, fn, e, site, env)
 		}); f != nil {
 			return f
 		}
@@ -512,7 +533,8 @@ func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment) *me
 
 // checkEnsures holds the value a function is about to return to its
 // postconditions, with `result` bound to it. It answers the value itself when
-// all hold, and a Furball when one does not.
+// all hold, and a Furball when a clause is itself a failure; one that does not
+// hold is a defect, reported at the function.
 func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, args []meowrt.Value, result meowrt.Value) meowrt.Value {
 	if len(fn.Ensures) == 0 {
 		return result
@@ -525,8 +547,8 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 	}
 	env.Define(resultName, result)
 	for _, e := range fn.Ensures {
-		if f := interp.contractFailure(e, env, func() *meowrt.Furball {
-			return meowrt.EnsuresViolated(fn.Name, ast.ExprString(e), result)
+		if f := interp.contractFailure(e, env, func() {
+			interp.violated(meowrt.KindVow, fn, e, fn.Pos().String(), env)
 		}); f != nil {
 			return f
 		}
@@ -535,17 +557,48 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 }
 
 // contractFailure evaluates one clause. It is nil when the clause holds, the
-// Furball the clause itself became when evaluating it failed, and violated()
-// when it is false.
-func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violated func() *meowrt.Furball) *meowrt.Furball {
+// Furball the clause itself became when evaluating it failed, and when it is
+// false it calls violated, which does not return.
+func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violated func()) *meowrt.Furball {
 	v := interp.evalExpr(e, env)
 	if f, ok := meowrt.AsFurball(v); ok {
 		return f
 	}
 	if !v.IsTruthy() {
-		return violated()
+		violated()
 	}
 	return nil
+}
+
+// resultWord is how the program's dialect writes the returned value in a
+// clause.
+func (interp *Interpreter) resultWord() string {
+	if interp.dialect == nil {
+		return dialect.Meow.Term("prey")
+	}
+	return interp.dialect.Term("prey")
+}
+
+// violated reports a clause of fn that did not hold, as the compiled program
+// does: the clause in the program's words, and the value of each name in it
+// that the function has one for, in env.
+func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, pos string, env *Environment) {
+	params := make(map[string]bool, len(fn.Params))
+	for _, p := range fn.Params {
+		params[p.Name] = true
+	}
+	var kv []any
+	for _, name := range ast.ClauseNames(e) {
+		switch {
+		case name == "result" && kind == meowrt.KindVow:
+			kv = append(kv, interp.resultWord(), env.Get(resultName))
+		case name == "self" && env.Has("self"):
+			kv = append(kv, name, env.Get("self"))
+		case params[name] && env.Has(name):
+			kv = append(kv, name, env.Get(name))
+		}
+	}
+	meowrt.Violated(kind, fn.Name, ast.ExprStringIn(e, interp.resultWord()), pos, kv...)
 }
 
 // checkTypedReturn holds a fully native-typed function to its declared return
@@ -612,6 +665,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 		typeName := ls.TypeName
 		method := m
 		meowrt.RegisterMethod(typeName, method.Name, func(args ...meowrt.Value) meowrt.Value {
+			site := meowrt.TakeSite()
 			child := interp.globals.Child()
 			if len(args) > 0 {
 				child.Define("self", args[0])
@@ -624,7 +678,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 				}
 			}
 
-			if f := interp.checkRequires(method, child); f != nil {
+			if f := interp.checkRequires(method, child, site); f != nil {
 				return f
 			}
 			var result meowrt.Value
@@ -658,8 +712,8 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 			}
 			env.Define(resultName, result)
 			for _, e := range method.Ensures {
-				if f := interp.contractFailure(e, env, func() *meowrt.Furball {
-					return meowrt.EnsuresViolated(method.Name, ast.ExprString(e), result)
+				if f := interp.contractFailure(e, env, func() {
+					interp.violated(meowrt.KindVow, method, e, method.Pos().String(), env)
 				}); f != nil {
 					return f
 				}
@@ -912,6 +966,11 @@ func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Va
 	// backends drift: the pipe's copy read the name as a variable and so could
 	// not see a builtin at all.
 	if ident, ok := e.Fn.(*ast.Ident); ok {
+		// A function with a precondition is told where it is called from, now
+		// that the arguments are worked out, to report it if the call breaks it.
+		if fn, has := interp.funcDefs[ident.Name]; has && len(fn.Requires) > 0 {
+			meowrt.NoteSite(e.Pos().String())
+		}
 		return interp.evalCallByName(ident, args, env)
 	}
 

@@ -82,6 +82,9 @@ func Raise(args ...Value) Raised {
 
 // SayPanic is a recovered panic, r, as a message in the program's voice.
 func SayPanic(r any) string {
+	if v, ok := r.(*Violation); ok {
+		return v.Report()
+	}
 	if raised, ok := r.(Raised); ok {
 		return sayRaised(raised.Msg())
 	}

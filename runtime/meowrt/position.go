@@ -17,7 +17,10 @@ var here string
 // Here records where the program is. Generated code calls it before each
 // statement, and the interpreter calls it as it walks them, so both report the
 // same position for the same program.
-func Here(pos string) { here = pos }
+func Here(pos string) {
+	here = pos
+	site = ""
+}
 
 // Where reports the position last recorded by Here, or "" before any statement
 // has run.

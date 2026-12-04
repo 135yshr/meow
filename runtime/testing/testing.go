@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/135yshr/meow/runtime/meowrt"
 )
@@ -22,6 +23,17 @@ type testFailure struct {
 // the enclosing test function, where Run inspects it.
 func assertionFailure(msg string) meowrt.Value {
 	return &meowrt.Furball{Message: msg}
+}
+
+// panicSaid is a panic that ended a test, in the program's voice. A broken
+// contract is a defect and fails the test as one — with its report, whose values
+// sit on lines of their own under the test's — and the run goes on to the next
+// test, as it does for any other failure.
+func panicSaid(r any) string {
+	if v, ok := meowrt.AsViolation(r); ok {
+		return strings.ReplaceAll(v.Report(), "\n", "\n    ")
+	}
+	return meowrt.SayPanic(r)
 }
 
 type testResult struct {
@@ -95,6 +107,57 @@ func Expect(args ...meowrt.Value) meowrt.Value {
 	return meowrt.NewNil()
 }
 
+// Betray asserts that calling fn breaks a contract, and answers with the report
+// of the break: a value whose kind, function, clause, values and position can be
+// read. Whisker spells it assert_violates.
+//
+// It is the one place a defect is looked at rather than ended on. A contract
+// violation is not an error, so nothing in a program can catch one, and a test
+// of a contract needs to see it happen; this sees it, once, and hands it back.
+//
+// Like the other assertions it fails by returning a Furball, which ends the test
+// that called it: when fn returns, so the contract held; and when fn fails with
+// an error, since an error is not what was being asked for.
+func Betray(fn meowrt.Value) (result meowrt.Value) {
+	name := meowrt.Word("betray")
+	f, ok := fn.(*meowrt.Func)
+	if !ok {
+		if fb, ok := fn.(*meowrt.Furball); ok && !fb.Handled {
+			return fb
+		}
+		return assertionFailure(fmt.Sprintf("Hiss! %s expects a function, got %s, nya~", name, fn.Type()))
+	}
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if v, ok := meowrt.AsViolation(r); ok {
+			result = v.Value()
+			return
+		}
+		switch e := r.(type) {
+		case meowrt.Raised:
+			result = notAViolation(name, e.Msg())
+		case string:
+			result = notAViolation(name, e)
+		default:
+			panic(r)
+		}
+	}()
+	ret := f.Call()
+	if fb, ok := meowrt.AsFurball(ret); ok {
+		return notAViolation(name, fb.Msg())
+	}
+	return assertionFailure(fmt.Sprintf("Hiss! %s expected the function to break a contract, but it ran to the end, nya~", name))
+}
+
+// notAViolation is Betray's failure for a function that failed with an error,
+// which is a different thing from breaking a contract and is said to be.
+func notAViolation(name, msg string) meowrt.Value {
+	return assertionFailure(fmt.Sprintf("Hiss! %s expected the function to break a contract, but it failed with an error: %s", name, msg))
+}
+
 // Refuse asserts that a condition is falsy.
 func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
@@ -138,7 +201,7 @@ func Run(args ...meowrt.Value) meowrt.Value {
 				if tf, ok := r.(testFailure); ok {
 					msg = meowrt.Say(tf.message)
 				} else {
-					msg = meowrt.SayPanic(r)
+					msg = panicSaid(r)
 				}
 			}
 		}()
@@ -207,6 +270,8 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 				passed = false
 				if tf, ok := rec.(testFailure); ok {
 					msg = meowrt.Say(tf.message)
+				} else if _, ok := meowrt.AsViolation(rec); ok {
+					msg = panicSaid(rec)
 				} else {
 					msg = "panic: " + meowrt.SayPanic(rec)
 				}
