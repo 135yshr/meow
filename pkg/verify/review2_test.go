@@ -20,9 +20,11 @@ func TestAParameterCalledUnderscoreResultIsNotTheReturnedValue(t *testing.T) {
 	}
 }
 
-// A return nested in a branch takes its path away from what follows.
+// A return nested in a branch takes its path away from what follows, also when
+// an if without a return comes before it in the same branch.
 func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
-	v, err := translate(t, `pure fn f(x int) int
+	for name, src := range map[string]string{
+		"return alone": `pure fn f(x int) int
   ensures result == 0
 {
   if x == 0 {
@@ -30,7 +32,25 @@ func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
   }
   return 0 / x
 }
-`, "f")
+`,
+		"after an if without a return": `pure fn f(x int) int
+  ensures result == 0
+{
+  if x == 0 {
+    if x == 0 { let y = 1 }
+    if x == 0 { return 0 }
+  }
+  return 0 / x
+}
+`,
+	} {
+		t.Run(name, func(t *testing.T) { checkDivisorHolds(t, src) })
+	}
+}
+
+func checkDivisorHolds(t *testing.T, src string) {
+	t.Helper()
+	v, err := translate(t, src, "f")
 	if err != nil {
 		t.Fatal(err)
 	}

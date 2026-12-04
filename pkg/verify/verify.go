@@ -413,7 +413,12 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 				// Nothing in it can change what is returned. What it divides by
 				// still has to be nonzero, so its statements are read, and the
 				// value thrown away.
+				// Running out of such a branch is not falling through to an
+				// enclosing join: the statements after this `if` still run, and
+				// may return, so the branch's path is not collected.
 				none := val{"true", boolSort}
+				keptFalls := t.falls
+				t.falls = nil
 				for _, br := range []struct {
 					pc   string
 					body []ast.Stmt
@@ -422,9 +427,11 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 					_, berr := t.block(br.body, env, &none)
 					t.pc = saved
 					if berr != nil {
+						t.falls = keptFalls
 						return val{}, berr
 					}
 				}
+				t.falls = keptFalls
 				continue
 			}
 			thenFalls, elseFalls := !ast.AlwaysReturns(s.Body), !ast.AlwaysReturns(s.ElseBody)
