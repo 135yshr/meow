@@ -341,9 +341,10 @@ func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
 			p.skipNewlines()
 			continue
 		}
+		outerEnsures := p.inEnsures
 		p.inEnsures = kw.Literal == "ensures"
 		expr := p.parseExpr(precNone)
-		p.inEnsures = false
+		p.inEnsures = outerEnsures
 		if kw.Literal == "requires" {
 			requires = append(requires, expr)
 		} else {
