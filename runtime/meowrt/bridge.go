@@ -1088,6 +1088,24 @@ func GetMember(recv Value, name string) Value {
 	if !fromGo {
 		return NewFurball("Hiss! Cannot read %s of a %s, nya~", name, recv.Type())
 	}
+	// A record read from Go is a basket of its fields, under the names a
+	// program writes (status_code), and a field is reached with a dot as well:
+	// by that name, or by the spelling Go gives it (StatusCode). Only a struct
+	// is a record: a map from Go that has methods (url.Values) holds keys the
+	// program chose, and a key named like a method does not hide it. A method
+	// the name spells exactly is the method even when a field has the same name
+	// in lower case (a field OK beside a method Ok); the field is then reached
+	// with brackets.
+	if m, isMap := recv.(*Map); isMap && isStruct(target) {
+		if _, _, isMethod := methodOf(target, goMethodName(name)); !isMethod {
+			if field, has := m.Get(name); has {
+				return field
+			}
+			if field, has := m.Get(snake(name)); has {
+				return field
+			}
+		}
+	}
 	if method := goMethodName(name); !isDeref(recv, name) {
 		if _, _, found := methodOf(target, method); !found {
 			return NewFurball("Hiss! %s has no %s, nya~", what, method)
@@ -1096,6 +1114,15 @@ func GetMember(recv Value, name string) Value {
 	return NewFunc(name, func(args ...Value) Value {
 		return CallMember(recv, name, args...)
 	})
+}
+
+// isStruct reports whether v, a Go value, is a struct or a pointer to one.
+func isStruct(v any) bool {
+	t := reflect.TypeOf(v)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t != nil && t.Kind() == reflect.Struct
 }
 
 // isDeref reports whether a member is deref asked of a pointer to a plain

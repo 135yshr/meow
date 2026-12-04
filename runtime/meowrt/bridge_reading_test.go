@@ -250,3 +250,79 @@ func TestPluralsAfterCapitalsStayWithTheirWord(t *testing.T) {
 		}
 	}
 }
+
+// reply is a record with fields and a method, as an *http.Response is.
+type reply struct {
+	StatusCode int
+	Status     string
+}
+
+func (r *reply) Ok() bool { return r.StatusCode == 200 }
+
+// A field of a record read from Go is reached with a dot, by the name a program
+// writes or by Go's spelling, as well as by key; a method still is a method.
+func TestAFieldOfAGoRecordIsReachedWithADot(t *testing.T) {
+	made := meowrt.CallGo("get", func() *reply { return &reply{StatusCode: 200, Status: "200 OK"} })
+	for _, name := range []string{"status_code", "StatusCode"} {
+		if got := meowrt.GetMember(made, name); got.String() != "200" {
+			t.Errorf("%s: got %s", name, got)
+		}
+	}
+	if got := meowrt.GetMember(made, "status"); got.String() != "200 OK" {
+		t.Errorf("status: got %s", got)
+	}
+	if got := meowrt.CallMember(made, "ok"); got.String() != "true" {
+		t.Errorf("ok(): got %s", got)
+	}
+	if _, failed := meowrt.AsFurball(meowrt.GetMember(made, "nope")); !failed {
+		t.Error("a name that is neither a field nor a method should fail")
+	}
+}
+
+// bag is a named map with a method, as url.Values is.
+type bag map[string][]string
+
+func (b bag) Get(key string) string {
+	if v := b[key]; len(v) > 0 {
+		return v[0]
+	}
+	return ""
+}
+
+// A map from Go that has methods holds keys the program chose, and a key named
+// like a method does not hide it: only a struct's fields are read with a dot.
+func TestAMapKeyDoesNotHideAMethod(t *testing.T) {
+	made := meowrt.CallGo("query", func() bag { return bag{"get": {"x"}, "a": {"1"}} })
+	if _, isFunc := meowrt.GetMember(made, "get").(*meowrt.Func); !isFunc {
+		t.Errorf("q.get gave %s, want the method", meowrt.GetMember(made, "get"))
+	}
+	if got := meowrt.CallMember(made, "get", meowrt.NewString("a")); got.String() != "1" {
+		t.Errorf("q.get(\"a\") gave %s, want 1", got)
+	}
+}
+
+// verdict has a field OK and a method Ok, which Go allows: they differ in case.
+type verdict struct {
+	OK     bool
+	Reason string
+}
+
+func (v verdict) Ok() string { return "method" }
+
+// A method the name spells exactly is the method, though the field OK is held
+// under ok too; the field is still read by key, and the other fields with a dot.
+func TestAMethodIsNotHiddenByAFieldThatDiffersInCase(t *testing.T) {
+	made := meowrt.CallGo("check", func() verdict { return verdict{OK: true, Reason: "fine"} })
+	if _, isFunc := meowrt.GetMember(made, "ok").(*meowrt.Func); !isFunc {
+		t.Errorf("v.ok gave %s, want the method", meowrt.GetMember(made, "ok"))
+	}
+	if got := meowrt.CallMember(made, "ok"); got.String() != "method" {
+		t.Errorf("v.ok() gave %s", got)
+	}
+	if got := made.(*meowrt.Map).Items["ok"]; got.String() != "true" {
+		t.Errorf("v[\"ok\"] gave %s, want the field", got)
+	}
+	if got := meowrt.GetMember(made, "reason"); got.String() != "fine" {
+		t.Errorf("v.reason gave %s, want the field", got)
+	}
+}

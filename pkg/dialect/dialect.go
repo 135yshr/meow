@@ -33,6 +33,10 @@ type Dialect struct {
 	BlockOpen, BlockClose string
 	// Pipe is how the pipe operator is written.
 	Pipe string
+	// GoInstead, when set, means the dialect has none of meow's own packages
+	// (file, http, ...): each is mapped to what a program writes instead, a Go
+	// package to import or a sentence saying what to use.
+	GoInstead map[string]string
 
 	keywords map[string]token.TokenType
 	// builtins maps a name as the dialect writes it to the builtin it reaches,

@@ -16,6 +16,16 @@ var Whisker = newDialect(&Dialect{
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
+	// Whisker reaches Go's packages directly, so meow's own are not part of it.
+	GoInstead: map[string]string{
+		"file":    `import go "os"`,
+		"env":     `import go "os"`,
+		"http":    `import go "net/http"`,
+		"clock":   `import go "time"`,
+		"random":  `import go "math/rand/v2"`,
+		"json":    `import go "encoding/json"`,
+		"testing": "assert, assert_eq and assert_not, which need no import",
+	},
 	keywords: map[string]token.TokenType{
 		"let":      token.LET,
 		"fn":       token.FUNC,

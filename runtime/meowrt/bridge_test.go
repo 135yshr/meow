@@ -919,17 +919,17 @@ func TestAMemberReadRatherThanCalledIsAFunction(t *testing.T) {
 		}
 	})
 
-	// A basket is indexed rather than reached through a dot, so a dot on one
-	// only ever asks for a method. A field is read with the brackets it was put
-	// under, and asking for it as a member says there is no such method.
-	t.Run("a field is read as a field, not as a member", func(t *testing.T) {
+	// A record read from Go is a basket of its fields, and a field is reached
+	// with a dot as well as with the brackets it was put under: it is the
+	// field's value, not a function.
+	t.Run("a field is read with a dot as well as by key", func(t *testing.T) {
 		made := meowrt.CallGo("load", func() dial { return dial{Region: "eu-west-1"} })
 
 		if got := made.(*meowrt.Map).Items["region"]; got.String() != "eu-west-1" {
 			t.Errorf("the basket says %q, want the field readable as ever", got.String())
 		}
-		if _, failed := meowrt.AsFurball(meowrt.GetMember(made, "region")); !failed {
-			t.Error("reading the field as a member gave something, want a furball")
+		if got := meowrt.GetMember(made, "region"); got.String() != "eu-west-1" {
+			t.Errorf("reading the field with a dot gave %s (%s), want its value", got.String(), got.Type())
 		}
 	})
 }
