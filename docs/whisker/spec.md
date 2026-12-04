@@ -1156,6 +1156,47 @@ print(clamp_input(15, 0, 10))                       // 10
 print(clamp_input(1, 5, 2) catch "the range is wrong")  // the range is wrong
 ```
 
+The rule of thumb is to ask where the value came from. A value the program
+computed itself, from values it has already checked, is the program's to get
+right: write a contract. A value that came in from a user, a file or the
+network is not the program's to get right: write a `fail`. A program is
+usually both, with the entrance doing the checking and the functions behind it
+keeping their promises:
+
+```whisker
+// Inside: the program's own promises. A caller that breaks one has a bug.
+fn percent(part int, whole int) int
+  requires whole > 0
+  requires part >= 0
+  ensures result >= 0
+{
+  return part * 100 / whole
+}
+
+// The entrance: both numbers arrive as text from outside, so every way they
+// can be wrong is an error the caller can handle.
+fn percent_of_text(part string, whole string) int | error {
+  p := int(part)
+  w := int(whole)
+  if w <= 0 { fail("whole must be above zero") }
+  if p < 0 { fail("part must not be negative") }
+  return percent(p, w)
+}
+
+print(percent_of_text("3", "4"))                  // 75
+print(percent_of_text("three", "4") catch -1)     // -1
+print(percent_of_text("3", "0") catch err { err })  // error: whole must be above zero
+print(percent(3, 0))                              // a bug in the caller: ends the program
+```
+
+The last line is not an error to handle. It calls `percent` the way its
+`requires` says no caller will, so it ends the program with status 3:
+
+```text
+main.wsk:23:7: contract violated: percent requires whole > 0
+  whole = 0
+```
+
 ##### Looking at a violation
 
 A test of a contract has to see the violation happen, and this is the one place
@@ -1672,97 +1713,44 @@ runs it on generated inputs and reports the first that makes it fail.
 
 ## Error Model
 
-1. **Raising.** `fail(args...)` raises an error whose message is its arguments
-   joined with spaces. Built-ins and the runtime raise errors of their own, such
-   as `Division by zero` or `Index 5 out of range`.
+A program meets two kinds of failure, and the language treats them differently.
 
-   `fail(V)` with exactly one argument whose value is of a type the program
-   defined (a variant of a sum type, a struct, or a new type) raises a
-   *structured error*: an error that carries `V`. Its message is `V` written
-   out with its type's name and its fields, a string in quotes: `BadDigit("x")`
-   for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type.
-   (`print` of the value itself writes a string without its quotes.) Any other call, whether it
-   has two or more arguments or only strings, numbers and the like, raises an
-   error with a message alone.
-2. **Declaring.** A function that can fail says so with `| error` (see [Result
-   Types](#result-types)). The checker holds a function that declares a result
-   type to it: if its body calls `fail`, or calls a function that can fail
-   without handling the call with `catch` or `try`, the function must itself be
-   declared `| error` (or `error` alone), and it is a compile error otherwise.
-   A failure the function does not handle flows to its caller, so a function
-   declared `| error` calls another without a `catch`. Only these two ways of
-   failing are counted: a failure an operation causes, such as a division by
-   zero or an index out of range, is not, and flows at run time as before. A
-   function with no result type, a lambda (other than one written directly as
-   an argument to a builtin) and the top level are not checked.
+An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle, and a function that can fail says so in its signature. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. An error is reported as `error: ...`; a defect as `contract violated: ...`.
 
-   `int | ParseError` is stricter: only a `ParseError` value may be passed to
-   `fail` there, and a call to a function that can fail with another kind (or
-   with `error`) has to be handled, converting it with a handler:
+The rest of this section follows an error from where it is raised to where it is handled, and ends with the defects, which are not errors.
 
-   ```whisker
-   fn load(s string) int | ParseError {
-     return lookup(s) catch err { fail(Empty) }
-   }
-   ```
+### Raising errors
 
-   In the handler of a call to a function declared `| ParseError`, `err` is
-   known to carry a `ParseError`, so `fail(err)` may pass it on. A `match` on it
-   still needs a `_` arm, because an error the runtime raises can arrive there
-   too.
-3. **Error values.** An error is a value of type `error` carrying its message,
-   and, if it is a structured error, the value it was raised with.
-   It passes through the program: an operation, a call of a function value, or
-   a member reached through an error answers with that error, and an expression
-   statement holding one fails the enclosing function.
-4. **Catching.** None of these catches a broken contract, which is a defect
-   (item 7). `x catch fallback` is `fallback` when `x` fails, and
-   `x catch err { ... }` runs the block with the error, whose value is the
-   result; a function as the fallback is returned, not called.
-   `try(fn)` calls `fn` and answers with the error instead of failing. An error
-   caught this way is *handled*: an ordinary value, which can be printed,
-   passed and stored.
-5. **Checking.** `is_error(v)` is `true` when `v` is an error, structured or not.
-   A `match` on an error, in a `catch` handler or on what `try` answered with,
-   tries its constructor patterns against the value the error carries:
-   `BadDigit(c)` matches `fail(BadDigit("x"))` and binds `c` to `"x"`, and
-   `ParseFailed(l, c)` matches `fail(ParseFailed(3, 7))` for a struct. An error
-   with a message alone, and every error the runtime raises, matches no
-   constructor, so a `match` that names constructors needs a `_` arm.
-6. **Reporting.** An error nothing catches ends the program with exit status 1,
-   and is written to standard error after the position of the statement that
-   was running, in the same `file:line:column` form the compiler's own errors
-   use:
+`fail(args...)` raises an error whose message is its arguments joined with spaces. Built-ins and the runtime raise errors of their own, such as `Division by zero` or `Index 5 out of range`.
 
-   ```text
-   probe.wsk:12:3: error: Cannot read "x" as an Int
-   ```
+`fail(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum type, a struct, or a new type) raises a *structured error*: an error that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type. (`print` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
 
-   The position is on the report only. An error caught with `catch` or `try`
-   carries its message alone, and prints as `error: ` followed by it. A
-   structured error prints the value it carries, so an unhandled
-   `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
-7. **Defects.** An error is something the outside world does to a program, and
-   a correct program meets errors: a missing file, text that is not a number. A
-   *defect* is a mistake in the program itself, which a correct program does not
-   make. A broken `requires` or `ensures` is the one defect the language reports
-   (see [Contracts](#contracts)). It is not an error: `catch`, `try` and
-   `is_error` do not see it, so it cannot be turned into a default or into a
-   value, and it ends the program with exit status 3 and a report that says
-   whose mistake it was. Division by zero, an index out of range, recursion that
-   is too deep, and a failed `assert` stay errors. There is no form that catches
-   a defect and carries on; the test runner and the playground are the places
-   that stop at one without ending the process.
+### Declaring errors
 
-   A program's exit status says how it ended:
+A function that can fail says so with `| error` (see [Result Types](#result-types)). The checker holds a function that declares a result type to it: if its body calls `fail`, or calls a function that can fail without handling the call with `catch` or `try`, the function must itself be declared `| error` (or `error` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| error` calls another without a `catch`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no result type, a lambda (other than one written directly as an argument to a builtin) and the top level are not checked.
 
-   | Status | Meaning |
-   |--------|---------|
-   | 0 | ran to the end, or `exit(0)` |
-   | 1 | an error nothing handled, a build that failed, or a test run with a failure |
-   | 3 | a contract was broken (a defect) |
-   | any other 0 to 255 | what the program gave to `exit` |
-   | 2 | never used by Whisker: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `import go` |
+`int | ParseError` is stricter: only a `ParseError` value may be passed to `fail` there, and a call to a function that can fail with another kind (or with `error`) has to be handled, converting it with a handler:
+
+```whisker
+fn load(s string) int | ParseError {
+  return lookup(s) catch err { fail(Empty) }
+}
+```
+
+In the handler of a call to a function declared `| ParseError`, `err` is known to carry a `ParseError`, so `fail(err)` may pass it on. A `match` on it still needs a `_` arm, because an error the runtime raises can arrive there too.
+
+### Error values
+
+An error is a value of type `error` carrying its message, and, if it is a structured error, the value it was raised with. It passes through the program: an operation, a call of a function value, or a member reached through an error answers with that error, and an expression statement holding one fails the enclosing function.
+
+`is_error(v)` is `true` when `v` is an error, structured or not. A `match` on an error, in a `catch` handler or on what `try` answered with, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `fail(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `fail(ParseFailed(3, 7))` for a struct. An error with a message alone, and every error the runtime raises, matches no constructor, so a `match` that names constructors needs a `_` arm.
+
+### Handling errors
+
+There are two ways to handle an error, neither of which handles a defect (see [Defects](#defects)):
+
+- `x catch fallback` is `fallback` when `x` fails, and `x catch err { ... }` runs the block with the error, whose value is the result; a function as the fallback is returned, not called. See [Catch](#catch) for the grammar.
+- `try(fn)` calls `fn` and answers with the error instead of failing. An error caught this way is *handled*: an ordinary value, which can be printed, passed and stored.
 
 ```whisker
 fn divide(a int, b int) int | error {
@@ -1800,6 +1788,32 @@ print(parse("x") catch err {
   }
 })                                   // -1
 ```
+
+### Reporting errors
+
+An error nothing catches ends the program with exit status 1, and is written to standard error after the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
+
+```text
+probe.wsk:12:3: error: Cannot read "x" as an Int
+```
+
+The position is on the report only. An error caught with `catch` or `try` carries its message alone, and prints as `error: ` followed by it. A structured error prints the value it carries, so an unhandled `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
+
+### Defects
+
+A *defect* is a mistake in the program itself, which a correct program does not make. A broken `requires` or `ensures` is the one defect the language reports (see [Contracts](#contracts)). It is not an error: `catch`, `try` and `is_error` do not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report that says whose mistake it was. Division by zero, an index out of range, recursion that is too deep, and a failed `assert` stay errors. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process.
+
+What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked with `fail`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
+
+A program's exit status says how it ended:
+
+| Status | Meaning |
+|--------|---------|
+| 0 | ran to the end, or `exit(0)` |
+| 1 | an error nothing handled, a build that failed, or a test run with a failure |
+| 3 | a contract was broken (a defect) |
+| any other 0 to 255 | what the program gave to `exit` |
+| 2 | never used by Whisker: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `import go` |
 
 ## Truthiness
 

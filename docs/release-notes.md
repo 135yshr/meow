@@ -4,77 +4,119 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
-## A broken contract is a defect, not an error — #240
+## v0.41.0: errors and defects, `catch`, result types, and `:=` in Whisker — #236
 
-A function that breaks its contract no longer answers with an error. `beg` /
-`vow` in meow, `requires` / `ensures` in Whisker state what is true of a
-correct program, so a clause that does not hold is a mistake in the program,
-and nothing handles it. **This is a change in behaviour with no transition
-period**: a program that caught a violation with `~>`, `catch`, `gag` or `try`
-now stops at it.
+This release gives meow and Whisker one error model. An *error* is something
+the outside world does to a program (a missing file, text that is not a
+number), and a correct program meets errors, so an error is a value with a type
+and a structure, and a function that can fail says so in its signature. A
+*defect* is a mistake in the program itself, such as a broken contract, and
+nothing handles it: the program stops with a report that says whose mistake it
+was. Whisker's bindings are written `:=`, and its output tests are `example_*`.
 
-- `~>`, `catch`, `gag` and `try` do not catch a broken contract, and
-  `is_furball` / `is_error` never see one. The program writes a report to
-  standard error and ends with exit status **3**. (1 stays the status of an
-  error nothing handled. 2 is never used, because the Go runtime ends a program
-  with 2 for a panic of its own.)
-- The report names where the fault is. A `requires` (meow: `beg`) is the
-  caller's, so its position is the call that broke it (for a call of a named
-  function and for a pipe into one; a call through a function value, a method
-  call or a partial application reports the statement it is in); an `ensures` (meow:
-  `vow`) is the function's own, so its position is the function:
+**There is no migration period.** The releases come out several times a day, so
+"one release of warning" would mean nothing, and the language is still before
+1.0. The old forms are compile errors from this version on, each with a message
+that says what to write, and the formatter rewrites most of them. Update a
+program in the steps below.
 
-  ```text
-  main.wsk:20:7: contract violated: clamp requires lo <= hi
-    lo = 5
-    hi = 2
-  ```
+### Updating a program
 
-  ```text
-  main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
-    lo = 5
-    hi = 2
-  ```
+1. **Run the formatter once**, over every source file of the program and its
+   tests:
 
-  Its five fields are `kind`, `function`, `clause`, `values` and `position`.
-  `values` lists `result` (meow: `prey`) for an `ensures` / `vow` and the
-  parameters the clause names, not every argument the function was called
-  with; a global the clause reads is not listed. A value is shown on one line,
-  strings quoted and control characters written out (`\n`, `\x1b`), cut to 80
-  characters with a cut string closed before the `…`, and kept whole in
-  `values`. Meow writes
-  the clause in its own words (`beg`, `vow`, `prey`), so the old
-  `Hiss! abs: ensures result >= 0 was violated` is gone from meow too. `Yowl!`
-  is the cry of a defect, where `Hiss!` is the cry of an error.
-- `assert_violates(fn() { ... })` (meow: `betray(paw() { ... })`) is how a test
-  looks at a violation. It passes when the call breaks a contract and returns
-  the report, so `v.kind`, `v.clause` and the rest can be checked; it fails when
-  the call runs to the end or fails with an ordinary error. A failed
-  `assert_violates` / `betray` is an ordinary assertion failure, like a failed
-  `assert` / `judge`, so a `catch` / `~>` / `try` / `gag` around it would hide
-  it: leave it unwrapped.
-- A test that ends at a broken contract fails and the run goes on to the next
-  test, with exit status 1 as for any failed test. The contracts `meow test`
-  tries on generated inputs, `-fuzz` and `-mutate` still see violations.
-- `meow lint` and `whisker lint` flag a `~>` / `catch` / `gag` / `try` around a
-  call to a function that has a contract (`catch-contract`), since its handler
-  can never see a violation. A handler with more to catch, around a function
-  that is also declared to fail or around another call that may fail, is left
-  alone.
-- What depends on input from outside is not a contract. Check it where it comes
-  in with `fail` (meow: `hiss`), and guard what is inside with the contract:
+   ```sh
+   whisker fmt -w *.wsk
+   meow fmt -w *.nyan
+   ```
 
-  ```whisker
-  fn clamp_input(x int, lo int, hi int) int | error {
-    if lo > hi { fail("lo is above hi") }
-    return clamp(x, lo, hi)
-  }
-  ```
+   It rewrites:
 
+   - `recover(x, 0)` and `x |> recover(0)` to `x catch 0`, and
+     `recover(x, fn(err error) { ... })` to `x catch err { ... }` (Whisker);
+   - `x ~> paw(err) { ... }` to `x ~> err { ... }` (meow);
+   - `let x = 1`, `let x int = 1` and a bare `x = 1` that binds a new name to
+     `x := 1` and `x int := 1`, and `_ = expr` to `_ := expr` (Whisker).
+
+   It leaves as written what it cannot move without a risk of changing its
+   meaning, and the compiler's message says what to write: a `recover` call
+   spread over lines or holding a comment, a handler written in the header of
+   an `if`, `for` or `match`, and a bare `x = 1` for a name that is already
+   bound (turning it into `:=` would hide the name rather than refuse the
+   program).
+
+2. **Check what the formatter does not decide.**
+   - `recover(x, handler)` where `handler` is a variable that holds a function
+     became `x catch handler`. A function after `catch` or `~>` is a value now
+     and is no longer called, so the program means something different. The
+     same holds for meow's `x ~> handler`, which the formatter does not touch.
+     `whisker lint` and `meow lint` report every one of these
+     (`catch-function`); write `x catch err { handler(err) }` (meow:
+     `x ~> err { handler(err) }`).
+   - A Whisker test function named `catwalk_*` is an error: `whisker test`
+     stops and says to rename it. Rename each one, for example with
+     `sed -i 's/catwalk_/example_/g' *_test.wsk`. meow keeps `catwalk_*`.
+   - A function with a declared result type that calls `fail` / `hiss`, or
+     calls a function that can fail without handling it, no longer compiles
+     until it says `| error` (meow: `| furball`). The message names the
+     signature to write. Add it, or handle the call with `catch` / `~>`.
+   - Code that caught a broken contract with `catch`, `~>`, `try` or `gag` now
+     ends at it with exit status 3. Fix the call that broke the contract, or,
+     if the condition depends on outside input, check it with `fail` / `hiss`
+     where it comes in. `whisker lint` and `meow lint` flag such a handler
+     (`catch-contract`). A test of a contract uses `assert_violates` (meow:
+     `betray`).
+
+3. **Compile and test.** `whisker run`, `whisker lint` and `whisker test` (meow:
+   `meow run`, `meow lint`, `meow test`) name anything that is left.
+
+### Errors and defects
+
+- Errors travel until something handles them, with `catch` / `~>` or `try` /
+  `gag`; a defect is not handled by any of them.
+- A program's exit status says how it ended: 0 for the end or `exit(0)`
+  (meow: `scram(0)`), 1 for an error nothing handled, a failed build or a failed
+  test, **3** for a broken contract. 2 is never used, because the Go runtime
+  ends a program with 2 for a panic of its own.
 - Division by zero, an index out of range, recursion that is too deep and a
-  failed `assert` / `judge` are still errors, and `catch` / `~>` still take them.
+  failed `assert` / `judge` are still errors, and `catch` / `~>` still take
+  them.
 
-## Result types: `int | error` says a function can fail — #239
+### `catch` and the `~>` handler form; `recover` is retired — #238
+
+Whisker has a `catch` operator, and meow's `~>` has a handler form, the same
+construct under two spellings. Each has two forms:
+
+```whisker
+a := parse(s) catch 0                       // a default value
+b := parse(s) catch err { handle(err) }     // a handler: err is the error
+c := read(path) |> parse() catch 0          // catch takes the whole pipe
+```
+
+```meow
+nyan a = parse(s) ~> 0
+nyan b = parse(s) ~> err { handle(err) }
+```
+
+`catch` has the lowest precedence of any operator and is a contextual keyword,
+so `catch := 1` is still a binding. In the header of an `if`, `for` or `match`,
+`x catch name {` is read as a default value and the brace starts the body, as
+Go reads a composite literal there; put the handler form in parentheses to use
+it in a header. meow writes every header's subject in parentheses, so it has no
+such case. `return`, `break` and `continue` are compile errors inside a handler
+block for now.
+
+- `recover` is gone from Whisker. `recover(x, y)` and `x |> recover(y)` are
+  compile errors that name `catch`.
+- meow's `x ~> paw(err) { ... }` is a compile error that points at
+  `x ~> err { ... }`.
+- A function after `~>` or `catch` is a value and is no longer called: the
+  fallback of `x ~> handler` is the function `handler` itself. A handler is
+  written `x ~> err { handler(err) }`. This is the one change that is not a
+  compile error, since the program still means something; the linters flag a
+  name that holds a function in that place (the `catch-function` rule).
+
+### Result types: `int | error` says a function can fail — #239
 
 A function that can fail says so in its result type. In Whisker it is
 `int | error`, in meow `int | furball`; the two mean the same:
@@ -140,12 +182,8 @@ meow divide(a int, b int) int | furball {
 - `s |> parse` is checked like `s |> parse()`, and a call of a function that
   returns `error` alone is a statement: binding it or passing it on is a compile
   error (`validate returns no value`).
-- Both backends, the compiled program and the playground's interpreter, give the
-  same results.
 
----
-
-## Structured errors: `fail` and `hiss` carry a value — #237
+### Structured errors: `fail` and `hiss` carry a value — #237
 
 `fail(V)` (meow: `hiss(V)`) with exactly one argument whose value is of a type
 the program defined, a variant of a sum type, a struct or a new type, raises an
@@ -195,62 +233,71 @@ nya(parse("x") ~> err { peek(err) { BadDigit(c) => 1, Empty => 2, _ => 3 } })
   does not compare that value: it is not `false` but an error (a compile error
   where the types are known, `Cannot compare furball and ParseError`), so write
   `match err { Empty => ... }`, which does match.
-- Both backends, the compiled program and the playground's interpreter, give the
-  same results.
 
----
+### A broken contract is a defect, not an error — #240
 
-## `catch` and the `~>` handler form; `recover` is retired — #238
+A function that breaks its contract no longer answers with an error. `beg` /
+`vow` in meow, `requires` / `ensures` in Whisker state what is true of a
+correct program, so a clause that does not hold is a mistake in the program,
+and nothing handles it: a program that caught a violation with `~>`, `catch`,
+`gag` or `try` now stops at it.
 
-Whisker has a `catch` operator, and meow's `~>` has a handler form, the same
-construct under two spellings. Each has two forms:
+- `~>`, `catch`, `gag` and `try` do not catch a broken contract, and
+  `is_furball` / `is_error` never see one. The program writes a report to
+  standard error and ends with exit status **3**.
+- The report names where the fault is. A `requires` (meow: `beg`) is the
+  caller's, so its position is the call that broke it (for a call of a named
+  function and for a pipe into one; a call through a function value, a method
+  call or a partial application reports the statement it is in); an `ensures` (meow:
+  `vow`) is the function's own, so its position is the function:
 
-```whisker
-a := parse(s) catch 0                       // a default value
-b := parse(s) catch err { handle(err) }     // a handler: err is the error
-c := read(path) |> parse() catch 0          // catch takes the whole pipe
-```
+  ```text
+  main.wsk:20:7: contract violated: clamp requires lo <= hi
+    lo = 5
+    hi = 2
+  ```
 
-```meow
-nyan a = parse(s) ~> 0
-nyan b = parse(s) ~> err { handle(err) }
-```
+  ```text
+  main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
+    lo = 5
+    hi = 2
+  ```
 
-`catch` has the lowest precedence of any operator and is a contextual keyword,
-so `catch := 1` is still a binding. In the header of an `if`, `for` or `match`,
-`x catch name {` is read as a default value and the brace starts the body, as
-Go reads a composite literal there; put the handler form in parentheses to use
-it in a header. meow writes every header's subject in parentheses, so it has no
-such case. `return`, `break` and `continue` are compile errors inside a handler
-block for now.
+  Its five fields are `kind`, `function`, `clause`, `values` and `position`.
+  `values` lists `result` (meow: `prey`) for an `ensures` / `vow` and the
+  parameters the clause names, not every argument the function was called
+  with; a global the clause reads is not listed. A value is shown on one line,
+  strings quoted and control characters written out (`\n`, `\x1b`), cut to 80
+  characters with a cut string closed before the `…`, and kept whole in
+  `values`. Meow writes the clause in its own words (`beg`, `vow`, `prey`), so
+  the old `Hiss! abs: ensures result >= 0 was violated` is gone from meow too.
+  `Yowl!` is the cry of a defect, where `Hiss!` is the cry of an error.
+- `assert_violates(fn() { ... })` (meow: `betray(paw() { ... })`) is how a test
+  looks at a violation. It passes when the call breaks a contract and returns
+  the report, so `v.kind`, `v.clause` and the rest can be checked; it fails when
+  the call runs to the end or fails with an ordinary error. A failed
+  `assert_violates` / `betray` is an ordinary assertion failure, like a failed
+  `assert` / `judge`, so a `catch` / `~>` / `try` / `gag` around it would hide
+  it: leave it unwrapped.
+- A test that ends at a broken contract fails and the run goes on to the next
+  test, with exit status 1 as for any failed test. The contracts `meow test`
+  tries on generated inputs, `-fuzz` and `-mutate` still see violations.
+- `meow lint` and `whisker lint` flag a `~>` / `catch` / `gag` / `try` around a
+  call to a function that has a contract (`catch-contract`), since its handler
+  can never see a violation. A handler with more to catch, around a function
+  that is also declared to fail or around another call that may fail, is left
+  alone.
+- What depends on input from outside is not a contract. Check it where it comes
+  in with `fail` (meow: `hiss`), and guard what is inside with the contract:
 
-**Breaking change, no migration period.**
+  ```whisker
+  fn clamp_input(x int, lo int, hi int) int | error {
+    if lo > hi { fail("lo is above hi") }
+    return clamp(x, lo, hi)
+  }
+  ```
 
-- `recover` is gone from Whisker. `recover(x, y)` and `x |> recover(y)` are
-  compile errors that name `catch`. `whisker fmt` rewrites them:
-  `recover(x, 0)` becomes `x catch 0`, and `recover(x, fn(err error) { ... })`
-  becomes `x catch err { ... }`.
-- meow's `x ~> paw(err) { ... }` is a compile error that points at
-  `x ~> err { ... }`. `meow fmt` rewrites it.
-- A function after `~>` or `catch` is a value and is no longer called: the
-  fallback of `x ~> handler` is the function `handler` itself. A handler is
-  written `x ~> err { handler(err) }`. This is the one change that is not a
-  compile error, since the program still means something; `meow lint` and
-  `whisker lint` flag a name that holds a function in that place (the
-  `catch-function` rule).
-
-```sh
-whisker fmt -w *.wsk
-meow fmt -w *.nyan
-```
-
-The formatter leaves a form it cannot move without a risk of changing its
-meaning (a call spread over lines or holding a comment, a handler in a header)
-as written, and the compiler's message says what to write.
-
----
-
-## Whisker: bindings are written `:=` — #242
+### Whisker: bindings are written `:=` — #242
 
 A Whisker binding is now `x := 1`, and `x int := 1` with a type, the order a
 parameter `x int` has. `let` is gone, and so is a bare `x = 1` as a binding.
@@ -268,24 +315,12 @@ fn shadow() int {
 }
 ```
 
-**Breaking change, no migration period.** `let x = 1`, `let x int = 1` and a
-`x = 1` that binds a new name are compile errors that say to write `:=`.
-`x = 1` for a name that is already bound is still refused, and its message now
-says to use `x := ...` for a new binding. `let` stays a reserved word, so
-`let := 1` and `fn let()` are errors too.
-
-To move a program over, run the formatter. It rewrites `let x = 1`,
-`let x int = 1` and a bare binding to `x := 1` and `x int := 1`:
-
-```sh
-whisker fmt -w *.wsk
-```
-
-A bare `x = 1` for a name that is already bound is left as written, since
-turning it into `:=` would hide the name rather than refuse the program.
-
-`_ = expr` is no longer accepted either, since it is a bare `x = 1`. To run an
-expression and drop its value, write `_ := expr`.
+`let x = 1`, `let x int = 1` and a `x = 1` that binds a new name are compile
+errors that say to write `:=`. `x = 1` for a name that is already bound is still
+refused, and its message now says to use `x := ...` for a new binding. `let`
+stays a reserved word, so `let := 1` and `fn let()` are errors too. `_ = expr`
+is no longer accepted either, since it is a bare `x = 1`. To run an expression
+and drop its value, write `_ := expr`.
 
 **What's new:**
 
@@ -295,9 +330,7 @@ expression and drop its value, write `_ := expr`.
 - `:=` is a token of its own (`DEFINE`), and `Dialect.ShortBinding` says which
   dialects bind with it.
 
----
-
-## Whisker: `catwalk_` becomes `example_` — #243
+### Whisker: `catwalk_` becomes `example_` — #243
 
 In Whisker, the test function that compares what it prints with the `// Output:`
 comment at the end of its body is now named `example_*`, after Go's `Example`
@@ -311,18 +344,23 @@ fn example_greeting() {
 }
 ```
 
-**Breaking change, no migration period.** A Whisker test file that still has a
-`catwalk_*` function is an error: `whisker test` stops and says to rename it
-(`catwalk_greeting` to `example_greeting`), so the function is never left
-unrun. Rename each one; nothing else about the function changes. An
-`example_*` function with no `// Output:` block is treated as a `catwalk_*`
-one was. In meow, `example_*` is an ordinary function, not an output test.
+A Whisker test file that still has a `catwalk_*` function is an error:
+`whisker test` stops and says to rename it (`catwalk_greeting` to
+`example_greeting`), so the function is never left unrun. Nothing else about
+the function changes. An `example_*` function with no `// Output:` block is
+treated as a `catwalk_*` one was. In meow, `example_*` is an ordinary function,
+not an output test.
 
 **What's new:**
 
 - The test-function prefixes (`test_`, `prop_`, `fuzz_`, and the output-comparing
   one) are now entries in the dialect table (`pkg/dialect`) instead of strings
   in codegen, the compiler and the CLI.
+
+### Both backends
+
+The compiled program and the playground's interpreter give the same results for
+everything above.
 
 ---
 

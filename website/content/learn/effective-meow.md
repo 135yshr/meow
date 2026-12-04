@@ -131,7 +131,9 @@ sniff (is_furball(result)) {
 # continue with result
 ```
 
-### `hiss` — Use to signal unrecoverable errors
+### `hiss` — Use to raise an error, and say so in the signature
+
+An error is what the outside world can do to a correct program. Raise it with `hiss`, and write `| furball` after the return type so a caller can see the function may fail:
 
 ```meow
 meow require_positive(n int) int | furball {
@@ -243,13 +245,12 @@ kitty Rectangle {
   height: float
 }
 
-meow area(rect) {
+meow area(rect Rectangle) float {
   bring to_float(rect.width) * to_float(rect.height)
 }
 
-meow describe(rect) {
-  nya(to_string(rect.width) + "x" + to_string(rect.height)
-    + " = " + to_string(area(rect)))
+meow describe(rect Rectangle) {
+  nya(to_string(rect.width) + "x" + to_string(rect.height) + " = " + to_string(area(rect)))
 }
 
 nyan r = Rectangle(4.0, 5.0)
@@ -419,8 +420,8 @@ nyan result = [1, 2, 3, 4, 5]
   |=| lick(square)
 
 # Less readable
-nyan result = picky([1, 2, 3, 4, 5], paw(x) { x % 2 == 0 })
-result = lick(result, paw(x) { x * x })
+nyan evens = picky([1, 2, 3, 4, 5], paw(x) { x % 2 == 0 })
+nyan squares = lick(evens, paw(x) { x * x })
 ```
 
 ## Formatting

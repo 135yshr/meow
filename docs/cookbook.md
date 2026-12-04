@@ -191,8 +191,8 @@ Output:
 Process data through a pipeline:
 
 ```meow
-meow double(x) { x * 2 }
-meow add_one(x) { x + 1 }
+meow double(x int) { x * 2 }
+meow add_one(x int) { x + 1 }
 
 # Build a pipeline
 [1, 2, 3]
@@ -332,7 +332,7 @@ nya(to_string(boiling) + " C = " + to_string(to_fahrenheit(boiling)) + " F")
 ## 12. Find Maximum in a List (curl pattern)
 
 ```meow
-meow find_max(nums litter) {
+meow find_max(nums litter) int {
   bring curl(tail(nums), head(nums), paw(max, x) {
     peek(x > max) {
       yarn => x,
@@ -348,7 +348,7 @@ nya("Max:", find_max(numbers))   # => Max: 9
 Find minimum using the same pattern:
 
 ```meow
-meow find_min(nums litter) {
+meow find_min(nums litter) int {
   bring curl(tail(nums), head(nums), paw(min, x) {
     peek(x < min) {
       yarn => x,
@@ -379,10 +379,10 @@ nyan data = fetch_data("https://api.example.com/cats")
 nya(data)
 ```
 
-Chain recovery with pipe:
+Handle the error with a block, and use its message:
 
 ```meow
-meow risky_parse(input string) {
+meow risky_parse(input string) string | furball {
   sniff (len(input) == 0) {
     hiss("empty input")
   }
@@ -396,15 +396,13 @@ nyan result = risky_parse("") ~> err {
 nya(result)   # => default
 ```
 
-Nested recovery:
+Chained recovery:
 
 ```meow
 nab "file"
 
 meow get_config() string {
-  bring file.snoop("config.json")
-    ~> err { file.snoop("config.default.json") }
-    ~> err { "{}" }
+  bring file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
 }
 ```
 

@@ -343,9 +343,11 @@ meow add(a int, b int) int { bring a + b }
 
 Meow does not support goroutines or channels. It's a single-threaded language focused on simplicity.
 
-### Panic-based Errors
+### Errors Travel Out of Band
 
-Go uses `error` return values; Meow uses panic/recover with `hiss`/`gag`. The `~>` operator provides concise syntax for what would be `if err != nil { return default }` in Go.
+Go uses `error` return values; Meow raises an error with `hiss` and it travels up to whatever handles it with `~>` or `gag`. A function that can fail says so in its signature, `int | furball`, much as Go writes `(int, error)`, and the checker holds it to that. The `~>` operator provides concise syntax for what would be `if err != nil { return default }` in Go.
+
+A broken `beg` or `vow` is not an error at all. It is a defect, like a Go panic that nothing recovers: no `~>` or `gag` catches it, and the program ends with a `Yowl!` report and exit status 3.
 
 ### Functional Operations Built-in
 
