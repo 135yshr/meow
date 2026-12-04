@@ -824,7 +824,7 @@ nya(random.tuft(8))   # => 3f9a1c04b7e25d68
 ## Talking to AWS
 
 There is no `aws` package. Meow reaches the AWS SDK the way it reaches any Go
-library, with [`nab go`](reference.md#nab):
+library, with [`nab go`](reference.md#import-nab):
 
 ```meow
 nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg

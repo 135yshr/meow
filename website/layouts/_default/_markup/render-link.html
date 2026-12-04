@@ -1,0 +1,17 @@
+{{- /*
+  The documents are written for GitHub, where `spec.md#contracts-beg-and-vow`
+  is a link to a file. Hugo serves that document as /doc/spec/, so a relative
+  link to a .md file that names a page of the site is pointed at that page,
+  keeping its #anchor. Any other link is left as it was written.
+*/ -}}
+{{- $dest := .Destination -}}
+{{- $u := urls.Parse $dest -}}
+{{- if and (not $u.Scheme) (not $u.Host) (strings.HasSuffix $u.Path ".md") (not (strings.HasPrefix $u.Path "/")) -}}
+  {{- $name := strings.TrimSuffix ".md" (path.Base $u.Path) -}}
+  {{- $page := or (site.GetPage (printf "/doc/%s" $name)) (site.GetPage (printf "/learn/%s" $name)) -}}
+  {{- with $page -}}
+    {{- $dest = .RelPermalink -}}
+    {{- with $u.Fragment }}{{ $dest = printf "%s#%s" $dest . }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+<a href="{{ $dest | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text | safeHTML }}</a>
