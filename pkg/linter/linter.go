@@ -66,6 +66,7 @@ func New() *Linter {
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
 			&CatchFunctionRule{},
+			&CatchContractRule{},
 		},
 	}
 }
@@ -81,6 +82,8 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
 			case *CatchFunctionRule:
 				l.rules[i] = &CatchFunctionRule{Dialect: d}
+			case *CatchContractRule:
+				l.rules[i] = &CatchContractRule{Dialect: d}
 			}
 		}
 	}
