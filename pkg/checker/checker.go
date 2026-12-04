@@ -172,6 +172,9 @@ type Checker struct {
 	// calleeFail is what each call's callee declares it may fail with, for the
 	// calls to a function that may fail.
 	calleeFail map[*ast.CallExpr]types.Type
+	// pipeFail is the same for a pipe, which is a call of what stands on its
+	// right: `x |> f` and `x |> f()` fail with what f declares.
+	pipeFail map[*ast.PipeExpr]types.Type
 	// noValueCalls names the callee of each call, or bare-name pipe, of a
 	// function declared with `error` alone: an expression with no value.
 	noValueCalls map[ast.Expr]string
@@ -273,6 +276,7 @@ func New() *Checker {
 		builtinIdents: make(map[*ast.Ident]bool),
 		bigLits:       make(map[*ast.IntLit]bool),
 		calleeFail:    make(map[*ast.CallExpr]types.Type),
+		pipeFail:      make(map[*ast.PipeExpr]types.Type),
 		noValueCalls:  make(map[ast.Expr]string),
 	}
 	c.pushScope()
@@ -1868,8 +1872,13 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.checkBuiltinArity(right, 1)
 		}
 		rightType := c.inferExpr(e.Right)
-		if name, ok := e.Right.(*ast.Ident); ok {
-			c.checkPipedName(e, name, rightType)
+		switch right := e.Right.(type) {
+		case *ast.Ident:
+			c.checkPipedName(e, right, rightType)
+		case *ast.CallExpr:
+			if kind, ok := c.calleeFail[right]; ok {
+				c.pipeFail[e] = kind
+			}
 		}
 		if ft, ok := rightType.(types.FuncType); ok {
 			return ft.Return
@@ -2447,11 +2456,9 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 	c.handledDepth--
 	if e.Handler != nil {
 		c.handlerCarries = nil
-		if call, ok := e.Left.(*ast.CallExpr); ok {
-			if kind, isKind := c.calleeFail[call]; isKind {
-				if _, anyKind := kind.(types.FurballType); !anyKind {
-					c.handlerCarries = kind
-				}
+		if kind, isKind := c.failKindOf(e.Left); isKind {
+			if _, anyKind := kind.(types.FurballType); !anyKind {
+				c.handlerCarries = kind
 			}
 		}
 		handlerType := c.inferHandler(e.Handler)
@@ -2930,8 +2937,23 @@ func (c *Checker) checkPipedName(e *ast.PipeExpr, name *ast.Ident, t types.Type)
 		if ft.NoValue {
 			c.noValueCalls[e] = name.Name
 		}
+		c.pipeFail[e] = ft.Fail
 		c.checkFailing(e.Token.Pos, ft.Fail, name.Name)
 	}
+}
+
+// failKindOf reports what a caught expression's callee declares it may fail
+// with. A call says it directly; a pipe is a call of what stands on its right.
+func (c *Checker) failKindOf(e ast.Expr) (types.Type, bool) {
+	switch e := e.(type) {
+	case *ast.CallExpr:
+		kind, ok := c.calleeFail[e]
+		return kind, ok
+	case *ast.PipeExpr:
+		kind, ok := c.pipeFail[e]
+		return kind, ok
+	}
+	return nil, false
 }
 
 // checkFailing checks a call that may fail with fail, written at pos and not
