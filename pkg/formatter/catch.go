@@ -34,7 +34,10 @@ func rewriteCatch(toks []token.Token, d *dialect.Dialect) []token.Token {
 }
 
 // rewriteTailHandlers drops the `paw( )` around the name of
-// `~> paw(err) { ... }`.
+// `~> paw(err) { ... }`. It does so only when the function literal is the whole
+// of the right side: a call, an operator or a pipe after its closing brace
+// would make `~> err { ... }` mean something else. A parameter list that holds
+// a comment or a line break is left as written too.
 func rewriteTailHandlers(in []token.Token) []token.Token {
 	out := make([]token.Token, 0, len(in))
 	for i := 0; i < len(in); i++ {
@@ -48,22 +51,40 @@ func rewriteTailHandlers(in []token.Token) []token.Token {
 		}
 		closeParen := matching(in, i+2)
 		if closeParen < 0 || closeParen+1 >= len(in) || in[closeParen+1].Type != token.LBRACE ||
-			slices.ContainsFunc(in[i+4:closeParen], func(t token.Token) bool { return t.Type == token.COMMA }) {
+			slices.ContainsFunc(in[i+4:closeParen], func(t token.Token) bool {
+				return t.Type == token.COMMA || t.Type == token.COMMENT || t.Type == token.NEWLINE
+			}) {
+			continue
+		}
+		closeBrace := matching(in, closeParen+1)
+		if closeBrace < 0 || !cleanEnd(in, closeBrace+1, token.TILDEARROW) {
 			continue
 		}
 		out = append(out, in[i+3])
 		i = closeParen
-
 	}
 	return out
 }
 
-// declaresOwnRecover reports whether the program declares a function or type
-// named recover, which makes every recover in it an ordinary call.
+// declaresOwnRecover reports whether the program binds the name recover in any
+// way: a function or type declared with it, a variable, a parameter, a loop or
+// pattern binding. The parser reads every recover as an ordinary call then, so
+// the rewrite must not touch one. It is deliberately wider than the parser: any
+// use of the word that is not a call, and not a member, counts.
 func declaresOwnRecover(toks []token.Token) bool {
 	for i, t := range toks {
-		if (t.Type == token.FUNC || t.Type == token.TYPE) && i+1 < len(toks) &&
-			toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
+		if t.Type != token.IDENT || t.Literal != "recover" {
+			continue
+		}
+		prev := token.ILLEGAL
+		if i > 0 {
+			prev = toks[i-1].Type
+		}
+		if prev == token.DOT {
+			continue
+		}
+		call := i+1 < len(toks) && toks[i+1].Type == token.LPAREN
+		if !call || prev == token.FUNC || prev == token.TYPE {
 			return true
 		}
 	}
@@ -206,8 +227,46 @@ var cleanAfter = []token.TokenType{
 	token.NEWLINE, token.RPAREN, token.COMMA, token.RBRACKET, token.RBRACE, token.EOF, token.COMMENT,
 }
 
+// cleanEnd reports whether the expression ending just before toks[j] ends the
+// value: what follows is one of cleanAfter (or an extra), and a line that
+// follows does not open with a pipe, which would carry the expression on. Line
+// breaks and comments are looked through, as the parsers differ on them.
+func cleanEnd(toks []token.Token, j int, extra ...token.TokenType) bool {
+	t := token.EOF
+	if j < len(toks) {
+		t = toks[j].Type
+	}
+	if !slices.Contains(cleanAfter, t) && !slices.Contains(extra, t) {
+		return false
+	}
+	if t == token.NEWLINE || t == token.COMMENT {
+		for ; j < len(toks) && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT); j++ {
+		}
+		if j < len(toks) && toks[j].Type == token.PIPE {
+			return false
+		}
+	}
+	return true
+}
+
+// maxRecoverDepth is how deeply recover calls are rewritten inside one
+// another. Each level reads the tokens again, so a deeper nest is left as
+// written whole, which costs no more than a few levels did.
+const maxRecoverDepth = 64
+
 // convertRecovers rewrites each recover(x, v) and `|> recover(v)` it can.
 func convertRecovers(toks []token.Token, word string) []token.Token {
+	out, _ := convertRecoversAt(toks, word, 0)
+	return out
+}
+
+// convertRecoversAt is convertRecovers at a nesting depth. It answers false
+// when a recover inside toks is nested deeper than maxRecoverDepth, so that the
+// call holding it can be kept whole as written.
+func convertRecoversAt(toks []token.Token, word string, depth int) (_ []token.Token, ok bool) {
+	if depth > maxRecoverDepth {
+		return nil, false
+	}
 	out := make([]token.Token, 0, len(toks))
 	// prev is the last token written that is not a comment.
 	prev := func() token.TokenType {
@@ -217,12 +276,6 @@ func convertRecovers(toks []token.Token, word string) []token.Token {
 			}
 		}
 		return token.NEWLINE
-	}
-	next := func(i int) token.TokenType {
-		if i >= len(toks) {
-			return token.EOF
-		}
-		return toks[i].Type
 	}
 
 	for i := 0; i < len(toks); i++ {
@@ -236,8 +289,17 @@ func convertRecovers(toks []token.Token, word string) []token.Token {
 			if !ok || len(args) != 2 || len(args[0]) == 0 || len(args[1]) == 0 {
 				break
 			}
-			x := convertRecovers(args[0], word)
-			v := convertRecovers(args[1], word)
+			x, okX := convertRecoversAt(args[0], word, depth+1)
+			v, okV := convertRecoversAt(args[1], word, depth+1)
+			if !okX || !okV {
+				if depth > 0 {
+					return nil, false
+				}
+				// Too deep: the whole call stays as written.
+				out = append(out, toks[i:closeParen+1]...)
+				i = closeParen
+				continue
+			}
 			if hasTopLevelCatch(x, word) {
 				x = parenthesised(x)
 			}
@@ -245,7 +307,7 @@ func convertRecovers(toks []token.Token, word string) []token.Token {
 			// A recover call is an operand, so what stood around it must not
 			// capture it now that it is a catch: parentheses keep it whole
 			// unless the operand is the whole value.
-			if !slices.Contains(cleanBefore, prev()) || !slices.Contains(cleanAfter, next(closeParen+1)) {
+			if !slices.Contains(cleanBefore, prev()) || !cleanEnd(toks, closeParen+1) {
 				expr = parenthesised(expr)
 			}
 			out = append(out, expr...)
@@ -254,21 +316,34 @@ func convertRecovers(toks []token.Token, word string) []token.Token {
 
 		case toks[i].Type == token.PIPE && i+2 < len(toks) && isRecoverAt(toks, i+1):
 			closeParen := matching(toks, i+2)
-			if closeParen < 0 || !slices.Contains(cleanAfter, next(closeParen+1)) {
+			if closeParen < 0 || !cleanEnd(toks, closeParen+1) {
 				break
 			}
 			args, ok := splitArgs(toks[i+3 : closeParen])
 			if !ok || len(args) != 1 || len(args[0]) == 0 {
 				break
 			}
-			v := convertRecovers(args[0], word)
+			v, okV := convertRecoversAt(args[0], word, depth+1)
+			if !okV {
+				if depth > 0 {
+					return nil, false
+				}
+				out = append(out, toks[i:closeParen+1]...)
+				i = closeParen
+				continue
+			}
 			_, _, isHandler := handlerOf(v)
 			if !pipeOperandIsWhole(out, isHandler) {
 				break
 			}
 			// The line break before a |> that continued the chain is dropped,
-			// since catch does not continue a line.
+			// since catch does not continue a line. Nothing may be written
+			// after a comment, so a comment on the line above, or a line of
+			// its own between, leaves the pipe as written.
 			if n := len(out); n > 0 && out[n-1].Type == token.NEWLINE {
+				if n > 1 && (out[n-2].Type == token.COMMENT || out[n-2].Type == token.NEWLINE) {
+					break
+				}
 				out = out[:n-1]
 			} else if n > 0 && out[n-1].Type == token.COMMENT {
 				break
@@ -279,7 +354,7 @@ func convertRecovers(toks []token.Token, word string) []token.Token {
 		}
 		out = append(out, toks[i])
 	}
-	return out
+	return out, true
 }
 
 // pipeOperandIsWhole reports whether what has been written ends in a pipe
