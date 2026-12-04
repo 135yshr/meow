@@ -108,7 +108,7 @@ go install ./cmd/meow
 go install github.com/135yshr/meow/cmd/meow@latest
 ```
 
-**Requires Go 1.26+**
+**Requires Go 1.27+**
 
 ## Whisker
 

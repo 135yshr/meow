@@ -1188,16 +1188,16 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	}
 	var b strings.Builder
 	subject := g.boxValue(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
+	fmt.Fprintf(&b, "func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject)
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
 			if hasCondArm {
 				b.WriteString("\t} else {\n")
-				b.WriteString(fmt.Sprintf("\t\treturn %s\n", g.boxValue(arm.Body)))
+				fmt.Fprintf(&b, "\t\treturn %s\n", g.boxValue(arm.Body))
 				b.WriteString("\t}\n")
 			} else {
-				b.WriteString(fmt.Sprintf("\treturn %s\n", g.boxValue(arm.Body)))
+				fmt.Fprintf(&b, "\treturn %s\n", g.boxValue(arm.Body))
 			}
 			b.WriteString("\treturn meow.NewNil()\n}()")
 			return b.String()
@@ -1207,8 +1207,8 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 			keyword = "} else if"
 		}
 		hasCondArm = true
-		b.WriteString(fmt.Sprintf("\t%s %s {\n", keyword, g.genPatternCond("__subject", arm.Pattern)))
-		b.WriteString(fmt.Sprintf("\t\treturn %s\n", g.boxValue(arm.Body)))
+		fmt.Fprintf(&b, "\t%s %s {\n", keyword, g.genPatternCond("__subject", arm.Pattern))
+		fmt.Fprintf(&b, "\t\treturn %s\n", g.boxValue(arm.Body))
 	}
 	if hasCondArm {
 		b.WriteString("\t}\n")
@@ -2524,16 +2524,16 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	}
 	var b strings.Builder
 	subject := g.genExpr(e.Subject)
-	b.WriteString(fmt.Sprintf("func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject))
+	fmt.Fprintf(&b, "func() meow.Value {\n\t__subject := %s\n\t_ = __subject\n", subject)
 	hasCondArm := false
 	for i, arm := range e.Arms {
 		if _, ok := arm.Pattern.(*ast.WildcardPattern); ok {
 			if hasCondArm {
 				b.WriteString("\t} else {\n")
-				b.WriteString(fmt.Sprintf("\t\treturn %s\n", g.genExpr(arm.Body)))
+				fmt.Fprintf(&b, "\t\treturn %s\n", g.genExpr(arm.Body))
 				b.WriteString("\t}\n")
 			} else {
-				b.WriteString(fmt.Sprintf("\treturn %s\n", g.genExpr(arm.Body)))
+				fmt.Fprintf(&b, "\treturn %s\n", g.genExpr(arm.Body))
 			}
 			b.WriteString("\treturn meow.NewNil()\n}()")
 			return b.String()
@@ -2543,8 +2543,8 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 			keyword = "} else if"
 		}
 		hasCondArm = true
-		b.WriteString(fmt.Sprintf("\t%s %s {\n", keyword, g.genPatternCond("__subject", arm.Pattern)))
-		b.WriteString(fmt.Sprintf("\t\treturn %s\n", g.genExpr(arm.Body)))
+		fmt.Fprintf(&b, "\t%s %s {\n", keyword, g.genPatternCond("__subject", arm.Pattern))
+		fmt.Fprintf(&b, "\t\treturn %s\n", g.genExpr(arm.Body))
 	}
 	if hasCondArm {
 		b.WriteString("\t}\n")

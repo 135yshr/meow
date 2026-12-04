@@ -10,7 +10,7 @@ Thank you for your interest in contributing to the Meow Programming Language! Th
 
 ### Prerequisites
 
-- **Go 1.26+** — required (see `go.mod`)
+- **Go 1.27+** — required (see `go.mod`)
 - **stringer** — for code generation of token type names
 
 ```bash

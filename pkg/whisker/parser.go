@@ -18,6 +18,7 @@ package whisker
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -120,12 +121,7 @@ func (p *Parser) peekAt(n int) token.Token {
 func (p *Parser) peek() token.Token { return p.peekAt(1) }
 
 func (p *Parser) curIs(types ...token.TokenType) bool {
-	for _, t := range types {
-		if p.cur.Type == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(types, p.cur.Type)
 }
 
 // curWord reports whether the current token is the name word — how a

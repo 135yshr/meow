@@ -18,6 +18,8 @@ package verify
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -121,9 +123,7 @@ type scope map[string]val
 
 func (s scope) with(name string, v val) scope {
 	out := make(scope, len(s)+1)
-	for k, x := range s {
-		out[k] = x
-	}
+	maps.Copy(out, s)
 	out[name] = v
 	return out
 }
@@ -349,10 +349,8 @@ func (t *translator) script(fn, desc string, requires []string, goal string) str
 
 // or joins path conditions: any of them reaches the point.
 func or(terms ...string) string {
-	for _, x := range terms {
-		if x == "true" {
-			return "true"
-		}
+	if slices.Contains(terms, "true") {
+		return "true"
 	}
 	if len(terms) == 1 {
 		return terms[0]
@@ -907,10 +905,5 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 }
 
 func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(xs, x)
 }

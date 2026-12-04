@@ -156,8 +156,7 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 // failure to build reports 1, since nothing ran to have a status of its own.
 func runProgram(c *compiler.Compiler, nyanPath string) {
 	if err := c.Run(nyanPath, programArguments...); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			// The program has already said whatever it had to say.
 			os.Exit(exit.ExitCode())
 		}
@@ -363,8 +362,7 @@ func reportTestError(stderr io.Writer, err error) {
 	if err == nil {
 		return
 	}
-	var ran *compiler.TestsFailed
-	if errors.As(err, &ran) {
+	if _, ok := errors.AsType[*compiler.TestsFailed](err); ok {
 		return
 	}
 	fmt.Fprintln(stderr, err)

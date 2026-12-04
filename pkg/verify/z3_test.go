@@ -25,7 +25,7 @@ func TestZ3ReadsEveryGoldenScript(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, script := range strings.Split(strings.TrimSpace(string(data)), "\n\n") {
+			for script := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n\n") {
 				cmd := exec.Command(z3, "-in")
 				cmd.Stdin = strings.NewReader(script)
 				out, err := cmd.CombinedOutput()

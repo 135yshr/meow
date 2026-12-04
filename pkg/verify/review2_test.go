@@ -79,8 +79,7 @@ func checkDivisorHolds(t *testing.T, src string) {
 // -(-128) is 128 at run time, which an int8 cannot hold.
 func TestANegatedPatternThatIsNotALiteralIsRefused(t *testing.T) {
 	_, err := translate(t, "pure fn f(x int8) int\n  ensures result == 1\n{\n  return match x {\n    -(-128) => 1,\n    _ => 0\n  }\n}\n", "f")
-	var u *verify.Unsupported
-	if !errors.As(err, &u) {
+	if _, ok := errors.AsType[*verify.Unsupported](err); !ok {
 		t.Errorf("want a refusal, got %v", err)
 	}
 }

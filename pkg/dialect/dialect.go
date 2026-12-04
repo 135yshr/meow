@@ -118,9 +118,7 @@ func (d *Dialect) RuntimeWords() map[string]string {
 			m[canonical] = name
 		}
 	}
-	for meow, word := range d.terms {
-		m[meow] = word
-	}
+	maps.Copy(m, d.terms)
 	if len(m) == 0 {
 		return nil
 	}

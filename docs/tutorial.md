@@ -4,7 +4,7 @@ A step-by-step guide to learning the Meow programming language. Each section bui
 
 ## Prerequisites
 
-- Go 1.26+ installed
+- Go 1.27+ installed
 - Meow compiler installed (see [README](../README.md#installation))
 
 Verify your installation:

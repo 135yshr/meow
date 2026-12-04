@@ -42,7 +42,7 @@ func RangeSolo(v Value) iter.Seq[Value] {
 			}
 		default:
 			n := AsInt(v)
-			for i := int64(0); i < n; i++ {
+			for i := range n {
 				if !yield(NewInt(i)) {
 					return
 				}
@@ -74,7 +74,7 @@ func RangePair(v Value) iter.Seq2[Value, Value] {
 			}
 		default:
 			n := AsInt(v)
-			for i := int64(0); i < n; i++ {
+			for i := range n {
 				if !yield(NewInt(i), NewInt(i)) {
 					return
 				}

@@ -73,7 +73,7 @@ The design, and how to add a dialect, is in [`docs/dialects.md`](https://github.
 
 ### Design
 
-The lexer produces an `iter.Seq[Token]` — the push-based iterator from the standard library's `iter` package, which arrived in Go 1.23. (Meow's own toolchain requires Go 1.26, for unrelated reasons.) The lexer doesn't allocate a slice of all tokens upfront; instead, it yields tokens lazily as they're consumed.
+The lexer produces an `iter.Seq[Token]` — the push-based iterator from the standard library's `iter` package, which arrived in Go 1.23. (Meow's own toolchain requires Go 1.27, for unrelated reasons.) The lexer doesn't allocate a slice of all tokens upfront; instead, it yields tokens lazily as they're consumed.
 
 ### Token Emission
 

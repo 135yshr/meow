@@ -46,11 +46,11 @@ func Track(s, sub Value) Value {
 	if f != nil {
 		return f
 	}
-	at := strings.Index(str, needle)
-	if at < 0 {
+	before, _, ok := strings.Cut(str, needle)
+	if !ok {
 		return NewInt(-1)
 	}
-	return NewInt(int64(len([]rune(str[:at]))))
+	return NewInt(int64(len([]rune(before))))
 }
 
 // Shred splits s around each occurrence of sep, returning a List of the pieces.

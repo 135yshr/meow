@@ -25,10 +25,10 @@ import (
 const callTimeoutForBridge = 30 * time.Second
 
 var (
-	contextType = reflect.TypeOf((*context.Context)(nil)).Elem()
-	errorType   = reflect.TypeOf((*error)(nil)).Elem()
-	timeType    = reflect.TypeOf(time.Time{})
-	valueType   = reflect.TypeOf((*Value)(nil)).Elem()
+	contextType = reflect.TypeFor[context.Context]()
+	errorType   = reflect.TypeFor[error]()
+	timeType    = reflect.TypeFor[time.Time]()
+	valueType   = reflect.TypeFor[Value]()
 )
 
 // CallGo calls a Go function with Meow values, giving back a Meow value.
@@ -119,8 +119,8 @@ func methodOf(target any, name string) (m, readAs reflect.Value, ok bool) {
 	// The one method that is spelled differently, if there is exactly one.
 	t := rv.Type()
 	found := ""
-	for i := range t.NumMethod() {
-		if n := t.Method(i).Name; strings.EqualFold(n, name) {
+	for method := range t.Methods() {
+		if n := method.Name; strings.EqualFold(n, name) {
 			if found != "" {
 				return reflect.Value{}, readAs, false
 			}
@@ -625,8 +625,8 @@ func isHandle(t reflect.Type) bool {
 	if el.Kind() != reflect.Struct {
 		return false
 	}
-	for i := range el.NumField() {
-		if el.Field(i).IsExported() {
+	for field := range el.Fields() {
+		if field.IsExported() {
 			return false
 		}
 	}
@@ -639,8 +639,8 @@ func heldWhole(t reflect.Type) bool {
 	if t.NumMethod() == 0 && reflect.PointerTo(t).NumMethod() == 0 {
 		return false
 	}
-	for i := range t.NumField() {
-		if t.Field(i).IsExported() {
+	for field := range t.Fields() {
+		if field.IsExported() {
 			return false
 		}
 	}

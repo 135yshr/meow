@@ -353,7 +353,7 @@ func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
 	switch {
 	case s.Start == nil:
 		// count form: purr i (n) → i = 0..n-1
-		for i := int64(0); i < end; i++ {
+		for i := range end {
 			interp.checkStep()
 			child := env.Child()
 			child.Define(s.Var, meowrt.NewInt(i))

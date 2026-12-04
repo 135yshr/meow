@@ -30,9 +30,8 @@ func Snoop(path meowrt.Value) meowrt.Value {
 	}
 	// Strip one trailing line terminator, not every trailing blank line.
 	text := string(data)
-	if strings.HasSuffix(text, "\n") {
-		text = strings.TrimSuffix(text, "\n")
-		text = strings.TrimSuffix(text, "\r")
+	if line, ok := strings.CutSuffix(text, "\n"); ok {
+		text = strings.TrimSuffix(line, "\r")
 	}
 	return meowrt.NewString(text)
 }

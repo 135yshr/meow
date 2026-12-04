@@ -32,7 +32,7 @@ func shape(v reflect.Value) string {
 		b.WriteString(v.Type().Name() + "{")
 		for i := 0; i < v.NumField(); i++ {
 			f := v.Type().Field(i)
-			if f.Type == reflect.TypeOf(token.Token{}) || f.Type == reflect.TypeOf(token.Position{}) {
+			if f.Type == reflect.TypeFor[token.Token]() || f.Type == reflect.TypeFor[token.Position]() {
 				continue
 			}
 			fmt.Fprintf(&b, "%s:%s ", f.Name, shape(v.Field(i)))
@@ -158,7 +158,7 @@ func TestRequiresAndEnsuresAreNamesInWhisker(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, ok := prog.Stmts[i].(*ast.VarStmt); !ok {
 			t.Errorf("stmt %d is %T, want an ordinary binding", i, prog.Stmts[i])
 		}

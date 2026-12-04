@@ -195,7 +195,7 @@ func TestRunCatchesHiss(t *testing.T) {
 
 func TestRunMultipleAccumulates(t *testing.T) {
 	buf, _ := setup(t)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
 			return meowrt.NewNil()
 		})

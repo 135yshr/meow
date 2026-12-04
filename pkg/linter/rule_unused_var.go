@@ -1,6 +1,8 @@
 package linter
 
 import (
+	"slices"
+
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/token"
 )
@@ -65,8 +67,8 @@ func (c *unusedChecker) define(name string, pos token.Position) {
 }
 
 func (c *unusedChecker) markUsed(name string) {
-	for i := len(c.scopes) - 1; i >= 0; i-- {
-		if v, ok := c.scopes[i].vars[name]; ok {
+	for _, scope := range slices.Backward(c.scopes) {
+		if v, ok := scope.vars[name]; ok {
 			v.used = true
 			return
 		}

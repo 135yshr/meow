@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"iter"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,12 +52,7 @@ func (p *Parser) advance() token.Token {
 }
 
 func (p *Parser) curIs(types ...token.TokenType) bool {
-	for _, t := range types {
-		if p.cur.Type == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(types, p.cur.Type)
 }
 
 func (p *Parser) expect(typ token.TokenType) token.Token {
