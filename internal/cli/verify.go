@@ -158,9 +158,14 @@ type outcome struct {
 // assumptions is not reported as proved, but as unknown, saying which. The error
 // is one that stops the whole run.
 func verifyAll(prog *ast.Program, info *checker.TypeInfo, order []*ast.FuncStmt, z3 string, timeout time.Duration) (map[string]*outcome, error) {
+	// A callee is looked up among every pure function, not only those with a
+	// contract: one with none is verified too, for what it divides by and the
+	// contracts it calls, before a caller may rely on it.
 	byName := map[string]*ast.FuncStmt{}
-	for _, fn := range order {
-		byName[fn.Name] = fn
+	for _, stmt := range prog.Stmts {
+		if fn, ok := stmt.(*ast.FuncStmt); ok && fn.Pure {
+			byName[fn.Name] = fn
+		}
 	}
 	done := map[string]*outcome{}
 	visiting := map[string]bool{}
