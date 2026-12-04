@@ -5,6 +5,7 @@ package checker
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -902,7 +903,7 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	case *ast.ExprStmt:
 		c.inferExpr(s.Expr)
 	case *ast.FetchStmt:
-		// nothing to check
+		c.checkFetchStmt(s)
 	case *ast.KittyStmt:
 		// already registered in first pass
 	case *ast.BreedStmt:
@@ -914,6 +915,27 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	case *ast.LearnStmt:
 		c.checkLearnStmt(s)
 	}
+}
+
+// checkFetchStmt refuses one of meow's own packages in a dialect that has
+// none (Whisker), saying what to write instead.
+func (c *Checker) checkFetchStmt(s *ast.FetchStmt) {
+	if s.Go || c.dialect == nil || c.dialect.GoInstead == nil {
+		return
+	}
+	if instead, ok := c.dialect.GoInstead[s.Path]; ok {
+		c.addError(s.Token.Pos, "%q is not a %s package; use %s", s.Path, title(c.dialect.Name), instead)
+		return
+	}
+	c.addError(s.Token.Pos, "%q is not a %s package; a Go package is imported by its path, as import go \"net/url\"", s.Path, title(c.dialect.Name))
+}
+
+// title is name with its first letter capitalised: whisker is Whisker.
+func title(name string) string {
+	if name == "" {
+		return name
+	}
+	return strings.ToUpper(name[:1]) + name[1:]
 }
 
 func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {

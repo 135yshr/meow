@@ -250,3 +250,31 @@ func TestPluralsAfterCapitalsStayWithTheirWord(t *testing.T) {
 		}
 	}
 }
+
+// reply is a record with fields and a method, as an *http.Response is.
+type reply struct {
+	StatusCode int
+	Status     string
+}
+
+func (r *reply) Ok() bool { return r.StatusCode == 200 }
+
+// A field of a record read from Go is reached with a dot, by the name a program
+// writes or by Go's spelling, as well as by key; a method still is a method.
+func TestAFieldOfAGoRecordIsReachedWithADot(t *testing.T) {
+	made := meowrt.CallGo("get", func() *reply { return &reply{StatusCode: 200, Status: "200 OK"} })
+	for _, name := range []string{"status_code", "StatusCode"} {
+		if got := meowrt.GetMember(made, name); got.String() != "200" {
+			t.Errorf("%s: got %s", name, got)
+		}
+	}
+	if got := meowrt.GetMember(made, "status"); got.String() != "200 OK" {
+		t.Errorf("status: got %s", got)
+	}
+	if got := meowrt.CallMember(made, "ok"); got.String() != "true" {
+		t.Errorf("ok(): got %s", got)
+	}
+	if _, failed := meowrt.AsFurball(meowrt.GetMember(made, "nope")); !failed {
+		t.Error("a name that is neither a field nor a method should fail")
+	}
+}

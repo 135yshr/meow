@@ -1088,6 +1088,19 @@ func GetMember(recv Value, name string) Value {
 	if !fromGo {
 		return NewFurball("Hiss! Cannot read %s of a %s, nya~", name, recv.Type())
 	}
+	// A record read from Go is a basket of its fields, under the names a
+	// program writes (status_code), and a field is reached with a dot as well:
+	// by that name, or by the spelling Go gives it (StatusCode). Go gives no
+	// type a field and a method of the same name, so a name reaches one of
+	// them at most.
+	if m, isRecord := recv.(*Map); isRecord {
+		if field, has := m.Get(name); has {
+			return field
+		}
+		if field, has := m.Get(snake(name)); has {
+			return field
+		}
+	}
 	if method := goMethodName(name); !isDeref(recv, name) {
 		if _, _, found := methodOf(target, method); !found {
 			return NewFurball("Hiss! %s has no %s, nya~", what, method)

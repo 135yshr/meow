@@ -984,7 +984,9 @@ writes it, `strings.ToValidUTF8`. Getting it wrong is a build error naming the
 spelling that exists, not a surprise at runtime.
 
 What comes back is read if Meow has a shape for it and held if not. A record
-becomes a basket, under the names a Meow program writes; a `time.Time` becomes
+becomes a basket, under the names a Meow program writes, and a field is read
+with a dot as well as by key — `p.host` and `p["host"]` are the same, and so is
+Go's own spelling, `resp.StatusCode` for `resp.status_code`; a `time.Time` becomes
 its text; a trailing `error` becomes a furball. A client, a connection, a
 handle — anything with methods and nothing to read — is held whole, and the
 next call is made on it:
@@ -1005,7 +1007,7 @@ nab go "net/url" tag u
 nab go "time"
 
 nyan p = u.parse("https://example.com/a/b?x=1")
-nya(p["host"])                         # => example.com
+nya(p.host)                            # => example.com
 nya(p.hostname())                      # => example.com
 
 nyan d = time.ParseDuration("90m")
