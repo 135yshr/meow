@@ -61,6 +61,15 @@ meow divide(a int, b int) int | furball {
   unchanged.
 - A result type is also a function type's: `f fn(string) int | error := parse`.
   `whisker fmt` and `meow fmt` write `int | error`.
+- A function that can fail is accepted only where a function type or an
+  interface method says it may: a `fn(string) int` parameter no longer takes
+  `parse`, so a failure cannot slip past the check. **Existing code can stop
+  compiling**: declare that parameter, field or method `| error` (meow:
+  `| furball`). A function that cannot fail, one with no result type and a
+  lambda are still accepted anywhere.
+- `s |> parse` is checked like `s |> parse()`, and a call of a function that
+  returns `error` alone is a statement: binding it or passing it on is a compile
+  error (`validate returns no value`).
 - Both backends, the compiled program and the playground's interpreter, give the
   same results.
 

@@ -281,13 +281,51 @@ Only `error` is special. `fn make() ParseError { return Empty }` returns a
 `ParseError` as an ordinary value, and a caller need not handle anything.
 
 A result type can be written in a function type too, where it says the same of
-the functions that satisfy it. The part after `|` does not change whether two
-function types agree, so any function of the right parameters and result
-satisfies it:
+the functions that satisfy it:
 
 ```whisker
 f fn(string) int | error := parse
 ```
+
+Whether a function may stand where a function type is expected depends on what
+each says about failing. A function that can fail is accepted only where the
+type says it may, whether it is an argument, a binding, a returned value, a
+struct field or the method of an interface. A parameter written `fn(string)
+int` does not take `parse`, because its caller would not know to handle a
+failure; declare it `fn(string) int | error`. A function that cannot fail is
+accepted anywhere, including where `| error` is written. Between kinds,
+`| ParseError` is accepted where `| error` or `| ParseError` is written, not
+where `| IOError` is, and `| error` is not accepted where `| ParseError` is
+written. A function with no declared result type, and a lambda that declares
+none, say nothing about failing and are accepted anywhere, as the gradual typing
+of the rest of the language has it; a failure from one flows at run time as it
+always did.
+
+The `| error` at the end of a function type binds to that type's own result.
+`fn mk() fn(string) int | error` is a function `mk` that returns a function of
+type `fn(string) int | error`, one that may fail; `mk` itself cannot. There are
+no parentheses in a type, so a function that may fail and returns a function is
+written with a name for the function type, made with a `type` alias:
+
+```whisker
+type Parser = fn(string) int
+
+fn mk(ok bool) Parser | error {
+  if !ok { fail("no parser") }
+  return fn(s) { 2 }
+}
+```
+
+The strictness of `| ParseError` is checked on the values the checker knows the
+type of. A value of unknown type, such as what `try` returned, passed to `fail`
+or returned from such a function is not checked, at compile time or at run
+time: the function fails with whatever error the value holds, so a receiver's
+`match` on it needs a `_` arm.
+
+A function declared with `error` alone returns no value on success, so a call
+of it is a statement, or something to handle with `catch`; it is a compile error
+to bind it, pass it, compute with it or `return` it from a function that returns
+a value (`validate returns no value on success`).
 
 What a declaration obliges the checker to enforce is described under [Error
 Model](#error-model).

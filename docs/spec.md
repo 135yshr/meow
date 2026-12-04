@@ -263,12 +263,51 @@ Only `furball` is special. `meow make() ParseError { bring Empty }` returns a
 `ParseError` as an ordinary value, and a caller need not handle anything.
 
 A result type can be written in a function type too, where it says the same of
-the functions that satisfy it. The part after `|` does not change whether two
-function types agree:
+the functions that satisfy it:
 
 ```meow
 nyan f paw(string) int | furball = parse
 ```
+
+Whether a function may stand where a function type is expected depends on what
+each says about failing. A function that can fail is accepted only where the
+type says it may, whether it is an argument, a binding, a returned value, a
+`kitty` field or the method of a `trick`. A parameter written `paw(string) int`
+does not take `parse`, because its caller would not know to handle a failure;
+declare it `paw(string) int | furball`. A function that cannot fail is accepted
+anywhere, including where `| furball` is written. Between kinds, `| ParseError`
+is accepted where `| furball` or `| ParseError` is written, not where
+`| IOError` is, and `| furball` is not accepted where `| ParseError` is written.
+A function with no declared return type, and a `paw` that declares none, say
+nothing about failing and are accepted anywhere, as the gradual typing of the
+rest of the language has it; a failure from one flows at run time as it always
+did.
+
+The `| furball` at the end of a function type binds to that type's own result.
+`meow mk() paw(string) int | furball` is a function `mk` that returns a function
+of type `paw(string) int | furball`, one that may fail; `mk` itself cannot. There
+are no parentheses in a type, so a function that may fail and returns a function
+is written with a name for the function type, made with a `breed`:
+
+```meow
+breed Parser = paw(string) int
+
+meow mk(ok yarn) Parser | furball {
+  sniff (!ok) { hiss("no parser") }
+  bring paw(s) { 2 }
+}
+```
+
+The strictness of `| ParseError` is checked on the values the checker knows the
+type of. A value of unknown type, such as what `gag` returned, passed to `hiss`
+or brought from such a function is not checked, at compile time or at run time:
+the function fails with whatever error the value holds, so a receiver's `peek`
+on it needs a `_` arm.
+
+A function declared with `furball` alone returns no value on success, so a call
+of it is a statement, or something to handle with `~>`; it is a compile error
+to bind it, pass it, compute with it or `bring` it from a function that returns
+a value (`validate returns no value on success`).
 
 What a declaration obliges the checker to enforce is described under [Error
 Model](#error-model).
