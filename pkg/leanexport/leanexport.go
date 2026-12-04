@@ -424,8 +424,8 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 					if len(br) == 0 {
 						continue
 					}
-					if _, err := t.block(br, "()"); err != nil {
-						return "", err
+					if _, berr := t.block(br, "()"); berr != nil {
+						return "", berr
 					}
 				}
 				continue
