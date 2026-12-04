@@ -89,14 +89,14 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		fmt.Printf("%s version %s (commit: %s, built: %s)\n", d.Name, version, commit, date)
 	case "run":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, say("Hiss! Please specify a .nyan file, nya~"))
+			fmt.Fprintln(errOut, say("Hiss! Please specify a .nyan file, nya~"))
 			os.Exit(1)
 		}
 		checkSource(args[1])
 		runProgram(c, args[1])
 	case "build":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, say("Hiss! Please specify a .nyan file, nya~"))
+			fmt.Fprintln(errOut, say("Hiss! Please specify a .nyan file, nya~"))
 			os.Exit(1)
 		}
 		checkSource(args[1])
@@ -105,24 +105,24 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 			output = args[3]
 		}
 		if err := c.Build(args[1], output); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
-		fmt.Println("Build complete, nya~!")
+		fmt.Fprintln(outOut, "Build complete, nya~!")
 	case "transpile":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, say("Hiss! Please specify a .nyan file, nya~"))
+			fmt.Fprintln(errOut, say("Hiss! Please specify a .nyan file, nya~"))
 			os.Exit(1)
 		}
 		checkSource(args[1])
 		source, err := os.ReadFile(args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 		code, err := c.CompileToGo(string(source), args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 		fmt.Print(code)
@@ -160,7 +160,7 @@ func runProgram(c *compiler.Compiler, nyanPath string) {
 			// The program has already said whatever it had to say.
 			os.Exit(exit.ExitCode())
 		}
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(errOut, err)
 		os.Exit(1)
 	}
 }
@@ -208,7 +208,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		switch {
 		case args[i] == "-seed" || args[i] == "-prop-count":
 			if i+1 >= len(args) {
-				fmt.Fprintf(os.Stderr, "Hiss! %s needs a value, nya~\n", args[i])
+				fmt.Fprintf(errOut, "Hiss! %s needs a value, nya~\n", args[i])
 				os.Exit(1)
 			}
 			i++
@@ -255,7 +255,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	if countGiven {
 		n, err := strconv.Atoi(propCount)
 		if err != nil || n < 1 {
-			fmt.Fprintf(os.Stderr, "Hiss! -prop-count must be 1 or more, got %q, nya~\n", propCount)
+			fmt.Fprintf(errOut, "Hiss! -prop-count must be 1 or more, got %q, nya~\n", propCount)
 			os.Exit(1)
 		}
 		c.SetPropCount(n)
@@ -263,7 +263,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 	if seedGiven {
 		n, err := strconv.ParseUint(propSeed, 10, 64)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Hiss! -seed must be a non-negative whole number, got %q, nya~\n", propSeed)
+			fmt.Fprintf(errOut, "Hiss! -seed must be a non-negative whole number, got %q, nya~\n", propSeed)
 			os.Exit(1)
 		}
 		c.SetPropSeed(n)
@@ -274,26 +274,26 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 			var err error
 			files, err = discoverFuzzFiles(".")
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintln(errOut, err)
 				os.Exit(1)
 			}
 		} else {
 			var err error
 			files, err = resolveFuzzPaths(files)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintln(errOut, err)
 				os.Exit(1)
 			}
 		}
 		if len(files) == 0 {
-			fmt.Fprintln(os.Stderr, "Hiss! No fuzz files found, nya~")
+			fmt.Fprintln(errOut, "Hiss! No fuzz files found, nya~")
 			os.Exit(1)
 		}
 		for _, f := range files {
 			checkSource(f)
 			fmt.Fprintf(os.Stdout, "=== Fuzzing %s ===\n", f)
 			if err := c.RunFuzz(f, fuzzTime); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintln(errOut, err)
 				os.Exit(1)
 			}
 		}
@@ -309,26 +309,26 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		var err error
 		files, err = discoverTestFiles(".")
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 	} else {
 		var err error
 		files, err = resolveTestPaths(files)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 	}
 
 	if len(files) == 0 {
-		fmt.Fprintln(os.Stderr, "Hiss! No test files found, nya~")
+		fmt.Fprintln(errOut, "Hiss! No test files found, nya~")
 		os.Exit(1)
 	}
 
 	if coverProfile != "" {
 		if err := os.WriteFile(coverProfile, []byte("mode: set\n"), 0o644); err != nil {
-			fmt.Fprintf(os.Stderr, "Hiss! Cannot write coverage profile header, nya~: %v\n", err)
+			fmt.Fprintf(errOut, "Hiss! Cannot write coverage profile header, nya~: %v\n", err)
 			os.Exit(1)
 		}
 	}
@@ -339,7 +339,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		fmt.Fprintf(os.Stdout, "=== Testing %s ===\n", f)
 		if err := c.RunTest(f); err != nil {
 			hasFailure = true
-			reportTestError(os.Stderr, err)
+			reportTestError(errOut, err)
 		}
 	}
 	if hasFailure {
@@ -473,7 +473,7 @@ func runFmtCommand(args []string) {
 		case a == "-w":
 			write = true
 		case strings.HasPrefix(a, "-"):
-			fmt.Fprintf(os.Stderr, "Hiss! Unknown flag for fmt: %s, nya~\n", a)
+			fmt.Fprintf(errOut, "Hiss! Unknown flag for fmt: %s, nya~\n", a)
 			os.Exit(1)
 		default:
 			files = append(files, a)
@@ -481,14 +481,14 @@ func runFmtCommand(args []string) {
 	}
 
 	if len(files) == 0 {
-		fmt.Fprintln(os.Stderr, say("Hiss! Please specify .nyan files to format, nya~"))
+		fmt.Fprintln(errOut, say("Hiss! Please specify .nyan files to format, nya~"))
 		os.Exit(1)
 	}
 
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			fmt.Fprintf(errOut, "Hiss! Cannot read %s, nya~: %v\n", f, err)
 			os.Exit(1)
 		}
 		checkSource(f)
@@ -496,11 +496,11 @@ func runFmtCommand(args []string) {
 		if write {
 			info, err := os.Stat(f)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Hiss! Cannot stat %s, nya~: %v\n", f, err)
+				fmt.Fprintf(errOut, "Hiss! Cannot stat %s, nya~: %v\n", f, err)
 				os.Exit(1)
 			}
 			if err := os.WriteFile(f, []byte(formatted), info.Mode().Perm()); err != nil {
-				fmt.Fprintf(os.Stderr, "Hiss! Cannot write %s, nya~: %v\n", f, err)
+				fmt.Fprintf(errOut, "Hiss! Cannot write %s, nya~: %v\n", f, err)
 				os.Exit(1)
 			}
 		} else {
@@ -513,7 +513,7 @@ func runLintCommand(args []string) {
 	var patterns []string
 	for _, a := range args {
 		if strings.HasPrefix(a, "-") {
-			fmt.Fprintf(os.Stderr, "Hiss! Unknown flag for lint: %s, nya~\n", a)
+			fmt.Fprintf(errOut, "Hiss! Unknown flag for lint: %s, nya~\n", a)
 			os.Exit(1)
 		}
 		patterns = append(patterns, a)
@@ -521,12 +521,12 @@ func runLintCommand(args []string) {
 
 	files, err := resolveLintPaths(patterns)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(errOut, err)
 		os.Exit(1)
 	}
 
 	if len(files) == 0 {
-		fmt.Fprintln(os.Stderr, say("Hiss! No .nyan files found, nya~"))
+		fmt.Fprintln(errOut, say("Hiss! No .nyan files found, nya~"))
 		os.Exit(1)
 	}
 
@@ -536,21 +536,21 @@ func runLintCommand(args []string) {
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			fmt.Fprintf(errOut, "Hiss! Cannot read %s, nya~: %v\n", f, err)
 			os.Exit(1)
 		}
 		checkSource(f)
 		prog, parseErrs := parseFile(string(source), f)
 		if len(parseErrs) > 0 {
 			for _, e := range parseErrs {
-				fmt.Fprintln(os.Stderr, e)
+				fmt.Fprintln(errOut, e)
 			}
 			hasIssues = true
 			continue
 		}
 		diags := l.Lint(prog)
 		for _, d := range diags {
-			fmt.Fprintln(os.Stderr, d)
+			fmt.Fprintln(errOut, d)
 			hasIssues = true
 		}
 	}
@@ -584,7 +584,7 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 			checkSource(f)
 		}
 		if err := c.RunMutationTest(files[0], files[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 		return
@@ -597,20 +597,20 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 		var err error
 		testFiles, err = discoverTestFiles(".")
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 	} else {
 		var err error
 		testFiles, err = resolveTestPaths(files)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			os.Exit(1)
 		}
 	}
 
 	if len(testFiles) == 0 {
-		fmt.Fprintln(os.Stderr, "Hiss! No test files found, nya~")
+		fmt.Fprintln(errOut, "Hiss! No test files found, nya~")
 		os.Exit(1)
 	}
 
@@ -638,10 +638,10 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 	}
 
 	if len(pairOrder) == 0 {
-		fmt.Fprintln(os.Stderr, "Hiss! No source files found for mutation testing, nya~")
-		fmt.Fprintln(os.Stderr, say("  Each foo_test.nyan needs a matching foo.nyan source file."))
+		fmt.Fprintln(errOut, "Hiss! No source files found for mutation testing, nya~")
+		fmt.Fprintln(errOut, say("  Each foo_test.nyan needs a matching foo.nyan source file."))
 		if len(skipped) > 0 {
-			fmt.Fprintf(os.Stderr, "  Skipped %d test file(s) with no matching source.\n", len(skipped))
+			fmt.Fprintf(errOut, "  Skipped %d test file(s) with no matching source.\n", len(skipped))
 		}
 		os.Exit(1)
 	}
@@ -651,7 +651,7 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 		pair := pairMap[src]
 		fmt.Fprintf(os.Stdout, "=== Mutating %s ===\n", src)
 		if err := c.RunMutationTest(pair.source, pair.tests); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(errOut, err)
 			hasFailure = true
 		}
 	}
@@ -676,7 +676,7 @@ func isPattern(p string) bool {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, say(`Meow Language Compiler 🐱
+	fmt.Fprintln(errOut, say(`Meow Language Compiler 🐱
 
 Usage:
   meow <command> [arguments]
@@ -869,20 +869,44 @@ Examples:
 
 	text, ok := helps[cmd]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "Hiss! Unknown command %q, nya~\n\n", cmd)
+		fmt.Fprintf(errOut, "Hiss! Unknown command %q, nya~\n\n", cmd)
 		printUsage()
 		os.Exit(1)
 	}
-	fmt.Fprintln(os.Stderr, say(text))
+	fmt.Fprintln(errOut, say(text))
 }
+
+// voiced is a writer that says what is written to it in the dialect's voice
+// (dialect.Say) before handing it to w. The tool's own messages go through it;
+// a program the tool runs writes to the real stderr and speaks for itself.
+type voiced struct{ w func() io.Writer }
+
+func (v voiced) Write(p []byte) (int, error) {
+	if d == dialect.Meow {
+		return v.w().Write(p)
+	}
+	if _, err := io.WriteString(v.w(), d.Say(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// errOut is where the tool writes its messages: os.Stderr, as it is at the
+// time of writing, in the dialect's voice.
+var errOut io.Writer = voiced{func() io.Writer { return os.Stderr }}
+
+// outOut is errOut for the few messages the tool writes to stdout. Data the
+// tool writes there (generated Go, formatted source, a Lean file) bypasses it.
+var outOut io.Writer = voiced{func() io.Writer { return os.Stdout }}
 
 // say writes a message in the dialect's own words. meow's messages are written
 // for meow, so they are left exactly as they are; another dialect's tool names
-// itself and its own file extension.
+// itself and its own file extension, and speaks in its own voice.
 func say(s string) string {
 	if d == dialect.Meow {
 		return s
 	}
+	s = d.Say(s)
 	title := strings.ToUpper(d.Name[:1]) + d.Name[1:]
 	return strings.NewReplacer(
 		".nyan", d.Ext,
@@ -906,7 +930,7 @@ var dialects = []*dialect.Dialect{dialect.Meow, dialect.Whisker}
 func checkSource(path string) {
 	for _, other := range dialects {
 		if other != d && strings.HasSuffix(path, other.Ext) {
-			fmt.Fprintf(os.Stderr, "Hiss! %s is a %s file; %s reads %s files, nya~\n", path, other.Name, d.Name, d.Ext)
+			fmt.Fprintf(errOut, "Hiss! %s is a %s file; %s reads %s files, nya~\n", path, other.Name, d.Name, d.Ext)
 			os.Exit(1)
 		}
 	}

@@ -83,7 +83,7 @@ func Wind(args ...meowrt.Value) meowrt.Value {
 // typeName names a value for an error message, allowing for a missing one.
 func typeName(v meowrt.Value) string {
 	if v == nil {
-		return "catnap"
+		return meowrt.Word("catnap")
 	}
 	return v.Type()
 }

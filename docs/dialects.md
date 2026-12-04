@@ -51,7 +51,17 @@ The checker writes its messages in meow's words — `bring`, `purr`, `basket`,
 through `Dialect.Term`, so a Whisker program reads `return used outside
 function` and `assigned fn(int) int`. Where a sentence takes a different shape
 in Whisker, such as how to rename an import, the checker writes the Whisker
-sentence itself. The voice stays: every message is still `Hiss! … nya~`.
+sentence itself.
+
+The voice is the dialect's too. meow opens every message with `Hiss!` and
+closes it with `nya~`; those two are terms like any other, and Whisker's are
+`error:` and nothing, so its programs and its tool say `error: Division by
+zero` where meow says `Hiss! Division by zero, nya~`. Messages are still
+written in meow's voice and keep it inside, since some code tells a failure
+apart by its words (a broken `requires`, for one); `Dialect.Say` and
+`meowrt.Say` put a message in the dialect's voice where it is printed: a
+`Furball`'s `String`, an uncaught error, the test runner's lines, the `whisker`
+tool's own messages and the playground's.
 
 The interpreter does the same for the one message that says part of the
 program back — an import the playground cannot load — once
@@ -61,7 +71,8 @@ The runtime's messages go through a word table too, `meowrt.Word`, set with
 `meowrt.UseWords` from `Dialect.RuntimeWords`: each builtin the dialect
 renames, and its terms. A Whisker program's `map` on a non-list says
 `map requires a List`, not `lick`; a function value prints as `<fn name>`;
-an error value's type is `Error`, not `Furball`. A compiled program gets the
+an error value's type is `Error`, not `Furball`; and `nil` prints as `nil`,
+not `catnap`. A compiled program gets the
 table from a `dialect_words.go` the compiler writes beside `main.go` — a file
 of its own, so a Whisker program and its meow equivalent still transpile to
 the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.

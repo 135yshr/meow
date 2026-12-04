@@ -41,7 +41,7 @@ Bound before the program starts, and bindable again.
 | Name | Meaning |
 |------|---------|
 | `true`, `false` | Booleans |
-| `nil` | No value (prints as `catnap`) |
+| `nil` | No value |
 | `print`, `fail`, `map`, `filter`, `reduce`, ... | [Built-in functions](stdlib.md) |
 | `int`, `uint8`, `string`, `list`, ... | [Types](#types) |
 

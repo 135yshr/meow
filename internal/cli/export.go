@@ -14,7 +14,7 @@ import (
 var exportFormats = []string{"lean"}
 
 func runExportCommand(args []string) {
-	os.Exit(runExport(args, os.Stdout, os.Stderr))
+	os.Exit(runExport(args, os.Stdout, errOut))
 }
 
 // runExport writes the pure functions of a file, and the theorems their

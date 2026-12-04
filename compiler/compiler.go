@@ -230,7 +230,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	cmd.Stderr = &buildOut
 	err = cmd.Run()
 	if buildOut.Len() > 0 {
-		fmt.Fprint(os.Stderr, explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath)))
+		fmt.Fprint(os.Stderr, c.Dialect().Say(explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath))))
 	}
 	if err != nil {
 		return fmt.Errorf("Hiss! go build failed, nya~: %w", err)
@@ -618,10 +618,10 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	// Enumerate mutations
 	mutants := mutation.Enumerate(prog)
 	if len(mutants) == 0 {
-		fmt.Println("No mutations found, nya~")
+		fmt.Println(c.Dialect().Say("No mutations found, nya~"))
 		return nil
 	}
-	fmt.Printf("Found %d mutations, nya~\n", len(mutants))
+	fmt.Println(c.Dialect().Say(fmt.Sprintf("Found %d mutations, nya~", len(mutants))))
 
 	// Parse test files and combine ASTs (source AST nodes are shared so mutant closures remain valid)
 	combinedProg := &ast.Program{Stmts: append([]ast.Stmt{}, prog.Stmts...)}

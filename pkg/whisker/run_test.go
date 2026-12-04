@@ -73,7 +73,9 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := interpret(t, dialect.Whisker, string(src))
-			want := interpret(t, dialect.Meow, string(meowSrc))
+			// The two print the same values; Whisker says them in its own
+			// words: nil, and errors without meow's "Hiss!" and "nya~".
+			want := dialect.Whisker.Say(strings.ReplaceAll(interpret(t, dialect.Meow, string(meowSrc)), "catnap", "nil"))
 			if got != want {
 				t.Errorf("Whisker printed\n%s\nmeow printed\n%s", got, want)
 			}
@@ -83,7 +85,7 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
-		"print(true, false, nil)\n":                                  "true false catnap\n",
+		"print(true, false, nil)\n":                                  "true false nil\n",
 		"let true = 5\nprint(true)\n":                                "5\n",
 		"fn show(nil int) { print(nil) }\nshow(3)\n":                 "3\n",
 		"let print = fn(x) { x }\nlet y = print(2)\n":                "",
@@ -123,7 +125,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":                "Hi, Hoge\n",
 		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                             "25\n",
 		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n": "neg\n",
-		"fn show(s string) { print(s) }\nlet r = show(\"once\")\nprint(r)\n":                                          "once\ncatnap\n",
+		"fn show(s string) { print(s) }\nlet r = show(\"once\")\nprint(r)\n":                                          "once\nnil\n",
 		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":         "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {

@@ -53,7 +53,7 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	if len(parseErrs) > 0 {
 		msgs := make([]string, len(parseErrs))
 		for i, e := range parseErrs {
-			msgs[i] = e.Error()
+			msgs[i] = d.Say(e.Error())
 		}
 		b, _ := json.Marshal(result{Error: fmt.Sprintf("Parse error:\n%s", strings.Join(msgs, "\n"))})
 		return string(b)
@@ -64,7 +64,7 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	if len(checkErrs) > 0 {
 		msgs := make([]string, len(checkErrs))
 		for i, e := range checkErrs {
-			msgs[i] = e.Error()
+			msgs[i] = d.Say(e.Error())
 		}
 		b, _ := json.Marshal(result{Error: fmt.Sprintf("Type error:\n%s", strings.Join(msgs, "\n"))})
 		return string(b)
@@ -80,7 +80,7 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	// (250000) to get a catchable "recursion depth exceeded" rather than a crash.
 	interp.SetDepthLimit(10_000)
 	if err := interp.RunSafe(prog); err != nil {
-		b, _ := json.Marshal(result{Output: buf.String(), Error: err.Error()})
+		b, _ := json.Marshal(result{Output: buf.String(), Error: d.Say(err.Error())})
 		return string(b)
 	}
 

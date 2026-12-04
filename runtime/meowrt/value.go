@@ -106,7 +106,7 @@ type NilValue struct{}
 // NewNil creates a new NilValue.
 func NewNil() *NilValue            { return &NilValue{} }
 func (n *NilValue) Type() string   { return "Nil" }
-func (n *NilValue) String() string { return "catnap" }
+func (n *NilValue) String() string { return Word("catnap") }
 func (n *NilValue) IsTruthy() bool { return false }
 
 // Func represents a function value.
@@ -181,7 +181,7 @@ type Furball struct {
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
-func (e *Furball) String() string { return e.Message }
+func (e *Furball) String() string { return Say(e.Message) }
 func (e *Furball) IsTruthy() bool { return false }
 
 // List represents a list value.

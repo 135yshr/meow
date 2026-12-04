@@ -53,7 +53,7 @@ func PropConfig() (seed uint64, count int, err error) {
 func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, meowrt.Say(err.Error()))
 		exitFn(2)
 		return meowrt.NewNil()
 	}
@@ -71,7 +71,7 @@ func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn 
 func ContractProp(fnName string, names, typeNames []string, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, meowrt.Say(err.Error()))
 		exitFn(2)
 		return meowrt.NewNil()
 	}
@@ -179,13 +179,23 @@ func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) 
 	return recordProp(name, true, fmt.Sprintf("(%d cases)", valid))
 }
 
+// panicMessage is what a panic says, in meow's own words: a Furball's message
+// as it was raised, not as the program's dialect prints it, since a failure is
+// told apart by its words (isPrecondition) and voiced only when it is printed.
+func panicMessage(r any) string {
+	if f, ok := r.(*meowrt.Furball); ok {
+		return f.Message
+	}
+	return fmt.Sprint(r)
+}
+
 // callProp runs the property once. A Furball it returns, unless it handled
 // it, and a panic are both failures — told apart, so that shrinking does not
 // wander from one into the other.
 func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (fail *Failure) {
 	defer func() {
 		if r := recover(); r != nil {
-			fail = &Failure{Kind: FailPanic, Msg: fmt.Sprintf("panic: %v", r)}
+			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r)}
 		}
 	}()
 	if f, ok := meowrt.AsFurball(fn(args...)); ok {
@@ -216,7 +226,7 @@ func formatValue(v meowrt.Value) string {
 // recordSkip prints the line for a check that could not be run, and records it
 // as neither passed nor failed.
 func recordSkip(name, detail string) meowrt.Value {
-	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, detail)
+	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, meowrt.Say(detail))
 	results = append(results, testResult{name: name, skipped: true, msg: detail})
 	return meowrt.NewNil()
 }
@@ -232,7 +242,7 @@ func recordProp(name string, passed bool, detail string) meowrt.Value {
 		fmt.Fprintf(output, "  %s: %s %s\n", status, name, detail)
 		results = append(results, testResult{name: name, passed: true})
 	} else {
-		fmt.Fprintf(output, "  %s: %s - %s\n", status, name, detail)
+		fmt.Fprintf(output, "  %s: %s - %s\n", status, name, meowrt.Say(detail))
 		results = append(results, testResult{name: name, passed: false, msg: detail})
 	}
 	return meowrt.NewBool(passed)

@@ -318,7 +318,7 @@ func roundDecimal(val float64, places int) float64 {
 // typeNameOf names a value for an error message, allowing for a missing one.
 func typeNameOf(v Value) string {
 	if v == nil {
-		return "catnap"
+		return Word("catnap")
 	}
 	return v.Type()
 }

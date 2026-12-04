@@ -15,7 +15,7 @@ import (
 )
 
 func runVerifyCommand(args []string) {
-	os.Exit(runVerify(args, os.Stdout, os.Stderr))
+	os.Exit(runVerify(args, outOut, errOut))
 }
 
 // parseTimeout reads -timeout: a Go duration (10s, 500ms) or a bare number of

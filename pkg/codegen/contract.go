@@ -66,7 +66,7 @@ func (g *Generator) genContractedFunc(fn *ast.FuncStmt) string {
 		}
 		fmt.Fprintf(&b, "func %s(%s) %s {\n", name, strings.Join(params, ", "), goTypeString(ft.Return))
 		for _, e := range fn.Requires {
-			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.RequiresViolated(%q, %q).String())\n\t}\n",
+			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.RequiresViolated(%q, %q).Message)\n\t}\n",
 				g.typedCondition(e), fn.Name, ast.ExprString(e))
 		}
 		// The returned value is held under a name no program can write, so that
@@ -75,7 +75,7 @@ func (g *Generator) genContractedFunc(fn *ast.FuncStmt) string {
 		g.bindNativeVar(resultVar, ft.Return)
 		fmt.Fprintf(&b, "\t%s := %s(%s)\n\t_ = %s\n", resultVar, bodyName, strings.Join(args, ", "), resultVar)
 		for _, e := range fn.Ensures {
-			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.EnsuresViolated(%q, %q, %s).String())\n\t}\n",
+			fmt.Fprintf(&b, "\tif !(%s) {\n\t\tpanic(meow.EnsuresViolated(%q, %q, %s).Message)\n\t}\n",
 				g.typedCondition(e), fn.Name, ast.ExprString(e), g.boxNative(resultVar, ft.Return))
 		}
 		fmt.Fprintf(&b, "\treturn %s\n}", resultVar)

@@ -1,4 +1,4 @@
-caught: Hiss! division by zero
+caught: error: division by zero
 ok: 5
 safe: 0
 normal: 5

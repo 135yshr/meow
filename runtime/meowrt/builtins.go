@@ -288,7 +288,7 @@ func Gag(fn Value) (result Value) {
 // a Furball at the boundary.
 func Propagate(v Value) Value {
 	if f, ok := v.(*Furball); ok && !f.Handled {
-		panic(f.String())
+		panic(f.Message)
 	}
 	return v
 }
