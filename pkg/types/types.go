@@ -117,6 +117,10 @@ type FuncType struct {
 	// NoValue is set for a function declared with `error` alone: it returns
 	// nothing on success, so a call of it is a statement and not a value.
 	NoValue bool
+	// NoResult is set for a function type written with no result at all
+	// (`fn(string)`): it declares that the function cannot fail, unlike a type
+	// that is simply not known, such as a lambda's.
+	NoResult bool
 }
 
 // Fails reports whether the function declares that it may fail.
@@ -134,8 +138,9 @@ func FailFits(dst, src FuncType) bool {
 		return true
 	}
 	if dst.Fail == nil {
-		// A type that declares no result at all is the unknown one.
-		return dst.Return == nil || IsAny(dst.Return)
+		// A type written with no result says it cannot fail. One that was
+		// never written is the unknown one.
+		return !dst.NoResult && (dst.Return == nil || IsAny(dst.Return))
 	}
 	if _, anyKind := dst.Fail.(FurballType); anyKind {
 		return true

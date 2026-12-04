@@ -158,6 +158,8 @@ type Checker struct {
 	// where nothing is checked: the top level, a lambda, and a function that
 	// declares no return type.
 	failCtx *failContext
+	// inlineLambda tells the next lambda checked to keep failCtx.
+	inlineLambda bool
 	// handledDepth counts the `catch` left-hand sides enclosing the expression
 	// being checked. A call there is handled, so it is not held to the rules
 	// for a failure that flows out of the function.
@@ -943,7 +945,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			params[i] = c.resolveTypeExpr(p)
 		}
 		ret, fail := c.resolveResult(t.Return)
-		return types.FuncType{Params: params, Return: ret, Fail: fail, NoValue: isBareError(t.Return)}
+		return types.FuncType{Params: params, Return: ret, Fail: fail, NoValue: isBareError(t.Return), NoResult: t.Return == nil}
 	case *ast.ResultType:
 		ret, _ := c.resolveResult(t)
 		return ret
@@ -1633,7 +1635,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 	if ctx := c.failCtx; ctx != nil && !ctx.noValue {
 		c.rejectNoValue(s.Token.Pos, s.Value)
 	}
-	if ctx := c.failCtx; ctx != nil && ctx.fails != nil {
+	if ctx := c.failCtx; ctx != nil && ctx.fails != nil && !ctx.inLambda {
 		// A function that may fail returns an error by failing with it, so an
 		// error is no value to hand back. What try gave is not known to be one.
 		valType := rawType
@@ -1666,6 +1668,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 
 func (c *Checker) checkIfStmt(s *ast.IfStmt) {
 	condType := types.Unwrap(c.inferExpr(s.Condition))
+	c.rejectNoValue(s.Token.Pos, s.Condition)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
 			c.addError(s.Token.Pos, "Condition must be bool, got %s", condType)
@@ -1886,6 +1889,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		}
 		for _, v := range e.Vals {
 			c.inferExpr(v)
+			c.rejectNoValue(e.Token.Pos, v)
 		}
 		// The value type is left open: a basket routinely holds a mixture, as
 		// an HTTP response does with its status, body and headers.
@@ -2069,9 +2073,26 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 }
 
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
+	builtin := c.callsBuiltin(e)
+	if builtin && c.canon(e.Fn.(*ast.Ident).Name) == "gag" {
+		// try runs what it is given and hands back the failure, so it is
+		// handled there.
+		c.handledDepth++
+		defer func() { c.handledDepth-- }()
+	}
 	for _, arg := range e.Args {
-		c.inferExpr(arg)
+		if lam, ok := arg.(*ast.LambdaExpr); ok && builtin && c.failCtx != nil {
+			// A lambda handed straight to a builtin runs as part of the
+			// function around it, so what it does not handle is that
+			// function's to declare.
+			c.info.ExprTypes[lam] = c.inferLambdaInline(lam)
+		} else {
+			c.inferExpr(arg)
+		}
 		c.rejectNoValue(e.Token.Pos, arg)
+		if builtin {
+			c.checkCallbackFail(e, arg)
+		}
 	}
 	args := c.callArgs(e)
 
@@ -2442,13 +2463,54 @@ func (c *Checker) inferLambda(e *ast.LambdaExpr) types.Type {
 	return c.inferLambdaIn(e, false)
 }
 
+// callsBuiltin reports whether a call is of a builtin the name still reaches.
+func (c *Checker) callsBuiltin(e *ast.CallExpr) bool {
+	ident, ok := e.Fn.(*ast.Ident)
+	if !ok || !c.reachesBuiltin(ident.Name) {
+		return false
+	}
+	_, found := builtins.Lookup(c.canon(ident.Name))
+	return found
+}
+
+// checkCallbackFail checks an argument of a builtin that is a function that
+// may fail: the builtin calls it, so the call is a failing one, written here.
+func (c *Checker) checkCallbackFail(e *ast.CallExpr, arg ast.Expr) {
+	ft, ok := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
+	if !ok || ft.Fail == nil {
+		return
+	}
+	callee := "a function"
+	if id, isIdent := arg.(*ast.Ident); isIdent {
+		callee = id.Name
+	}
+	if id, isIdent := e.Fn.(*ast.Ident); isIdent {
+		callee += " given to " + id.Name
+	}
+	c.checkFailing(e.Token.Pos, ft.Fail, callee)
+}
+
+// inferLambdaInline checks a lambda whose body runs as part of the function
+// around it, keeping that function's declared failures in force.
+func (c *Checker) inferLambdaInline(e *ast.LambdaExpr) types.Type {
+	prev := c.failCtx
+	inline := *prev
+	inline.inLambda = true
+	c.failCtx = &inline
+	defer func() { c.failCtx = prev }()
+	c.inlineLambda = true
+	return c.inferLambdaIn(e, false)
+}
+
 func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	// As for a named function: a lambda passed to lick runs per element, and a
 	// bolt inside it has no loop of its own to leave.
 	defer c.leaveLoops()()
 	carries := c.handlerCarries
 	c.handlerCarries = nil
-	if !handler {
+	inline := c.inlineLambda
+	c.inlineLambda = false
+	if !handler && !inline {
 		// A lambda declares no result type, so nothing it does is checked
 		// against the function around it. A handler's block runs as part of
 		// that function, and what it fails with is the function's to say.
@@ -2502,8 +2564,10 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 		return types.ListType{Elem: types.AnyType{}}
 	}
 	elemType := c.inferExpr(e.Items[0])
+	c.rejectNoValue(e.Token.Pos, e.Items[0])
 	for _, item := range e.Items[1:] {
 		t := c.inferExpr(item)
+		c.rejectNoValue(e.Token.Pos, item)
 		if !types.IsAny(elemType) && !types.IsAny(t) && !elemType.Equals(t) {
 			// A litter of mixed things is a litter of anything. This is what
 			// already happened to `[Cat(...), Dog(...)]`; primitives were
@@ -2523,6 +2587,7 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 // question than the one written down.
 func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
 	condType := types.Unwrap(c.inferExpr(s.Cond))
+	c.rejectNoValue(s.Token.Pos, s.Cond)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
 			c.addError(s.Token.Pos, "Condition must be bool, got %s", condType)
@@ -2711,6 +2776,10 @@ type failContext struct {
 	// noValue is set for a result of `error` alone: it returns no value on
 	// success.
 	noValue bool
+	// inLambda is set while a lambda handed to a builtin is checked as part of
+	// the function: a failure in it counts against the function, but what it
+	// returns is the lambda's own.
+	inLambda bool
 }
 
 // enterFailContext starts checking a function body that declares a result
