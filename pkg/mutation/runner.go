@@ -12,6 +12,8 @@ import (
 type Runner struct {
 	BinaryPath  string
 	TestTimeout time.Duration
+	// Env is added to the environment each mutant's test binary runs in.
+	Env []string
 }
 
 // NewRunner creates a new mutation test runner.
@@ -42,7 +44,7 @@ func (r *Runner) RunAll(mutants []Mutant) []RunResult {
 // Returns true if the mutant was killed (test failed).
 func (r *Runner) runOne(id MutantID) bool {
 	cmd := exec.Command(r.BinaryPath)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("MEOW_MUTANT=%d", id))
+	cmd.Env = append(append(os.Environ(), r.Env...), fmt.Sprintf("MEOW_MUTANT=%d", id))
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 

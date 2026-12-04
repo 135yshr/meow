@@ -52,6 +52,20 @@ func New(logger *slog.Logger) *Compiler {
 	return &Compiler{logger: logger}
 }
 
+// propEnv is the seed and the number of cases a test binary is given for its
+// prop_ functions, as the environment it reads them from. It is whatever
+// -seed and -prop-count set, and nothing when they were not given.
+func (c *Compiler) propEnv() []string {
+	var env []string
+	if c.propSeed != nil {
+		env = append(env, "MEOW_PROP_SEED="+strconv.FormatUint(*c.propSeed, 10))
+	}
+	if c.propCount > 0 {
+		env = append(env, "MEOW_PROP_COUNT="+strconv.Itoa(c.propCount))
+	}
+	return env
+}
+
 // SetPropSeed fixes the seed the prop_ functions of a test run draw their
 // inputs from.
 func (c *Compiler) SetPropSeed(seed uint64) { c.propSeed = &seed }
@@ -579,12 +593,7 @@ func (c *Compiler) RunTest(nyanPath string) error {
 	if c.coverProfile != "" {
 		cmd.Env = append(cmd.Env, "MEOW_COVERPROFILE="+c.coverProfile)
 	}
-	if c.propSeed != nil {
-		cmd.Env = append(cmd.Env, "MEOW_PROP_SEED="+strconv.FormatUint(*c.propSeed, 10))
-	}
-	if c.propCount > 0 {
-		cmd.Env = append(cmd.Env, "MEOW_PROP_COUNT="+strconv.Itoa(c.propCount))
-	}
+	cmd.Env = append(cmd.Env, c.propEnv()...)
 	if err := cmd.Run(); err != nil {
 		// An exit status means the binary ran and spoke for itself. Anything
 		// else means it never started, and only this says so.
@@ -697,6 +706,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 
 	// Run mutation tests
 	runner := mutation.NewRunner(binPath, 10*time.Second)
+	runner.Env = c.propEnv()
 	results := runner.RunAll(mutants)
 
 	// Report
