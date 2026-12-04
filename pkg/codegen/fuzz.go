@@ -37,7 +37,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			continue
 		}
-		if strings.HasPrefix(fn.Name, "fuzz_") {
+		if strings.HasPrefix(fn.Name, g.prefixes().Fuzz) {
 			seeds := extractSeeds(fn)
 			funcs = append(funcs, fuzzFunc{
 				name:   fn.Name,
@@ -139,7 +139,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 
 	var names []string
 	for _, ff := range funcs {
-		goName := "Fuzz" + capitalizeFirst(strings.TrimPrefix(ff.name, "fuzz_"))
+		goName := "Fuzz" + capitalizeFirst(strings.TrimPrefix(ff.name, g.prefixes().Fuzz))
 		names = append(names, goName)
 
 		fmt.Fprintf(&fb, "func %s(f *testing.F) {\n", goName)

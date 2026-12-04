@@ -4,22 +4,25 @@ import (
 	"iter"
 	"strings"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
-// CatwalkOutput maps catwalk function names to their expected output strings.
+// CatwalkOutput maps the names of output-comparing test functions (catwalk_ in
+// meow, example_ in Whisker) to their expected output strings.
 type CatwalkOutput map[string]string
 
-// ExtractCatwalkOutputs scans a token stream for catwalk_ functions and
+// ExtractCatwalkOutputs scans a meow token stream for catwalk_ functions and
 // extracts their # Output: blocks. The token stream is consumed into a slice
 // so it can be scanned with random access.
 func ExtractCatwalkOutputs(tokens iter.Seq[token.Token]) CatwalkOutput {
-	return ExtractCatwalkOutputsWith(tokens, "#")
+	return ExtractOutputs(tokens, dialect.Meow.Prefixes.Output, dialect.Meow.LineComment)
 }
 
-// ExtractCatwalkOutputsWith is ExtractCatwalkOutputs for a dialect whose line
-// comments open with the given marker: `// Output:` in Whisker.
-func ExtractCatwalkOutputsWith(tokens iter.Seq[token.Token], marker string) CatwalkOutput {
+// ExtractOutputs is ExtractCatwalkOutputs for any dialect: it looks for the
+// functions whose names start with prefix, and for blocks opened by a line
+// comment of the given marker (`// Output:` in Whisker).
+func ExtractOutputs(tokens iter.Seq[token.Token], prefix, marker string) CatwalkOutput {
 	// Collect tokens into a slice.
 	var toks []token.Token
 	for t := range tokens {
@@ -29,7 +32,7 @@ func ExtractCatwalkOutputsWith(tokens iter.Seq[token.Token], marker string) Catw
 	result := make(CatwalkOutput)
 
 	for i := 0; i < len(toks)-1; i++ {
-		// Look for MEOW followed by IDENT starting with "catwalk_".
+		// Look for FUNC followed by an IDENT that starts with the prefix.
 		if toks[i].Type != token.FUNC {
 			continue
 		}
@@ -42,7 +45,7 @@ func ExtractCatwalkOutputsWith(tokens iter.Seq[token.Token], marker string) Catw
 			continue
 		}
 		name := toks[j].Literal
-		if !strings.HasPrefix(name, "catwalk_") {
+		if !strings.HasPrefix(name, prefix) {
 			continue
 		}
 

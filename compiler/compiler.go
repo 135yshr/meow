@@ -310,11 +310,11 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 		files = []sourceFile{*companion, test}
 	}
 
-	// First pass: extract catwalk output expectations from comments.
-	c.logger.Debug("extracting catwalk outputs", "file", test.name)
+	// First pass: extract the Output: expectations of output-comparing tests from comments.
+	c.logger.Debug("extracting test outputs", "file", test.name)
 	catwalkOutputs := codegen.CatwalkOutput{}
 	for _, f := range files {
-		maps.Copy(catwalkOutputs, codegen.ExtractCatwalkOutputsWith(c.lexer(f.text, f.name).Tokens(), c.Dialect().LineComment))
+		maps.Copy(catwalkOutputs, codegen.ExtractOutputs(c.lexer(f.text, f.name).Tokens(), c.Dialect().Prefixes.Output, c.Dialect().LineComment))
 	}
 
 	// Second pass: normal lex + parse.
@@ -359,12 +359,13 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 
 	c.logger.Debug("generating test Go code", "file", filename)
 	gen := codegen.NewTest()
+	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
 	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
 	}
-	// Always set, even when empty: a catwalk_ function with no # Output: block
+	// Always set, even when empty: an output-comparing test function with no Output: block
 	// is an error, and the generator can only tell if it knows the (empty) set.
 	gen.SetCatwalkOutput(catwalkOutputs)
 	raw, err := gen.GenerateTest(prog)
@@ -481,6 +482,7 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 
 	c.logger.Debug("generating fuzz Go code", "file", filename)
 	gen := codegen.New()
+	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
 	helpers, fuzzTests, fuzzNames, err = gen.GenerateFuzz(prog)
 	if err != nil {
@@ -497,7 +499,7 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 }
 
 // RunFuzz compiles a .nyan file and runs Go fuzz testing.
-// Each fuzz_ function in the file is executed individually.
+// Each fuzz function in the file is executed individually.
 func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	source, err := os.ReadFile(nyanPath)
 	if err != nil {
@@ -510,7 +512,7 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	}
 
 	if len(fuzzNames) == 0 {
-		return fmt.Errorf("Hiss! No fuzz_ functions found in %s, nya~", nyanPath)
+		return fmt.Errorf("Hiss! No %s functions found in %s, nya~", c.Dialect().Prefixes.Fuzz, nyanPath)
 	}
 
 	tmpDir, err := os.MkdirTemp("", "meow-fuzz-*")
@@ -665,6 +667,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 
 	gen := codegen.NewTest()
+	gen.SetDialect(c.Dialect())
 	gen.SetMutations(schema)
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {

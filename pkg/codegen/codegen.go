@@ -9,6 +9,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
@@ -20,14 +21,17 @@ type Generator struct {
 	topLevel  []string
 	imports   map[string]string // meow pkg name → Go import path
 	testMode  bool
-	testFuncs []string   // names of test_ prefixed functions
-	propFuncs []propFunc // prop_ prefixed functions, with their examples
+	testFuncs []string   // names of the assertion test functions
+	propFuncs []propFunc // property test functions, with their examples
 	// contractTargets are the functions whose contracts are tried on generated
 	// inputs, and contractProps those of them that can be.
-	contractTargets   map[string]bool
-	contractProps     []contractProp
-	catwalkFuncs      []string // names of catwalk_ prefixed functions
-	catwalkOutput     CatwalkOutput
+	contractTargets map[string]bool
+	contractProps   []contractProp
+	catwalkFuncs    []string // names of the output-comparing test functions
+	catwalkOutput   CatwalkOutput
+	// dialect is the surface language the program was written in; nil is meow.
+	// Its table says which prefixes mark a test function.
+	dialect           *dialect.Dialect
 	mutations         map[ast.Expr][]mutation.MutationEntry
 	coverEnabled      bool
 	coverFilename     string
@@ -294,7 +298,32 @@ func (g *Generator) SetTypeInfo(ti *checker.TypeInfo) {
 	g.typeInfo = ti
 }
 
-// SetCatwalkOutput sets the expected output map for catwalk_ functions.
+// SetDialect tells the generator which surface language the program was
+// written in, so that it reads the test-function prefixes from that dialect's
+// table. The default is meow.
+func (g *Generator) SetDialect(d *dialect.Dialect) {
+	g.dialect = d
+}
+
+// prefixes are the test-function prefixes of the generator's dialect.
+func (g *Generator) prefixes() dialect.Prefixes {
+	if g.dialect == nil {
+		return dialect.Meow.Prefixes
+	}
+	return g.dialect.Prefixes
+}
+
+// lineComment is how the generator's dialect opens a line comment, as a
+// message shows the `Output:` block it expects.
+func (g *Generator) lineComment() string {
+	if g.dialect == nil {
+		return dialect.Meow.LineComment
+	}
+	return g.dialect.LineComment
+}
+
+// SetCatwalkOutput sets the expected output map for the output-comparing test
+// functions (catwalk_ in meow, example_ in Whisker).
 func (g *Generator) SetCatwalkOutput(co CatwalkOutput) {
 	g.catwalkOutput = co
 }
@@ -376,12 +405,13 @@ func isGeneratedName(name string) bool {
 }
 
 // GenerateTest produces Go source code from a Program AST in test mode.
-// It auto-imports the testing package and wraps test_ functions with Run/Report
-// and catwalk_ functions with Catwalk.
+// It auto-imports the testing package and wraps test functions with Run/Report
+// and the output-comparing functions (catwalk_, example_) with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
 		return "", err
 	}
+	prefixes := g.prefixes()
 	g.collectKittyDefs(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
@@ -396,7 +426,10 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
-			if strings.HasPrefix(fn.Name, "prop_") {
+			if err := g.refuseRetiredPrefix(fn.Name); err != nil {
+				return "", err
+			}
+			if strings.HasPrefix(fn.Name, prefixes.Prop) {
 				if err := g.addPropFunc(fn); err != nil {
 					return "", err
 				}
@@ -404,18 +437,19 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
 			g.addContractProp(fn)
-			if strings.HasPrefix(fn.Name, "test_") {
+			if strings.HasPrefix(fn.Name, prefixes.Test) {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
 				}
 				g.testFuncs = append(g.testFuncs, fn.Name)
-			} else if strings.HasPrefix(fn.Name, "catwalk_") {
+			} else if strings.HasPrefix(fn.Name, prefixes.Output) {
+				kind := strings.TrimSuffix(prefixes.Output, "_")
 				if len(fn.Params) != 0 {
-					return "", fmt.Errorf("catwalk function %s must not take parameters", fn.Name)
+					return "", fmt.Errorf("%s function %s must not take parameters", kind, fn.Name)
 				}
 				if g.catwalkOutput != nil {
 					if _, ok := g.catwalkOutput[fn.Name]; !ok {
-						return "", fmt.Errorf("catwalk function %s has no # Output: block", fn.Name)
+						return "", fmt.Errorf("%s function %s has no %s Output: block", kind, fn.Name, g.lineComment())
 					}
 				}
 				g.catwalkFuncs = append(g.catwalkFuncs, fn.Name)
@@ -432,6 +466,20 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	}
 	g.ensureImport("testing")
 	return g.emitTest(), nil
+}
+
+// refuseRetiredPrefix stops a test function written with a prefix its dialect
+// retired. There is no migration period, and the function would otherwise be
+// an ordinary one that no test run ever calls, so it is an error that says
+// what to rename it to.
+func (g *Generator) refuseRetiredPrefix(name string) error {
+	if g.dialect == nil {
+		return nil
+	}
+	if renamed, ok := g.dialect.RenamedPrefix(name); ok {
+		return fmt.Errorf("Hiss! %s is not run as a test: rename it to %s, nya~", name, renamed)
+	}
+	return nil
 }
 
 func (g *Generator) emitTest() string {
@@ -491,7 +539,7 @@ func (g *Generator) emitTest() string {
 	}
 
 	// Test-mode main wraps top-level work and emits Furball errors before
-	// running test_/catwalk_ functions. RunMain handles both Furball returns
+	// running the test functions. RunMain handles both Furball returns
 	// and internal panics so failures land as clean stderr messages.
 	b.WriteString("func main() {\n")
 	if len(g.topLevel) > 0 {
