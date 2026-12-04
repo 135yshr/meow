@@ -1,3 +1,5 @@
+# [v0.37.3](https://github.com/135yshr/meow/compare/v0.37.2...v0.37.3) (2026-12-04)
+
 # [v0.37.2](https://github.com/135yshr/meow/compare/v0.37.1...v0.37.2) (2026-12-04)
 
 ## 🐛 Bug Fixes
