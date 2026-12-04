@@ -132,3 +132,43 @@ func TestHelpVerify(t *testing.T) {
 		t.Errorf("help:\n%s", data)
 	}
 }
+
+// helpText answers what `help <cmd>` prints for a dialect.
+func helpText(t *testing.T, dl *dialect.Dialect, cmd string) string {
+	t.Helper()
+	prev := d
+	d = dl
+	defer func() { d = prev }()
+	out, err := os.CreateTemp(t.TempDir(), "help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = out, out
+	defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
+	printSubcommandHelp(cmd)
+	os.Stdout, os.Stderr = oldOut, oldErr
+	data, _ := os.ReadFile(out.Name())
+	return string(data)
+}
+
+// Whisker's help uses Whisker's words, not the ones Meow spells differently.
+func TestWhiskerHelpUsesWhiskersWords(t *testing.T) {
+	for _, cmd := range []string{"verify", "export"} {
+		got := helpText(t, dialect.Whisker, cmd)
+		for _, word := range []string{"beg", "vow", "trill", "litter", "basket", "nyan", "meow", "Meow"} {
+			if strings.Contains(got, word) {
+				t.Errorf("whisker help %s mentions %q:\n%s", cmd, word, got)
+			}
+		}
+		if !strings.Contains(got, "requires / ensures") || !strings.Contains(got, "whisker "+cmd) {
+			t.Errorf("whisker help %s:\n%s", cmd, got)
+		}
+	}
+	// Meow's own help is left as it was written.
+	got := helpText(t, dialect.Meow, "export")
+	if !strings.Contains(got, "(trill)") || !strings.Contains(got, "beg / vow") || !strings.Contains(got, "litter or a basket") {
+		t.Errorf("meow help export:\n%s", got)
+	}
+}

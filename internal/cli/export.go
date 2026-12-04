@@ -78,7 +78,11 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	res := leanexport.Export(prog, info, leanexport.Options{Theorems: true})
+	res := leanexport.Export(prog, info, leanexport.Options{
+		Theorems: true,
+		Language: strings.ToUpper(d.Name[:1]) + d.Name[1:],
+		Tool:     d.Name,
+	})
 	for _, s := range res.Skipped {
 		fmt.Fprintf(stderr, "skipped: %s (%s)\n", s.Func, s.Reason)
 	}
