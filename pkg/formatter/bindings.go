@@ -1,7 +1,10 @@
 package formatter
 
 import (
+	"regexp"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/135yshr/meow/pkg/token"
 )
@@ -32,14 +35,52 @@ func rewriteBindings(in []token.Token) []token.Token {
 	}
 	bind := func(name string) { scopes[len(scopes)-1][name] = true }
 	prev := token.NEWLINE // the last token that is not a comment
+	// A match arm binds the names in its pattern up to the end of the arm: the
+	// depth records how many brackets are open where the arm's body begins.
+	var arms []int
+	depth := 0
+	endArms := func() {
+		for len(arms) > 0 && depth <= arms[len(arms)-1] {
+			arms = arms[:len(arms)-1]
+			scopes = scopes[:len(scopes)-1]
+		}
+	}
 
 	for i := 0; i < len(toks); i++ {
 		tok := toks[i]
 		switch tok.Type {
+		case token.COMMA:
+			endArms()
+		case token.NEWLINE:
+			if prev != token.ARROW {
+				endArms()
+			}
+		case token.RBRACE, token.RPAREN, token.RBRACKET:
+			depth--
+			for len(arms) > 0 && depth < arms[len(arms)-1] {
+				arms = arms[:len(arms)-1]
+				scopes = scopes[:len(scopes)-1]
+			}
+		case token.LPAREN, token.LBRACKET:
+			depth++
+		}
+		switch tok.Type {
 		case token.COMMENT:
 			out = append(out, tok)
 			continue
+		case token.ARROW:
+			scope := map[string]bool{}
+			for _, n := range patternNames(toks, i) {
+				scope[n] = true
+			}
+			scopes = append(scopes, scope)
+			arms = append(arms, depth)
+		case token.IMPORT:
+			if name := importName(toks, i); name != "" {
+				bind(name)
+			}
 		case token.LBRACE:
+			depth++
 			scope := map[string]bool{}
 			for _, n := range pending {
 				scope[n] = true
@@ -51,7 +92,10 @@ func rewriteBindings(in []token.Token) []token.Token {
 				scopes = scopes[:len(scopes)-1]
 			}
 		case token.FUNC:
-			pending = append(pending, paramNames(toks, i)...)
+			names, end := paramNames(toks, i)
+			if bodyFollows(toks, end) {
+				pending = append(pending, names...)
+			}
 			if i+2 < len(toks) && toks[i+1].Type == token.IDENT && toks[i+2].Type == token.LPAREN {
 				bind(toks[i+1].Literal)
 			}
@@ -113,7 +157,7 @@ func bindingEnd(toks []token.Token, from int) int {
 
 // paramNames lists the names in the parameter lists of the function that
 // begins at toks[i]: its own, and a method's receiver before them.
-func paramNames(toks []token.Token, i int) []string {
+func paramNames(toks []token.Token, i int) ([]string, int) {
 	var names []string
 	j := i + 1
 	for range 2 {
@@ -141,7 +185,88 @@ func paramNames(toks []token.Token, i int) []string {
 			}
 		}
 	}
+	return names, j
+}
+
+// bodyFollows reports whether a `{` follows toks[j], past a result type: a
+// lambda written without braces, or a function type, has no block for its
+// parameters to be bound in.
+func bodyFollows(toks []token.Token, j int) bool {
+	for ; j < len(toks); j++ {
+		switch toks[j].Type {
+		case token.LBRACE:
+			return true
+		case token.IDENT, token.FUNC, token.LPAREN, token.RPAREN, token.COMMA, token.LBRACKET, token.RBRACKET, token.DOT:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// patternNames lists the names the pattern before the `=>` at toks[arrow]
+// binds: the lower-case names inside a constructor's parentheses.
+func patternNames(toks []token.Token, arrow int) []string {
+	start, nest := arrow, 0
+	for ; start > 0; start-- {
+		t := toks[start-1].Type
+		if t == token.NEWLINE || t == token.LBRACE {
+			break
+		}
+		if t == token.RPAREN {
+			nest++
+		} else if t == token.LPAREN {
+			nest--
+		} else if t == token.COMMA && nest == 0 {
+			break
+		}
+	}
+	var names []string
+	for j := start; j < arrow; j++ {
+		if toks[j].Type == token.IF {
+			break
+		}
+		if toks[j].Type != token.IDENT || j == start {
+			continue
+		}
+		lit := toks[j].Literal
+		before, after := toks[j-1].Type, toks[j+1].Type
+		if (before == token.LPAREN || before == token.COMMA) &&
+			after != token.LPAREN && after != token.DOT && after != token.LBRACKET &&
+			lit != "_" && !unicode.IsUpper([]rune(lit)[0]) {
+			names = append(names, lit)
+		}
+	}
 	return names
+}
+
+var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
+
+// importName is the name the `import` at toks[i] gives its package: the one
+// written before the path, or else the last element of the path.
+func importName(toks []token.Token, i int) string {
+	var idents []string
+	for j := i + 1; j < len(toks); j++ {
+		switch toks[j].Type {
+		case token.IDENT:
+			idents = append(idents, toks[j].Literal)
+			continue
+		case token.STRING:
+			if n := len(idents); n > 0 && !(n == 1 && idents[0] == "go") {
+				return idents[n-1]
+			}
+			path, _, _ := strings.Cut(strings.Trim(toks[j].Literal, `"`), "@")
+			parts := strings.Split(path, "/")
+			last := parts[len(parts)-1]
+			if majorVersion.MatchString(last) && len(parts) > 1 {
+				last = parts[len(parts)-2]
+			}
+			last, _, _ = strings.Cut(last, ".")
+			return last
+		}
+		return ""
+	}
+	return ""
 }
 
 // loopVars lists the variables a `for` at toks[i] binds: the names before in.

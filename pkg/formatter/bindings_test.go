@@ -59,3 +59,28 @@ func TestFormatMeowKeepsNyan(t *testing.T) {
 		t.Errorf("formatted\n%s\nwant it unchanged", got)
 	}
 }
+
+// A name a match arm or an import binds is bound: assigning to it is a
+// reassignment the checker refuses, and is left as written (#242).
+func TestFormatWhiskerLeavesAssignmentToMatchAndImportNamesAlone(t *testing.T) {
+	for name, in := range map[string]string{
+		"match arm": "fn f(o Opt) int {\n  return match o {\n    Some(n) => fn() {\n      n = 5\n      n\n    }(),\n    None => 0\n  }\n}\n",
+		"import":    "import go \"strings\"\nfn f() {\n  strings = 1\n}\n",
+		"alias":     "import go s \"strings\"\nfn f() {\n  s = 1\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := FormatSourceIn(dialect.Whisker, in, "t.wsk"); got != in {
+				t.Errorf("formatted\n%s\nwant it unchanged", got)
+			}
+		})
+	}
+}
+
+// The parameters of a lambda with no braces are bound for its expression only.
+func TestFormatWhiskerBracelessLambdaParamsDoNotLeak(t *testing.T) {
+	in := "sq := fn(x) x * 2\nif true {\n  x = 1\n}\n"
+	want := "sq := fn(x) x * 2\nif true {\n  x := 1\n}\n"
+	if got := FormatSourceIn(dialect.Whisker, in, "t.wsk"); got != want {
+		t.Errorf("formatted\n%s\nwant\n%s", got, want)
+	}
+}
