@@ -63,9 +63,23 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 		pf.params = append(pf.params, p.Name)
 		pf.typeNames = append(pf.typeNames, tn)
 	}
+	// An example is worked out before the body runs, where nothing the body
+	// binds, and no parameter, exists yet.
+	local := map[string]bool{}
+	for _, p := range fn.Params {
+		local[p.Name] = true
+	}
+	bodyNames(fn.Body, local)
 	for i, seed := range extractSeeds(fn) {
 		if len(seed) != len(fn.Params) {
 			return fmt.Errorf("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
+		}
+		for _, e := range seed {
+			for _, n := range ast.IdentNames(e) {
+				if local[n] {
+					return fmt.Errorf("Hiss! property function %s: seed %d uses %s, which the function binds; an example is worked out before the body runs, nya~", fn.Name, i+1, n)
+				}
+			}
 		}
 		vals := make([]string, len(seed))
 		for j, e := range seed {
@@ -97,4 +111,21 @@ func (g *Generator) emitPropCall(pf propFunc) string {
 	fmt.Fprintf(&b, "\t\treturn %s(%s)\n", pf.name, strings.Join(args, ", "))
 	b.WriteString("\t})\n")
 	return b.String()
+}
+
+// bodyNames adds every name a run of statements binds, at any depth.
+func bodyNames(stmts []ast.Stmt, into map[string]bool) {
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.VarStmt:
+			into[s.Name] = true
+		case *ast.IfStmt:
+			bodyNames(s.Body, into)
+			bodyNames(s.ElseBody, into)
+		case *ast.RangeStmt:
+			bodyNames(s.Body, into)
+		case *ast.WhileStmt:
+			bodyNames(s.Body, into)
+		}
+	}
 }
