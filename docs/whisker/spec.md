@@ -654,6 +654,18 @@ if (ok() catch err { false }) {     // a handler
 }
 ```
 
+A `requires` or `ensures` clause is a header in the same way: `requires n > 0
+catch ok {` reads `ok` as the default value and the brace opens the function's
+body. Inside parentheses, brackets or braces, and in the arms of a `match`, the
+handler form is available again.
+
+A handler block ends the expression. Only another `catch` may follow it;
+anything else after the closing brace, such as `+ 100`, a call, `.name`, an
+index or `|> g()`, is an error that asks for parentheses. In the default form
+`x catch 1 + 100` the `+` belongs to the default value, and the handler form
+keeps to the same rule that `catch` is the lowest precedence operator. Write
+`(x catch err { 1 }) + 100` to go on with the result.
+
 Inside the block of a handler, `return`, `break` and `continue` are compile
 errors for now, since the block is not the code around it; make the last
 expression the value instead.

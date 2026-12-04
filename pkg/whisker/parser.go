@@ -413,7 +413,8 @@ func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
 		}
 		outerEnsures := p.inEnsures
 		p.inEnsures = kw.Literal == "ensures"
-		expr := p.parseExpr(precNone)
+		// A clause is a header: the body's brace follows it.
+		expr := p.parseHeaderExpr()
 		p.inEnsures = outerEnsures
 		if kw.Literal == "requires" {
 			requires = append(requires, expr)
@@ -935,6 +936,9 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 				return left
 			}
 			left = p.parseCatch(left)
+			if ce, ok := left.(*ast.CatchExpr); ok && ce.Handler != nil {
+				p.endsWithHandler()
+			}
 			continue
 		}
 		prec := infixPrec(p.cur.Type)
@@ -981,6 +985,23 @@ func (p *Parser) parseCatch(left ast.Expr) ast.Expr {
 	}
 	right := p.parseExpr(precCatch)
 	return &ast.CatchExpr{Token: tok, Left: left, Right: right}
+}
+
+// endsWithHandler is called once a handler block has been read: the catch
+// expression ends there, so only another catch may follow it (#238). Any other
+// operator, call, member or index would bind to the whole catch or to its
+// block, which the reader cannot tell at a glance, so it is an error.
+func (p *Parser) endsWithHandler() {
+	if p.curWord(dialect.Whisker.Catch) {
+		return
+	}
+	at := p.cur
+	if p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
+		at = p.peek()
+	} else if infixPrec(p.cur.Type) == precNone && !p.curIs(token.LPAREN, token.DOT, token.LBRACKET) {
+		return
+	}
+	p.errorf(at.Pos, "a catch handler block ends the expression; parenthesise the catch expression, (x catch err { ... }), to go on with it")
 }
 
 // parseHeaderExpr reads the expression in the header of an if, for or match,
@@ -1240,10 +1261,10 @@ func (p *Parser) parseMatch() ast.Expr {
 		var guard ast.Expr
 		if p.cur.Type == token.IF {
 			p.advance()
-			guard = p.parseExpr(precNone)
+			guard = p.parseNested()
 		}
 		p.expect(token.ARROW)
-		body := p.parseExpr(precNone)
+		body := p.parseNested()
 		p.popScope()
 		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
 		p.skipNewlines()

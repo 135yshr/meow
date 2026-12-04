@@ -513,6 +513,10 @@ risky() ~> handler                   # handler itself, as a value: not called
 
 `peek`, `sniff` and `purr` write their subject in parentheses, so a handler block inside them is always the handler form. (Whisker, which has no parentheses there, reads `x catch name {` in an `if`, `for` or `match` header as a default value followed by the body.)
 
+The `beg` and `vow` clauses of a function are headers in the same way: `beg n > 0 ~> ok {` reads `ok` as the default value, and the brace opens the function's body. Inside parentheses, brackets or braces the handler form is available again.
+
+A handler block ends the expression. Only another `~>` may follow it; anything else after the closing brace (`+ 100`, a call, `.name`, an index, `|=| g()`) is a parse error that asks for parentheses. In the default form `x ~> 1 + 100` the `+` belongs to the default value, and the handler form keeps to the same rule that `~>` is the lowest precedence operator. Write `(x ~> err { 1 }) + 100` to go on with the result.
+
 `bring`, `bolt` and `slink` are compile errors inside a handler block for now: the block is not the code around it. Make its last expression the value instead.
 
 The older handler `x ~> paw(err) { ... }`, which called the function, is a compile error that points at `x ~> err { ... }`; `meow fmt` rewrites it. A handler that is a variable, `x ~> handler`, used to be called and is not now, so `meow lint` flags it: write `x ~> err { handler(err) }`.
