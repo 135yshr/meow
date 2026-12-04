@@ -93,6 +93,11 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	fmt.Fprint(stdout, res.Source)
+	// A destination that cannot take the whole file leaves a partial one, which
+	// must not pass for an export that worked.
+	if _, err := fmt.Fprint(stdout, res.Source); err != nil {
+		fmt.Fprintf(stderr, "Hiss! Cannot write the Lean file, nya~: %v\n", err)
+		return 1
+	}
 	return 0
 }
