@@ -109,14 +109,39 @@ type FuncType struct {
 	Return Type
 	// Fail is what the function declares it may fail with: nil when it declares
 	// nothing, a FurballType (with no Carries) for `| error`, and the type
-	// itself for `| ParseError`. It is not part of whether two function types
-	// agree: the check on what a call may do with a failure is made where the
-	// call is written.
+	// itself for `| ParseError`. Equals does not look at it, because whether
+	// one function may stand for another is not symmetric: see FailFits. The
+	// check on what a call may do with a failure is made where the call is
+	// written.
 	Fail Type
 }
 
 // Fails reports whether the function declares that it may fail.
 func (f FuncType) Fails() bool { return f.Fail != nil }
+
+// FailFits reports whether a function of type src, as far as what it declares
+// it may fail with goes, may stand where a function of type dst is wanted. A
+// function that cannot fail fits anywhere, and so does one with no declared
+// result (it is not checked, as a lambda is not). A function that may fail
+// fits only a type that says it may, and with a kind of error it covers:
+// `| ParseError` fits `| error` and `| ParseError`, `| error` fits only
+// `| error`.
+func FailFits(dst, src FuncType) bool {
+	if src.Fail == nil {
+		return true
+	}
+	if dst.Fail == nil {
+		// A type that declares no result at all is the unknown one.
+		return dst.Return == nil || IsAny(dst.Return)
+	}
+	if _, anyKind := dst.Fail.(FurballType); anyKind {
+		return true
+	}
+	if _, anyKind := src.Fail.(FurballType); anyKind {
+		return false
+	}
+	return Unwrap(dst.Fail).Equals(Unwrap(src.Fail))
+}
 
 // String writes a function type the way a program writes one: paw(int) bool.
 // An unknown return type is left out, as it is written.

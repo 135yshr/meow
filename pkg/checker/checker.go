@@ -1641,7 +1641,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 	valType := c.adaptConst(s.Value, c.inferExpr(s.Value), c.currentReturnType)
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
-			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s", c.currentReturnType, valType)
+			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.poseNote(c.currentReturnType, valType))
 		}
 	}
 }
@@ -2147,8 +2147,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					ft := kt.Fields[i].Type
 					argType := c.adaptConst(a, c.info.ExprTypes[a], ft)
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
-						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s",
-							kt.Fields[i].Name, ident.Name, ft, argType)
+						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s%s",
+							kt.Fields[i].Name, ident.Name, ft, argType, c.poseNote(ft, argType))
 					}
 				}
 			}
@@ -2209,8 +2209,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					for i, arg := range args {
 						argType := c.adaptConst(arg, c.info.ExprTypes[arg], m.ParamTypes[i])
 						if argType != nil && !types.IsAny(argType) && !types.IsAny(m.ParamTypes[i]) && !c.assignable(m.ParamTypes[i], argType) {
-							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s",
-								i+1, tt.Name, m.Name, m.ParamTypes[i], argType)
+							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
+								i+1, tt.Name, m.Name, m.ParamTypes[i], argType, c.poseNote(m.ParamTypes[i], argType))
 						}
 					}
 				}
@@ -2282,8 +2282,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			for i, arg := range args {
 				argType := c.adaptConst(arg, c.info.ExprTypes[arg], ft.Params[i])
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
-					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s",
-						i+1, typeName, member.Member, ft.Params[i], argType)
+					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
+						i+1, typeName, member.Member, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 				}
 			}
 			c.noteFailingCall(e, ft, typeName+"."+member.Member)
@@ -2522,7 +2522,9 @@ func (c *Checker) checkLoopJump(pos token.Position, keyword string) {
 // accepted wherever the pose is.
 func (c *Checker) assignable(dst, src types.Type) bool {
 	if dst.Equals(src) {
-		return true
+		df, dok := types.Unwrap(dst).(types.FuncType)
+		sf, sok := types.Unwrap(src).(types.FuncType)
+		return !dok || !sok || types.FailFits(df, sf)
 	}
 	trick, ok := types.Unwrap(dst).(types.TrickType)
 	if !ok {
@@ -2576,12 +2578,29 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 			return fmt.Sprintf("%s does not satisfy %s: method %s returns %s, not %s",
 				name, trick.Name, m.Name, ft.Return, m.ReturnType)
 		}
+		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail}
+		if !types.FailFits(want, ft) {
+			return fmt.Sprintf("%s does not satisfy %s: method %s may fail, which %s does not allow; declare it as %s",
+				name, trick.Name, m.Name, trick.Name, c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: ft.Fail}))
+		}
 	}
 	return ""
 }
 
-// poseNote explains, for an error message, why a type does not satisfy a pose.
+// methodSig writes a method's signature as a trick declares it.
+func (c *Checker) methodSig(name string, ft types.FuncType) string {
+	return name + strings.TrimPrefix(c.typeName(ft), c.term("paw"))
+}
+
+// poseNote explains, for an error message, why a type does not satisfy a pose
+// or a function type.
 func (c *Checker) poseNote(dst, src types.Type) string {
+	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
+		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.FailFits(df, sf) {
+			return fmt.Sprintf(" (the function may fail, which %s does not allow; declare the type as %s)",
+				c.typeName(df), c.typeName(types.FuncType{Params: df.Params, Return: df.Return, Fail: sf.Fail}))
+		}
+	}
 	if trick, ok := types.Unwrap(dst).(types.TrickType); ok {
 		if why := c.missingForPose(trick, src); why != "" {
 			return " (" + why + ")"
