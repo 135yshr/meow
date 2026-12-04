@@ -471,7 +471,8 @@ meow divide(a int, b int) int | furball {
   bring a / b
 }
 
-nya(divide(10, 0))   # => Hiss! division by zero
+nya(divide(10, 0))   # nothing handles it, so the program ends with
+                     # main.nyan:3:5: Hiss! division by zero
 ```
 
 Multiple arguments are joined with spaces:

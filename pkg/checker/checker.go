@@ -2402,6 +2402,17 @@ func (c *Checker) catchHandlerForm() string {
 	return "x ~> err { ... }"
 }
 
+// functionFallback reports the name of a fallback that is a bare name holding
+// a function, which the old recover called with the error.
+func (c *Checker) functionFallback(e ast.Expr) (string, bool) {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	_, isFn := c.lookup(id.Name).(types.FuncType)
+	return id.Name, isFn
+}
+
 // inferCatch checks `x ~> value` and `x ~> err { ... }` (Whisker: catch).
 //
 // A value on the right is the result as it stands, so a function there is a
@@ -2414,7 +2425,11 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 		if _, isLambda := e.Right.(*ast.LambdaExpr); isLambda {
 			c.addError(e.Token.Pos, "recover is gone; write x catch err { ... } to handle the error")
 		} else {
-			c.addError(e.Token.Pos, "recover is gone; write x catch fallback, or x |> f() catch fallback")
+			if name, isFn := c.functionFallback(e.Right); isFn {
+				c.addError(e.Token.Pos, "recover is gone; %s is a function, and x catch %s would return it without calling it: write x catch err { %s(err) } to call it with the error", name, name, name)
+			} else {
+				c.addError(e.Token.Pos, "recover is gone; write x catch fallback, or x |> f() catch fallback")
+			}
 		}
 	default:
 		if _, isLambda := e.Right.(*ast.LambdaExpr); isLambda {

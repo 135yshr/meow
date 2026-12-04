@@ -341,6 +341,30 @@ nyan val2 = divide(10, 0) ~> err {
 nya(val2)   # => 42
 ```
 
+A function that can fail says so after its return type, `int | furball`, and `~>` and `gag` handle the failure. That is the whole story for errors: things the outside world does, such as a missing file or text that is not a number.
+
+### Mistakes are not errors: `beg` and `vow`
+
+A function can also state what it needs (`beg`) and what it promises (`vow`). A call that breaks one is not an error to handle but a mistake in the program, so nothing catches it: the program stops with a report, in a `Yowl!` rather than a `Hiss!`, and ends with exit status 3.
+
+```meow
+meow clamp(x int, lo int, hi int) int
+  beg lo <= hi
+{
+  sniff (x < lo) { bring lo }
+  sniff (x > hi) { bring hi }
+  bring x
+}
+
+nya(clamp(15, 0, 10))   # => 10
+nya(clamp(1, 5, 2))
+# main.nyan:10:5: Yowl! clamp's beg was ignored: lo <= hi, nya~
+#   lo = 5
+#   hi = 2
+```
+
+The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it with `hiss` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
+
 ## 9. Structs (Kitty)
 
 Define composite types with `kitty`:
@@ -362,7 +386,7 @@ nya(nyantyu.age)     # => 3
 Use kitty types in functions:
 
 ```meow
-meow introduce(cat) {
+meow introduce(cat Cat) {
   nya(cat.name + " is " + to_string(cat.age) + " years old")
 }
 

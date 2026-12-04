@@ -36,6 +36,6 @@ nya("safe:", safe)
 nyan normal = divide(10, 2) ~> 0
 nya("normal:", normal)
 
-# fallback with a handler function
+# a handler block: err is the error, the block's value is the result
 nyan handled = divide(10, 0) ~> err { 42 }
 nya("handled:", handled)

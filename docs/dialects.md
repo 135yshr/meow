@@ -298,7 +298,9 @@ binding. Whisker refuses `~>`, and meow has no word for it.
 Both parsers keep reading the forms they retired, so that the checker can
 refuse them with a pointer to the new spelling and the formatter can rewrite
 them: Whisker's `recover(x, v)` and `x |> recover(v)` (marked `Recover` on the
-node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). A dialect with
+node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). The formatter
+leaves a `recover` whose fallback may be a function as written, since `catch`
+returns a function where `recover` called it. A dialect with
 parentheses around every header's subject, as meow has, needs no rule about a
 brace after a name; Whisker's parser reads `x catch name {` in an `if`, `for`
 or `match` header as a default value, and the brace as the body.
