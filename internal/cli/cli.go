@@ -117,7 +117,7 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		checkSource(args[1])
 		source, err := os.ReadFile(args[1])
 		if err != nil {
-			report(errOut, err)
+			cannotRead(errOut, args[1], err)
 			os.Exit(1)
 		}
 		code, err := c.CompileToGo(string(source), args[1])
@@ -901,13 +901,21 @@ func cannotRead(w io.Writer, name string, err error) {
 // filled in, so neither is ever taken for one of meow's markers.
 func report(w io.Writer, err error) {
 	if re, ok := errors.AsType[*compiler.ReadError](err); ok && re.Error() == err.Error() {
-		if v, ok := w.(voiced); ok {
-			w = v.w()
-		}
-		fmt.Fprintf(w, d.Say(re.Message())+"\n", re.Path, re.Err)
+		sayf(w, re.Message()+"\n", re.Path, re.Err)
 		return
 	}
 	fmt.Fprintln(w, err)
+}
+
+// sayf writes a message whose format is in meow's voice and whose arguments
+// are names and values: the format is put in the dialect's voice first and the
+// arguments are filled in after, so none of them is ever taken for one of
+// meow's markers.
+func sayf(w io.Writer, format string, args ...any) {
+	if v, ok := w.(voiced); ok {
+		w = v.w()
+	}
+	fmt.Fprintf(w, d.Say(format), args...)
 }
 
 // errOut is where the tool writes its messages: os.Stderr, as it is at the
@@ -949,7 +957,7 @@ var dialects = []*dialect.Dialect{dialect.Meow, dialect.Whisker}
 func checkSource(path string) {
 	for _, other := range dialects {
 		if other != d && strings.HasSuffix(path, other.Ext) {
-			fmt.Fprintf(errOut, "Hiss! %s is a %s file; %s reads %s files, nya~\n", path, other.Name, d.Name, d.Ext)
+			sayf(errOut, "Hiss! %s is a %s file; %s reads %s files, nya~\n", path, other.Name, d.Name, d.Ext)
 			os.Exit(1)
 		}
 	}

@@ -49,6 +49,13 @@ func TestAFileNameIsNotTakenForAMarker(t *testing.T) {
 		t.Errorf("whisker said %q, want %q", got, want)
 	}
 
+	// A message the tool writes itself takes the name in the same way.
+	buf.Reset()
+	sayf(w, "Hiss! %s is a %s file; %s reads %s files, nya~\n", "a, nya~: b.nyan", "meow", "whisker", ".wsk")
+	if got, want := buf.String(), "error: a, nya~: b.nyan is a meow file; whisker reads .wsk files\n"; got != want {
+		t.Errorf("whisker said %q, want %q", got, want)
+	}
+
 	buf.Reset()
 	d = dialect.Meow
 	report(w, &compiler.ReadError{Path: "x, nya~: y.nyan", Err: cause})
