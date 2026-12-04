@@ -269,7 +269,8 @@ func Gag(fn Value) (result Value) {
 			if sig, ok := r.(ScramSignal); ok {
 				panic(sig)
 			}
-			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true}
+			_, raised := r.(Raised)
+			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true, Raised: raised}
 		}
 		if fb, ok := result.(*Furball); ok {
 			result = markHandled(fb)
@@ -288,6 +289,9 @@ func Gag(fn Value) (result Value) {
 // a Furball at the boundary.
 func Propagate(v Value) Value {
 	if f, ok := v.(*Furball); ok && !f.Handled {
+		if f.Raised {
+			panic(Raised{f.Message})
+		}
 		panic(f.Message)
 	}
 	return v

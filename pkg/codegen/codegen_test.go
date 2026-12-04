@@ -509,7 +509,7 @@ func TestTypedHissStatementStaysAPanic(t *testing.T) {
 }
 
 nya(caller(5))`)
-	if !strings.Contains(code, "panic(meow.Hiss(") {
+	if !strings.Contains(code, "panic(meow.Raise(") {
 		t.Errorf("expected hiss to panic, got:\n%s", code)
 	}
 	if strings.Contains(code, "meow.Propagate(panic(") {

@@ -87,7 +87,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			cannotRead(stderr, f, err)
 			return 1
 		}
 		checkSource(f)

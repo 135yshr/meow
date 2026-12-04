@@ -30,3 +30,39 @@ func TestAPanickingTestReportsInTheProgramsVoice(t *testing.T) {
 		t.Errorf("Catwalk reported %q", got)
 	}
 }
+
+// A test whose program raised the error, returned or panicking out of a typed
+// function, reports the program's own text: only the "Hiss!" in front of it
+// is the runtime's.
+func TestAFailingTestKeepsTheProgramsOwnText(t *testing.T) {
+	defer meowrt.UseWords(nil)
+	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
+	raised := &meowrt.Furball{Message: "Hiss! hello, nya~", Raised: true}
+	for name, fn := range map[string]*meowrt.Func{
+		"returned": meowrt.NewFunc("test", func(...meowrt.Value) meowrt.Value { return raised }),
+		"panicked": meowrt.NewFunc("test", func(...meowrt.Value) meowrt.Value { return meowrt.Propagate(raised) }),
+	} {
+		buf, _ := setup(t)
+		meowtest.Run(meowrt.NewString("test_"+name), fn)
+		if got := buf.String(); !strings.Contains(got, "FAIL: test_"+name+" - error: hello, nya~") {
+			t.Errorf("Run (%s) reported %q", name, got)
+		}
+		buf, _ = setup(t)
+		meowtest.Catwalk(meowrt.NewString("catwalk_"+name), fn, meowrt.NewString(""))
+		if got := buf.String(); !strings.Contains(got, "error: hello, nya~") {
+			t.Errorf("Catwalk (%s) reported %q", name, got)
+		}
+	}
+}
+
+// A value the program set is quoted in an error as it was set, even holding
+// what looks like one of meow's markers.
+func TestAPropertyConfigErrorQuotesTheValueAsSet(t *testing.T) {
+	defer meowrt.UseWords(nil)
+	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
+	t.Setenv("MEOW_PROP_COUNT", "a nya~: b")
+	_, _, err := meowtest.PropConfig()
+	if err == nil || err.Error() != `error: the number of cases must be 1 or more, got "a nya~: b"` {
+		t.Errorf("PropConfig: %v", err)
+	}
+}

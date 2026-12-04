@@ -488,7 +488,7 @@ func runFmtCommand(args []string) {
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(errOut, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			cannotRead(errOut, f, err)
 			os.Exit(1)
 		}
 		checkSource(f)
@@ -536,7 +536,7 @@ func runLintCommand(args []string) {
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(errOut, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			cannotRead(errOut, f, err)
 			os.Exit(1)
 		}
 		checkSource(f)
@@ -889,6 +889,16 @@ func (v voiced) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+// cannotRead reports a file the tool could not read. The message is put in
+// the dialect's voice before the name and the error are filled in, so neither
+// is ever taken for one of meow's markers.
+func cannotRead(w io.Writer, name string, err error) {
+	if v, ok := w.(voiced); ok {
+		w = v.w()
+	}
+	fmt.Fprintf(w, d.Say("Hiss! Cannot read %s, nya~: %v")+"\n", name, err)
 }
 
 // errOut is where the tool writes its messages: os.Stderr, as it is at the

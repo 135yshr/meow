@@ -55,7 +55,12 @@ func ExitOnFurball(v Value) {
 func RunMain(fn func() Value) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintln(os.Stderr, Say(Located(fmt.Sprint(r))))
+			if raised, ok := r.(Raised); ok {
+				r = Raised{Located(raised.Message)}
+			} else {
+				r = Located(fmt.Sprint(r))
+			}
+			fmt.Fprintln(os.Stderr, SayPanic(r))
 			os.Exit(1)
 		}
 	}()

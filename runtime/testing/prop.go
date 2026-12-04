@@ -30,14 +30,14 @@ func PropConfig() (seed uint64, count int, err error) {
 	if s := os.Getenv(EnvPropCount); s != "" {
 		n, perr := strconv.Atoi(s)
 		if perr != nil || n < 1 {
-			return 0, 0, fmt.Errorf("Hiss! the number of cases must be 1 or more, got %q, nya~", s)
+			return 0, 0, fmt.Errorf(meowrt.Say("Hiss! the number of cases must be 1 or more, got %q, nya~"), s)
 		}
 		count = n
 	}
 	if s := os.Getenv(EnvPropSeed); s != "" {
 		n, perr := strconv.ParseUint(s, 10, 64)
 		if perr != nil {
-			return 0, 0, fmt.Errorf("Hiss! the seed must be a non-negative whole number, got %q, nya~", s)
+			return 0, 0, fmt.Errorf(meowrt.Say("Hiss! the seed must be a non-negative whole number, got %q, nya~"), s)
 		}
 		return n, count, nil
 	}
@@ -53,7 +53,7 @@ func PropConfig() (seed uint64, count int, err error) {
 func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, meowrt.Say(err.Error()))
+		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
 		return meowrt.NewNil()
 	}
@@ -71,7 +71,7 @@ func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn 
 func ContractProp(fnName string, names, typeNames []string, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, meowrt.Say(err.Error()))
+		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
 		return meowrt.NewNil()
 	}

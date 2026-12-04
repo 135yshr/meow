@@ -59,7 +59,7 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 
 	source, err := os.ReadFile(file)
 	if err != nil {
-		fmt.Fprintf(stderr, "Hiss! Cannot read %s, nya~: %v\n", file, err)
+		cannotRead(stderr, file, err)
 		return 1
 	}
 	checkSource(file)

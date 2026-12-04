@@ -138,14 +138,14 @@ func Run(args ...meowrt.Value) meowrt.Value {
 				if tf, ok := r.(testFailure); ok {
 					msg = meowrt.Say(tf.message)
 				} else {
-					msg = meowrt.Say(fmt.Sprintf("%v", r))
+					msg = meowrt.SayPanic(r)
 				}
 			}
 		}()
 		ret := fn.Call()
 		if f, ok := ret.(*meowrt.Furball); ok {
 			passed = false
-			msg = meowrt.Say(f.Message)
+			msg = f.String()
 		}
 	}()
 
@@ -208,14 +208,14 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 				if tf, ok := rec.(testFailure); ok {
 					msg = meowrt.Say(tf.message)
 				} else {
-					msg = meowrt.Say(fmt.Sprintf("panic: %v", rec))
+					msg = "panic: " + meowrt.SayPanic(rec)
 				}
 			}
 		}()
 		ret := fn.Call()
 		if f, ok := ret.(*meowrt.Furball); ok {
 			passed = false
-			msg = meowrt.Say(f.Message)
+			msg = f.String()
 		}
 	}()
 

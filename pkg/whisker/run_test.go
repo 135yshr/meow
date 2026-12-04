@@ -21,6 +21,13 @@ import (
 // printed, with the error it stopped on, if any.
 func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	t.Helper()
+	return interpretIn(t, d, d, source)
+}
+
+// interpretIn runs source, written in d, with the runtime speaking in heard's
+// words.
+func interpretIn(t *testing.T, d, heard *dialect.Dialect, source string) string {
+	t.Helper()
 	prog, errs := parse(d, source)
 	if len(errs) > 0 {
 		t.Fatalf("%s: parse: %v", d.Name, errs)
@@ -32,7 +39,7 @@ func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	var buf bytes.Buffer
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
-	in.SetDialect(d)
+	in.SetDialect(heard)
 	if err := in.RunSafe(prog); err != nil {
 		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
@@ -72,28 +79,17 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The two print the same values; Whisker says them in its own
-			// words: nil, and errors without meow's "Hiss!" and "nya~". That
-			// is rewriting meow's output, so it holds only while the program
-			// prints none of those words as text of its own.
-			if spoken.Match(meowSrc) {
-				t.Fatal("the meow program has catnap, Hiss! or nya~ in a string; compare it with an explicit expected output instead")
-			}
+			// The two print the same values, and Whisker says them in its own
+			// words: the meow program runs with Whisker's runtime words, so
+			// its nil, its errors and the names in them are Whisker's.
 			got := interpret(t, dialect.Whisker, string(src))
-			want := dialect.Whisker.Say(catnap.ReplaceAllString(interpret(t, dialect.Meow, string(meowSrc)), "nil"))
+			want := interpretIn(t, dialect.Meow, dialect.Whisker, string(meowSrc))
 			if got != want {
 				t.Errorf("Whisker printed\n%s\nmeow printed\n%s", got, want)
 			}
 		})
 	}
 }
-
-// spoken finds catnap, Hiss! or nya~ inside a string literal of a meow program,
-// and catnap the word nil prints as.
-var (
-	spoken = regexp.MustCompile(`"[^"\n]*(catnap|Hiss!|nya~)[^"\n]*"`)
-	catnap = regexp.MustCompile(`\bcatnap\b`)
-)
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{

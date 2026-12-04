@@ -1,6 +1,9 @@
 package meowrt
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // A dialect with words of its own for "Hiss!" and "nya~" says them instead;
 // meow, with no table, keeps its own.
@@ -26,6 +29,12 @@ func TestRevoice(t *testing.T) {
 		{"Hiss! Hiss! is a cat sound, nya~", "error: Hiss! is a cat sound"},
 		{"  FAIL: test_a - panic: Hiss! boom, nya~", "  FAIL: test_a - panic: error: boom"},
 		{"a.wsk:1:1: Hiss! a, nya~\na.wsk:2:1: Hiss! b, nya~", "a.wsk:1:1: error: a\na.wsk:2:1: error: b"},
+		// The operating-system error follows ", nya~: " only, so a name or a
+		// value holding " nya~: " is left as it is.
+		{"Hiss! Cannot read x nya~: y.wsk, nya~: open x nya~: y.wsk: no such file",
+			"error: Cannot read x nya~: y.wsk: open x nya~: y.wsk: no such file"},
+		{`Hiss! the seed must be a non-negative whole number, got "a nya~: b", nya~`,
+			`error: the seed must be a non-negative whole number, got "a nya~: b"`},
 	} {
 		if got := Revoice(tc.in, whisker); got != tc.want {
 			t.Errorf("Revoice(%q) = %q, want %q", tc.in, got, tc.want)
@@ -92,5 +101,42 @@ func TestAHandledRaisedErrorKeepsTheProgramsWords(t *testing.T) {
 	handled := Gag(NewFunc("f", func(args ...Value) Value { return Hiss(NewString("hello, nya~")) }))
 	if got := handled.String(); got != "error: hello, nya~" {
 		t.Errorf("a handled fail prints %q", got)
+	}
+}
+
+// A message the program raised is its own text after the runtime's "Hiss!",
+// however it ends and whatever its later lines say, and it stays so when it
+// is raised out of a typed function as a panic.
+func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
+	defer UseWords(nil)
+	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
+	for in, want := range map[string]string{
+		"Hiss! hello, nya~":        "error: hello, nya~",
+		"Hiss! hello\nHiss! world": "error: hello\nHiss! world",
+		"f.wsk:2:1: Hiss! hi nya~": "f.wsk:2:1: error: hi nya~",
+	} {
+		if got := sayRaised(in); got != want {
+			t.Errorf("sayRaised(%q) = %q, want %q", in, got, want)
+		}
+	}
+	panicked := func() (r any) {
+		defer func() { r = recover() }()
+		Propagate(&Furball{Message: "Hiss! hello, nya~", Raised: true})
+		return nil
+	}()
+	if got := SayPanic(panicked); got != "error: hello, nya~" {
+		t.Errorf("SayPanic(a raised panic) = %q", got)
+	}
+	if got := fmt.Sprint(panicked); got != "Hiss! hello, nya~" {
+		t.Errorf("a raised panic reads as %q, want the message as raised", got)
+	}
+	if got := SayPanic("Hiss! Division by zero, nya~"); got != "error: Division by zero" {
+		t.Errorf("SayPanic(a runtime panic) = %q", got)
+	}
+	caught := Gag(NewFunc("f", func(...Value) Value {
+		return Propagate(&Furball{Message: "Hiss! hello, nya~", Raised: true})
+	}))
+	if got := caught.String(); got != "error: hello, nya~" {
+		t.Errorf("a raised error caught by gag says %q", got)
 	}
 }

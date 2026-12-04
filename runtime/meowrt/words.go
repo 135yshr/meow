@@ -1,6 +1,9 @@
 package meowrt
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // words maps a word the runtime's messages use — meow's: a builtin's
 // canonical name such as lick, a type name such as Furball — to the word of
@@ -37,10 +40,38 @@ func Say(msg string) string {
 // "Hiss!" the runtime put in front of it is the runtime's, and everything after
 // it is the program's own text, kept as it was written.
 func sayRaised(msg string) string {
-	if hiss, ok := words["Hiss!"]; ok {
-		return Revoice(msg, map[string]string{"Hiss!": hiss})
+	hiss, ok := words["Hiss!"]
+	if !ok || hiss == "Hiss!" {
+		return msg
 	}
-	return msg
+	first, rest, more := strings.Cut(msg, "\n")
+	first = revoiceHiss(first, hiss)
+	if more {
+		return first + "\n" + rest
+	}
+	return first
+}
+
+// Raised is what Propagate panics with for a Furball the program raised itself
+// (fail). Its Error is the message exactly as it was raised, so whatever reads
+// a panic as text reads the same as before; SayPanic tells it apart, so that
+// only the runtime's "Hiss!" in front of it is voiced.
+type Raised struct{ Message string }
+
+func (r Raised) Error() string { return r.Message }
+
+// Raise is what a typed function panics with for fail(args...): the message
+// hiss gives, marked as the program's own.
+func Raise(args ...Value) Raised {
+	return Raised{Hiss(args...).(*Furball).Message}
+}
+
+// SayPanic is a recovered panic, r, as a message in the program's voice.
+func SayPanic(r any) string {
+	if raised, ok := r.(Raised); ok {
+		return sayRaised(raised.Message)
+	}
+	return Say(fmt.Sprint(r))
 }
 
 // Revoice is msg in the voice the table gives: its word for the "Hiss!" that
@@ -107,7 +138,6 @@ func revoiceNya(line, w string) string {
 		i += from
 		end := i + len("nya~")
 		after := line[end:]
-		closes := after == "" || after == "!" || strings.HasPrefix(after, ": ")
 		sep := ""
 		switch {
 		case strings.HasSuffix(line[:i], ", "):
@@ -115,6 +145,9 @@ func revoiceNya(line, w string) string {
 		case strings.HasSuffix(line[:i], " "):
 			sep = " "
 		}
+		// meow leads into an operating-system error only with ", nya~: ", so
+		// a " nya~: " without the comma is part of a name or a value.
+		closes := after == "" || after == "!" || (sep == ", " && strings.HasPrefix(after, ": "))
 		if closes && sep != "" {
 			if w == "" {
 				return line[:i-len(sep)] + after
