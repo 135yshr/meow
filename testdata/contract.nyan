@@ -1,5 +1,6 @@
 # Contracts: beg is a precondition, vow a postcondition, prey the returned value.
-# A violation is a Furball, so ~> and gag catch it.
+# A violation is a defect, not an error: ~> and gag let it past and the program
+# ends. betray is how a test looks at one, so it is how this file does.
 
 # Every type is native, so the check is written in native Go.
 meow f(x int) int
@@ -32,13 +33,13 @@ meow no_contract(x int) int {
 }
 
 nya(f(2))
-nya(gag(paw() { f(0) }))
-nya(gag(paw() { f(5) }))
-nya(f(0) ~> "caught")
-nya(gag(paw() { first([1]) }))
-nya(gag(paw() { first([]) }))
-nya(gag(paw() { first([1, 2, 3]) }))
-nya(gag(paw() { first([0 - 4]) }))
+nya(betray(paw() { f(0) }).clause)
+nya(betray(paw() { f(5) }).clause)
+nya(betray(paw() { f(5) }).kind)
+nya(first([1]))
+nya(betray(paw() { first([]) }).clause)
+nya(betray(paw() { first([1, 2, 3]) }).clause)
+nya(betray(paw() { first([0 - 4]) }).values)
 nya(fact(5))
-nya(gag(paw() { fact(0 - 1) }))
+nya(betray(paw() { fact(0 - 1) }).function)
 nya(no_contract(1))

@@ -7,6 +7,10 @@ fn test_abs_of_a_negative() {
   assert_eq(abs(-5), 5)
 }
 
-fn test_a_broken_precondition_is_an_error() {
-  assert(is_error(try(fn() { clamp(1, 5, 2) })), "lo above hi should be refused")
+// A broken contract is a defect that nothing can catch; assert_violates is how
+// a test looks at one.
+fn test_a_broken_requires_is_reported() {
+  v := assert_violates(fn() { clamp(1, 5, 2) })
+  assert_eq(v.kind, "requires")
+  assert_eq(v.clause, "lo <= hi")
 }

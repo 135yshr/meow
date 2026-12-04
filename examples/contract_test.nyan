@@ -7,6 +7,10 @@ meow test_abs_of_a_negative() {
   expect(abs(0 - 5), 5)
 }
 
-meow test_a_broken_precondition_is_a_furball() {
-  judge(is_furball(gag(paw() { clamp(1, 5, 2) })), "lo above hi should be refused")
+# A broken contract is a defect that nothing can catch; betray is how a test
+# looks at one.
+meow test_a_broken_beg_is_reported() {
+  nyan v = betray(paw() { clamp(1, 5, 2) })
+  expect(v.kind, "beg")
+  expect(v.clause, "lo <= hi")
 }

@@ -315,7 +315,8 @@ import go yml "gopkg.in/yaml.v3"  // renamed
 A named function or method may say what it needs (`requires`) and what it
 promises (`ensures`) between its signature and its body. Inside an `ensures`,
 `result` is the value returned. Every clause is checked each time the function
-runs, and a violation is an error that `catch` takes:
+runs. A clause that does not hold is a *defect*, not an error: `catch` and `try`
+do not take it, and the program stops with a report and exit status 3:
 
 ```whisker
 pure fn abs(x int) int
@@ -326,6 +327,20 @@ pure fn abs(x int) int
   return x
 }
 ```
+
+```text
+main.wsk:20:7: contract violated: clamp requires lo <= hi
+  lo = 5
+  hi = 2
+```
+
+The report names the `kind` (`requires` or `ensures`), the `function`, the
+`clause`, the `values` of the names in it, and the `position` of whoever is
+answerable: the call for a `requires`, the function for an `ensures`. A
+condition that depends on input from outside is not a contract: check it with
+`fail` where it comes in, and guard what is inside with the contract. A test
+looks at a violation with `assert_violates(fn() { ... })`, which passes when the
+call breaks a contract and returns the report.
 
 `whisker test` tries the contract of each `pure fn` in the file under test on
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`

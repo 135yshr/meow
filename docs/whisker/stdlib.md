@@ -238,6 +238,7 @@ print(join(to_runes("abc"), ""))    // abc
 | `assert(cond [, msg])` | Fails unless `cond` holds |
 | `assert_eq(got, want [, msg])` | Fails unless `got` and `want` print the same (it compares printed forms, so `assert_eq([1], "[1]")` holds) |
 | `assert_not(cond [, msg])` | Fails if `cond` holds |
+| `assert_violates(fn)` | Passes when calling `fn()` breaks a contract, and answers with the report of the violation (see below); fails when `fn` runs to the end or fails with an ordinary error |
 | `seed(values...)` | One entry of a fuzz corpus, or one example of a `prop_` function |
 
 The assertions work anywhere, not only under `whisker test`. One that holds
@@ -248,6 +249,21 @@ which fails the enclosing test under `whisker test` and can be caught with
 ```whisker
 print(assert(1 == 1, "one is one"))              // nil
 print(assert(1 == 2, "nope") catch "caught") // caught
+```
+
+`assert_violates` is the one place a program looks at a defect: a broken
+contract is not an error, so `catch` and `try` do not take it, and a test of a
+contract needs to see it happen. It answers with a value of five fields: `kind`
+(`"requires"` or `"ensures"`), `function`, `clause` and `position` as strings,
+and `values`, a dict from each name in the clause to the whole value it held.
+Like `assert` it works anywhere, not only under `whisker test`, but a test is
+where it belongs.
+
+```whisker
+v := assert_violates(fn() { clamp(1, 5, 2) })
+print(v.kind)     // requires
+print(v.clause)   // lo <= hi
+print(v.values)   // {hi: 2, lo: 5}
 ```
 
 See [Testing](#testing) for how test files are run.
@@ -278,6 +294,10 @@ that takes parameters. A bare `//` line in the block is an empty line, and an
 Each `pure fn` in `foo.wsk` with an `ensures` contract is also tried on
 generated inputs, and reported as `contract of <name>`; see
 [Contracts](spec.md#contracts).
+
+A test that ends at a broken contract (a defect, which nothing catches) fails,
+and is reported with the report of the violation; the tests after it still run,
+and the run ends with status 1 like any run with a failed test.
 
 ```whisker
 fn add(a int, b int) int { a + b }

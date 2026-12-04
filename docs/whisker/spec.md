@@ -1042,10 +1042,153 @@ pure fn abs(x int) int
 Every clause is checked each time the function runs, under `whisker run`,
 `whisker build` and `whisker test` alike: the `requires` clauses on the way in,
 in order, and the `ensures` clauses on the value about to be returned,
-whichever `return` it comes from. A violation is an error carrying
-`error: abs: requires x > 0 was violated` or `error: abs: ensures result >= 0
-was violated (result = -3)`, which `catch` takes. Only the clause that
-failed is named.
+whichever `return` it comes from.
+
+A clause that does not hold is a *defect*, not an error. A contract is the
+program's own promise about itself: a `requires` that does not hold means a
+function was called wrongly, an `ensures` that does not hold means it answered
+wrongly, and a correct program never meets either. So nothing in the language
+handles one. `catch` and `try` do not catch it, `is_error` never sees it, and
+there is no form that turns it into a value. The program stops, writes a report
+to standard error and ends with exit status 3. (1 stays the status of an error
+nothing handled. 2 is never used: the Go runtime ends a program with 2 for a
+panic of its own, which a report could not be told from.) There is no
+transition period; a program that used to catch a violation now ends at it, and
+the report says where.
+
+`whisker lint` flags a `catch` or a `try` around a call to a function that has
+a contract, since its handler can never see a violation. It leaves alone a
+handler that has more to catch than the contract: one around a function that is
+also declared to fail (`| error`), or around an expression that holds another
+call that may fail. The linter has no types, so a failure it cannot see by name,
+a division by zero or an index out of range, does not count.
+
+The report has five fields:
+
+| Field | Type | Meaning | Example |
+|-------|------|---------|---------|
+| `kind` | string | `"requires"` or `"ensures"` | `requires` |
+| `function` | string | the function whose contract it is | `clamp` |
+| `clause` | string | the clause that did not hold, written back in one fixed spelling | `lo <= hi` |
+| `values` | dict | each name the clause mentions that has a value to show, and that value: the parameters, and for an `ensures` also `result` | `lo = 5`, `hi = 2` |
+| `position` | string | who is answerable, as `file:line:column` | `main.wsk:20:7` |
+
+The `values` are the names the clause mentions, not every argument the function
+was called with: the parameters it names, `result` for an `ensures` when it
+names that, and `self` in a method. A `requires` that mentions only `lo` and
+`hi` reports those two and not `x`. A global the clause reads is not listed,
+since the function has no value of its own to show for it, and neither is a name
+that is no parameter. An `ensures` that names `result` and a global reports only
+`result`:
+
+```whisker
+limit := 10
+fn below(x int, y int) int
+  ensures result < limit
+{
+  return x
+}
+print(assert_violates(fn() { below(50, 7) }).values)   // {result: 50}
+```
+
+The position says whose mistake it is. A `requires` is the caller's to keep, so
+its position is the call that broke it, where the called function's name is
+written. An `ensures` is the function's own promise, so its position is the
+function, where its `fn` begins. A `requires` is reported at the call for a call of
+a named function written with any number of arguments, none included, and for a
+call written as a pipe, `x |> f(y)` or `x |> f`, where the call is the name after
+the pipe. The calls that are not of that kind have no call to point at, and
+report the statement they were made from: a call through a function value (a
+function held in a variable, or passed to `map`), a method call, and a partially
+applied function, which is completed by a call through a function value.
+`whisker run`, `whisker build` and the playground report the same position for
+each.
+
+```text
+main.wsk:20:7: contract violated: clamp requires lo <= hi
+  lo = 5
+  hi = 2
+```
+
+A value is shown on one line. A string is quoted wherever it is, inside a list,
+a dict or a struct as well, and a newline, an escape or any other character that
+cannot be seen is written out (`\n`, `\x1b`), so nothing a value holds can break
+the report into lines of its own:
+
+```text
+main.wsk:8:7: contract violated: first_note requires len(tags) == 0
+  tags = ["line one\nline two", "plain"]
+```
+
+A value longer than 80 characters is cut there, a string that was cut is closed
+with its quote, and `…` ends it. Only as much of a long value is written out as
+the line needs. The `values` field holds the whole value, as it is.
+
+A clause that is itself an error (a function it called failed) is an ordinary
+error, passed on as it is.
+
+##### Contracts or errors
+
+A contract states what is true of a correct program. What depends on the world
+outside it is not that, so it is not a contract: a number a user typed, the
+contents of a file, the answer of a server. A correct program meets all of those
+going wrong, and each one has to be a value the program can handle. Check it
+where it comes in, with `fail`, and let the contract guard what lies behind that
+check:
+
+```whisker
+// The contract: a caller that gets this wrong has a bug.
+fn clamp(x int, lo int, hi int) int
+  requires lo <= hi
+{
+  if x < lo { return lo }
+  if x > hi { return hi }
+  return x
+}
+
+// The door: the range comes from outside, so it is checked as an error.
+fn clamp_input(x int, lo int, hi int) int | error {
+  if lo > hi { fail("lo is above hi") }
+  return clamp(x, lo, hi)
+}
+
+print(clamp_input(15, 0, 10))                       // 10
+print(clamp_input(1, 5, 2) catch "the range is wrong")  // the range is wrong
+```
+
+##### Looking at a violation
+
+A test of a contract has to see the violation happen, and this is the one place
+a defect is looked at. `assert_violates(fn)` calls `fn()` and passes when the
+call breaks a contract, answering with the report as a value whose five fields
+can be read. It fails when `fn` runs to the end, and when it fails with an
+ordinary error, since an error is not what was asked for.
+
+```whisker
+fn test_clamp_rejects_inverted_range() {
+  v := assert_violates(fn() { clamp(1, 5, 2) })
+  assert_eq(v.kind, "requires")
+  assert_eq(v.clause, "lo <= hi")
+}
+```
+
+An `assert_violates` that fails is an ordinary assertion failure, like a failed
+`assert` or `assert_eq`: it is an error, not a defect, so a `catch` or a `try`
+around it takes it and the test passes without having seen anything. Leave it
+unwrapped. Its message says the error it met once: `error: assert_violates
+expected the function to break a contract, but it failed with an error: Division
+by zero`.
+
+`assert_violates` is a built-in like `assert` and works wherever a program is
+written, not only in a test file, but a program that wants to carry on after a
+broken contract has no other way to say so: a test is where it belongs.
+
+Under `whisker test`, a test that ends at a broken contract fails, and is
+reported with the report of the violation, and the tests after it run. The run
+ends with status 1 as it does for any failed test; 3 is the status of a program
+that stopped at a defect. `-fuzz` fails a case that breaks a contract with the
+same report and the input that did it, and `-mutate` kills a mutant that makes
+a test fail in this way.
 
 A clause must be a `bool`, may call only pure functions and side-effect-free
 builtins (a function need not be pure to carry a contract, but its clauses
@@ -1061,7 +1204,8 @@ Three tools use contracts:
   (`foo.wsk` for `foo_test.wsk`) that has an `ensures` and whose parameters are
   all annotated with a type that can be generated (`int`, `float`, `bool`,
   `string`, `list`). It runs the function on 100 generated inputs (`-prop-count`,
-  `-seed`), throwing away those that do not satisfy a `requires`, and reports
+  `-seed`), throwing away those that break the function's own `requires` (an
+  input it refuses is no counter-example), and reports
   `PASS: contract of abs (100 cases)` or `FAIL: contract of abs` with the
   smallest input found and the seed. When 90% or more of the inputs fail a
   `requires`, the function is reported as `SKIP`.
@@ -1571,7 +1715,8 @@ runs it on generated inputs and reports the first that makes it fail.
    It passes through the program: an operation, a call of a function value, or
    a member reached through an error answers with that error, and an expression
    statement holding one fails the enclosing function.
-4. **Catching.** `x catch fallback` is `fallback` when `x` fails, and
+4. **Catching.** None of these catches a broken contract, which is a defect
+   (item 7). `x catch fallback` is `fallback` when `x` fails, and
    `x catch err { ... }` runs the block with the error, whose value is the
    result; a function as the fallback is returned, not called.
    `try(fn)` calls `fn` and answers with the error instead of failing. An error
@@ -1597,6 +1742,27 @@ runs it on generated inputs and reports the first that makes it fail.
    carries its message alone, and prints as `error: ` followed by it. A
    structured error prints the value it carries, so an unhandled
    `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
+7. **Defects.** An error is something the outside world does to a program, and
+   a correct program meets errors: a missing file, text that is not a number. A
+   *defect* is a mistake in the program itself, which a correct program does not
+   make. A broken `requires` or `ensures` is the one defect the language reports
+   (see [Contracts](#contracts)). It is not an error: `catch`, `try` and
+   `is_error` do not see it, so it cannot be turned into a default or into a
+   value, and it ends the program with exit status 3 and a report that says
+   whose mistake it was. Division by zero, an index out of range, recursion that
+   is too deep, and a failed `assert` stay errors. There is no form that catches
+   a defect and carries on; the test runner and the playground are the places
+   that stop at one without ending the process.
+
+   A program's exit status says how it ended:
+
+   | Status | Meaning |
+   |--------|---------|
+   | 0 | ran to the end, or `exit(0)` |
+   | 1 | an error nothing handled, a build that failed, or a test run with a failure |
+   | 3 | a contract was broken (a defect) |
+   | any other 0 to 255 | what the program gave to `exit` |
+   | 2 | never used by Whisker: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `import go` |
 
 ```whisker
 fn divide(a int, b int) int | error {

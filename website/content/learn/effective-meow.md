@@ -274,18 +274,31 @@ trill meow clamp(x int, lo int, hi int) int
 }
 ```
 
-Every clause is checked each time the function runs, and a violation is a Furball: `Hiss! clamp: requires lo <= hi was violated, nya~`. Write one clause per rule, so the message names the rule that broke.
+Every clause is checked each time the function runs, and a violation is a defect, not an error: `~>` and `gag` do not catch it, and the program stops with a report and exit status 3, `Yowl! clamp's beg was ignored: lo <= hi, nya~`, after the position of the call that broke it. (`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error.) Write one clause per rule, so the message names the rule that broke.
 
 ### Let the tools use the contract
 
 | You want | Run | What it does |
 |----------|-----|--------------|
-| A check on every call | `meow run` | A clause that does not hold is a Furball |
+| A check on every call | `meow run` | A clause that does not hold ends the program with a report and status 3 |
 | A check on many inputs | `meow test` | Tries the `vow` of each pure `trill` function in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
 | A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
 | A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped; so is one that is not `trill`, and so is a method, each reported on standard error |
 
 A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
+
+### Check outside input with `hiss`, not a contract
+
+A contract is for what is true of a correct program. What a user typed, a file held or a server answered can be wrong in a correct program, and nothing can catch a broken contract, so it must not be left to one. Check it where it comes in, as an error, and let the contract guard what is behind the check:
+
+```meow
+meow clamp_input(x int, lo int, hi int) int | furball {
+  sniff (lo > hi) { hiss("lo is above hi") }
+  bring clamp(x, lo, hi)   # clamp has beg lo <= hi
+}
+```
+
+A test looks at a violation with `betray(paw() { clamp(1, 5, 2) })`, which passes when the call breaks a contract and returns the report.
 
 ### Keep a contract smaller than the body
 

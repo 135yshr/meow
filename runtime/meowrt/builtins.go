@@ -285,6 +285,11 @@ func Gag(fn Value) (result Value) {
 			if sig, ok := r.(ScramSignal); ok {
 				panic(sig)
 			}
+			// A broken contract is a defect, not an error: nothing here
+			// catches it.
+			if v, ok := r.(*Violation); ok {
+				panic(v)
+			}
 			raised, isRaised := r.(Raised)
 			if isRaised {
 				result = &Furball{Message: raised.Message, Handled: true, Raised: true, Payload: raised.Payload}

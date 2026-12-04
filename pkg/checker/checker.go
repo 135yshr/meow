@@ -2072,11 +2072,20 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	return types.AnyType{}
 }
 
+// handlesFailure reports whether the builtin runs what it is given and takes
+// the failure itself: try hands it back, betray turns it into its own
+// assertion failure. A call inside it is handled there.
+func (c *Checker) handlesFailure(name string) bool {
+	switch c.canon(name) {
+	case "gag", "betray":
+		return true
+	}
+	return false
+}
+
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	builtin := c.callsBuiltin(e)
-	if builtin && c.canon(e.Fn.(*ast.Ident).Name) == "gag" {
-		// try runs what it is given and hands back the failure, so it is
-		// handled there.
+	if builtin && c.handlesFailure(e.Fn.(*ast.Ident).Name) {
 		c.handledDepth++
 		defer func() { c.handledDepth-- }()
 	}
@@ -2161,7 +2170,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
 				return types.AnyType{}
-			case "judge", "expect", "refuse":
+			case "judge", "expect", "refuse", "betray":
 				return types.AnyType{}
 			}
 		}
