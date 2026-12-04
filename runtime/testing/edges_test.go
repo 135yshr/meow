@@ -22,21 +22,19 @@ func TestListElementsMeetEdgeValues(t *testing.T) {
 	}
 }
 
-// Two arguments of one run are not the same edge value twice.
+// Two arguments of one run are not the same edge value twice: the very first
+// case, which is all edge phase and no randomness, already pairs two different
+// edges.
 func TestEdgeValuesAreNotPairedWithThemselves(t *testing.T) {
-	var offDiagonal bool
-	prop := func(a []meowrt.Value) *Failure {
-		if a[0].String() != a[1].String() {
-			offDiagonal = true
-		}
-		return nil
-	}
+	var first []string
 	runProp("p", []string{"a", "b"}, []string{"int", "int"}, nil,
 		func(args ...meowrt.Value) meowrt.Value {
-			prop(args)
+			if first == nil {
+				first = []string{args[0].String(), args[1].String()}
+			}
 			return meowrt.NewNil()
-		}, 1, 10, "")
-	if !offDiagonal {
-		t.Error("the edge phase only paired each edge value with itself")
+		}, 1, 1, "")
+	if len(first) != 2 || first[0] == first[1] {
+		t.Errorf("the first case paired %v", first)
 	}
 }
