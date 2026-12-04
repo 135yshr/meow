@@ -3,8 +3,11 @@ package meowrt
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A broken contract is a defect, not an error.
@@ -156,20 +159,178 @@ func (v *Violation) Report() string {
 	return b.String()
 }
 
-// Shorten is a value as a report shows it: a string quoted, and anything longer
-// than 80 characters cut there and ended with …. The value itself, in the
-// report's values field, is never cut.
+// Shorten is a value as a report shows it: on one line, with a string quoted
+// and every control character written out, cut at 80 characters and ended with
+// …. A string that was cut is closed first, so what is shown is well formed. The
+// value itself, in the report's values field, is never cut.
+//
+// The value is written only as far as the line needs: the rest of a huge list
+// or string is never turned into text.
 func Shorten(val Value) string {
-	var s string
-	if str, ok := val.(*String); ok {
-		s = strconv.Quote(str.Val)
-	} else {
-		s = val.String()
+	c := &clipper{max: valueWidth}
+	c.value(val)
+	if c.cut {
+		c.b.WriteString("…")
 	}
-	if r := []rune(s); len(r) > valueWidth {
-		return string(r[:valueWidth]) + "…"
+	return c.b.String()
+}
+
+// clipper writes a value as a report shows it, up to a number of characters.
+type clipper struct {
+	b   strings.Builder
+	n   int // characters written
+	max int
+	cut bool // the value did not fit, and writing has stopped
+}
+
+// plain writes text, one character at a time, until the line is full. A
+// character that is not printable is written out as an escape.
+func (c *clipper) plain(s string) {
+	for _, r := range s {
+		if c.cut {
+			return
+		}
+		c.text(escapeRune(r, false))
 	}
-	return s
+}
+
+// text writes one character, whole or not at all.
+func (c *clipper) text(s string) {
+	w := utf8.RuneCountInString(s)
+	if c.n+w > c.max {
+		c.cut = true
+		return
+	}
+	c.b.WriteString(s)
+	c.n += w
+}
+
+// quoted writes a string in quotes, closing the quote when the string is cut.
+func (c *clipper) quoted(s string) {
+	if c.cut {
+		return
+	}
+	if c.n+2 > c.max {
+		c.cut = true
+		return
+	}
+	c.b.WriteByte('"')
+	c.n++
+	// One character is kept back for the closing quote.
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		text := escapeRune(r, true)
+		if r == utf8.RuneError && size == 1 {
+			text = fmt.Sprintf(`\x%02x`, s[i])
+		}
+		w := utf8.RuneCountInString(text)
+		if c.n+w+1 > c.max {
+			c.cut = true
+			break
+		}
+		c.b.WriteString(text)
+		c.n += w
+		i += size
+	}
+	c.b.WriteByte('"')
+	c.n++
+}
+
+// value writes v the way a program writes it: strings in quotes, a list, a
+// basket, a struct and a variant with their parts written the same way.
+func (c *clipper) value(v Value) {
+	if c.cut {
+		return
+	}
+	switch v := v.(type) {
+	case *String:
+		c.quoted(v.Val)
+	case *List:
+		c.plain("[")
+		for i, item := range v.Items {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.value(item)
+		}
+		c.plain("]")
+	case *Map:
+		keys := make([]string, 0, len(v.Items))
+		for k := range v.Items {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		c.plain("{")
+		for i, k := range keys {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.plain(k)
+			c.plain(": ")
+			c.value(v.Items[k])
+		}
+		c.plain("}")
+	case *Kitty:
+		c.kitty(v)
+	default:
+		c.plain(v.String())
+	}
+}
+
+func (c *clipper) kitty(k *Kitty) {
+	switch {
+	case k.isCollar():
+		c.plain(k.TypeName + "(")
+		c.value(k.Fields["value"])
+		c.plain(")")
+	case k.Sum != "":
+		c.plain(k.TypeName)
+		if len(k.FieldNames) == 0 {
+			return
+		}
+		c.plain("(")
+		for i, name := range k.FieldNames {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.value(k.Fields[name])
+		}
+		c.plain(")")
+	default:
+		c.plain(k.TypeName + "{")
+		for i, name := range k.FieldNames {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.plain(name + ": ")
+			c.value(k.Fields[name])
+		}
+		c.plain("}")
+	}
+}
+
+// escapeRune is how a character is written on a line of a report: as it is when
+// it can be seen, and as an escape when it cannot, so that nothing a value holds
+// ends the line or moves the cursor. In a quoted string a quote and a backslash
+// are escaped too.
+func escapeRune(r rune, inString bool) string {
+	if unicode.IsPrint(r) && !(inString && (r == '"' || r == '\\')) {
+		return string(r)
+	}
+	q := strconv.Quote(string(r))
+	return q[1 : len(q)-1]
 }
 
 // Value is the report as a value a program can read, which `betray` and

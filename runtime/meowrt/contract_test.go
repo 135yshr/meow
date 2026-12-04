@@ -88,8 +88,9 @@ func TestViolationShowsLongValuesCutButKeepsThemWhole(t *testing.T) {
 	long := strings.Repeat("x", 200)
 	v := violation(t, func() { Violated(KindBeg, "f", "c", "p:1:1", "s", NewString(long)) })
 	line := strings.Split(v.Report(), "\n")[1]
-	// "  s = " then the quoted string cut at 80 characters, then the ellipsis.
-	if want := "  s = " + `"` + strings.Repeat("x", 79) + "…"; line != want {
+	// "  s = " then the quoted string cut at 80 characters and closed, then the
+	// ellipsis.
+	if want := "  s = " + `"` + strings.Repeat("x", 78) + `"` + "…"; line != want {
 		t.Errorf("line = %q, want %q", line, want)
 	}
 	whole := v.Value().(*Kitty).Fields["values"].(*Map).Items["s"].(*String).Val
