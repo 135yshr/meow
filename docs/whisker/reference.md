@@ -289,7 +289,7 @@ of them changes the exit status.
 ### Tests
 
 A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
-alongside it. Functions named `test_*` are tests; `catwalk_*` functions
+alongside it. Functions named `test_*` are tests; `example_*` functions
 compare what they print with the `// Output:` comment at their end.
 Functions named `prop_*` are properties: `whisker test` runs each on 100
 generated inputs (`-prop-count <n>`; `-seed <n>` fixes the inputs) and shrinks
@@ -301,7 +301,7 @@ fn test_add() {
   assert_eq(add(1, 2), 3)
 }
 
-fn catwalk_hello() {
+fn example_hello() {
   print("Hello!")
   // Output:
   // Hello!

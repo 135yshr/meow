@@ -28,6 +28,8 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
+| `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test_`, `prop_`, `fuzz_`, `example_` |
+| `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example_` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let` |
 | terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | none: each word is its own | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
@@ -94,6 +96,33 @@ settled by the checker, which knows the scope the name was written in: a name a
 program has bound reaches the binding, and only a name nothing took over
 reaches the builtin. From there on, codegen and the interpreter see the
 canonical name only.
+
+### Test-function prefixes are in the table
+
+A test file marks its functions by a name prefix. The prefixes are the
+dialect's `Prefixes`, so codegen, the compiler and the CLI read them from the
+table and none writes one as a string:
+
+| Field | Marks | meow | Whisker |
+|---|---|---|---|
+| `Test` | an assertion test | `test_` | `test_` |
+| `Prop` | a property, run on generated inputs | `prop_` | `prop_` |
+| `Fuzz` | a fuzz target, and the prefix of a fuzz file | `fuzz_` | `fuzz_` |
+| `Output` | a function whose printed output is compared with its trailing `Output:` comment block, as Go's `Example` functions are | `catwalk_` | `example_` |
+
+Only `Output` differs: `catwalk_` is a cat word, so Whisker spells it
+`example_`, after Go's name for the same thing. The comment that opens the
+block is the dialect's own line comment, `# Output:` in meow and
+`// Output:` in Whisker. The mapping is by position in the table, not by
+name: a meow `catwalk_greeting` and a Whisker `example_greeting` are the same
+test.
+
+A prefix belongs only to the dialect whose table holds it. In meow,
+`example_greeting` is an ordinary function, never run as a test; in Whisker,
+`catwalk_greeting` is not read as one either. Whisker keeps no migration
+period: its `RetiredPrefixes` names `catwalk_`, and `whisker test` stops with
+an error that says what to rename the function to (`catwalk_greeting` to
+`example_greeting`) rather than leave it unrun.
 
 ## Choosing a dialect
 
@@ -209,6 +238,9 @@ no counterpart.
 | `groom` | `fn (x X) m() { … }` | syntax |
 | `self` | the receiver's name | removed |
 | `flaunt` | — | removed |
+
+The output-comparing test function is `catwalk_*` in meow and `example_*` in
+Whisker (`Prefixes.Output`; the other test prefixes are the same).
 
 meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
 `|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except

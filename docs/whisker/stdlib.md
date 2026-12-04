@@ -237,11 +237,16 @@ alongside it, and runs every function named by one of these prefixes:
 
 - `test_*` takes no parameters, and fails when an error escapes it, such as a
   failed assertion.
-- `catwalk_*` takes no parameters, and compares what it prints with the
+- `example_*` takes no parameters, and compares what it prints with the
   `// Output:` comment block written as the last lines of its body.
 - `prop_*` is a property, run on generated inputs (see below).
 - `fuzz_*` is run under `whisker test -fuzz` on inputs the Go fuzzer makes,
   starting from its `seed(...)` corpus.
+
+An `example_*` function with no `// Output:` block is an error, and so is one
+that takes parameters. A bare `//` line in the block is an empty line, and an
+`// Output:` with nothing under it means the function prints nothing. Like Go's
+`Example` functions, `example_*` is the only prefix that compares output.
 
 Each `pure fn` in `foo.wsk` with an `ensures` contract is also tried on
 generated inputs, and reported as `contract of <name>`; see
@@ -254,7 +259,7 @@ fn test_add() {
   assert_eq(add(1, 2), 3, "one and two")
 }
 
-fn catwalk_greeting() {
+fn example_greeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!
@@ -272,7 +277,7 @@ if any failed:
 ```text
   PASS: test_add
   PASS: prop_add_commutative (100 cases)
-  PASS: catwalk_greeting
+  PASS: example_greeting
 
 All 3 tests passed!
 ```
