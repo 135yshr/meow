@@ -157,8 +157,7 @@ func bindingEnd(toks []token.Token, from int) int {
 
 // paramNames lists the names in the parameter lists of the function that
 // begins at toks[i]: its own, and a method's receiver before them.
-func paramNames(toks []token.Token, i int) ([]string, int) {
-	var names []string
+func paramNames(toks []token.Token, i int) (names []string, end int) {
 	j := i + 1
 	for range 2 {
 		if j < len(toks) && toks[j].Type == token.IDENT {
@@ -208,17 +207,17 @@ func bodyFollows(toks []token.Token, j int) bool {
 // binds: the lower-case names inside a constructor's parentheses.
 func patternNames(toks []token.Token, arrow int) []string {
 	start, nest := arrow, 0
+scan:
 	for ; start > 0; start-- {
-		t := toks[start-1].Type
-		if t == token.NEWLINE || t == token.LBRACE {
-			break
-		}
-		if t == token.RPAREN {
+		switch t := toks[start-1].Type; {
+		case t == token.NEWLINE || t == token.LBRACE:
+			break scan
+		case t == token.RPAREN:
 			nest++
-		} else if t == token.LPAREN {
+		case t == token.LPAREN:
 			nest--
-		} else if t == token.COMMA && nest == 0 {
-			break
+		case t == token.COMMA && nest == 0:
+			break scan
 		}
 	}
 	var names []string
@@ -240,7 +239,7 @@ func patternNames(toks []token.Token, arrow int) []string {
 	return names
 }
 
-var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
+var majorVersion = regexp.MustCompile(`^v\d+$`)
 
 // importName is the name the `import` at toks[i] gives its package: the one
 // written before the path, or else the last element of the path.
@@ -252,7 +251,7 @@ func importName(toks []token.Token, i int) string {
 			idents = append(idents, toks[j].Literal)
 			continue
 		case token.STRING:
-			if n := len(idents); n > 0 && !(n == 1 && idents[0] == "go") {
+			if n := len(idents); n > 0 && (n > 1 || idents[0] != "go") {
 				return idents[n-1]
 			}
 			path, _, _ := strings.Cut(strings.Trim(toks[j].Literal, `"`), "@")
