@@ -1,3 +1,8 @@
+# [v0.37.4](https://github.com/135yshr/meow/compare/v0.37.3...v0.37.4) (2026-12-04)
+
+## 🐛 Bug Fixes
+- [`36cdecf`](https://github.com/135yshr/meow/commit/36cdecf)  fix: [website] Keep a linked heading below the sticky header, and let a wide table scroll on a phone (#231) (Issues: [`#231`](https://github.com/135yshr/meow/issues/231) [`#227`](https://github.com/135yshr/meow/issues/227) [`#228`](https://github.com/135yshr/meow/issues/228) [`#226`](https://github.com/135yshr/meow/issues/226))
+
 # [v0.37.3](https://github.com/135yshr/meow/compare/v0.37.2...v0.37.3) (2026-12-04)
 
 # [v0.37.2](https://github.com/135yshr/meow/compare/v0.37.1...v0.37.2) (2026-12-04)
