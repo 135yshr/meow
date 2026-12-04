@@ -296,10 +296,23 @@ failure; declare it `fn(string) int | error`. A function that cannot fail is
 accepted anywhere, including where `| error` is written. Between kinds,
 `| ParseError` is accepted where `| error` or `| ParseError` is written, not
 where `| IOError` is, and `| error` is not accepted where `| ParseError` is
-written. A function with no declared result type, and a lambda that declares
-none, say nothing about failing and are accepted anywhere, as the gradual typing
-of the rest of the language has it; a failure from one flows at run time as it
+written. A function type written with no result at all, `fn(string)`, says the
+function cannot fail, so it does not take `parse` either; write `fn(string)
+error` for a function that may fail and returns no value. A function with no
+declared result type, and a lambda that declares none, say nothing about
+failing and are accepted anywhere a function type is, as the gradual typing of
+the rest of the language has it; a failure from one flows at run time as it
 always did.
+
+A function that may fail and is handed to a builtin, as in `map(xs, parse)`,
+is called there, so the call counts as a failing one at that point: the
+enclosing function that declares a result type has to declare the failure, or
+handle it with `catch` or `try`. A lambda written directly as an argument to a
+builtin is checked as part of the enclosing function, so a failing call it
+makes without handling it counts against that function. A lambda anywhere else
+is not checked. What is not tracked is
+a function inside a list or a dict: `[parse]` given to a `list` parameter is
+accepted, and a call of a function taken back out of it is not known to fail.
 
 The `| error` at the end of a function type binds to that type's own result.
 `fn mk() fn(string) int | error` is a function `mk` that returns a function of
@@ -324,8 +337,9 @@ time: the function fails with whatever error the value holds, so a receiver's
 
 A function declared with `error` alone returns no value on success, so a call
 of it is a statement, or something to handle with `catch`; it is a compile error
-to bind it, pass it, compute with it or `return` it from a function that returns
-a value (`validate returns no value on success`).
+to bind it, pass it, compute with it, put it in a list or dict literal, use it
+as a condition, or `return` it from a function that returns a value (`validate
+returns no value on success`).
 
 What a declaration obliges the checker to enforce is described under [Error
 Model](#error-model).
@@ -1535,7 +1549,8 @@ runs it on generated inputs and reports the first that makes it fail.
    declared `| error` calls another without a `catch`. Only these two ways of
    failing are counted: a failure an operation causes, such as a division by
    zero or an index out of range, is not, and flows at run time as before. A
-   function with no result type, a lambda and the top level are not checked.
+   function with no result type, a lambda (other than one written directly as
+   an argument to a builtin) and the top level are not checked.
 
    `int | ParseError` is stricter: only a `ParseError` value may be passed to
    `fail` there, and a call to a function that can fail with another kind (or

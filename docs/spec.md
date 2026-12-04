@@ -281,7 +281,20 @@ is accepted where `| furball` or `| ParseError` is written, not where
 A function with no declared return type, and a `paw` that declares none, say
 nothing about failing and are accepted anywhere, as the gradual typing of the
 rest of the language has it; a failure from one flows at run time as it always
-did.
+did. A function type written with no return type at all, `paw(string)`, says the
+function cannot fail, so it does not take `parse` either; write `paw(string)
+furball` for a function that may fail and returns no value. A function value of
+unknown type is accepted anywhere.
+
+A function that may fail and is handed to a builtin, as in `lick(xs, parse)`, is
+called there, so the call counts as a failing one at that point: the enclosing
+function that declares a return type has to declare the failure, or handle it
+with `~>` or `gag`. A `paw` written directly as an argument to a builtin is
+checked as part of the enclosing function, so a failing call it makes without
+handling it counts against that function. A `paw` anywhere else is not checked.
+What is not tracked is a function inside a litter or a basket: `[parse]` given
+to a `litter` parameter is accepted, and a call of a function taken back out of
+it is not known to fail.
 
 The `| furball` at the end of a function type binds to that type's own result.
 `meow mk() paw(string) int | furball` is a function `mk` that returns a function
@@ -306,8 +319,9 @@ on it needs a `_` arm.
 
 A function declared with `furball` alone returns no value on success, so a call
 of it is a statement, or something to handle with `~>`; it is a compile error
-to bind it, pass it, compute with it or `bring` it from a function that returns
-a value (`validate returns no value on success`).
+to bind it, pass it, compute with it, put it in a litter or basket literal, use
+it as a condition, or `bring` it from a function that returns a value
+(`validate returns no value on success`).
 
 What a declaration obliges the checker to enforce is described under [Error
 Model](#error-model).
@@ -1505,7 +1519,7 @@ Errors in Meow use a panic/recover model:
 
    `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. (`nya` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
 
-2. **Declaring errors**: A function that can fail says so with `| furball` (see [Result Types](#result-types)). The checker holds a function that declares a return type to it: if its body calls `hiss`, or calls a function that can fail without handling the call with `~>` or `gag`, the function must itself be declared `| furball` (or `furball` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| furball` calls another without a `~>`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no return type, a lambda and the top level are not checked.
+2. **Declaring errors**: A function that can fail says so with `| furball` (see [Result Types](#result-types)). The checker holds a function that declares a return type to it: if its body calls `hiss`, or calls a function that can fail without handling the call with `~>` or `gag`, the function must itself be declared `| furball` (or `furball` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| furball` calls another without a `~>`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no return type, a lambda (other than a `paw` written directly as an argument to a builtin) and the top level are not checked.
 
    `int | ParseError` is stricter: only a `ParseError` value may be passed to `hiss` there, and a call to a function that can fail with another kind (or with `furball`) has to be handled, converting it with a handler:
 
