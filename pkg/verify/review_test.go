@@ -106,8 +106,12 @@ func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
 		if o.Kind != "divisor" {
 			continue
 		}
-		// Reaching the guard means x matched 1, and no earlier arm.
-		if !strings.Contains(o.Script, "(= x (_ bv1 64))") {
+		// Reaching the guard means x matched 1, and no earlier arm. The goal is
+		// the last assertion: the shared definitions before it mention every
+		// arm, so only the goal says which path the division is on.
+		lines := strings.Split(strings.TrimSpace(o.Script), "\n")
+		goal := lines[len(lines)-2]
+		if !strings.Contains(goal, "(= x (_ bv1 64))") || !strings.Contains(goal, "(not (= x (_ bv0 64)))") {
 			t.Errorf("the guard's path should include its own pattern:\n%s", o.Script)
 		}
 		return

@@ -115,7 +115,7 @@ type val struct {
 
 // resultKey is where a scope keeps the returned value, under a name no program
 // can write, so a binding the program calls result is never taken for it.
-const resultKey = "__result"
+const resultKey = "\x00result"
 
 type scope map[string]val
 
@@ -161,7 +161,10 @@ type translator struct {
 	used map[string]bool
 	// active holds the callees whose contracts are being read, to refuse a
 	// contract that comes back to itself.
-	active     map[string]bool
+	active map[string]bool
+	// falls, while the branches of an if are read, collects the path of every
+	// way out of them that falls through to what follows.
+	falls      *[]string
 	assume     int    // how many requires clauses may be assumed: all but -1 means that many
 	pc         string // the path condition at the point being translated
 	inContract bool   // a callee's clause is being translated: it adds no obligations
@@ -339,6 +342,19 @@ func (t *translator) script(fn, desc string, requires []string, goal string) str
 	return b.String()
 }
 
+// or joins path conditions: any of them reaches the point.
+func or(terms ...string) string {
+	for _, x := range terms {
+		if x == "true" {
+			return "true"
+		}
+	}
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	return "(or " + strings.Join(terms, " ") + ")"
+}
+
 func and(terms ...string) string {
 	var kept []string
 	for _, x := range terms {
@@ -413,24 +429,17 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			join := tail
 			needJoin := len(rest) > 0 &&
 				((thenFalls && elseFalls) || (thenFalls && len(s.Body) > 0) || (elseFalls && len(s.ElseBody) > 0))
+			// The join is a constant of its own, equated to the rest once the
+			// branches have been read, because only then is it known on which
+			// paths the rest runs: a return nested in a branch takes its path out.
+			var falling []string
+			var joinName string
+			outerFalls := t.falls
 			if needJoin {
-				// The rest runs on the paths that fall through.
-				fall := "true"
-				switch {
-				case thenFalls && !elseFalls:
-					fall = cond.term
-				case elseFalls && !thenFalls:
-					fall = notCond
-				}
-				t.pc = and(saved, fall)
-				k, kerr := t.block(rest, env, tail)
-				t.pc = saved
-				if kerr != nil {
-					return val{}, kerr
-				}
-				name := t.fresh("k")
-				t.defs = append(t.defs, fmt.Sprintf("(define-fun %s () %s %s)", name, k.sort.smt(), k.term))
-				join = &val{name, k.sort}
+				joinName = t.fresh("k")
+				t.decls = append(t.decls, fmt.Sprintf("(declare-const %s %s)", joinName, t.retSort.smt()))
+				join = &val{joinName, t.retSort}
+				t.falls = &falling
 			}
 			branch := func(pc string, body []ast.Stmt, falls bool) (val, error) {
 				t.pc = pc
@@ -442,11 +451,22 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			}
 			then, err := branch(and(saved, cond.term), s.Body, thenFalls)
 			if err != nil {
+				t.falls = outerFalls
 				return val{}, err
 			}
 			other, err := branch(and(saved, notCond), s.ElseBody, elseFalls)
+			t.falls = outerFalls
 			if err != nil {
 				return val{}, err
+			}
+			if needJoin && len(falling) > 0 {
+				t.pc = or(falling...)
+				k, kerr := t.block(rest, env, tail)
+				t.pc = saved
+				if kerr != nil {
+					return val{}, kerr
+				}
+				t.assumptions = append(t.assumptions, fmt.Sprintf("(= %s %s)", joinName, k.term))
 			}
 			return val{fmt.Sprintf("(ite %s %s %s)", cond.term, then.term, other.term), then.sort}, nil
 		case *ast.ExprStmt:
@@ -462,6 +482,9 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 		}
 	}
 	if tail != nil {
+		if t.falls != nil {
+			*t.falls = append(*t.falls, t.pc)
+		}
 		return *tail, nil
 	}
 	return val{}, unsup("a path through it ends without returning a value")
@@ -763,7 +786,8 @@ func fits(e ast.Expr, s sort) bool {
 	case *ast.UnaryExpr:
 		lit, ok := e.Right.(*ast.IntLit)
 		if !ok || e.Op != token.MINUS || lit.Big {
-			return true
+			// -(-128) is 128 at run time and -128 in eight bits.
+			return s.isBool
 		}
 		v, neg = lit.Value, true
 	default:
