@@ -326,7 +326,7 @@ func (c *clipper) kitty(k *Kitty) {
 // ends the line or moves the cursor. In a quoted string a quote and a backslash
 // are escaped too.
 func escapeRune(r rune, inString bool) string {
-	if unicode.IsPrint(r) && !(inString && (r == '"' || r == '\\')) {
+	if unicode.IsPrint(r) && (!inString || (r != '"' && r != '\\')) {
 		return string(r)
 	}
 	q := strconv.Quote(string(r))
