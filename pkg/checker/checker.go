@@ -112,7 +112,9 @@ type Checker struct {
 	// precondition, "void" in a postcondition of a function that returns no
 	// value. It only chooses which message an undefined `result` gets.
 	contractResult string
-	pureFuncs      map[string]bool // names of functions declared with the trill modifier
+	// inContractClause is set while any contract clause is read.
+	inContractClause bool
+	pureFuncs        map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -1116,6 +1118,11 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	}
 }
 
+// resultScopeName is where the returned value is kept while the ensures clauses
+// are checked: a name no program can write, so that a parameter or a binding of
+// the program's own, whatever it is called, is never taken for it.
+const resultScopeName = "\x00result"
+
 // checkContracts checks the clauses between a signature and its body. Each is
 // a condition, so it must be a bool, and each is held to the rules of a pure
 // function's body, since it is evaluated for its value alone: it may call a
@@ -1144,7 +1151,7 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 	c.contractResult = "void"
 	if fn.ReturnType != nil {
 		c.contractResult = ""
-		c.define("__result", c.currentReturnType)
+		c.define(resultScopeName, c.currentReturnType)
 	}
 	for _, e := range fn.Ensures {
 		c.checkContractExpr(fn, e, "vow")
@@ -1153,6 +1160,8 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 }
 
 func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
+	c.inContractClause = true
+	defer func() { c.inContractClause = false }()
 	t := types.Unwrap(c.inferExpr(e))
 	if !types.IsAny(t) {
 		if _, ok := t.(types.BoolType); !ok {
@@ -1367,8 +1376,13 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 			// allowed
 		default:
 			// Everything left is an unknown ident — a kitty or collar
-			// constructor, or an in-scope function value — and carries no
-			// impure top-level function to leak.
+			// constructor, or an in-scope function value. A function value
+			// written inside a body is checked where it is written; a contract
+			// has no body, so whatever a variable it calls holds was written
+			// outside it and nothing has judged it.
+			if c.holdsUncheckedFunction(name) {
+				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
+			}
 		}
 	case *ast.MemberExpr:
 		// A member call is either an imported-package call (file.snoop(...)) or
@@ -1390,6 +1404,26 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 	for _, arg := range e.Args {
 		c.checkPurityExpr(fnName, arg)
 	}
+}
+
+// holdsUncheckedFunction reports whether a name called in a contract clause is
+// a variable, whose function nobody has checked for purity: a top-level binding
+// was written outside any pure body, and a parameter's function comes from the
+// caller. A constructor is not a variable.
+func (c *Checker) holdsUncheckedFunction(name string) bool {
+	if _, ok := c.info.KittyTypes[name]; ok {
+		return false
+	}
+	if _, ok := c.info.CollarTypes[name]; ok {
+		return false
+	}
+	if _, ok := c.info.VariantSum[name]; ok {
+		return false
+	}
+	// A trill body is judged after its scope has closed, so which binding a
+	// name reached there cannot be asked again; a contract is judged while its
+	// scope is open, and there any variable's function came from outside.
+	return c.inContractClause && c.bound(name)
 }
 
 // blockAlwaysReturns checks if all control-flow paths end with a return statement.
@@ -1719,8 +1753,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.ResultExpr:
 		// The returned value is bound under a name no program can write, so a
 		// binding of the program's own called result is never taken for it.
-		if c.bound("__result") {
-			return c.lookup("__result")
+		if c.bound(resultScopeName) {
+			return c.lookup(resultScopeName)
 		}
 		c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
 		return types.AnyType{}

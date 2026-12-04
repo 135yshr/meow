@@ -482,7 +482,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 // resultName is the name the returned value is bound under while a function's
 // ensures clauses are checked. No program can write it, so a binding the program
 // calls result is never taken for the value.
-const resultName = "__result"
+const resultName = "\x00result"
 
 // checkRequires holds a call's arguments, bound in env, to the function's
 // preconditions. It answers the Furball for the first that fails, or for one
