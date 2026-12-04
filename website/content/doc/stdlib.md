@@ -1146,7 +1146,9 @@ must be a literal: an int, float, string or bool, optionally with a leading `-`
 on a number; any other expression, such as `seed(1 + 2)`, is read as `0`. In a
 `prop_` function an argument may be any expression (`seed([1, 2, 3])`), worked
 out before the generated inputs are tried, and so before the body runs: it may
-not use a parameter or a name the body binds. Anywhere else (`meow test` without `-fuzz`,
+not use a parameter or a name the body binds at its top level (a name bound
+only inside a nested block is not in scope there, so the seed means the
+top-level one). Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
 are still evaluated, and it answers with `catnap`, or with the first unhandled
 Furball among them.

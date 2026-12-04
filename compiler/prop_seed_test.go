@@ -27,4 +27,10 @@ func TestASeedCannotUseANameThePropertyBinds(t *testing.T) {
 	if _, err := compiler.New(nil).CompileTestToGo("nyan sample = [1, 2]\nmeow prop_c(xs litter) {\n  seed(sample)\n  judge(len(xs) >= 0)\n}\n", "p_test.nyan"); err != nil {
 		t.Errorf("a top-level name should be allowed: %v", err)
 	}
+	// A name bound only inside a nested block is not in scope at the seed, so
+	// the seed still means the top-level one.
+	nested := "nyan sample = [1, 2]\nmeow prop_d(xs litter) {\n  seed(sample)\n  sniff (hairball) {\n    nyan sample = [3, 4]\n    nya(sample)\n  }\n  judge(len(xs) >= 0)\n}\n"
+	if _, err := compiler.New(nil).CompileTestToGo(nested, "p_test.nyan"); err != nil {
+		t.Errorf("a name bound in a nested block should not hide the top-level one: %v", err)
+	}
 }

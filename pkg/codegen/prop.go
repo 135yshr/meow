@@ -113,19 +113,13 @@ func (g *Generator) emitPropCall(pf propFunc) string {
 	return b.String()
 }
 
-// bodyNames adds every name a run of statements binds, at any depth.
+// bodyNames adds the names a property body binds at its top level, where a
+// seed is written. A name bound inside a nested block is not in scope there, so
+// a seed using that name means the top-level one.
 func bodyNames(stmts []ast.Stmt, into map[string]bool) {
 	for _, stmt := range stmts {
-		switch s := stmt.(type) {
-		case *ast.VarStmt:
+		if s, ok := stmt.(*ast.VarStmt); ok {
 			into[s.Name] = true
-		case *ast.IfStmt:
-			bodyNames(s.Body, into)
-			bodyNames(s.ElseBody, into)
-		case *ast.RangeStmt:
-			bodyNames(s.Body, into)
-		case *ast.WhileStmt:
-			bodyNames(s.Body, into)
 		}
 	}
 }
