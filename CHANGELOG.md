@@ -1,3 +1,8 @@
+# [v0.37.2](https://github.com/135yshr/meow/compare/v0.37.1...v0.37.2) (2026-12-04)
+
+## 🐛 Bug Fixes
+- [`9872882`](https://github.com/135yshr/meow/commit/9872882)  fix: [website] Make the relative .md links between the documents work on the site (#228) (Issues: [`#228`](https://github.com/135yshr/meow/issues/228) [`#227`](https://github.com/135yshr/meow/issues/227) [`#227`](https://github.com/135yshr/meow/issues/227))
+
 # [v0.37.1](https://github.com/135yshr/meow/compare/v0.37.0...v0.37.1) (2026-12-04)
 
 # [v0.37.0](https://github.com/135yshr/meow/compare/v0.36.0...v0.37.0) (2026-12-04)
