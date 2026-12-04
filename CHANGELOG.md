@@ -1,3 +1,8 @@
+# [v0.38.0](https://github.com/135yshr/meow/compare/v0.37.4...v0.38.0) (2026-12-04)
+
+## ✨ New Features
+- [`115d46b`](https://github.com/135yshr/meow/commit/115d46b)  feat: [whisker] Speak in Whisker&#x27;s own voice: nil, and error: instead of Hiss! … nya~ (#232) (Issues: [`#232`](https://github.com/135yshr/meow/issues/232))
+
 # [v0.37.4](https://github.com/135yshr/meow/compare/v0.37.3...v0.37.4) (2026-12-04)
 
 ## 🐛 Bug Fixes
