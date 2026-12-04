@@ -19,7 +19,9 @@ now stops at it.
   error nothing handled. 2 is never used, because the Go runtime ends a program
   with 2 for a panic of its own.)
 - The report names where the fault is. A `requires` (meow: `beg`) is the
-  caller's, so its position is the call that broke it; an `ensures` (meow:
+  caller's, so its position is the call that broke it (for a call of a named
+  function and for a pipe into one; a call through a function value, a method
+  call or a partial application reports the statement it is in); an `ensures` (meow:
   `vow`) is the function's own, so its position is the function:
 
   ```text
@@ -34,21 +36,31 @@ now stops at it.
     hi = 2
   ```
 
-  Its five fields are `kind`, `function`, `clause`, `values` and `position`; a
-  value is shown cut to 80 characters and kept whole in `values`. Meow writes
+  Its five fields are `kind`, `function`, `clause`, `values` and `position`.
+  `values` lists `result` (meow: `prey`) for an `ensures` / `vow` and the
+  parameters the clause names, not every argument the function was called
+  with; a global the clause reads is not listed. A value is shown on one line,
+  strings quoted and control characters written out (`\n`, `\x1b`), cut to 80
+  characters with a cut string closed before the `…`, and kept whole in
+  `values`. Meow writes
   the clause in its own words (`beg`, `vow`, `prey`), so the old
   `Hiss! abs: ensures result >= 0 was violated` is gone from meow too. `Yowl!`
   is the cry of a defect, where `Hiss!` is the cry of an error.
 - `assert_violates(fn() { ... })` (meow: `betray(paw() { ... })`) is how a test
   looks at a violation. It passes when the call breaks a contract and returns
   the report, so `v.kind`, `v.clause` and the rest can be checked; it fails when
-  the call runs to the end or fails with an ordinary error.
+  the call runs to the end or fails with an ordinary error. A failed
+  `assert_violates` / `betray` is an ordinary assertion failure, like a failed
+  `assert` / `judge`, so a `catch` / `~>` / `try` / `gag` around it would hide
+  it: leave it unwrapped.
 - A test that ends at a broken contract fails and the run goes on to the next
   test, with exit status 1 as for any failed test. The contracts `meow test`
   tries on generated inputs, `-fuzz` and `-mutate` still see violations.
 - `meow lint` and `whisker lint` flag a `~>` / `catch` / `gag` / `try` around a
   call to a function that has a contract (`catch-contract`), since its handler
-  can never see a violation.
+  can never see a violation. A handler with more to catch, around a function
+  that is also declared to fail or around another call that may fail, is left
+  alone.
 - What depends on input from outside is not a contract. Check it where it comes
   in with `fail` (meow: `hiss`), and guard what is inside with the contract:
 

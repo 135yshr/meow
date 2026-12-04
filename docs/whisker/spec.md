@@ -1057,7 +1057,11 @@ transition period; a program that used to catch a violation now ends at it, and
 the report says where.
 
 `whisker lint` flags a `catch` or a `try` around a call to a function that has
-a contract, since its handler can never see a violation.
+a contract, since its handler can never see a violation. It leaves alone a
+handler that has more to catch than the contract: one around a function that is
+also declared to fail (`| error`), or around an expression that holds another
+call that may fail. The linter has no types, so a failure it cannot see by name,
+a division by zero or an index out of range, does not count.
 
 The report has five fields:
 
@@ -1069,6 +1073,24 @@ The report has five fields:
 | `values` | dict | each name the clause mentions that has a value to show, and that value: the parameters, and for an `ensures` also `result` | `lo = 5`, `hi = 2` |
 | `position` | string | who is answerable, as `file:line:column` | `main.wsk:20:7` |
 
+The `values` are the names the clause mentions, not every argument the function
+was called with: the parameters it names, `result` for an `ensures` when it
+names that, and `self` in a method. A `requires` that mentions only `lo` and
+`hi` reports those two and not `x`. A global the clause reads is not listed,
+since the function has no value of its own to show for it, and neither is a name
+that is no parameter. An `ensures` that names `result` and a global reports only
+`result`:
+
+```whisker
+limit := 10
+fn below(x int, y int) int
+  ensures result < limit
+{
+  return x
+}
+print(assert_violates(fn() { below(50, 7) }).values)   // {result: 50}
+```
+
 The position says whose mistake it is. A `requires` is the caller's to keep, so
 its position is the call that broke it, where the called function's name is
 written. An `ensures` is the function's own promise, so its position is the
@@ -1078,8 +1100,9 @@ call written as a pipe, `x |> f(y)` or `x |> f`, where the call is the name afte
 the pipe. The calls that are not of that kind have no call to point at, and
 report the statement they were made from: a call through a function value (a
 function held in a variable, or passed to `map`), a method call, and a partially
-applied function, which is completed by a call through a function value. `whisker
-run`, `whisker build` and the playground report the same position for each.
+applied function, which is completed by a call through a function value.
+`whisker run`, `whisker build` and the playground report the same position for
+each.
 
 ```text
 main.wsk:20:7: contract violated: clamp requires lo <= hi
@@ -1087,8 +1110,19 @@ main.wsk:20:7: contract violated: clamp requires lo <= hi
   hi = 2
 ```
 
-A value is shown cut to 80 characters, the rest of it replaced by `…`; the
-`values` field holds the whole value.
+A value is shown on one line. A string is quoted wherever it is, inside a list,
+a dict or a struct as well, and a newline, an escape or any other character that
+cannot be seen is written out (`\n`, `\x1b`), so nothing a value holds can break
+the report into lines of its own:
+
+```text
+main.wsk:8:7: contract violated: first_note requires len(tags) == 0
+  tags = ["line one\nline two", "plain"]
+```
+
+A value longer than 80 characters is cut there, a string that was cut is closed
+with its quote, and `…` ends it. Only as much of a long value is written out as
+the line needs. The `values` field holds the whole value, as it is.
 
 A clause that is itself an error (a function it called failed) is an ordinary
 error, passed on as it is.
@@ -1137,6 +1171,13 @@ fn test_clamp_rejects_inverted_range() {
   assert_eq(v.clause, "lo <= hi")
 }
 ```
+
+An `assert_violates` that fails is an ordinary assertion failure, like a failed
+`assert` or `assert_eq`: it is an error, not a defect, so a `catch` or a `try`
+around it takes it and the test passes without having seen anything. Leave it
+unwrapped. Its message says the error it met once: `error: assert_violates
+expected the function to break a contract, but it failed with an error: Division
+by zero`.
 
 `assert_violates` is a built-in like `assert` and works wherever a program is
 written, not only in a test file, but a program that wants to carry on after a

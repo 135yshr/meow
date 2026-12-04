@@ -929,7 +929,7 @@ Every clause is checked each time the function runs, under `meow run`, `meow bui
 
 A clause that does not hold is a *defect*, not an error. A contract is the program's own promise about itself: a `beg` that does not hold means a function was called wrongly, a `vow` that does not hold means it answered wrongly, and a correct program never meets either. So nothing in the language handles one. `~>` and `gag` do not catch it, `is_furball` never sees it, and there is no form that turns it into a value. The program stops, writes a report to standard error and ends with exit status 3. (1 stays the status of an error nothing handled. 2 is never used: the Go runtime ends a program with 2 for a panic of its own, which a report could not be told from.) There is no transition period; a program that used to catch a violation now ends at it, and the report says where.
 
-`meow lint` flags a `~>` or a `gag` around a call to a function that has a contract, since its handler can never see a violation.
+`meow lint` flags a `~>` or a `gag` around a call to a function that has a contract, since its handler can never see a violation. It leaves alone a handler that has more to catch than the contract: one around a function that is also declared to fail (`| furball`), or around an expression that holds another call that may fail. The linter has no types, so a failure it cannot see by name, a division by zero or an index out of range, does not count.
 
 The report has five fields:
 
@@ -940,6 +940,18 @@ The report has five fields:
 | `clause` | string | the clause that did not hold, written back in one fixed spelling, with `prey` for the returned value | `lo <= hi` |
 | `values` | basket | each name the clause mentions that has a value to show, and that value: the parameters, and for a `vow` also `prey` | `lo = 5`, `hi = 2` |
 | `position` | string | who is answerable, as `file:line:column` | `main.nyan:20:7` |
+
+The `values` are the names the clause mentions, not every argument the function was called with: the parameters it names, `prey` for a `vow` when it names that, and `self` in a method. A `beg` that mentions only `lo` and `hi` reports those two and not `x`. A global the clause reads is not listed, since the function has no value of its own to show for it, and neither is a name that is no parameter. A `vow` that names `prey` and a global reports only `prey`:
+
+```meow
+nyan limit = 10
+meow below(x int, y int) int
+  vow prey < limit
+{
+  bring x
+}
+nya(betray(paw() { below(50, 7) }).values)    # => {prey: 50}
+```
 
 The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A `beg` is reported at the call for a call of a named function written with any number of arguments, none included, and for a call written as a pipe, `x |=| f(y)` or `x |=| f`, where the call is the name after the pipe. The calls that are not of that kind have no call to point at, and report the statement they were made from: a call through a function value (a function held in a variable, or passed to `lick`), a method call, and a partially applied function, which is completed by a call through a function value. `meow run`, `meow build` and the playground report the same position for each.
 
@@ -954,7 +966,14 @@ math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
   prey = -3
 ```
 
-The wording points the same way: a `beg` was ignored (the caller's), a `vow` was broken (the function's). `Yowl!` is a different cry from `Hiss!`: a hiss is an error, which a program may handle, and a yowl is a defect, which ends it. The clause and the names are written in Meow's own words, `beg`, `vow` and `prey`, even though the checker and the compiler hold them under neutral names. A value is shown cut to 80 characters, the rest of it replaced by `…`; the `values` field holds the whole value.
+The wording points the same way: a `beg` was ignored (the caller's), a `vow` was broken (the function's). `Yowl!` is a different cry from `Hiss!`: a hiss is an error, which a program may handle, and a yowl is a defect, which ends it. The clause and the names are written in Meow's own words, `beg`, `vow` and `prey`, even though the checker and the compiler hold them under neutral names. A value is shown on one line. A string is quoted wherever it is, inside a litter, a basket or a kitty as well, and a newline, an escape or any other character that cannot be seen is written out (`\n`, `\x1b`), so nothing a value holds can break the report into lines of its own:
+
+```text
+main.nyan:8:5: Yowl! first_note's beg was ignored: len(tags) == 0, nya~
+  tags = ["line one\nline two", "plain"]
+```
+
+A value longer than 80 characters is cut there, a string that was cut is closed with its quote, and `…` ends it. Only as much of a long value is written out as the line needs. The `values` field holds the whole value, as it is.
 
 A clause that is itself a Furball (a function it called failed) is an ordinary error, passed on as it is.
 
@@ -993,6 +1012,8 @@ meow test_clamp_rejects_inverted_range() {
   expect(v.clause, "lo <= hi")
 }
 ```
+
+A `betray` that fails is an ordinary assertion failure, like a failed `judge` or `expect`: it is an error, not a defect, so a `~>` or `gag` around it takes it and the test passes without having seen anything. Leave it unwrapped. Its message says the error it met once: `Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~`.
 
 `betray` is a builtin like `judge` and works wherever a program is written, not only in a test file, but a program that wants to carry on after a broken contract has no other way to say so: a test is where it belongs.
 
