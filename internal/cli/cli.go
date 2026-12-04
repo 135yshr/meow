@@ -105,7 +105,7 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 			output = args[3]
 		}
 		if err := c.Build(args[1], output); err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 		fmt.Fprintln(outOut, "Build complete, nya~!")
@@ -117,12 +117,12 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		checkSource(args[1])
 		source, err := os.ReadFile(args[1])
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 		code, err := c.CompileToGo(string(source), args[1])
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 		fmt.Print(code)
@@ -160,7 +160,7 @@ func runProgram(c *compiler.Compiler, nyanPath string) {
 			// The program has already said whatever it had to say.
 			os.Exit(exit.ExitCode())
 		}
-		fmt.Fprintln(errOut, err)
+		report(errOut, err)
 		os.Exit(1)
 	}
 }
@@ -274,14 +274,14 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 			var err error
 			files, err = discoverFuzzFiles(".")
 			if err != nil {
-				fmt.Fprintln(errOut, err)
+				report(errOut, err)
 				os.Exit(1)
 			}
 		} else {
 			var err error
 			files, err = resolveFuzzPaths(files)
 			if err != nil {
-				fmt.Fprintln(errOut, err)
+				report(errOut, err)
 				os.Exit(1)
 			}
 		}
@@ -293,7 +293,7 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 			checkSource(f)
 			fmt.Fprintf(os.Stdout, "=== Fuzzing %s ===\n", f)
 			if err := c.RunFuzz(f, fuzzTime); err != nil {
-				fmt.Fprintln(errOut, err)
+				report(errOut, err)
 				os.Exit(1)
 			}
 		}
@@ -309,14 +309,14 @@ func runTestCommand(c *compiler.Compiler, args []string) {
 		var err error
 		files, err = discoverTestFiles(".")
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 	} else {
 		var err error
 		files, err = resolveTestPaths(files)
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 	}
@@ -365,7 +365,7 @@ func reportTestError(stderr io.Writer, err error) {
 	if _, ok := errors.AsType[*compiler.TestsFailed](err); ok {
 		return
 	}
-	fmt.Fprintln(stderr, err)
+	report(stderr, err)
 }
 
 func discoverFiles(dir, pattern string) ([]string, error) {
@@ -521,7 +521,7 @@ func runLintCommand(args []string) {
 
 	files, err := resolveLintPaths(patterns)
 	if err != nil {
-		fmt.Fprintln(errOut, err)
+		report(errOut, err)
 		os.Exit(1)
 	}
 
@@ -584,7 +584,7 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 			checkSource(f)
 		}
 		if err := c.RunMutationTest(files[0], files[1:]); err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 		return
@@ -597,14 +597,14 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 		var err error
 		testFiles, err = discoverTestFiles(".")
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 	} else {
 		var err error
 		testFiles, err = resolveTestPaths(files)
 		if err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			os.Exit(1)
 		}
 	}
@@ -651,7 +651,7 @@ func runMutateCommand(c *compiler.Compiler, files []string) {
 		pair := pairMap[src]
 		fmt.Fprintf(os.Stdout, "=== Mutating %s ===\n", src)
 		if err := c.RunMutationTest(pair.source, pair.tests); err != nil {
-			fmt.Fprintln(errOut, err)
+			report(errOut, err)
 			hasFailure = true
 		}
 	}
@@ -891,14 +891,23 @@ func (v voiced) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// cannotRead reports a file the tool could not read. The message is put in
-// the dialect's voice before the name and the error are filled in, so neither
-// is ever taken for one of meow's markers.
+// cannotRead reports a file the tool could not read.
 func cannotRead(w io.Writer, name string, err error) {
-	if v, ok := w.(voiced); ok {
-		w = v.w()
+	report(w, &compiler.ReadError{Path: name, Err: err})
+}
+
+// report writes err on a line of its own. A file that could not be read has
+// its message put in the dialect's voice before the path and the cause are
+// filled in, so neither is ever taken for one of meow's markers.
+func report(w io.Writer, err error) {
+	if re, ok := errors.AsType[*compiler.ReadError](err); ok && re.Error() == err.Error() {
+		if v, ok := w.(voiced); ok {
+			w = v.w()
+		}
+		fmt.Fprintf(w, d.Say(re.Message())+"\n", re.Path, re.Err)
+		return
 	}
-	fmt.Fprintf(w, d.Say("Hiss! Cannot read %s, nya~: %v")+"\n", name, err)
+	fmt.Fprintln(w, err)
 }
 
 // errOut is where the tool writes its messages: os.Stderr, as it is at the

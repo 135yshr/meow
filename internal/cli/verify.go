@@ -47,14 +47,14 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 			i++
 			t, err := parseTimeout(args[i])
 			if err != nil {
-				fmt.Fprintln(stderr, err)
+				report(stderr, err)
 				return 1
 			}
 			timeout = t
 		case strings.HasPrefix(args[i], "-timeout="):
 			t, err := parseTimeout(strings.TrimPrefix(args[i], "-timeout="))
 			if err != nil {
-				fmt.Fprintln(stderr, err)
+				report(stderr, err)
 				return 1
 			}
 			timeout = t
@@ -68,13 +68,13 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 
 	z3, err := verify.FindSolver()
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		report(stderr, err)
 		return 1
 	}
 
 	files, err := resolveLintPaths(patterns)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		report(stderr, err)
 		return 1
 	}
 	if len(files) == 0 {
