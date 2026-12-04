@@ -38,6 +38,9 @@ whisker fmt -w *.wsk
 A bare `x = 1` for a name that is already bound is left as written, since
 turning it into `:=` would hide the name rather than refuse the program.
 
+`_ = expr` is no longer accepted either, since it is a bare `x = 1`. To run an
+expression and drop its value, write `_ := expr`.
+
 **What's new:**
 
 - `whisker lint` has a rule, on by default, that reports a `:=` hiding a name
