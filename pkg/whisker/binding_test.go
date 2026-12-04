@@ -52,6 +52,40 @@ func TestTheRetiredBindingsPointAtColonEquals(t *testing.T) {
 	}
 }
 
+// A method's receiver is bound like a parameter: assigning to it is not
+// called a missing binding (#242).
+func TestAssigningToAReceiverIsNotAMissingBinding(t *testing.T) {
+	src := "type Box struct {\n  n int\n}\nfn (b Box) get() int {\n  b = 3\n  return 1\n}\n"
+	if _, errs := whisker.Parse(src, "p.wsk"); len(errs) > 0 {
+		t.Errorf("parse: %v", errs)
+	}
+}
+
+func TestTheBindingHintsAreReadable(t *testing.T) {
+	for src, bad := range map[string]string{
+		"let x\n":   "x  :=",
+		"T = 1\n":   "T T :=",
+		"let T = 1": "T T :=",
+	} {
+		_, errs := whisker.Parse(src, "p.wsk")
+		if len(errs) == 0 {
+			t.Fatalf("%q: accepted", src)
+		}
+		for _, e := range errs {
+			if strings.Contains(e.Message, bad) || strings.Contains(e.Message, " T := ... with") {
+				t.Errorf("%q: says %q", src, e.Message)
+			}
+		}
+	}
+}
+
+func TestLetWithNoNameIsOneError(t *testing.T) {
+	_, errs := whisker.Parse("let := 1\n", "p.wsk")
+	if len(errs) != 1 {
+		t.Errorf("got %d errors %v, want one", len(errs), errs)
+	}
+}
+
 // let stays reserved, so it can name nothing; it is only used to point at :=.
 func TestLetIsStillReserved(t *testing.T) {
 	for _, src := range []string{"let := 1\n", "fn let() {}\n", "x := let\n"} {

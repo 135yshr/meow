@@ -307,8 +307,8 @@ func (p *Parser) finishBinding(nameTok token.Token, typeAnn ast.TypeExpr) ast.St
 // is refused here with `:=`.
 func (p *Parser) parseAssign(nameTok token.Token) ast.Stmt {
 	p.advance() // =
-	if !p.boundFrom(nameTok.Literal, 0) {
-		p.errorf(nameTok.Pos, "%s = ... is not a binding; write %s := ... (%s T := ... with a type)", nameTok.Literal, nameTok.Literal, nameTok.Literal)
+	if !p.boundFrom(nameTok.Literal, 0) && !p.isReceiver(nameTok.Literal) {
+		p.errorf(nameTok.Pos, "%s = ... is not a binding; write %s := ... (with a type, write %s <type> := ...)", nameTok.Literal, nameTok.Literal, nameTok.Literal)
 	}
 	value := p.parseExpr(precNone)
 	p.consumeTerminator()
@@ -321,15 +321,19 @@ func (p *Parser) parseAssign(nameTok token.Token) ast.Stmt {
 func (p *Parser) parseLetStmt() ast.Stmt {
 	tok := p.advance() // let
 	if p.cur.Type != token.IDENT {
-		p.errorf(tok.Pos, "let is reserved and no longer begins a binding; write x := ... (x T := ... with a type)")
-		return p.finishBinding(p.expect(token.IDENT), nil)
+		p.errorf(tok.Pos, "let is reserved and no longer begins a binding; write x := ... (with a type, write x <type> := ...)")
+		// The one error says it; the rest of the line is read and dropped.
+		if p.cur.Type == token.ASSIGN || p.cur.Type == token.DEFINE {
+			p.advance()
+		}
+		return p.finishBinding(token.Token{Type: token.IDENT, Literal: "_", Pos: tok.Pos}, nil)
 	}
 	nameTok := p.advance()
 	var typeAnn ast.TypeExpr
 	if p.cur.Type != token.ASSIGN {
 		typeAnn = p.parseType()
 	}
-	if typeAnn != nil {
+	if typeAnn != nil && typeString(typeAnn) != "" {
 		p.errorf(tok.Pos, "let no longer begins a binding; write %s %s := ...", nameTok.Literal, typeString(typeAnn))
 	} else {
 		p.errorf(tok.Pos, "let no longer begins a binding; write %s := ...", nameTok.Literal)
