@@ -227,9 +227,13 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		}
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
-	if _, subjectIsSum := subjectType.(types.SumType); !subjectIsSum && !c.namesVariant(e.Arms) {
-		// Only a sum has to be covered. A kitty or a collar taken apart is a
-		// comparison like any literal pattern, and may leave values out.
+	_, subjectIsSum := subjectType.(types.SumType)
+	_, subjectIsError := subjectType.(types.FurballType)
+	if !subjectIsSum && !subjectIsError && !c.namesVariant(e.Arms) {
+		// Only a sum has to be covered, and an error: one that carries nothing
+		// matches no constructor, so whatever the arms name, the rest needs a
+		// _ arm. A kitty or a collar taken apart is a comparison like any
+		// literal pattern, and may leave values out.
 		return
 	}
 	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
