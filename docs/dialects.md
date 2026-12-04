@@ -23,14 +23,15 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 
 | Field | What it holds | meow | Whisker |
 |---|---|---|---|
-| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (37 words) | `let`→`LET`, `fn`→`FUNC`, ... (11 words) |
+| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (37 words) | `let`→`LET` (reserved, but no longer a binding), `fn`→`FUNC`, ... (11 words) |
 | builtins | each builtin name the dialect accepts → its canonical name | identity: `nya`→`nya` | `print`→`nya`, `map`→`lick`, ... |
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
+| `ShortBinding` | whether a binding is written `name := value` (and `name T := value`) instead of with a keyword | no: `nyan x = 1`, or a bare `x = 1` | yes |
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test_`, `prop_`, `fuzz_`, `example_` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example_` |
-| tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let` |
+| tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let`, and `DEFINE` is named `:=` |
 | terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | none: each word is its own | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
@@ -124,6 +125,30 @@ period: its `RetiredPrefixes` names `catwalk_`, and `whisker test` stops with
 an error that says what to rename the function to (`catwalk_greeting` to
 `example_greeting`) rather than leave it unrun.
 
+### Binding is spelled by the dialect
+
+A binding is one statement in the shared AST, an `ast.VarStmt`; what differs is
+how it is written. meow writes `nyan x = 1`, or a bare `x = 1`. Whisker writes
+`x := 1`, and `x int := 1` with a type, the order a parameter `x int` has
+(`Dialect.ShortBinding`).
+
+`:=` is the token `DEFINE`. The one lexer reads it for every dialect, since no
+program of either had a valid use for that pair of characters before; meow's
+parser has no rule for it and refuses it like any other stray token.
+
+Whisker keeps no migration period. `let` stays a reserved word, so it can name
+nothing, and the Whisker parser still reads `let x = 1`, `let x int = 1` and a
+bare `x = 1` that binds a name nothing has bound: only to refuse them with an
+error that says what to write, `x := ...`. `x = 1` for a name that is bound is
+still read as the reassignment it looks like, and the checker refuses it, again
+pointing at `:=`, which makes a new binding in the inner block. `whisker fmt`
+rewrites the retired forms. It reads tokens, not a tree, so it follows scopes by
+their braces and leaves a `x = 1` alone where `x` is already bound.
+
+`whisker lint` has one more rule than meow's linter: `shadows-outer` reports a
+`:=` that hides a name bound by an outer block of the same function. A name from
+the top level is not reported.
+
 ## Choosing a dialect
 
 - `lexer.New(src, file)` reads meow; `lexer.NewWithDialect(src, file, d)` reads
@@ -201,7 +226,7 @@ no counterpart.
 
 | meow | Whisker | Kind |
 |------|---------|------|
-| `nyan` | `let` | reserved |
+| `nyan` | `x := v` | syntax (`let` stays reserved, and refused) |
 | `meow` | `fn` | reserved |
 | `bring` | `return` | reserved |
 | `sniff` | `if` | reserved |
@@ -246,7 +271,7 @@ meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
 `|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except
 that Whisker has no `~>`: it writes `recover(x, fallback)`, or
 `x |> recover(fallback)`. meow's keywords are ordinary names in Whisker:
-`let nyan = 1` is valid there.
+`nyan := 1` is valid there.
 
 The builtins Whisker renames are those in its builtin table in
 `pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`fail`, `gag`→`try`,

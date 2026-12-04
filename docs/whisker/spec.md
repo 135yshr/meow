@@ -60,7 +60,10 @@ keyword = "let" | "fn"    | "return"   | "if"    | "else"   | "for"
         | "break" | "continue" | "match" | "type" | "import" .
 ```
 
-`let x = 1` binds `x`; `let for = 1` is a syntax error.
+`x := 1` binds `x`; `for := 1` is a syntax error. `let` is reserved but begins
+nothing: it was once how a binding was written, and it is kept only so that
+`let x = 1` can be refused with a pointer to `x := 1`. It cannot be a name
+either, so `let := 1` and `fn let()` are errors too.
 
 ### Contextual Keywords
 
@@ -77,7 +80,7 @@ everywhere else:
 | `in` | after the loop variables of `for` | the subject of a loop |
 | `go` | directly after `import` | the path names a Go package |
 
-`let in = 1`, `let struct = 2`, `let pure = 3` and `let requires = 4` are valid bindings.
+`in := 1`, `struct := 2`, `pure := 3` and `requires := 4` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -92,8 +95,8 @@ one for the rest of its scope.
 | Types | `int` `int8` `int16` `int32` `int64` `uint` `uint8` `uint16` `uint32` `uint64` `float` `float32` `float64` `byte` `rune` `bool` `string` `error` `list` `dict` |
 
 ```whisker
-let print = 1      // valid: print is now an int in this scope
-let true = 0       // valid, though unwise
+print := 1      // valid: print is now an int in this scope
+true := 0       // valid, though unwise
 ```
 
 ### Identifiers
@@ -138,13 +141,17 @@ escape     = "\" ( '"' | "\" | "n" | "t" | "r" ) .
 ```text
 Operators:
   +    -    *    /    %
-  =    ==   !=   <    >    <=   >=
+  :=   =    ==   !=   <    >    <=   >=
   &&   ||   !
   |>   .    ..   =>
 
 Delimiters:
   (    )    {    }    [    ]    ,    :
 ```
+
+`:=` binds a name (see [Binding](#binding)). `=` is written in a type
+declaration (`type Pred = fn(int) bool`) and nowhere else; it is kept free for
+a future assignment.
 
 Operator precedence, from loosest to tightest:
 
@@ -244,16 +251,16 @@ whose type is known and is not a function cannot be called.
 An integer literal whose type nothing decides is an `int`:
 
 ```whisker
-let n = 42          // int
-let b uint8 = 42    // uint8: the annotation decides
+n := 42          // int
+b uint8 := 42    // uint8: the annotation decides
 ```
 
 A literal used with a value of a known integer type takes that type, as an
 untyped constant does in Go:
 
 ```whisker
-let x uint8 = 200
-let y = x + 1       // the 1 is a uint8; y is a uint8
+x uint8 := 200
+y := x + 1       // the 1 is a uint8; y is a uint8
 ```
 
 ### Mixing types is an error
@@ -263,8 +270,8 @@ Mixing two different integer types — signed with unsigned, or two sizes — is
 compile error. Convert one of them explicitly.
 
 ```whisker
-let a int = 1
-let b uint = 2
+a int := 1
+b uint := 2
 a + b               // error: mismatched types int and uint
 a + int(b)          // 3
 ```
@@ -280,8 +287,8 @@ is an error then (`Cannot add Int and Float`). The sized types (`int8` ...
 A literal that does not fit the type it takes is a compile error:
 
 ```whisker
-let b uint8 = 300   // error: 300 overflows uint8
-let u uint = -1     // error: -1 overflows uint
+b uint8 := 300   // error: 300 overflows uint8
+u uint := -1     // error: -1 overflows uint
 ```
 
 ### Overflow wraps around
@@ -290,10 +297,10 @@ Arithmetic that leaves the range of its type at run time wraps around, as it
 does in Go:
 
 ```whisker
-let x uint8 = 255
+x uint8 := 255
 print(x + 1)        // 0
 
-let y int8 = 127
+y int8 := 127
 print(y + 1)        // -128
 ```
 
@@ -322,9 +329,9 @@ low bits; converting between signed and unsigned of the same size reinterprets
 the bits. Converting a float to an integer truncates toward zero.
 
 ```whisker
-let big = 300
+big := 300
 print(uint8(big))   // 44
-let n = 200
+n := 200
 print(int8(n))      // -56
 print(int(3.9))     // 3
 ```
@@ -339,7 +346,7 @@ Integer division or remainder by zero does not stop the program. It is an
 error, which `recover` catches like any other:
 
 ```whisker
-let z uint = 0
+z uint := 0
 print(recover(1 / z, 0))  // 0
 print(1 / z)              // error: Division by zero
 ```
@@ -351,8 +358,8 @@ parameters and lists that carry no annotation. `print` shows its value in
 full:
 
 ```whisker
-let max uint64 = 18446744073709551615
-let copy = max
+max uint64 := 18446744073709551615
+copy := max
 print(copy)         // 18446744073709551615
 ```
 
@@ -400,7 +407,7 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
   answer.
 
 ```whisker
-let m = {"a": "A"}
+m := {"a": "A"}
 print(m["missing"] == nil)                     // true
 
 type Temperature int
@@ -425,7 +432,7 @@ before the program runs, with the position of the call:
 
 ```whisker
 fn add(a int, b int) int { a + b }
-let add5 = add(5)
+add5 := add(5)
 print(add5(3))                  // 8
 
 print(lower())                  // error: lower requires 1 argument(s), got 0
@@ -442,13 +449,13 @@ wrong number answers with an error:
 
 ```whisker
 fn double(n int) int { n * 2 }
-let twice = double
+twice := double
 print(twice(21))                // 42
 print(map([1, 2, 3], double))   // [2, 4, 6]
 
-let f = upper
+f := upper
 print(f("hi"))                  // HI
-let g = lower
+g := lower
 print(recover(g(), "wrong count"))  // wrong count
 ```
 
@@ -457,7 +464,7 @@ binding takes the name over for as long as it is in scope, whatever it holds,
 and this covers a built-in and a type's constructor as well as a function:
 
 ```whisker
-let upper = fn(s) { "shadowed:" + s }
+upper := fn(s) { "shadowed:" + s }
 print(upper("hi"))              // shadowed:hi
 ```
 
@@ -502,10 +509,10 @@ statement, that expression's value; a body that does neither yields `nil`.
 `return` in a lambda returns from the lambda, not from the function around it.
 
 ```whisker
-let double = fn(x) { x * 2 }
-let add = fn(a int, b int) { return a + b }
-let twice = fn(x) {
-  let y = x * 2
+double := fn(x) { x * 2 }
+add := fn(a int, b int) { return a + b }
+twice := fn(x) {
+  y := x * 2
   y                  // the result
 }
 ```
@@ -532,8 +539,8 @@ bound to what it was reached through, a function like any other:
 type User struct { name string }
 fn (u User) hi() string { "hi " + u.name }
 
-let u = User("mike")
-let say = u.hi
+u := User("mike")
+say := u.hi
 print(say())                    // hi mike
 ```
 
@@ -551,8 +558,8 @@ form. They chain in any order and read left to right:
 type Point struct { x int, y int }
 fn (p Point) show() string { string(p.x) + "," + string(p.y) }
 fn adder(n int) fn(int) int { fn(x int) { x + n } }
-let points = [Point(1, 2)]
-let handlers = [fn(x) { x * 2 }]
+points := [Point(1, 2)]
+handlers := [fn(x) { x * 2 }]
 
 print(adder(1)(2))              // 3: a call of what a call returned
 print(handlers[0](3))           // 6: a call through an index
@@ -648,7 +655,7 @@ worked out when the `match` runs, so they may be negative or names; a bound or
 subject that is not a number never matches. `_` matches anything.
 
 ```whisker
-let size = fn(n) {
+size := fn(n) {
   match n {
     0 => "zero",
     1..10 => "low",
@@ -674,7 +681,7 @@ type Option struct {
   None
 }
 
-let describe = fn(found) {
+describe := fn(found) {
   match found {
     Some(0) => "zero",
     Some(Some(x)) => "nested " + string(x),
@@ -704,7 +711,7 @@ type Option struct {
   None
 }
 
-let reading = fn(r) {
+reading := fn(r) {
   match r {
     Some(t) if t > 30 => "hot",
     Some(t) => "fine",
@@ -726,9 +733,9 @@ type Option struct {
   None
 }
 
-let a = fn(found) { match found { Some(x) => x } }
+a := fn(found) { match found { Some(x) => x } }
 // error: match does not cover None; add an arm for it or a _ arm
-let b = fn(found) { match found { Some(x) if x > 0 => x, None => 0 } }
+b := fn(found) { match found { Some(x) if x > 0 => x, None => 0 } }
 // error: match does not cover Some(_); add an arm for it or a _ arm
 ```
 
@@ -743,13 +750,39 @@ structs and new types need not cover every value.
 ### Binding
 
 ```ebnf
-LetStmt = "let" identifier [ TypeExpr ] "=" Expr newline
-        | identifier "=" Expr newline .
+BindStmt = identifier [ TypeExpr ] ":=" Expr newline .
 ```
 
-`let` binds a name to a value. `x = 1` without `let` declares `x` just as
-`let x = 1` does. A binding cannot be rebound: writing `x = ...` for a name
-already bound in the same scope is a compile error, not an assignment.
+`x := 1` binds `x` to a value, and `x int := 1` binds it with a type, in the
+order a parameter `x int` has. A bound name cannot be rebound: there is no
+assignment, and `=` after a name that is already bound is a compile error that
+says to write `:=`.
+
+```whisker
+count := 0
+size uint8 := 255
+f fn(int) int := fn(x) { x * 2 }
+
+fn shadow() int {
+  count := 5                    // a new binding; the outer count is still 0
+  return count
+}
+
+total := 0
+for i in [1, 2, 3] {
+  total = total + i             // error: total is already bound; use total := ...
+}
+```
+
+A binding in an inner scope is a new one, and hides a name from outside it
+until the scope ends. Binding the same name twice in one scope is an error
+(`x already declared in this scope`). `whisker lint` reports a `:=` that hides a
+name bound by an outer block of the same function (`shadows-outer`); a name from
+the top level is not reported.
+
+`let x = 1`, `let x int = 1`, and a bare `x = 1` for a name that is not bound
+anywhere are not bindings: each is a compile error that says to write `:=`.
+`whisker fmt` rewrites them.
 
 A binding at the top level of the program belongs to the whole program, so a
 function can read it even when the function is written above it. Its value
@@ -758,12 +791,12 @@ fails:
 
 ```whisker
 fn greet() string { return label }
-let label = "tama"
+label := "tama"
 print(greet())                  // tama
 
 fn early() string { return later }
 print(early())                  // error: later is used before it is bound
-let later = "too late"
+later := "too late"
 ```
 
 That failure is an error like any other, which `recover` catches. A name bound
@@ -937,7 +970,7 @@ is refused with `Condition must be bool, got int`. A condition whose type is
 known only at run time is tested by its [truthiness](#truthiness).
 
 ```whisker
-let n = 9
+n := 9
 if n % 15 == 0 {
   print("FizzBuzz")
 } else if n % 3 == 0 {
@@ -1022,7 +1055,7 @@ import go u "net/url"
 
 print(strings.to_upper("whisker"))       // WHISKER
 
-let parsed = u.parse("https://example.com/a/b")
+parsed := u.parse("https://example.com/a/b")
 print(parsed.host)                       // example.com
 ```
 
@@ -1050,7 +1083,7 @@ nothing to read — is held whole, and the next call is made on it:
 ```whisker
 import go "regexp"
 
-let re = regexp.must_compile("[0-9]+")
+re := regexp.must_compile("[0-9]+")
 print(re.find_string("abc 123 def"))     // 123
 ```
 
@@ -1061,11 +1094,11 @@ on and handed to the next call as itself:
 import go u "net/url"
 import go "time"
 
-let p = u.parse("https://example.com/a/b?x=1")
+p := u.parse("https://example.com/a/b?x=1")
 print(p.host)                            // example.com
 print(p.hostname())                      // example.com
 
-let d = time.ParseDuration("90m")
+d := time.ParseDuration("90m")
 print(d)                                 // 5400000000000
 print(d.minutes())                       // 90
 ```
@@ -1084,7 +1117,7 @@ change has somewhere to show:
 ```whisker
 import go u "net/url"
 
-let q = u.ParseQuery("x=1&y=2")
+q := u.ParseQuery("x=1&y=2")
 print(q.set("z", "9"))                   // {x: [1], y: [2], z: [9]}
 print(q)                                 // {x: [1], y: [2]}
 ```
@@ -1152,7 +1185,7 @@ and leaves no trace in the generated code:
 
 ```whisker
 type Nickname = string
-let name Nickname = "Tama"
+name Nickname := "Tama"
 print(name + " chan")           // Tama chan
 ```
 
@@ -1163,7 +1196,7 @@ still different types (see [equality](#unary-and-binary-expressions)).
 
 ```whisker
 type UserId int
-let id = UserId(42)
+id := UserId(42)
 print(id.value)                 // 42
 print(id)                       // UserId{value: 42}
 ```
@@ -1176,7 +1209,7 @@ type Point struct {
   y int
 }
 
-let p = Point(3, 7)
+p := Point(3, 7)
 print(p.x)          // 3
 ```
 
@@ -1374,7 +1407,7 @@ fn divide(a int, b int) int {
 }
 
 print(recover(divide(10, 0), 0))     // 0
-let result = try(fn() { divide(10, 0) })
+result := try(fn() { divide(10, 0) })
 print(is_error(result))              // true
 print(result)                        // error: division by zero
 ```

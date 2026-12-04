@@ -4,6 +4,50 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## Whisker: bindings are written `:=` — #242
+
+A Whisker binding is now `x := 1`, and `x int := 1` with a type, the order a
+parameter `x int` has. `let` is gone, and so is a bare `x = 1` as a binding.
+`=` is left free for a future assignment. meow is unchanged: it keeps
+`nyan x = 1`, and has no `:=`.
+
+```whisker
+count := 0
+size uint8 := 255
+f fn(int) int := fn(x) { x * 2 }
+
+fn shadow() int {
+  count := 5   // a new binding; the outer count is still 0
+  return count
+}
+```
+
+**Breaking change, no migration period.** `let x = 1`, `let x int = 1` and a
+`x = 1` that binds a new name are compile errors that say to write `:=`.
+`x = 1` for a name that is already bound is still refused, and its message now
+says to use `x := ...` for a new binding. `let` stays a reserved word, so
+`let := 1` and `fn let()` are errors too.
+
+To move a program over, run the formatter. It rewrites `let x = 1`,
+`let x int = 1` and a bare binding to `x := 1` and `x int := 1`:
+
+```sh
+whisker fmt -w *.wsk
+```
+
+A bare `x = 1` for a name that is already bound is left as written, since
+turning it into `:=` would hide the name rather than refuse the program.
+
+**What's new:**
+
+- `whisker lint` has a rule, on by default, that reports a `:=` hiding a name
+  from an outer block of the same function (`shadows-outer`). A name from the
+  top level is not reported.
+- `:=` is a token of its own (`DEFINE`), and `Dialect.ShortBinding` says which
+  dialects bind with it.
+
+---
+
 ## Whisker: `catwalk_` becomes `example_` — #243
 
 In Whisker, the test function that compares what it prints with the `// Output:`

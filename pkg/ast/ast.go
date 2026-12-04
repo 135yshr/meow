@@ -492,7 +492,8 @@ func isWritableName(s string) bool {
 
 // VarStmt represents a variable declaration (nyan x = ... or nyan x int = ...).
 type VarStmt struct {
-	// Token is the nyan keyword token.
+	// Token is the nyan keyword token, or the name where the dialect binds
+	// with `:=` or without a keyword.
 	Token token.Token
 	// Name is the variable name.
 	Name string
@@ -501,8 +502,10 @@ type VarStmt struct {
 	// Value is the initial value expression.
 	Value Expr
 	// Implicit is true when the statement was written without the nyan
-	// keyword (x = 42). That form declares a variable just as nyan does; it is
-	// tracked so that an attempt to use it as a reassignment can be reported.
+	// keyword (x = 42). In meow that form declares a variable just as nyan does;
+	// it is tracked so that an attempt to use it as a reassignment can be
+	// reported. In Whisker, where a binding is `:=`, it is a name that is
+	// already bound being assigned, which the checker refuses.
 	Implicit bool
 }
 

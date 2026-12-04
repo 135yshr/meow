@@ -58,7 +58,7 @@ fn divide(a int, b int) int {
   }
   return a / b
 }
-let result = try(fn() { divide(10, 0) })
+result := try(fn() { divide(10, 0) })
 print(is_error(result))     // true
 print(result)               // error: division by zero
 print(try(fn() { divide(10, 2) }))   // 5
@@ -109,7 +109,7 @@ called and keeps whatever it printed.
 None of them changes the list it is given.
 
 ```whisker
-let nums = [1, 2, 3, 4, 5]
+nums := [1, 2, 3, 4, 5]
 print(len(nums), head(nums), tail(nums))           // 5 1 [2, 3, 4, 5]
 print(head([]), tail([]))                          // nil []
 print(append(nums, 6))                             // [1, 2, 3, 4, 5, 6]
@@ -186,7 +186,7 @@ print(recover(int("forty"), 0))   // 0
 print(int(3.7), int(true))        // 3 1
 print(float(42), float("3.5"))    // 42 3.5
 print(string(7) + " lives")       // 7 lives
-let big = 300
+big := 300
 print(uint8(big))                 // 44
 print(round(3.14159, 2))          // 3.14
 print(round(2.5, 0))              // 3
@@ -373,7 +373,7 @@ import go "os"
 import go "strings"
 
 os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
-let names = strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
+names := strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
 print(recover(os.read_file("missing.txt"), "no such file"))   // no such file
 ```
@@ -385,9 +385,9 @@ by Go and read with `io.read_all`.
 import go "net/http"
 import go "io"
 
-let resp = http.get("https://example.com/")
+resp := http.get("https://example.com/")
 print(resp.status_code)                       // 200
-let page = string(io.read_all(resp.body))
+page := string(io.read_all(resp.body))
 resp.body.close()
 print(len(page) > 0)                          // true
 ```
@@ -430,10 +430,10 @@ the AWS CLI does on the same machine:
 import go cfg "github.com/aws/aws-sdk-go-v2/config"
 import go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-let conf = cfg.load_default_config()
-let client = sts.new_from_config(conf)
+conf := cfg.load_default_config()
+client := sts.new_from_config(conf)
 
-let me = try(fn() { client.get_caller_identity({}) })
+me := try(fn() { client.get_caller_identity({}) })
 if is_error(me) {
   fail("not authenticated:", me)
 }
