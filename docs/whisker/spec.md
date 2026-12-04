@@ -1420,5 +1420,5 @@ of Go's `main`. `whisker transpile` shows that Go source, and `whisker build`
 compiles it into a native binary.
 
 A file named `foo_test.wsk` is a test file; `whisker test` reads `foo.wsk`
-alongside it, and runs its `test_*`, `catwalk_*`, `prop_*` and `fuzz_*`
+alongside it, and runs its `test_*`, `example_*`, `prop_*` and `fuzz_*`
 functions (see the [standard library reference](stdlib.md#test-files)).

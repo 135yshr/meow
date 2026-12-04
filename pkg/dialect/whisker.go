@@ -16,6 +16,10 @@ var Whisker = newDialect(&Dialect{
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
+	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
+	// catwalk_ was meow's word for the output-comparing test; Whisker took
+	// example_ instead and keeps no migration period.
+	RetiredPrefixes: map[string]string{"catwalk_": "example_"},
 	// Whisker reaches Go's packages directly, so meow's own are not part of it.
 	GoInstead: map[string]string{
 		"file":    `import go "os"`,

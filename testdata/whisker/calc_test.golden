@@ -1,6 +1,6 @@
   PASS: test_add
   PASS: test_wrap
   PASS: test_assert
-  PASS: catwalk_print
+  PASS: example_print
 
 All 4 tests passed!

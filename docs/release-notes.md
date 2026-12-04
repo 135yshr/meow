@@ -4,6 +4,35 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## Whisker: `catwalk_` becomes `example_` — #243
+
+In Whisker, the test function that compares what it prints with the `// Output:`
+comment at the end of its body is now named `example_*`, after Go's `Example`
+functions. meow keeps `catwalk_*`.
+
+```whisker
+fn example_greeting() {
+  print("Hello, Tama!")
+  // Output:
+  // Hello, Tama!
+}
+```
+
+**Breaking change, no migration period.** A Whisker test file that still has a
+`catwalk_*` function is an error: `whisker test` stops and says to rename it
+(`catwalk_greeting` to `example_greeting`), so the function is never left
+unrun. Rename each one; nothing else about the function changes. An
+`example_*` function with no `// Output:` block is treated as a `catwalk_*`
+one was. In meow, `example_*` is an ordinary function, not an output test.
+
+**What's new:**
+
+- The test-function prefixes (`test_`, `prop_`, `fuzz_`, and the output-comparing
+  one) are now entries in the dialect table (`pkg/dialect`) instead of strings
+  in codegen, the compiler and the CLI.
+
+---
+
 ## WASM Playground & AST Interpreter
 
 Browser-based Playground for writing and running `.nyan` code without installing Go.

@@ -452,12 +452,12 @@ func resolveTestPaths(patterns []string) ([]string, error) {
 }
 
 func discoverFuzzFiles(dir string) ([]string, error) {
-	return discoverFiles(dir, "fuzz_*"+d.Ext)
+	return discoverFiles(dir, d.Prefixes.Fuzz+"*"+d.Ext)
 }
 
 func discoverFuzzFilesRecursive(root string) ([]string, error) {
 	return discoverFilesRecursive(root, func(name string) bool {
-		return strings.HasPrefix(name, "fuzz_") && strings.HasSuffix(name, d.Ext)
+		return strings.HasPrefix(name, d.Prefixes.Fuzz) && strings.HasSuffix(name, d.Ext)
 	})
 }
 

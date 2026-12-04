@@ -113,3 +113,36 @@ func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 		t.Error("Whisker does not name every builtin")
 	}
 }
+
+// The prefixes that mark a test function are part of the dialect's table:
+// only the one that compares printed output is spelled differently.
+func TestTestFunctionPrefixes(t *testing.T) {
+	for _, tc := range []struct {
+		d    *dialect.Dialect
+		want dialect.Prefixes
+	}{
+		{dialect.Meow, dialect.Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"}},
+		{dialect.Whisker, dialect.Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"}},
+	} {
+		if tc.d.Prefixes != tc.want {
+			t.Errorf("%s: Prefixes = %+v, want %+v", tc.d.Name, tc.d.Prefixes, tc.want)
+		}
+	}
+}
+
+// Whisker has no migration period: the prefix it dropped is named so that a
+// function still written with it can be refused with a rename.
+func TestRetiredPrefixes(t *testing.T) {
+	if got, ok := dialect.Whisker.RenamedPrefix("catwalk_greeting"); !ok || got != "example_greeting" {
+		t.Errorf("Whisker.RenamedPrefix(catwalk_greeting) = %q, %v; want example_greeting, true", got, ok)
+	}
+	if got, ok := dialect.Whisker.RenamedPrefix("example_greeting"); ok {
+		t.Errorf("Whisker.RenamedPrefix(example_greeting) = %q, true; want false", got)
+	}
+	// meow has retired nothing; example_ is an ordinary name there.
+	for _, name := range []string{"catwalk_greeting", "example_greeting"} {
+		if got, ok := dialect.Meow.RenamedPrefix(name); ok {
+			t.Errorf("Meow.RenamedPrefix(%s) = %q, true; want false", name, got)
+		}
+	}
+}

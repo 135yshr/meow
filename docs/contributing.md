@@ -71,7 +71,7 @@ flowchart LR
         end
         subgraph pkg["pkg/"]
             token["token/ — Token types (neutral names), positions<br/>token.go, tokentype_string.go"]
-            dialect["dialect/ — Per-dialect keywords, builtin names, comments<br/>dialect.go, meow.go"]
+            dialect["dialect/ — Per-dialect keywords, builtin names, comments, test prefixes<br/>dialect.go, meow.go"]
             builtins["builtins/ — The one builtin table<br/>builtins.go"]
             lexer["lexer/ — iter.Seq-based tokenizer<br/>lexer.go, lexer_test.go"]
             ast["ast/ — AST node definitions<br/>ast.go, types.go, walk.go"]
@@ -167,6 +167,20 @@ of the words that spell it.
 5. **Update documentation**:
    - `docs/stdlib.md` — add function documentation
    - `docs/reference.md` — add to built-in functions table
+
+## Changing a Test-Function Prefix
+
+The prefixes that mark a test function (`test_`, `prop_`, `fuzz_`, and the
+output-comparing `catwalk_` / `example_`) are `Prefixes` in each dialect's
+table in `pkg/dialect/`. Never write one as a string in `pkg/codegen`,
+`compiler` or `internal/cli`: read it from the dialect (`gen.SetDialect`,
+`c.Dialect().Prefixes`, `d.Prefixes`). To rename a prefix in one dialect:
+
+1. Change its `Prefixes` entry, and add the old prefix to that dialect's
+   `RetiredPrefixes` so a function still written with it is an error that says
+   what to rename it to, not a function that silently goes unrun.
+2. Update that dialect's docs and test data (`testdata/`), and add a release
+   note.
 
 ## Adding a New Standard Library Package
 

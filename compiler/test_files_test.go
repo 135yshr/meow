@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/compiler"
+	"github.com/135yshr/meow/pkg/dialect"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {
@@ -110,5 +111,72 @@ func TestFuzzRefusesUnfuzzableParameter(t *testing.T) {
 	_, _, _, err := compiler.New(nil).CompileFuzzToGo(src, "x_fuzz.nyan")
 	if err == nil || !strings.Contains(err.Error(), "cannot be fuzzed") {
 		t.Errorf("want a cannot-be-fuzzed error, got %v", err)
+	}
+}
+
+func whiskerCompiler() *compiler.Compiler {
+	c := compiler.New(nil)
+	c.SetDialect(dialect.Whisker)
+	return c
+}
+
+// In Whisker the output-comparing test is example_: a bare "//" is an empty
+// line, and an empty Output block means no output.
+func TestWhiskerExampleOutputBlocks(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"a_test.wsk": "fn example_blank() {\n  print(\"a\")\n  print(\"\")\n  print(\"b\")\n  // Output:\n  // a\n  //\n  // b\n}\n" +
+			"fn example_silent() {\n  let x = 1\n  // Output:\n}\n",
+	})
+	out, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
+	if err != nil {
+		t.Fatalf("example_ should pass: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "PASS: example_blank") || !strings.Contains(out, "PASS: example_silent") {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+}
+
+// An example_ function with no Output block is treated as a catwalk_ one is.
+func TestWhiskerExampleWithoutOutputBlock(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"a_test.wsk": "fn example_misplaced() {\n  print(\"x\")\n}\n// Output:\n// x\n",
+	})
+	_, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
+	if err == nil || !strings.Contains(err.Error(), "has no // Output: block") {
+		t.Errorf("want missing-Output error, got %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "catwalk") {
+		t.Errorf("Whisker's error must not say catwalk: %v", err)
+	}
+}
+
+// Whisker keeps no migration period: a catwalk_ function is an error that
+// says to rename it, not a function that silently goes unrun.
+func TestWhiskerCatwalkFunctionIsAnError(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"a_test.wsk": "fn catwalk_greeting() {\n  print(\"hi\")\n  // Output:\n  // hi\n}\n",
+	})
+	_, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
+	if err == nil {
+		t.Fatal("want an error for catwalk_greeting in a Whisker test file")
+	}
+	if !strings.Contains(err.Error(), "rename it to example_greeting") {
+		t.Errorf("error should say to rename it to example_greeting, got %v", err)
+	}
+}
+
+// In meow, example_ is an ordinary function: it is not an output test, so it
+// is neither run nor held to an Output block.
+func TestMeowExampleFunctionIsNotAnOutputTest(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"a_test.nyan": "meow example_greeting() {\n  nya(\"hi\")\n}\n" +
+			"meow test_ok() {\n  judge(yarn)\n}\n",
+	})
+	out, err := buildAndRun(t, compiler.New(nil), filepath.Join(dir, "a_test.nyan"))
+	if err != nil {
+		t.Fatalf("example_ should be an ordinary function in meow: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "example_greeting") || strings.Contains(out, "hi") {
+		t.Errorf("example_greeting must not be run in meow:\n%s", out)
 	}
 }
