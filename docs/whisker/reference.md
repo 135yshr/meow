@@ -1,8 +1,8 @@
 # Whisker Language Reference
 
 A quick reference of Whisker's words, operators, types and syntax. The
-specification is [spec.md](spec.md); the builtins and packages are in
-[stdlib.md](stdlib.md).
+specification is [spec.md](spec.md); the builtins, the tests and the Go
+packages are in [stdlib.md](stdlib.md).
 
 ## Reserved Words
 
@@ -20,7 +20,7 @@ These eleven words cannot be used as names.
 | `continue` | On to the next turn | `if empty { continue }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
 | `type` | Declare a type | `type Point struct { x int, y int }` |
-| `import` | Import a package | `import "http"` |
+| `import` | Import a Go package | `import go "net/http"` |
 
 ## Contextual Keywords
 
@@ -254,10 +254,9 @@ print(User("Hoge", 3).show())
 ### Imports
 
 ```whisker
-import "file"
-import f "file"                   // renamed
 import go "strings"               // a Go package
-import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
+import go "net/http"              // reached as http
+import go yml "gopkg.in/yaml.v3"  // renamed
 ```
 
 ### Contracts

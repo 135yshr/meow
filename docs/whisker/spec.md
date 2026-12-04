@@ -522,7 +522,7 @@ under a key of a dict. A position outside the list is an error; a key that is
 not in the dict gives `nil`.
 
 A member reaches a field of a struct, the value inside a new type (`.value`),
-a method, or a member of an imported package. A member read rather than called
+a method, or a member of an imported Go package. A member read rather than called
 is a value of its own: a field is what it holds, and a method is that method
 bound to what it was reached through, a function like any other:
 
@@ -825,7 +825,7 @@ print(outer(5))     // 15
 A `pure fn` may call only other pure functions and side-effect-free builtins:
 the operators, the conversions, `len`, `is_error`, `head`, `tail`, `append`,
 `map`, `filter`, `reduce`, `sort`, `reverse`, `round`, and the string builtins.
-Calling `print`, `fail`, `try`, a package member, or a function that is not
+Calling `print`, `fail`, `try`, a Go package member, or a function that is not
 pure from one is a compile error. Lambda bodies are checked too, so an impure
 lambda handed to `map` is refused, and so is naming an impure function as a
 value — binding it, passing it, or returning it.
@@ -1002,11 +1002,11 @@ the same answer.
 ImportStmt = "import" [ "go" ] [ identifier ] string_lit newline .
 ```
 
-`import "file"` brings in a standard library package under its own name. The
-packages are `clock`, `env`, `file`, `http`, `json`, `random` and `testing`;
-the [standard library reference](stdlib.md#packages) describes them.
 `import go "github.com/x/y"` brings in a Go package. A name before the path
-renames the package: `import f "file"`, `import go yml "gopkg.in/yaml.v3"`.
+renames the package: `import go yml "gopkg.in/yaml.v3"`. Whisker has no
+packages of its own, so an `import` without `go` is an error, and the error says
+what to write instead, as `import go "os"` for `import "file"`; the
+[standard library reference](stdlib.md#imports-whisker-refuses) lists them.
 
 #### Importing a Go package
 
@@ -1021,7 +1021,7 @@ import go u "net/url"
 print(strings.to_upper("whisker"))       // WHISKER
 
 let parsed = u.parse("https://example.com/a/b")
-print(parsed["host"])                    // example.com
+print(parsed.host)                       // example.com
 ```
 
 **Names.** The package is called by the last element of its path — `url` for
@@ -1036,9 +1036,13 @@ build error naming the spelling that exists. A Go method `String()` is written
 `.string()`.
 
 **Results.** What comes back is read if Whisker has a shape for it and held if
-not. A record becomes a dict, under the names a Whisker program writes; a
-`time.Time` becomes its text; a trailing `error` becomes a Whisker error, which
-`recover` catches. A client, a connection, a handle — anything with methods and
+not. A record becomes a dict, under the names a Whisker program writes, and a
+field is read with a dot as well as by key: `p.host` and `p["host"]` are the
+same, and so is Go's own spelling, `resp.StatusCode` for `resp.status_code`.
+Only a Go struct has fields read this way, and a method the name spells exactly
+is the method even when a field has the same name in lower case; that field is
+then read by key. A `time.Time` becomes its text; a trailing `error` becomes a
+Whisker error, which `recover` catches. A client, a connection, a handle — anything with methods and
 nothing to read — is held whole, and the next call is made on it:
 
 ```whisker
@@ -1056,7 +1060,7 @@ import go u "net/url"
 import go "time"
 
 let p = u.parse("https://example.com/a/b?x=1")
-print(p["host"])                         // example.com
+print(p.host)                            // example.com
 print(p.hostname())                      // example.com
 
 let d = time.ParseDuration("90m")
@@ -1309,8 +1313,8 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `assert_not(cond [, msg])` | test assertion |
 | `seed(values...)` | an example input for a property or fuzz test |
 
-The members of an imported package are named after the package:
-`file.snoop`, `http.pounce`, `json.unravel`, ...
+The members of an imported Go package are named after the package:
+`strings.to_upper`, `os.read_file`, `http.get`, ...
 
 ### Property tests
 

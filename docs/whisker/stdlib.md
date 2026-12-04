@@ -1,8 +1,9 @@
 # Whisker Standard Library Reference
 
-This document describes Whisker's built-in functions and its standard library
-packages. Built-in functions need no `import`; a package is imported by name,
-as `import "file"`.
+This document describes Whisker's built-in functions, how its tests are
+written and run, and the Go packages a program reaches. Built-in functions
+need no `import`; Whisker has no packages of its own, and a Go package is
+imported by its path, as `import go "os"`.
 
 `nil` prints as `nil`, and an error prints its message, such as
 `error: Division by zero`.
@@ -222,312 +223,14 @@ print(assert(1 == 1, "one is one"))              // nil
 print(recover(assert(1 == 2, "nope"), "caught")) // caught
 ```
 
-See [Test files](#test-files) under the `testing` package for how test files are run.
+See [Testing](#testing) for how test files are run.
 
-## Packages
+## Testing
 
-A package is imported by name, and its members are reached through that name.
-A name before the path renames it.
+`whisker test` runs the functions of a test file by their names, and the
+assertions are built-in functions, so a test file needs no `import`.
 
-```whisker
-import "file"
-let lines = file.stalk("data.txt")
-```
-
-| Package | Members |
-|---------|---------|
-| [`file`](#file) | `file.snoop(path)` reads a whole file; `file.stalk(path)` reads its lines |
-| [`http`](#http) | `http.pounce(url)` GET, `http.toss(url, body)` POST, `http.knead(url, body)` PUT, `http.swat(url)` DELETE, `http.prowl(url)` OPTIONS, `http.chase(method, url, ...)` any method with the whole response |
-| [`env`](#env) | `env.hunt(name [, fallback])` reads a variable, `env.sniffed(name)` whether one is set, `env.haul()` the program's arguments, `env.prowl()` every variable's name |
-| [`clock`](#clock) | `clock.now()` seconds, `clock.nanos()` nanoseconds, `clock.stamp()` RFC 3339 UTC, `clock.nap(ms)` pause |
-| [`random`](#random) | `random.roll(n)` an int in `[0, n)`, `random.drift()` a float in `[0, 1)`, `random.pick(list)` an element, `random.tuft(n)` `n` random bytes as hex |
-| [`json`](#json) | `json.unravel(text)` reads JSON, `json.wind(value)` writes it |
-| [`testing`](#testing) | `testing.judge`, `testing.expect`, `testing.refuse`, `testing.run`, `testing.catwalk`, `testing.report` |
-
-Package members are not available in the playground, which can load none of
-them, and a `pure fn` cannot call one.
-
-### file
-
-`import "file"` reads files.
-
-#### `file.snoop(path)`
-
-Read the whole file as a string, with a trailing line break stripped. A file
-that cannot be read is an error.
-
-```whisker
-import "file"
-
-let content = file.snoop("data.txt")
-print(content)
-```
-
-#### `file.stalk(path)`
-
-Read the file as a list of strings, one per line. A line may be up to 1 MiB
-long. A file that cannot be read is an error.
-
-```whisker
-import "file"
-
-file.stalk("data.txt") |> map(fn(line) { "> " + line }) |> print
-```
-
-### http
-
-`import "http"` makes HTTP requests.
-
-The functions named after a verb — `pounce`, `toss`, `knead`, `swat`, `prowl` —
-answer with the response body as a string, and with an error naming the status
-when the response is 4xx or 5xx, so a failed request is recovered from like any
-other error rather than mistaken for a successful one. To read a status code
-instead of failing on it, use [`http.chase`](#httpchasemethod-url--body--options).
-
-Requests time out after 10 seconds, and a response body may be up to 1 MiB.
-
-#### Options
-
-Every function takes an optional options dict as its last argument.
-
-| Key | Type | Default | Meaning |
-|-----|------|---------|---------|
-| `"maxBodyBytes"` | int | 1048576 (1 MiB) | Largest response body accepted |
-| `"headers"` | dict | (none) | Request headers, which replace the defaults of the same name |
-
-```whisker
-let opts = {
-  "maxBodyBytes": 2097152,
-  "headers": {
-    "Authorization": "Bearer my_token",
-    "Accept": "application/json"
-  }
-}
-```
-
-#### `http.pounce(url [, options])`
-
-GET. Answers with the response body.
-
-```whisker
-import "http"
-
-let body = http.pounce("https://httpbin.org/get")
-let data = http.pounce("https://api.example.com/data", {
-  "headers": {"Authorization": "Bearer token123"}
-})
-```
-
-#### `http.toss(url, body [, options])`
-
-POST. A dict body is sent as JSON with `Content-Type: application/json`; a
-string body is sent as it is.
-
-```whisker
-import "http"
-
-http.toss("https://httpbin.org/post", {"name": "Tama", "age": 3})
-http.toss("https://httpbin.org/post", "raw data")
-```
-
-#### `http.knead(url, body [, options])`
-
-PUT, with the same arguments as `toss`.
-
-#### `http.swat(url [, options])`
-
-DELETE.
-
-#### `http.prowl(url [, options])`
-
-OPTIONS.
-
-#### `http.chase(method, url [, body [, options]])`
-
-A request with any method (case does not matter), answering with the whole
-response rather than its body: the verb functions say "give me the body, and
-fail if it did not work", while `chase` says "tell me what happened", which is
-what a health check needs. The body is a dict (sent as JSON), a string, or
-`nil` for none; it comes before the options so the two cannot be confused.
-
-| Key | Type | Meaning |
-|-----|------|---------|
-| `"status"` | int | HTTP status code |
-| `"ok"` | bool | `true` when the status is 2xx |
-| `"body"` | string | Response body |
-| `"headers"` | dict | Response headers |
-
-A status that is not 2xx is reported in the dict, not as an error; an error is
-still the answer when the request could not be made at all.
-
-```whisker
-import "http"
-
-let resp = http.chase("GET", "https://httpbin.org/status/401")
-print(resp["status"])   // 401
-print(resp["ok"])       // false
-
-http.chase("POST", "https://httpbin.org/post", {"name": "Tama"})
-http.chase("GET", "https://httpbin.org/get", nil, {
-  "headers": {"Authorization": "Bearer my_token"}
-})
-```
-
-### env
-
-`import "env"` reads the process environment, so values that should not be
-written down — tokens, endpoints that differ per deployment — reach a program
-without a file.
-
-#### `env.hunt(name [, fallback])`
-
-Read a variable, as a string. An unset variable gives `fallback`, or `nil` when
-there is none, so it can be told apart from one set to `""`. A `name` that is
-not a non-empty string is an error.
-
-```whisker
-import "env"
-
-let token = env.hunt("API_TOKEN")
-if token == nil {
-  fail("API_TOKEN is not set")
-}
-let level = env.hunt("LOG_LEVEL", "info")
-```
-
-#### `env.sniffed(name)`
-
-Whether a variable is set, including when it is set to `""`.
-
-```whisker
-import "env"
-print(env.sniffed("HOME"))   // true
-```
-
-#### `env.haul()`
-
-The arguments the program was started with, as a list of strings, without the
-program's own name. Everything after the `.wsk` file belongs to the program, so
-`whisker run check.wsk -v` hands it `["-v"]`, as running the built binary with
-`-v` does.
-
-```whisker
-import "env"
-
-let given = env.haul()
-if len(given) == 0 {
-  print("usage: check <targets file>")
-  exit(2)
-}
-let targets = head(given)
-```
-
-#### `env.prowl()`
-
-The names of every variable, sorted. Only names: listing values would make it
-too easy to print a secret by accident.
-
-```whisker
-import "env"
-print(len(env.prowl()) > 0)   // true
-```
-
-### clock
-
-`import "clock"` reads the wall clock and pauses. Times are plain ints and
-strings, so they print, compare and serialize with what the language already
-has.
-
-| Member | Answers with |
-|--------|--------------|
-| `clock.now()` | whole seconds since the Unix epoch, as an int |
-| `clock.nanos()` | nanoseconds since the Unix epoch, as an int |
-| `clock.stamp()` | the current UTC time as an RFC 3339 string, such as `2025-08-15T14:00:00Z` |
-| `clock.nap(ms)` | `nil`, after pausing for `ms` milliseconds |
-
-`clock.nap` takes a non-negative int; a negative delay is an error rather than
-zero, since it almost always means it was worked out wrongly.
-
-```whisker
-import "clock"
-
-let start = clock.nanos()
-clock.nap(250)
-print(clock.nanos() - start >= 250000000)   // true
-```
-
-### random
-
-`import "random"` makes random values. `roll`, `drift` and `pick` suit sampling
-and jitter. `tuft` draws from a cryptographic source, because it exists to
-label things, and a label that collides or can be predicted defeats its
-purpose.
-
-| Member | Answers with | An error when |
-|--------|--------------|---------------|
-| `random.roll(n)` | an int in `[0, n)` | `n` is not a positive int |
-| `random.drift()` | a float in `[0, 1)` | — |
-| `random.pick(list)` | an element of the list | it is not a list, or is empty |
-| `random.tuft(n)` | `n` random bytes as `2n` lowercase hex characters | `n` is not 1 to 1024 |
-
-```whisker
-import "random"
-
-print(random.roll(6) < 6)                  // true
-print(random.pick(["Tama", "Mike"]) != "") // true
-print(len(random.tuft(8)))                 // 16
-```
-
-### json
-
-`import "json"` reads JSON text into values and writes it back, so a program
-talking to an HTTP API can look inside a reply rather than search it as text.
-
-#### `json.unravel(text)`
-
-Read JSON. An object becomes a dict, an array a list, `null` is `nil`, and
-strings, numbers and booleans are themselves. A whole number is an `int` and
-any other number a `float`, so an id does not arrive as `42.0`; whole numbers
-past the range of `int` are read as floats. Text that is not JSON is an error.
-
-```whisker
-import "json"
-
-let doc = json.unravel("{\"hits\": [{\"marker\": \"m1\"}], \"count\": 1}")
-print(doc["count"])            // 1
-print(len(doc["hits"]))        // 1
-for hit in doc["hits"] {
-  print(hit["marker"])         // m1
-}
-print(recover(json.unravel("<html>"), "not json"))   // not json
-```
-
-#### `json.wind(value)`
-
-Write a dict, list, string, number, bool or `nil` as JSON text. A value JSON
-has no shape for — an error, a struct, a function — is an error.
-
-```whisker
-import "json"
-
-print(json.wind({"a": 1, "b": [1, 2, 3]}))   // {"a":1,"b":[1,2,3]}
-print(json.wind(nil))                        // null
-print(json.wind(1.0))                        // 1
-```
-
-A round trip keeps what JSON has a shape for, with two exceptions: a dict's
-keys come back sorted, and a whole `float` comes back an `int`, since JSON
-writes `1.0` as `1`.
-
-### testing
-
-`import "testing"` gives the assertions under the package's name —
-`testing.judge`, `testing.expect` and `testing.refuse` are `assert`,
-`assert_eq` and `assert_not` — and three functions for running tests by hand.
-A test file does not need it: `whisker test` runs a test file's functions by
-their names.
-
-#### Test files
+### Test files
 
 A file named `foo_test.wsk` is a test file. `whisker test` reads `foo.wsk`
 alongside it, and runs every function named by one of these prefixes:
@@ -576,7 +279,7 @@ All 3 tests passed!
 
 or, on failure, `5 passed, 2 failed`.
 
-#### Properties
+### Properties
 
 A `prop_` function runs on 100 generated inputs, and an unhandled error fails
 it. Every parameter needs a type annotation (`int`, `float`, `bool`, `string`
@@ -597,7 +300,7 @@ A `seed(...)` example is worked out before the body runs, so it may not use a
 parameter or a name the body binds at its top level. The specification's
 [Property tests](spec.md#property-tests) gives the rules in full.
 
-#### `seed(values...)`
+### `seed(values...)`
 
 Written as a statement directly in the body of a `fuzz_` function, `seed(...)`
 adds one input to the corpus `whisker test -fuzz` starts from; its arguments
@@ -615,48 +318,11 @@ fn fuzz_add_commutative(a int, b int) {
 }
 ```
 
-#### `testing.run(name, fn)`
-
-Run a function of no arguments as a test called `name`, record whether it
-passed, and answer with `true` or `false`. A `test_` function is run this way
-for you.
-
-#### `testing.catwalk(name, fn, expected)`
-
-Run a function of no arguments, capture what it prints, and compare it with
-`expected`; record the result and answer with `true` or `false`. A `catwalk_`
-function is run this way for you.
-
-#### `testing.report()`
-
-Print the summary of the tests run so far, and exit with status 1 if any
-failed.
-
-```whisker
-import "testing"
-
-testing.run("addition", fn() {
-  assert(1 + 1 == 2)
-})
-testing.catwalk("hello output", fn() {
-  print("Hello, World!")
-}, "Hello, World!\n")
-testing.report()
-```
-
-prints
-
-```text
-  PASS: addition
-  PASS: hello output
-
-All 2 tests passed!
-```
-
 ## Go packages
 
-Any Go package can be imported with `import go "path"`, and its functions and
-methods called with Whisker's spelling of their names; the specification's
+Whisker has no packages of its own. A program reaches Go's with
+`import go "path"`, and what a package offers is called with Whisker's
+spelling of its names; the specification's
 [Importing a Go package](spec.md#importing-a-go-package) describes how values
 cross between the two.
 
@@ -667,6 +333,88 @@ import go "strconv"
 print(strings.repeat("ab", 3))              // ababab
 print(recover(strconv.atoi("x"), "not a number"))   // not a number
 ```
+
+A package is called by the last element of its path (`os` for `"os"`). A name
+written before the path renames it, which a path such as `"math/rand/v2"` is
+glad of:
+
+```whisker
+import go rand "math/rand/v2"
+print(rand.int_n(1) == 0)           // true
+```
+
+Go's own spelling works too: `strings.ToUpper` and `strings.to_upper` are the
+same function. A Go function that returns an `error` as its last result gives
+an error value when it fails, which `try`, `is_error` and `recover` handle like
+any other.
+
+### The usual jobs
+
+| To | Import | Write |
+|----|--------|-------|
+| Read a file | `os` | `string(os.read_file(path))` |
+| Read a file's lines | `os`, `strings` | `strings.split(strings.trim_space(string(os.read_file(path))), "\n")` |
+| Write a file | `os` | `os.write_file(path, to_bytes(text), 420)` (420 is the mode 0644) |
+| Read an environment variable | `os` | `os.getenv(name)`, or `os.lookup_env(name)` for `[value, is_set]` |
+| Read the program's arguments | `os` | `tail(os.Args)`, since the first element is the program itself |
+| Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.RFC3339)` |
+| Wait | `time` | `time.sleep(100 * time.Millisecond)` |
+| Pick a random number | `math/rand/v2` | `rand.int_n(n)` below `n`, `rand.float64()` below 1 |
+| Write JSON | `encoding/json` | `string(json.marshal(value))` |
+| Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.read_all(resp.body)` |
+
+```whisker
+import go "os"
+import go "strings"
+
+os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
+let names = strings.split(strings.trim_space(string(os.read_file("cats.txt"))), "\n")
+print(names)                                  // [Tama, Mike, Kuro]
+print(recover(os.read_file("missing.txt"), "no such file"))   // no such file
+```
+
+An HTTP reply is a record: its fields are read with a dot, and its body is held
+by Go and read with `io.read_all`.
+
+```whisker
+import go "net/http"
+import go "io"
+
+let resp = http.get("https://example.com/")
+print(resp.status_code)                       // 200
+let page = string(io.read_all(resp.body))
+resp.body.close()
+print(len(page) > 0)                          // true
+```
+
+### What a program cannot do
+
+- **Read JSON into a value.** `json.marshal` and `json.valid` work, but
+  `json.unmarshal` fills a Go value that a program has no way to make, so JSON
+  text cannot be turned into a dict or list.
+- **Use a Go type as a value.** `time.Second` is a constant and can be
+  multiplied, but `time.Duration(90)` names a type, and is a build error.
+- **Run in the playground.** It can load no Go package.
+
+### Imports Whisker refuses
+
+An `import` without `go` names no package: Whisker has none of its own. Such
+an import is an error, and the error says what to write instead:
+
+```text
+error: "file" is not a Whisker package; use import go "os"
+```
+
+| A program might try | Write instead |
+|---------------------|---------------|
+| `import "file"`, `import "env"` | `import go "os"` |
+| `import "http"` | `import go "net/http"` |
+| `import "clock"` | `import go "time"` |
+| `import "random"` | `import go "math/rand/v2"` |
+| `import "json"` | `import go "encoding/json"` |
+| `import "testing"` | nothing: `assert`, `assert_eq` and `assert_not` need no import |
+
+### A library, without a wrapper
 
 A library reached this way needs no wrapper. The AWS SDK, for example, resolves
 credentials and region through its own default chain — environment variables,
