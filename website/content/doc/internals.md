@@ -345,6 +345,18 @@ What stays gradual is everything else:
 
 `AnyType` represents a dynamically-typed value, and `types.IsAny` is what the checker consults before comparing two types: a comparison with `AnyType` on either side is skipped rather than failed.
 
+### Result Types and Failure
+
+A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and what it may fail with, and the second part is kept in `types.FuncType.Fail` (nil, a plain `FurballType`, or the one kitty, collar or sum type for `| ParseError`) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. A result of `furball` alone is an unknown `Return` with a `Fail`.
+
+A function that declares a return type is checked against `Checker.failCtx`:
+
+- `hiss` called directly, or a call to a function whose `Fail` is set that is not on the left of a `~>` (`handledDepth`), must be in a function that itself has a `Fail`.
+- With `| ParseError`, the argument of `hiss` must be a `ParseError` and a callee's `Fail` must be the same type. `FurballType.Carries` is what a handler's `err` is known to carry, taken from the callee of the call on the left of the `~>`.
+- Lambdas, functions with no return type and the top level have no `failCtx`; a handler's block keeps the one of the function around it. Operators that fail at run time are not counted.
+
+`bring err` in a function with a `Fail` is recorded in `TypeInfo.FailReturns`; codegen emits `meow.Reraise` there (and `meow.Propagate` on the typed path, which cannot hand an error back), and the interpreter calls `meowrt.Reraise`, which turns a handled `Furball` into one that fails again.
+
 ### Scope Stack
 
 Variables are tracked in a scope stack. Function bodies push a new scope containing the parameters. The checker resolves variable references by walking up the scope chain.

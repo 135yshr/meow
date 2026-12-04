@@ -147,8 +147,11 @@ Operators:
   |>   .    ..   =>
 
 Delimiters:
-  (    )    {    }    [    ]    ,    :
+  (    )    {    }    [    ]    ,    :    |
 ```
+
+`|` is written in one place: between a function's result type and the error
+type it may fail with (see [Result Types](#result-types)).
 
 `:=` binds a name (see [Binding](#binding)). `=` is written in a type
 declaration (`type Pred = fn(int) bool`) and nowhere else; it is kept free for
@@ -221,7 +224,9 @@ sum types and interfaces (see [Type Declarations](#type-declarations)).
 
 ```ebnf
 TypeExpr     = identifier | FuncTypeExpr .
-FuncTypeExpr = "fn" "(" [ TypeExpr { "," TypeExpr } ] ")" [ TypeExpr ] .
+FuncTypeExpr = "fn" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
+ResultType   = TypeExpr [ "|" ErrorType ] .
+ErrorType    = "error" | identifier .
 ```
 
 A type name is an identifier: a predeclared type, or one the program declared
@@ -245,6 +250,47 @@ lambda's is. A function type is satisfied by any function of the same number of
 parameters whose known types agree with it; a type left unknown on either side
 agrees with anything, so `fn(x) { x + 1 }` is a fine `fn(int) int`. A value
 whose type is known and is not a function cannot be called.
+
+### Result Types
+
+A function that can fail says so in its result type. `int | error` is an `int`
+when the function succeeds and an error when it fails:
+
+```whisker
+fn divide(a int, b int) int | error {
+  if b == 0 { fail("division by zero") }
+  return a / b
+}
+
+fn parse(s string) int | ParseError { ... }
+```
+
+The right of `|` holds exactly one error type, and only an error type: `error`,
+which accepts a failure of any kind, or a type the program defined for
+failures, such as a sum type (`int | ParseError`), a struct or a new type.
+`int | string` is a compile error, as is a second `|`: `int | ParseError |
+IOError`. To fail with more than one kind, define a sum type with a variant for
+each and write that on the right.
+
+`error` written alone as the result, `fn validate(x int) error`, is a function
+that returns no value when it succeeds and may fail: the `int | error` with the
+left side left out. It can call `fail`, and it returns `nil`, or nothing, on
+success.
+
+Only `error` is special. `fn make() ParseError { return Empty }` returns a
+`ParseError` as an ordinary value, and a caller need not handle anything.
+
+A result type can be written in a function type too, where it says the same of
+the functions that satisfy it. The part after `|` does not change whether two
+function types agree, so any function of the right parameters and result
+satisfies it:
+
+```whisker
+f fn(string) int | error := parse
+```
+
+What a declaration obliges the checker to enforce is described under [Error
+Model](#error-model).
 
 ## Integers
 
@@ -621,7 +667,7 @@ of the whole expression. The block does not run when `x` succeeds.
 its left: in `a() |> b() catch 0`, a failure of `a()` or of `b()` gives `0`.
 
 ```whisker
-fn risky() int {
+fn risky() int | error {
   fail("no luck")
   return 1
 }
@@ -853,7 +899,7 @@ nowhere at all is refused before the program runs.
 ### Function Declaration
 
 ```ebnf
-FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ ResultType ]
             { Contract } Block .
 Contract  = ( "requires" | "ensures" ) Expr .
 ParamList = Param { "," Param } .
@@ -862,7 +908,8 @@ Block     = "{" { Stmt } "}" .
 ```
 
 Every parameter of a named function needs a type, and a function that returns
-a value needs a result type. Grouped parameters share the type that follows
+a value needs a result type. A function that can fail writes `| error` after
+the result type (see [Result Types](#result-types)). Grouped parameters share the type that follows
 them: in `fn add(a, b int)`, both are `int`. A function without a result type
 returns `nil`.
 
@@ -915,6 +962,10 @@ value — binding it, passing it, or returning it.
 
 The rule is about the declaration a name reaches, not the name: a pure body may
 bind a name of its own that happens to be the name of an impure function.
+
+A pure function cannot fail, so `pure fn f() int | error` is a compile error,
+as is `pure fn f() error`. State what the function needs with `requires`, or
+return a sum type that says what went wrong.
 
 #### Contracts
 
@@ -1006,6 +1057,10 @@ ReturnStmt = "return" [ Expr ] newline .
 ```
 
 Returns from the innermost function or lambda, with the value if one is given.
+
+In a function declared `| error` or `error`, returning an error value (the `err`
+a `catch` handed over, or what `try` answered with) fails the function with that
+error, as in Go. Such a function cannot return an error as an ordinary value.
 
 ### If Statement
 
@@ -1433,25 +1488,50 @@ runs it on generated inputs and reports the first that makes it fail.
    (`print` of the value itself writes a string without its quotes.) Any other call, whether it
    has two or more arguments or only strings, numbers and the like, raises an
    error with a message alone.
-2. **Error values.** An error is a value of type `error` carrying its message,
+2. **Declaring.** A function that can fail says so with `| error` (see [Result
+   Types](#result-types)). The checker holds a function that declares a result
+   type to it: if its body calls `fail`, or calls a function that can fail
+   without handling the call with `catch` or `try`, the function must itself be
+   declared `| error` (or `error` alone), and it is a compile error otherwise.
+   A failure the function does not handle flows to its caller, so a function
+   declared `| error` calls another without a `catch`. Only these two ways of
+   failing are counted: a failure an operation causes, such as a division by
+   zero or an index out of range, is not, and flows at run time as before. A
+   function with no result type, a lambda and the top level are not checked.
+
+   `int | ParseError` is stricter: only a `ParseError` value may be passed to
+   `fail` there, and a call to a function that can fail with another kind (or
+   with `error`) has to be handled, converting it with a handler:
+
+   ```whisker
+   fn load(s string) int | ParseError {
+     return lookup(s) catch err { fail(Empty) }
+   }
+   ```
+
+   In the handler of a call to a function declared `| ParseError`, `err` is
+   known to carry a `ParseError`, so `fail(err)` may pass it on. A `match` on it
+   still needs a `_` arm, because an error the runtime raises can arrive there
+   too.
+3. **Error values.** An error is a value of type `error` carrying its message,
    and, if it is a structured error, the value it was raised with.
    It passes through the program: an operation, a call of a function value, or
    a member reached through an error answers with that error, and an expression
    statement holding one fails the enclosing function.
-3. **Catching.** `x catch fallback` is `fallback` when `x` fails, and
+4. **Catching.** `x catch fallback` is `fallback` when `x` fails, and
    `x catch err { ... }` runs the block with the error, whose value is the
    result; a function as the fallback is returned, not called.
    `try(fn)` calls `fn` and answers with the error instead of failing. An error
    caught this way is *handled*: an ordinary value, which can be printed,
    passed and stored.
-4. **Checking.** `is_error(v)` is `true` when `v` is an error, structured or not.
+5. **Checking.** `is_error(v)` is `true` when `v` is an error, structured or not.
    A `match` on an error, in a `catch` handler or on what `try` answered with,
    tries its constructor patterns against the value the error carries:
    `BadDigit(c)` matches `fail(BadDigit("x"))` and binds `c` to `"x"`, and
    `ParseFailed(l, c)` matches `fail(ParseFailed(3, 7))` for a struct. An error
    with a message alone, and every error the runtime raises, matches no
    constructor, so a `match` that names constructors needs a `_` arm.
-5. **Reporting.** An error nothing catches ends the program with exit status 1,
+6. **Reporting.** An error nothing catches ends the program with exit status 1,
    and is written to standard error after the position of the statement that
    was running, in the same `file:line:column` form the compiler's own errors
    use:
@@ -1466,7 +1546,7 @@ runs it on generated inputs and reports the first that makes it fail.
    `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
@@ -1487,7 +1567,7 @@ type ParseError struct {
   BadDigit(ch string)
 }
 
-fn parse(s string) int {
+fn parse(s string) int | error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)

@@ -44,7 +44,7 @@ kitty ParseError {
   BadDigit(ch: string)
 }
 
-meow parse(s string) int {
+meow parse(s string) int | furball {
   sniff (s == "") { hiss(Empty) }
   sniff (s == "x") { hiss(BadDigit(s)) }
   bring len(s)
@@ -954,7 +954,7 @@ meow take_events(events litter, found litter, room int) litter {
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
-meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter {
+meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter | furball {
   sniff (want <= 0) {
     bring found
   }

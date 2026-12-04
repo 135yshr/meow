@@ -130,7 +130,7 @@ sniff (is_furball(result)) {
 ### `hiss` — Use to signal unrecoverable errors
 
 ```meow
-meow require_positive(n int) int {
+meow require_positive(n int) int | furball {
   sniff (n <= 0) {
     hiss("expected positive number, got:", to_string(n))
   }

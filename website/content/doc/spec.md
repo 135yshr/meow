@@ -110,8 +110,11 @@ Operators:
   |=|  ~>   .    ..   =>
 
 Delimiters:
-  (    )    {    }    [    ]    ,    :
+  (    )    {    }    [    ]    ,    :    |
 ```
+
+`|` is written in one place: between a function's return type and the error
+type it may fail with (see [Result Types](#result-types)).
 
 ## Types
 
@@ -130,7 +133,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 
 | Type | Description |
 |------|-------------|
-| `furball` | Error value carrying a message string |
+| `furball` | Error value carrying a message string; after a `\|` in a signature, "may fail" (see [Result Types](#result-types)) |
 | `catnap` | The nil/null value (singleton) |
 
 ### Composite Types
@@ -202,7 +205,9 @@ type of the next parameter that has one.
 
 ```ebnf
 TypeExpr     = type_keyword | identifier | FuncTypeExpr .
-FuncTypeExpr = "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ TypeExpr ] .
+FuncTypeExpr = "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
+ResultType   = TypeExpr [ "|" ErrorType ] .
+ErrorType    = "furball" | identifier .
 ```
 
 A function type is written the way a lambda's head is: `paw`, the parameter
@@ -232,6 +237,46 @@ A value whose type is known and is not a function cannot be called: writing
 error. A kitty field of a function type is called the way a method is,
 `h.run(x)`.
 
+#### Result Types
+
+A function that can fail says so in its return type. `int | furball` is an
+`int` when the function succeeds and a `furball` (an error) when it fails:
+
+```meow
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") }
+  bring a / b
+}
+
+meow parse(s string) int | ParseError { ... }
+```
+
+The right of `|` holds exactly one error type, and only an error type:
+`furball`, which accepts a failure of any kind, or a type the program defined
+for failures, such as a sum `kitty` (`int | ParseError`), a `kitty` or a
+`collar`. `int | string` is a compile error, as is a second `|`: `int |
+ParseError | IOError`. To fail with more than one kind, define a sum `kitty`
+with a variant for each and write that on the right.
+
+`furball` written alone as the return type, `meow validate(x int) furball`, is a
+function that returns no value when it succeeds and may fail: the `int |
+furball` with the left side left out. It can call `hiss`, and it returns
+`catnap` on success.
+
+Only `furball` is special. `meow make() ParseError { bring Empty }` returns a
+`ParseError` as an ordinary value, and a caller need not handle anything.
+
+A result type can be written in a function type too, where it says the same of
+the functions that satisfy it. The part after `|` does not change whether two
+function types agree:
+
+```meow
+nyan f paw(string) int | furball = parse
+```
+
+What a declaration obliges the checker to enforce is described under [Error
+Model](#error-model).
+
 Variable declaration with type:
 
 ```ebnf
@@ -241,7 +286,7 @@ VarStmt = "nyan" identifier [ TypeExpr ] "=" Expr .
 Function with typed parameters and return type:
 
 ```ebnf
-FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ] Block .
+FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
 ParamList = Param { "," Param } .
 Param = identifier [ TypeExpr ] .
 ```
@@ -666,11 +711,11 @@ variable.
 ### Function Declaration
 
 ```ebnf
-FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ] Block .
+FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
 Block    = "{" { Stmt } "}" .
 ```
 
-Declares a named function. Functions that don't explicitly `bring` a value implicitly return `catnap`.
+Declares a named function. Functions that don't explicitly `bring` a value implicitly return `catnap`. A function that can fail writes `| furball` after its return type (see [Result Types](#result-types)).
 
 ```meow
 meow greet(name string) string {
@@ -785,6 +830,8 @@ trill meow add(a int, b int) int {
 }
 ```
 
+A `trill` function cannot fail, so `trill meow f() int | furball` is a compile error, as is `trill meow f() furball`. State what the function needs with `beg`, or return a sum `kitty` that says what went wrong.
+
 Referencing a non-`trill` function as a bare value — binding it to a variable, passing it as an argument, or returning it — is also a compile error, so impurity cannot escape a pure body without being called.
 
 Both rules are about the declaration a name reaches, not the name itself. A
@@ -863,6 +910,8 @@ ReturnStmt = "bring" [ Expr ] newline .
 ```
 
 Returns a value from the enclosing function.
+
+In a function declared `| furball` or `furball`, returning an error value (the `err` a `~>` handler was given, or what `gag` returned) fails the function with that error, as in Go. Such a function cannot return an error as an ordinary value.
 
 ### Conditional Statement
 
@@ -1421,16 +1470,28 @@ Errors in Meow use a panic/recover model:
 
    `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. (`nya` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
 
-2. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string, and, for a structured error, the value it was raised with.
+2. **Declaring errors**: A function that can fail says so with `| furball` (see [Result Types](#result-types)). The checker holds a function that declares a return type to it: if its body calls `hiss`, or calls a function that can fail without handling the call with `~>` or `gag`, the function must itself be declared `| furball` (or `furball` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| furball` calls another without a `~>`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no return type, a lambda and the top level are not checked.
 
-3. **Catching errors**: Three mechanisms:
+   `int | ParseError` is stricter: only a `ParseError` value may be passed to `hiss` there, and a call to a function that can fail with another kind (or with `furball`) has to be handled, converting it with a handler:
+
+   ```meow
+   meow load(s string) int | ParseError {
+     bring lookup(s) ~> err { hiss(Empty) }
+   }
+   ```
+
+   In the handler of a call to a function declared `| ParseError`, `err` is known to carry a `ParseError`, so `hiss(err)` may pass it on. A `peek` on it still needs a `_` arm, because an error the runtime raises can arrive there too.
+
+3. **Error values**: When a panic is caught, it becomes a `Furball` — a value that carries the error message string, and, for a structured error, the value it was raised with.
+
+4. **Catching errors**: Three mechanisms:
    - `gag(fn)` — calls `fn()` and catches panics, returning a `Furball` on error.
    - `expr ~> fallback` — evaluates `expr`; if it panics, uses `fallback` instead, as it stands (a function is not called).
    - `expr ~> err { ... }` — evaluates `expr`; if it panics, runs the block with the `Furball` bound to `err`, and the block's value is the result.
 
-4. **Checking errors**: `is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise. It is `yarn` for a structured error too. A `peek` on an error, in a `~>` handler or on what `gag` returned, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `hiss(ParseFailed(3, 7))` for a kitty. An error with a message alone, and every error the runtime raises, matches no constructor, so a `peek` that names constructors needs a `_` arm.
+5. **Checking errors**: `is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise. It is `yarn` for a structured error too. A `peek` on an error, in a `~>` handler or on what `gag` returned, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `hiss(ParseFailed(3, 7))` for a kitty. An error with a message alone, and every error the runtime raises, matches no constructor, so a `peek` that names constructors needs a `_` arm.
 
-5. **Reporting errors**: A failure nothing catches ends the program, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
+6. **Reporting errors**: A failure nothing catches ends the program, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
    ```text
    probe.nyan:12:3: Hiss! Cannot read "3 " as an Int, nya~

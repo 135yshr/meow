@@ -70,7 +70,7 @@ result type is inferred.
 | `float` | 64-bit floating-point | `nyan pi float = 3.14` |
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
-| `furball` | Error value | `paw(err furball) { ... }` |
+| `furball` | Error value; after a `\|` in a signature, "may fail" | `paw(err furball) { ... }`, `meow f() int \| furball` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
 | `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
 
@@ -90,6 +90,28 @@ meow add(a int, b int) int {
   bring a + b
 }
 ```
+
+A function that can fail says so with `| furball` after its return type. The
+right of `|` is one error type: `furball` for any failure, or a type of your own
+(`int | ParseError`) for that kind alone. `furball` written alone is a function
+that returns no value and may fail:
+
+```meow
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") }
+  bring a / b
+}
+
+meow validate(x int) furball {
+  sniff (x < 0) { hiss("negative") }
+}
+
+meow parse(s string) int | ParseError { ... }
+```
+
+A function with a declared return type that calls `hiss`, or calls a function
+that may fail without handling it, must itself be declared `| furball`. See
+the [spec](spec.md#result-types).
 
 Function types — `paw(param types) return type`, the way a lambda's head is written:
 
@@ -193,6 +215,7 @@ From lowest to highest:
 | `[` `]` | List / index access | `[1, 2, 3]`, `nums[0]` |
 | `,` | Separator | `add(a, b)` |
 | `:` | Type annotation / map key-value | `name: string`, `{"k": v}` |
+| `\|` | Separates a return type from the error it may fail with | `int \| furball` |
 
 ## Comments
 
@@ -436,7 +459,7 @@ Use `hiss` to raise an error and stop execution. The error message
 is prefixed with `Hiss!` automatically.
 
 ```meow
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }
@@ -515,7 +538,7 @@ kitty ParseError {
   BadDigit(ch: string)
 }
 
-meow parse(s string) int {
+meow parse(s string) int | furball {
   sniff (s == "") { hiss(Empty) }
   sniff (s == "x") { hiss(BadDigit(s)) }
   bring len(s)
