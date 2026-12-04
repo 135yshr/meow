@@ -260,8 +260,8 @@ meow divide(a int, b int) int {
 nyan val = divide(10, 0) ~> 0
 nya(val)   # => 0
 
-# With a handler function
-nyan val2 = divide(10, 0) ~> paw(err) { 42 }
+# With a handler block: err is the error, the last expression is the result
+nyan val2 = divide(10, 0) ~> err { 42 }
 nya(val2)  # => 42
 
 # Verbose style with gag/is_furball
@@ -342,7 +342,7 @@ nyan result = peek(score) {
 | `<` `>` `<=` `>=` | Comparison | `x < 10` |
 | `&&` `\|\|` `!` | Logical | `x > 0 && !done` |
 | `\|=\|` | Pipe | `nums \|=\| lick(double)` |
-| `~>` | Error recovery | `divide(10, 0) ~> 0` |
+| `~>` | Error recovery | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `..` | Range | `1..10` |
 | `=>` | Match arm | `0 => "zero"` |
 | `=` | Bind a name (bindings are immutable) | `nyan x = 1` |

@@ -281,7 +281,7 @@ classDiagram
 ### Key Nodes
 
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
-- **CatchExpr**: `Left ~> Right` — desugared to `GagOr` in codegen
+- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; desugared to `GagOr` or `GagWith` in codegen
 - **RangeStmt**: The three forms of `purr` that walk something — count (`Start=nil`), range (`Start!=nil`, with `Inclusive` for `a..b`), and string, where `End` holds the string and `IndexVar` the optional second variable
 - **WhileStmt**: The conditional form `purr (cond) { ... }`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
@@ -455,7 +455,7 @@ x |=| f       →    f(x)
 
 ### Catch Desugaring
 
-The catch `~>` is desugared to `GagOr`:
+The catch `~>` is desugared to `GagOr` when it has a default value and to `GagWith` when it has a handler block:
 
 ```meow
 expr ~> fallback
@@ -468,6 +468,22 @@ meow.GagOr(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
     return <expr>
 }), <fallback>)
 ```
+
+and
+
+```meow
+expr ~> err { ... }
+```
+
+Becomes:
+
+```go
+meow.GagWith(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
+    return <expr>
+}), <the handler, generated as a lambda of one parameter>)
+```
+
+`GagOr` returns the fallback as it stands, even when it is a function; `GagWith` calls the handler with the error. The interpreter makes the same two calls.
 
 ### Self Tail Calls
 
@@ -715,7 +731,7 @@ The interpreter reuses `runtime/meowrt` extensively:
 |----------|-----------------|
 | Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewNil`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
-| Builtins | `Hiss`, `Gag`, `GagOr`, `IsFurball`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
+| Builtins | `Hiss`, `Gag`, `GagOr`, `GagWith`, `IsFurball`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
 | Methods | `RegisterMethod`, `LookupMethod`, `DispatchMethod`, `ClearMethods` |
 | Matching | `MatchValue`, `MatchRange` |

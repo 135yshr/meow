@@ -75,12 +75,13 @@ everywhere else:
 | `struct` | after `type Name` | a struct (or sum) type |
 | `interface` | after `type Name` | an interface type |
 | `pure` | before `fn` at the start of a declaration | a pure function |
+| `catch` | after an operand | catches a failure of what is before it, see [Catch](#catch) |
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `in` | after the loop variables of `for` | the subject of a loop |
 | `go` | directly after `import` | the path names a Go package |
 
-`in := 1`, `struct := 2`, `pure := 3` and `requires := 4` are valid bindings.
+`in := 1`, `struct := 2`, `pure := 3`, `requires := 4` and `catch := 5` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -157,15 +158,16 @@ Operator precedence, from loosest to tightest:
 
 | Precedence | Operators |
 |------------|-----------|
-| 1 | `\|\|` |
-| 2 | `&&` |
-| 3 | `==` `!=` |
-| 4 | `<` `>` `<=` `>=` |
-| 5 | `\|>` |
-| 6 | `+` `-` |
-| 7 | `*` `/` `%` |
-| 8 | unary `!` `-` |
-| 9 | call `()`, index `[]`, member `.` |
+| 1 | `catch` |
+| 2 | `\|\|` |
+| 3 | `&&` |
+| 4 | `==` `!=` |
+| 5 | `<` `>` `<=` `>=` |
+| 6 | `\|>` |
+| 7 | `+` `-` |
+| 8 | `*` `/` `%` |
+| 9 | unary `!` `-` |
+| 10 | call `()`, index `[]`, member `.` |
 
 ## Types
 
@@ -321,7 +323,7 @@ outside the type's range, is an error:
 print(string(42) + "!")   // 42!
 print(int("42") + 1)      // 43
 print(float(" 3.5 "))     // 3.5
-print(recover(uint8("300"), 0)) // 0
+print(uint8("300") catch 0) // 0
 ```
 
 Between numbers, converting an integer to a smaller integer type keeps the
@@ -343,11 +345,11 @@ error, as it is in Go: `uint8(300)` written with the literal itself is refused;
 ### Division by zero
 
 Integer division or remainder by zero does not stop the program. It is an
-error, which `recover` catches like any other:
+error, which `catch` takes like any other:
 
 ```whisker
 z uint := 0
-print(recover(1 / z, 0))  // 0
+print(1 / z catch 0)  // 0
 print(1 / z)              // error: Division by zero
 ```
 
@@ -456,7 +458,7 @@ print(map([1, 2, 3], double))   // [2, 4, 6]
 f := upper
 print(f("hi"))                  // HI
 g := lower
-print(recover(g(), "wrong count"))  // wrong count
+print(g() catch "wrong count")  // wrong count
 ```
 
 **Names.** Which declaration a name reaches is settled where it is written. A
@@ -600,16 +602,23 @@ The continuation reaches exactly one token past the newline, so a blank line or
 a comment between two stages ends the statement. A `|>` that opens a statement
 is an error.
 
-### Recover
+### Catch
 
 ```ebnf
-RecoverExpr = "recover" "(" Expr "," Expr ")"
-            | Expr "|>" "recover" "(" Expr ")" .
+CatchExpr = Expr "catch" Expr
+          | Expr "catch" identifier Block .
 ```
 
-`recover(x, fallback)` is `x`, unless `x` fails; then it is `fallback`. A
-function as the fallback receives the error. `x |> recover(fallback)` is the
-same, written at the end of a pipe.
+`x catch fallback` is `x`, unless `x` fails; then it is `fallback`. The
+fallback is a value like any other: when it is a function, the function itself
+is the result and it is not called.
+
+`x catch err { ... }` runs the block when `x` fails. `err` is bound to the
+error inside it, and the value of the block (its last expression) is the value
+of the whole expression. The block does not run when `x` succeeds.
+
+`catch` has the lowest precedence of any operator, so it takes everything on
+its left: in `a() |> b() catch 0`, a failure of `a()` or of `b()` gives `0`.
 
 ```whisker
 fn risky() int {
@@ -617,16 +626,43 @@ fn risky() int {
   return 1
 }
 fn parse(n int) int { n * 2 }
+fn describe(err error) string { "described" }
 
-print(recover(risky(), 0))                          // 0
-print(recover(risky(), fn(err error) { -1 }))       // -1
-print(risky() |> parse() |> recover(0))             // 0
+print(risky() catch 0)                              // 0
+print(risky() catch err { -1 })                     // -1
+print(risky() |> parse() catch 0)                   // 0
+print(risky() catch describe)                       // <fn describe>, not called
 ```
 
-`recover` looks like a call but is not one: `x` is watched while it is worked
-out, so a failure anywhere inside it is caught, including one raised in a typed
-function. A program that declares a function or type named `recover`
-anywhere, or binds the name in scope, calls its own instead.
+`x` is watched while it is worked out, so a failure anywhere inside it is
+caught, including one raised in a typed function.
+
+`catch` is a contextual keyword: it means something only after an operand, and
+is an ordinary name everywhere else, so `catch := 1` is a valid binding.
+
+In the header of an `if`, a `for` or a `match`, the brace after `x catch name`
+opens the body: it is read as the default-value form, the way Go does not read
+a composite literal there. Put the handler form in parentheses to use it in a
+header:
+
+```whisker
+if ok() catch fallback {            // fallback is the default; { opens the body
+  print("yes")
+}
+if (ok() catch err { false }) {     // a handler
+  print("yes")
+}
+```
+
+Inside the block of a handler, `return`, `break` and `continue` are compile
+errors for now, since the block is not the code around it; make the last
+expression the value instead.
+
+`recover(x, fallback)` and `x |> recover(fallback)`, which `catch` replaces,
+are compile errors that name `catch`; `whisker fmt` rewrites them. `~>`, the
+spelling meow uses, is refused in Whisker the same way. A function literal
+after `catch`, `x catch fn(err) { ... }`, is refused as well and points at
+`x catch err { ... }`: it would be a function value that nothing calls.
 
 ### Match Expression
 
@@ -799,7 +835,7 @@ print(early())                  // error: later is used before it is bound
 later := "too late"
 ```
 
-That failure is an error like any other, which `recover` catches. A name bound
+That failure is an error like any other, which `catch` takes. A name bound
 nowhere at all is refused before the program runs.
 
 ### Function Declaration
@@ -893,7 +929,7 @@ Every clause is checked each time the function runs, under `whisker run`,
 in order, and the `ensures` clauses on the value about to be returned,
 whichever `return` it comes from. A violation is an error carrying
 `error: abs: requires x > 0 was violated` or `error: abs: ensures result >= 0
-was violated (result = -3)`, which `recover` catches. Only the clause that
+was violated (result = -3)`, which `catch` takes. Only the clause that
 failed is named.
 
 A clause must be a `bool`, may call only pure functions and side-effect-free
@@ -1077,7 +1113,7 @@ same, and so is Go's own spelling, `resp.StatusCode` for `resp.status_code`.
 Only a Go struct has fields read this way, and a method the name spells exactly
 is the method even when a field has the same name in lower case; that field is
 then read by key. A `time.Time` becomes its text; a trailing `error` becomes a
-Whisker error, which `recover` catches. A client, a connection, a handle — anything with methods and
+Whisker error, which `catch` takes. A client, a connection, a handle — anything with methods and
 nothing to read — is held whole, and the next call is made on it:
 
 ```whisker
@@ -1311,7 +1347,7 @@ fn at_nine(xs list) int {
   return 0
 }
 
-print(recover(string(at_nine([1, 2])), "caught"))   // caught
+print(string(at_nine([1, 2])) catch "caught")   // caught
 ```
 
 ## Built-in Functions
@@ -1360,7 +1396,7 @@ runs it on generated inputs and reports the first that makes it fail.
   types that can be generated are `int`, `float`, `bool`, `string` and `list`
   (of ints); a sized integer type is generated over its whole range.
 - An input passes when the body returns with no unhandled error. An error that
-  `recover` catches is not a failure; a panic is.
+  `catch` takes is not a failure; a panic is.
 - It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
   first. A generated string or list has 0 to 20 elements.
 - `-seed <n>` fixes the inputs; a failure always prints the seed.
@@ -1380,8 +1416,9 @@ runs it on generated inputs and reports the first that makes it fail.
    It passes through the program: an operation, a call of a function value, or
    a member reached through an error answers with that error, and an expression
    statement holding one fails the enclosing function.
-3. **Catching.** `recover(x, fallback)` (or `x |> recover(fallback)`) is
-   `fallback` when `x` fails; a function as the fallback receives the error.
+3. **Catching.** `x catch fallback` is `fallback` when `x` fails, and
+   `x catch err { ... }` runs the block with the error, whose value is the
+   result; a function as the fallback is returned, not called.
    `try(fn)` calls `fn` and answers with the error instead of failing. An error
    caught this way is *handled*: an ordinary value, which can be printed,
    passed and stored.
@@ -1395,7 +1432,7 @@ runs it on generated inputs and reports the first that makes it fail.
    probe.wsk:12:3: error: Cannot read "x" as an Int
    ```
 
-   The position is on the report only. An error caught with `recover` or `try`
+   The position is on the report only. An error caught with `catch` or `try`
    carries its message alone, and prints as `error: ` followed by it.
 
 ```whisker
@@ -1406,7 +1443,7 @@ fn divide(a int, b int) int {
   return a / b
 }
 
-print(recover(divide(10, 0), 0))     // 0
+print(divide(10, 0) catch 0)     // 0
 result := try(fn() { divide(10, 0) })
 print(is_error(result))              // true
 print(result)                        // error: division by zero

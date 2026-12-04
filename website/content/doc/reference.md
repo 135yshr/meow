@@ -151,7 +151,7 @@ meow add(a, b int) int {
 | Operator | Meaning | Example |
 |----------|---------|---------|
 | `\|=\|` | Pipe (chain operations) | `nums \|=\| lick(double)` |
-| `~>` | Error recovery (catch) | `divide(10, 0) ~> 0` |
+| `~>` | Error recovery (catch) | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `.` | Member access | `cat.name`, `file.snoop("x")` |
 | `..` | Range (inclusive) | `1..10` |
 | `=>` | Match arm separator | `0 => "zero"` |
@@ -492,12 +492,18 @@ nyan val = divide(10, 2) ~> 0
 nya(val)   # => 5
 ```
 
-The fallback can also be a handler function that receives the error:
+To use the error, write a handler block: a name and a block. The name is bound
+to the error, and the value of the block is the result:
 
 ```meow
-nyan val = divide(10, 0) ~> paw(err) { 42 }
+nyan val = divide(10, 0) ~> err { 42 }
 nya(val)   # => 42
 ```
+
+A function after `~>` is a value, not a handler: `x ~> handler` yields the
+function `handler` itself and does not call it. Write `x ~> err { handler(err) }`
+to call it. (The old form `x ~> paw(err) { ... }` is a compile error; `meow fmt`
+rewrites it.)
 
 ### Lambdas
 

@@ -491,15 +491,27 @@ that opens a statement is an error.
 ### Catch Expression
 
 ```ebnf
-CatchExpr = Expr "~>" Expr .
+CatchExpr = Expr "~>" Expr
+          | Expr "~>" identifier Block .
 ```
 
-If the left expression panics, the right side is used as a fallback. If the right side is a function, it receives the `Furball` error as its argument:
+`~>` has the lowest precedence of any operator, so it takes everything on its left. It has two forms.
+
+`x ~> value` is `x`, unless `x` fails; then it is `value`. The value is a value like any other: when it is a function, the function itself is the result and it is **not** called.
+
+`x ~> err { ... }` runs the block when `x` fails. `err` is bound to the `Furball` inside it, and the value of the block (its last expression) is the value of the whole expression. The block does not run when `x` succeeds.
 
 ```meow
-risky() ~> 0                    # fallback value
-risky() ~> paw(err) { handle(err) }  # handler function
+risky() ~> 0                         # default value
+risky() ~> err { handle(err) }       # handler block: err is the error
+risky() ~> handler                   # handler itself, as a value: not called
 ```
+
+`peek`, `sniff` and `purr` write their subject in parentheses, so a handler block inside them is always the handler form. (Whisker, which has no parentheses there, reads `x catch name {` in an `if`, `for` or `match` header as a default value followed by the body.)
+
+`bring`, `bolt` and `slink` are compile errors inside a handler block for now: the block is not the code around it. Make its last expression the value instead.
+
+The older handler `x ~> paw(err) { ... }`, which called the function, is a compile error that points at `x ~> err { ... }`; `meow fmt` rewrites it. A handler that is a variable, `x ~> handler`, used to be called and is not now, so `meow lint` flags it: write `x ~> err { handler(err) }`.
 
 ### Match Expression
 
@@ -1403,8 +1415,8 @@ Errors in Meow use a panic/recover model:
 
 3. **Catching errors**: Three mechanisms:
    - `gag(fn)` — calls `fn()` and catches panics, returning a `Furball` on error.
-   - `expr ~> fallback` — evaluates `expr`; if it panics, uses `fallback` instead.
-   - `expr ~> paw(err) { ... }` — evaluates `expr`; if it panics, calls the handler with the `Furball`.
+   - `expr ~> fallback` — evaluates `expr`; if it panics, uses `fallback` instead, as it stands (a function is not called).
+   - `expr ~> err { ... }` — evaluates `expr`; if it panics, runs the block with the `Furball` bound to `err`, and the block's value is the result.
 
 4. **Checking errors**: `is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise.
 

@@ -333,8 +333,8 @@ The `~>` operator provides concise error recovery:
 nyan val = divide(10, 0) ~> 0
 nya(val)   # => 0
 
-# Use a handler function
-nyan val2 = divide(10, 0) ~> paw(err) {
+# Use a handler block
+nyan val2 = divide(10, 0) ~> err {
   nya("Handling error:", err)
   42
 }

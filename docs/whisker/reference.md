@@ -31,6 +31,7 @@ Ordinary names everywhere except where this table says.
 | `struct` | After `type Name`: a struct or sum type | `type User struct { name string }` |
 | `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
 | `pure` | Before `fn`: a pure function | `pure fn square(x int) int { x * x }` |
+| `catch` | After an operand: catch its failure | `parse(s) catch 0`, `parse(s) catch err { 0 }` |
 | `in` | In `for`: the loop's subject | `for x in xs { ... }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
 
@@ -76,7 +77,7 @@ print(x + 1)            // 0 — overflow wraps around
 big := 300
 print(uint8(big))       // 44 — a conversion keeps the low bits
 z uint := 0
-print(recover(1 / z, 0)) // 0 — division by zero can be caught
+print(1 / z catch 0) // 0 — division by zero can be caught
 ```
 
 Two different integer types never meet in one operation: convert one of them.
@@ -91,7 +92,7 @@ print(string(42) + "!")   // 42!
 print(int("42") + 1)      // 43
 print(float(2))           // 2
 print(int(3.9))           // 3
-print(recover(int("cat"), 0)) // 0 — text that is not a number is an error
+print(int("cat") catch 0) // 0 — text that is not a number is an error
 ```
 
 ## Operators
@@ -185,9 +186,10 @@ print(size(5), size(-3), size(42))   // small negative large
 
 ### Error Handling
 
-`recover(x, fallback)` is `x`, or `fallback` when `x` fails. A function as
-the fallback receives the error. It reads well at the end of a pipe too:
-`x |> recover(fallback)`.
+`x catch fallback` is `x`, or `fallback` when `x` fails. A function after
+`catch` is a value and is not called. `x catch err { ... }` runs the block with
+the error in `err`, and the block's value is the result. `catch` takes a whole
+pipe, so it ends one well: `read(path) |> parse() catch 0`.
 
 ```whisker
 fn divide(a int, b int) int {
@@ -197,9 +199,9 @@ fn divide(a int, b int) int {
   return a / b
 }
 
-safe := recover(divide(10, 0), 0)                        // 0
-handled := recover(divide(10, 0), fn(err error) { 42 })  // 42
-piped := divide(10, 0) |> recover(-1)                    // -1
+safe := divide(10, 0) catch 0                    // 0
+handled := divide(10, 0) catch err { 42 }        // 42
+piped := divide(10, 0) |> string() catch "none"  // none
 result := try(fn() { divide(10, 0) })
 if is_error(result) { print("caught:", result) }
 ```
@@ -264,7 +266,7 @@ import go yml "gopkg.in/yaml.v3"  // renamed
 A named function or method may say what it needs (`requires`) and what it
 promises (`ensures`) between its signature and its body. Inside an `ensures`,
 `result` is the value returned. Every clause is checked each time the function
-runs, and a violation is an error that `recover` catches:
+runs, and a violation is an error that `catch` takes:
 
 ```whisker
 pure fn abs(x int) int
