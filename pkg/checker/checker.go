@@ -170,6 +170,9 @@ type Checker struct {
 	// calleeFail is what each call's callee declares it may fail with, for the
 	// calls to a function that may fail.
 	calleeFail map[*ast.CallExpr]types.Type
+	// noValueCalls names the callee of each call, or bare-name pipe, of a
+	// function declared with `error` alone: an expression with no value.
+	noValueCalls map[ast.Expr]string
 	// handlerCarries is what the error given to the handler being read is known
 	// to carry; see types.FurballType.
 	handlerCarries types.Type
@@ -268,6 +271,7 @@ func New() *Checker {
 		builtinIdents: make(map[*ast.Ident]bool),
 		bigLits:       make(map[*ast.IntLit]bool),
 		calleeFail:    make(map[*ast.CallExpr]types.Type),
+		noValueCalls:  make(map[ast.Expr]string),
 	}
 	c.pushScope()
 	return c
@@ -700,6 +704,7 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					ParamTypes: paramTypes,
 					ReturnType: ret,
 					Fail:       fail,
+					NoValue:    isBareError(m.ReturnType),
 				}
 			}
 			tt := c.info.TrickTypes[ts.Name]
@@ -822,7 +827,7 @@ func (c *Checker) signatureOf(params []ast.Param, result ast.TypeExpr) types.Fun
 		ps[i] = c.resolveTypeExpr(p.TypeAnn)
 	}
 	ret, fail := c.resolveResult(result)
-	return types.FuncType{Params: ps, Return: ret, Fail: fail}
+	return types.FuncType{Params: ps, Return: ret, Fail: fail, NoValue: isBareError(result)}
 }
 
 // resolveResult splits a declared result type into what a function returns and
@@ -938,7 +943,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			params[i] = c.resolveTypeExpr(p)
 		}
 		ret, fail := c.resolveResult(t.Return)
-		return types.FuncType{Params: params, Return: ret, Fail: fail}
+		return types.FuncType{Params: params, Return: ret, Fail: fail, NoValue: isBareError(t.Return)}
 	case *ast.ResultType:
 		ret, _ := c.resolveResult(t)
 		return ret
@@ -1128,6 +1133,8 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			Params: paramTypes,
 			Return: methodReturnType,
 			Fail:   methodFail,
+
+			NoValue: isBareError(m.ReturnType),
 		}
 		c.info.LearnImpls[s.TypeName][m.Name] = ft
 	}
@@ -1136,6 +1143,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 	before := len(c.unhandled)
 	valType := c.inferExpr(s.Value)
+	c.rejectNoValue(s.Token.Pos, s.Value)
 	declType := c.resolveTypeExpr(s.TypeAnn)
 	// A binding with a type written says what its value is, so a call that may
 	// fail cannot stand in it unhandled, even outside a function whose own
@@ -1622,6 +1630,9 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		return
 	}
 	rawType := c.inferExpr(s.Value)
+	if ctx := c.failCtx; ctx != nil && !ctx.noValue {
+		c.rejectNoValue(s.Token.Pos, s.Value)
+	}
 	if ctx := c.failCtx; ctx != nil && ctx.fails != nil {
 		// A function that may fail returns an error by failing with it, so an
 		// error is no value to hand back. What try gave is not known to be one.
@@ -1839,6 +1850,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.AnyType{}
 	case *ast.PipeExpr:
 		c.inferExpr(e.Left)
+		c.rejectNoValue(e.Token.Pos, e.Left)
 		// The value on the left is handed to whatever stands on the right, so
 		// a call written there reaches its function with one argument more
 		// than it writes down, and a bare name there is a call of it with
@@ -1958,6 +1970,8 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	left := c.inferExpr(e.Left)
 	right := c.inferExpr(e.Right)
+	c.rejectNoValue(e.Token.Pos, e.Left)
+	c.rejectNoValue(e.Token.Pos, e.Right)
 
 	// A constant beside a sized number takes that number's type, as an
 	// untyped constant does in Go: in `x + 1` with x a uint8, 1 is a uint8.
@@ -2057,6 +2071,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	for _, arg := range e.Args {
 		c.inferExpr(arg)
+		c.rejectNoValue(e.Token.Pos, arg)
 	}
 	args := c.callArgs(e)
 
@@ -2224,7 +2239,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						}
 					}
 				}
-				c.noteFailingCall(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail}, tt.Name+"."+m.Name)
+				c.noteFailingCall(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail, NoValue: m.NoValue}, tt.Name+"."+m.Name)
 				return m.ReturnType
 			}
 			c.addError(e.Token.Pos, "%s has no method %s", tt.Name, e.Fn.(*ast.MemberExpr).Member)
@@ -2337,7 +2352,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	if len(args) < len(ft.Params) {
 		remainingParams := make([]types.Type, len(ft.Params)-len(args))
 		copy(remainingParams, ft.Params[len(args):])
-		return types.FuncType{Params: remainingParams, Return: ft.Return, Fail: ft.Fail}
+		return types.FuncType{Params: remainingParams, Return: ft.Return, Fail: ft.Fail, NoValue: ft.NoValue}
 	}
 	return ft.Return
 }
@@ -2395,6 +2410,10 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 			}
 		}
 		handlerType := c.inferHandler(e.Handler)
+		if _, none := c.noValueCalls[e.Left]; none {
+			// Nothing on success, so what the catch gives is not the handler's.
+			return types.AnyType{}
+		}
 		if !types.IsAny(leftType) {
 			return leftType
 		}
@@ -2404,6 +2423,9 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 		return handlerType
 	}
 	rightType := c.inferExpr(e.Right)
+	if _, none := c.noValueCalls[e.Left]; none {
+		return types.AnyType{}
+	}
 	if !types.IsAny(leftType) {
 		return leftType
 	}
@@ -2563,7 +2585,7 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 		// A pose satisfies another when it declares everything the other does.
 		name, have = st.Name, map[string]types.FuncType{}
 		for _, m := range c.info.TrickTypes[st.Name].Methods {
-			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail}
+			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail, NoValue: m.NoValue}
 		}
 	default:
 		return fmt.Sprintf("%s has no methods", src)
@@ -2780,7 +2802,25 @@ func (c *Checker) noteFailingCall(e *ast.CallExpr, ft types.FuncType, callee str
 		return
 	}
 	c.calleeFail[e] = ft.Fail
+	if ft.NoValue {
+		c.noValueCalls[e] = callee
+	}
 	c.checkFailing(e.Token.Pos, ft.Fail, callee)
+}
+
+// rejectNoValue reports an expression that is a call of a function that
+// returns no value, where a value is wanted: bound, passed, computed with or
+// returned. It is a statement, or something to catch.
+func (c *Checker) rejectNoValue(pos token.Position, e ast.Expr) {
+	callee, ok := c.noValueCalls[e]
+	if !ok {
+		return
+	}
+	if callee == "" {
+		callee = "the function"
+	}
+	c.addError(pos, "%s returns no value on success, so its call is not a value; write it as a statement, or handle it with %s",
+		callee, c.catchHandlerForm())
 }
 
 // checkPipedName checks a bare name on the right of a pipe, which is a call of
@@ -2794,6 +2834,9 @@ func (c *Checker) checkPipedName(e *ast.PipeExpr, name *ast.Ident, t types.Type)
 		return
 	}
 	if ft, ok := types.Unwrap(t).(types.FuncType); ok && ft.Fail != nil && len(ft.Params) <= 1 {
+		if ft.NoValue {
+			c.noValueCalls[e] = name.Name
+		}
 		c.checkFailing(e.Token.Pos, ft.Fail, name.Name)
 	}
 }

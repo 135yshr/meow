@@ -65,7 +65,7 @@ print(parse("") catch err { match err { Empty => "empty", BadDigit(c) => c, _ =>
 print(parse("x") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
 print(parse_key("") catch err { match err { Empty => "converted", _ => "other" } })
 print(parse_key("hello"))
-print(validate(1))
+print(validate(1) catch "invalid")
 print(validate(-1) catch "invalid")
 print(settle(8, 2))
 print(settle(8, 0) catch "settled")

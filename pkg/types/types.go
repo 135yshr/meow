@@ -114,6 +114,9 @@ type FuncType struct {
 	// check on what a call may do with a failure is made where the call is
 	// written.
 	Fail Type
+	// NoValue is set for a function declared with `error` alone: it returns
+	// nothing on success, so a call of it is a statement and not a value.
+	NoValue bool
 }
 
 // Fails reports whether the function declares that it may fail.
@@ -299,6 +302,8 @@ type TrickMethodSig struct {
 	ReturnType Type
 	// Fail is what the method declares it may fail with; see FuncType.Fail.
 	Fail Type
+	// NoValue is set for a method declared with `error` alone.
+	NoValue bool
 }
 
 // TrickType represents a trick (interface) definition.

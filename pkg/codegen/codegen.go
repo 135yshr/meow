@@ -1009,11 +1009,20 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
-		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), g.genTypedExpr(s.Value))
+		value := g.genTypedExpr(s.Value)
+		if goTypeString(t) == "meow.Value" {
+			// Boxed, so it may be a Furball: see below.
+			value = fmt.Sprintf("meow.Propagate(%s)", value)
+		}
+		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), value)
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
-	code := fmt.Sprintf("var %s meow.Value = %s", goIdent(s.Name), g.genExpr(s.Value))
+	// A boxed value may be a Furball. The untyped path returns it right after
+	// binding; this function returns a native type and cannot, so it is raised
+	// here, as a statement's value is. A handled one (what try or a handler
+	// gave) passes through as a value.
+	code := fmt.Sprintf("var %s meow.Value = meow.Propagate(%s)", goIdent(s.Name), g.genExpr(s.Value))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }

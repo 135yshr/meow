@@ -64,7 +64,7 @@ nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "oth
 nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
 nya(parse_key("") ~> err { peek(err) { Empty => "converted", _ => "other" } })
 nya(parse_key("hello"))
-nya(validate(1))
+nya(validate(1) ~> "invalid")
 nya(validate(-1) ~> "invalid")
 nya(settle(8, 2))
 nya(settle(8, 0) ~> "settled")
