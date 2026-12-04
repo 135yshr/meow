@@ -52,8 +52,8 @@ func TestFormatContractClauses(t *testing.T) {
 		{
 			"a name that is not a clause",
 			dialect.Whisker,
-			"let requires = 1\nprint(requires)\n",
-			"let requires = 1\nprint(requires)\n",
+			"requires := 1\nprint(requires)\n",
+			"requires := 1\nprint(requires)\n",
 		},
 	}
 	for _, tc := range cases {

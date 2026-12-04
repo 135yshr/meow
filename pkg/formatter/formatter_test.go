@@ -506,7 +506,7 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 // declares a method, and is written with a space after fn; a lambda's
 // parameters, `fn(x)`, sit tight against it.
 func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
-	input := "type U struct { n int }\nfn (u U) get() int { u.n }\nlet f = fn(x) { x }\nfn add(a int, b int) int { a + b }\n"
+	input := "type U struct { n int }\nfn (u U) get() int { u.n }\nf := fn(x) { x }\nfn add(a int, b int) int { a + b }\n"
 	got := FormatSourceIn(dialect.Whisker, input, "test.wsk")
 	if got != input {
 		t.Errorf("formatted\n%s\nwant it unchanged:\n%s", got, input)

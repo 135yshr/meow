@@ -10,16 +10,16 @@ type Point struct {
   y int
 }
 
-let nyantyu = Cat("Nyantyu", 3)
-let tyako = Cat("Tyako", 5)
-let tyomusuke = Cat("Tyomusuke", 2)
+nyantyu := Cat("Nyantyu", 3)
+tyako := Cat("Tyako", 5)
+tyomusuke := Cat("Tyomusuke", 2)
 
 print(nyantyu)
 print(tyako)
 print(tyomusuke)
 print(nyantyu.name + " is " + string(nyantyu.age) + " years old")
 
-let origin = Point(0, 0)
-let p = Point(3, 4)
+origin := Point(0, 0)
+p := Point(3, 4)
 print(origin)
 print(p)

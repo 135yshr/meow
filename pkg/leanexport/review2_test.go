@@ -10,11 +10,11 @@ import (
 // A branch whose value is not needed is still read: a division in it is warned
 // of, and a loop in it is refused.
 func TestABranchWithoutAReturnIsStillRead(t *testing.T) {
-	r := export(t, "pure fn f(b bool, d int) int {\n  if b {\n    let y = 1 / d\n  }\n  return 1\n}\n", leanexport.Options{})
+	r := export(t, "pure fn f(b bool, d int) int {\n  if b {\n    y := 1 / d\n  }\n  return 1\n}\n", leanexport.Options{})
 	if head, _, _ := strings.Cut(r.Source, "namespace"); !strings.Contains(head, "divides by zero") {
 		t.Errorf("the division in the branch should be warned of:\n%s", r.Source)
 	}
-	r = export(t, "pure fn g(b bool, n int) int {\n  if b {\n    for i in 0..n { let t = i }\n  }\n  return 1\n}\n", leanexport.Options{})
+	r = export(t, "pure fn g(b bool, n int) int {\n  if b {\n    for i in 0..n { t := i }\n  }\n  return 1\n}\n", leanexport.Options{})
 	if !strings.Contains(skipped(r)["g"], "loop") {
 		t.Errorf("the loop in the branch should be refused: %v\n%s", r.Skipped, r.Source)
 	}
@@ -24,7 +24,7 @@ func TestABranchWithoutAReturnIsStillRead(t *testing.T) {
 func TestTheJoinIsNotHiddenByABranchLocal(t *testing.T) {
 	r := export(t, `pure fn f(b bool, x int) int {
   if b {
-    let __k1 = x
+    __k1 := x
     if x > 100 { return 0 }
   }
   return x

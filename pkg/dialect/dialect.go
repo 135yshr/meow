@@ -34,6 +34,11 @@ type Dialect struct {
 	BlockOpen, BlockClose string
 	// Pipe is how the pipe operator is written.
 	Pipe string
+	// ShortBinding is true when a name is bound with `name := value`, and
+	// `name T := value` with a type, rather than with a keyword. The keyword
+	// that began a binding is then reserved and refused, so that the error can
+	// point at `:=`.
+	ShortBinding bool
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that

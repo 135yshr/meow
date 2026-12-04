@@ -40,6 +40,7 @@ const (
 	DOT        // .
 	DOTDOT     // ..
 	ARROW      // =>
+	DEFINE     // :=
 
 	// Delimiters
 	LPAREN   // (

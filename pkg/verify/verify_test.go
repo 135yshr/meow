@@ -126,7 +126,7 @@ func TestEveryPathIsAnIte(t *testing.T) {
   ensures result <= 1
 {
   if x < 0 { return -1 }
-  let r = match x {
+  r := match x {
     0 => 0,
     _ => 1,
   }
@@ -217,7 +217,7 @@ func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
 
 func TestWhatIsOutOfScopeSaysWhy(t *testing.T) {
 	cases := map[string]struct{ src, why string }{
-		"loop":      {"pure fn f(n int) int\n  ensures result >= 0\n{\n  for i in 0..n { let t = i }\n  return n\n}\n", "loop"},
+		"loop":      {"pure fn f(n int) int\n  ensures result >= 0\n{\n  for i in 0..n { t := i }\n  return n\n}\n", "loop"},
 		"recursion": {"pure fn f(n int) int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { return 0 }\n  return f(n - 1)\n}\n", "recursion"},
 		"float":     {"pure fn f(x float) float\n  ensures result >= 0.0\n{\n  return x\n}\n", "float"},
 		"string":    {"pure fn f(s string) int\n  ensures result >= 0\n{\n  return 1\n}\n", "string"},

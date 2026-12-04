@@ -69,7 +69,7 @@ func TestAFunctionThatWasSkippedHasNoTheorem(t *testing.T) {
 	r := export(t, `pure fn f(n int) int
   ensures result >= 0
 {
-  for i in 0..n { let t = i }
+  for i in 0..n { t := i }
   return n
 }
 `, withTheorems)

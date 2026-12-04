@@ -256,6 +256,7 @@ var twoCharOperators = map[string]token.TokenType{
 	"||": token.OR,
 	"..": token.DOTDOT,
 	"~>": token.TILDEARROW,
+	":=": token.DEFINE,
 }
 
 // oneCharOperators are the operators and delimiters written with one

@@ -17,7 +17,7 @@ func TestACallerOfACalleeWithNoContractIsNotProvedWhenTheCalleeFails(t *testing.
 pure fn f(x int) int
   ensures result == 0
 {
-  let y = helper(x)
+  y := helper(x)
   return 0
 }
 `)

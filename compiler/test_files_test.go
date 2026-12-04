@@ -125,7 +125,7 @@ func whiskerCompiler() *compiler.Compiler {
 func TestWhiskerExampleOutputBlocks(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"a_test.wsk": "fn example_blank() {\n  print(\"a\")\n  print(\"\")\n  print(\"b\")\n  // Output:\n  // a\n  //\n  // b\n}\n" +
-			"fn example_silent() {\n  let x = 1\n  // Output:\n}\n",
+			"fn example_silent() {\n  x := 1\n  // Output:\n}\n",
 	})
 	out, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
 	if err != nil {
