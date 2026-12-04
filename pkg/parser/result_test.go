@@ -23,17 +23,17 @@ meow validate(x int) furball {
 	if !ok {
 		t.Fatalf("divide returns %#v, want a result type", prog.Stmts[0].(*ast.FuncStmt).ReturnType)
 	}
-	if v, ok := rt.Value.(*ast.BasicType); !ok || v.Name != "int" {
+	if v, isBasic := rt.Value.(*ast.BasicType); !isBasic || v.Name != "int" {
 		t.Errorf("value is %#v, want int", rt.Value)
 	}
-	if e, ok := rt.Err.(*ast.BasicType); !ok || e.Name != "furball" {
+	if e, isBasic := rt.Err.(*ast.BasicType); !isBasic || e.Name != "furball" {
 		t.Errorf("error is %#v, want furball", rt.Err)
 	}
 	rt2, ok := prog.Stmts[1].(*ast.FuncStmt).ReturnType.(*ast.ResultType)
 	if !ok {
 		t.Fatalf("lookup returns %#v, want a result type", prog.Stmts[1].(*ast.FuncStmt).ReturnType)
 	}
-	if e, ok := rt2.Err.(*ast.NamedType); !ok || e.Name != "NotFound" {
+	if e, isNamed := rt2.Err.(*ast.NamedType); !isNamed || e.Name != "NotFound" {
 		t.Errorf("error is %#v, want NotFound", rt2.Err)
 	}
 	if _, ok := prog.Stmts[2].(*ast.FuncStmt).ReturnType.(*ast.BasicType); !ok {

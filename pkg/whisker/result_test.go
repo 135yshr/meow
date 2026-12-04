@@ -29,18 +29,18 @@ fn validate(x int) error {
 	if !ok {
 		t.Fatalf("divide returns %#v, want a result type", fn(0).ReturnType)
 	}
-	if v, ok := rt.Value.(*ast.BasicType); !ok || v.Name != "int" {
+	if v, isBasic := rt.Value.(*ast.BasicType); !isBasic || v.Name != "int" {
 		t.Errorf("value is %#v, want int", rt.Value)
 	}
 	// Whisker's error is the shared AST's furball.
-	if e, ok := rt.Err.(*ast.BasicType); !ok || e.Name != "furball" {
+	if e, isBasic := rt.Err.(*ast.BasicType); !isBasic || e.Name != "furball" {
 		t.Errorf("error is %#v, want furball", rt.Err)
 	}
 	rt2, ok := fn(1).ReturnType.(*ast.ResultType)
 	if !ok {
 		t.Fatalf("lookup returns %#v, want a result type", fn(1).ReturnType)
 	}
-	if e, ok := rt2.Err.(*ast.NamedType); !ok || e.Name != "NotFound" {
+	if e, isNamed := rt2.Err.(*ast.NamedType); !isNamed || e.Name != "NotFound" {
 		t.Errorf("error is %#v, want NotFound", rt2.Err)
 	}
 	if b, ok := fn(2).ReturnType.(*ast.BasicType); !ok || b.Name != "furball" {

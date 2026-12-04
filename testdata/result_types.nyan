@@ -1,0 +1,74 @@
+# A function that may fail says so in its result type: `int | furball`. With a
+# type of your own on the right, `int | ParseError`, it fails with that type
+# and nothing else. `furball` alone is a function that returns no value on
+# success and may fail.
+
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+kitty LookupError {
+  NotFound
+}
+
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") }
+  bring a / b
+}
+
+# A failure the call does not handle flows to the caller, which says it may fail.
+meow half_of_ratio(a int, b int) int | furball {
+  bring divide(a, b) / 2
+}
+
+meow parse(s string) int | ParseError {
+  sniff (s == "") { hiss(Empty) }
+  sniff (s == "x") { hiss(BadDigit(s)) }
+  bring len(s)
+}
+
+meow lookup(s string) string | LookupError {
+  sniff (s == "") { hiss(NotFound) }
+  bring s
+}
+
+# Another kind is converted on the way: the handler fails with this one.
+meow parse_key(s string) int | ParseError {
+  nyan key = lookup(s) ~> err { hiss(Empty) }
+  bring parse(key)
+}
+
+# No value on success.
+meow validate(x int) furball {
+  sniff (x < 0) { hiss("negative") }
+}
+
+# Returning an error fails with it.
+meow settle(a int, b int) int | furball {
+  nyan r = gag(paw() { divide(a, b) })
+  bring r
+}
+
+# Only furball is special: another type is an ordinary value.
+meow make() ParseError {
+  bring Empty
+}
+
+nya(divide(10, 2))
+nya(divide(10, 0) ~> 0)
+nya(half_of_ratio(10, 2))
+nya(half_of_ratio(10, 0) ~> err { to_string(err) })
+nya(parse("abc"))
+nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+nya(parse_key("") ~> err { peek(err) { Empty => "converted", _ => "other" } })
+nya(parse_key("hello"))
+nya(validate(1))
+nya(validate(-1) ~> "invalid")
+nya(settle(8, 2))
+nya(settle(8, 0) ~> "settled")
+nya(is_furball(gag(paw() { settle(8, 0) })))
+nya(peek(make()) { Empty => "plain value", _ => "other" })
+nyan n int = divide(1, 0) ~> -1
+nya(n)

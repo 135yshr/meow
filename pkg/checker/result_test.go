@@ -39,8 +39,8 @@ func TestResultTypesAreAccepted(t *testing.T) {
 		"error": "fn f(b int) int | error {\n  if b == 0 { fail(\"zero\") }\n  return b\n}\n",
 		"a type of the program's own": wskKinds +
 			"fn f(b int) int | ParseError {\n  if b == 0 { fail(Empty) }\n  return b\n}\n",
-		"a struct": "type Bad struct { line int }\nfn f(b int) int | Bad {\n  if b == 0 { fail(Bad(1)) }\n  return b\n}\n",
-		"a new type": "type Code int\nfn f(b int) int | Code {\n  if b == 0 { fail(Code(4)) }\n  return b\n}\n",
+		"a struct":        "type Bad struct { line int }\nfn f(b int) int | Bad {\n  if b == 0 { fail(Bad(1)) }\n  return b\n}\n",
+		"a new type":      "type Code int\nfn f(b int) int | Code {\n  if b == 0 { fail(Code(4)) }\n  return b\n}\n",
 		"a function type": "fn parse(s string) int | error {\n  if s == \"\" { fail(\"empty\") }\n  return 1\n}\nf fn(string) int | error := parse\nprint(f(\"a\") catch 0)\n",
 		"a method":        "type Box struct { n int }\nfn (b Box) get() int | error {\n  if b.n == 0 { fail(\"empty\") }\n  return b.n\n}\nprint(Box(1).get() catch 0)\n",
 	} {
