@@ -1,8 +1,8 @@
 # Whisker Language Reference
 
 A quick reference of Whisker's words, operators, types and syntax. The
-specification is [spec.md](spec.md); the builtins and packages are in
-[stdlib.md](stdlib.md).
+specification is [spec.md](spec.md); the builtins, the tests and the Go
+packages are in [stdlib.md](stdlib.md).
 
 ## Reserved Words
 
@@ -20,7 +20,7 @@ These eleven words cannot be used as names.
 | `continue` | On to the next turn | `if empty { continue }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
 | `type` | Declare a type | `type Point struct { x int, y int }` |
-| `import` | Import a package | `import "http"` |
+| `import` | Import a Go package | `import go "net/http"` |
 
 ## Contextual Keywords
 
@@ -146,10 +146,11 @@ print(add5(3), double(4))                 // 8 8
 ### Conditionals
 
 ```whisker
+let n = 9
 if n % 15 == 0 {
   print("FizzBuzz")
 } else if n % 3 == 0 {
-  print("Fizz")
+  print("Fizz")           // printed: 9 is a multiple of 3
 } else {
   print(n)
 }
@@ -171,12 +172,15 @@ for { break }                            // until break
 ### Pattern Matching
 
 ```whisker
-match n {
-  0 => "zero",
-  1..9 => "small",
-  _ if n < 0 => "negative",
-  _ => "large"
+let size = fn(n) {
+  match n {
+    0 => "zero",
+    1..9 => "small",
+    _ if n < 0 => "negative",
+    _ => "large"
+  }
 }
+print(size(5), size(-3), size(42))   // small negative large
 ```
 
 ### Error Handling
@@ -250,10 +254,9 @@ print(User("Hoge", 3).show())
 ### Imports
 
 ```whisker
-import "file"
-import f "file"                   // renamed
 import go "strings"               // a Go package
-import go yml "gopkg.in/yaml.v3"  // a Go package, renamed
+import go "net/http"              // reached as http
+import go yml "gopkg.in/yaml.v3"  // renamed
 ```
 
 ### Contracts
@@ -276,7 +279,8 @@ pure fn abs(x int) int
 `whisker test` tries the contract of each `pure fn` in the file under test on
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
 writes the pure functions as Lean definitions and each `ensures` as a theorem
-with `sorry` for its proof, to be proved there (see `docs/proving-with-lean.md`).
+with `sorry` for its proof, to be proved there (see the
+[specification](spec.md#contracts)).
 A function that is not pure is reported on standard error as
 `skipped: f (not pure)`, and a method as `skipped: T.m (a method)`, along with
 any `pure fn` that cannot be written, in the order they appear in the file; none
@@ -318,5 +322,3 @@ fn catwalk_hello() {
 | `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
-
-`whisker` refuses a `.nyan` file, and `meow` a `.wsk` one.
