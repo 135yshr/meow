@@ -508,13 +508,11 @@ Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves 
 
 In test mode (`GenerateTest`), the codegen:
 1. Auto-imports the testing package
-2. Collects the functions with the dialect's `Test` prefix (`test_`) and wraps them with `meow_testing.Run()`
-3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example_` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
-4. Collects the functions with the dialect's `Prop` prefix (`prop_`) and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
+2. Collects `test_` prefixed functions and wraps them with `meow_testing.Run()`
+3. Collects `catwalk_` prefixed functions and wraps them with `meow_testing.Catwalk()`
+4. Collects `prop_` prefixed functions and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
 5. Wraps each pure `trill` function that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`
-
-The prefixes are `dialect.Prefixes`, set on the generator with `SetDialect`; no prefix is written into codegen, the compiler or the CLI as a string (see [`dialects.md`](dialects.md#test-function-prefixes-are-in-the-table)). The expected output of an `Output` function comes from its `Output:` comment block, which `codegen.ExtractOutputs` reads from the token stream with the dialect's prefix and line comment before parsing; the runtime's own names (`testing.Catwalk`) are internal and the same in every dialect.
 
 ## Contracts, Properties and Proofs
 
