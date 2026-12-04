@@ -1369,7 +1369,12 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 			// same reason an in-scope function value is left alone below.
 			// Judging by the name rather than by the declaration it reaches is
 			// what #137 and #138 fixed for functions; a builtin gets the same
-			// treatment now that a binding can take its name (#154).
+			// treatment now that a binding can take its name (#154). In a
+			// contract, though, the binding was written outside any pure body,
+			// so nothing has judged it there either.
+			if c.holdsUncheckedFunction(name) {
+				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
+			}
 		case impureBuiltins[c.canon(name)]:
 			c.addError(e.Token.Pos, "pure function %s must not call impure builtin %s", fnName, name)
 		case pureBuiltins[c.canon(name)]:
