@@ -78,6 +78,9 @@ func showValue(v Value) string {
 	case *String:
 		return strconv.Quote(v.Val)
 	case *Kitty:
+		if v.isCollar() {
+			return v.TypeName + "(" + showValue(v.Fields["value"]) + ")"
+		}
 		parts := make([]string, len(v.FieldNames))
 		for i, name := range v.FieldNames {
 			if v.Sum != "" {

@@ -154,3 +154,18 @@ func TestACaughtStructuredErrorDoesNotFormatItsPayload(t *testing.T) {
 		t.Errorf("asking for the message formatted the payload %d times, want 1", got)
 	}
 }
+
+// A new type shows as it is built, Code(404), not as the struct it is stored as.
+func TestAStructuredErrorShowsAValueAsTheProgramWritesIt(t *testing.T) {
+	code := NewKitty("Code", []string{"value"}, NewInt(404))
+	pos := NewKitty("P", []string{"line", "col"}, NewInt(3), NewInt(7))
+	for want, v := range map[string]Value{
+		"Hiss! Code(404)":                  code,
+		"Hiss! P{line: 3, col: 7}":         pos,
+		"Hiss! P{line: 3, col: Code(404)}": NewKitty("P", []string{"line", "col"}, NewInt(3), code),
+	} {
+		if got := Hiss(v).(*Furball).Msg(); got != want {
+			t.Errorf("message = %q, want %q", got, want)
+		}
+	}
+}
