@@ -10,6 +10,7 @@ var Meow = newDialect(&Dialect{
 	BlockOpen:   "-~",
 	BlockClose:  "~-",
 	Pipe:        "|=|",
+	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
 	keywords: map[string]token.TokenType{
 		"nyan":     token.LET,
 		"meow":     token.FUNC,
@@ -82,6 +83,7 @@ var Meow = newDialect(&Dialect{
 		token.REQUIRES:   "BEG",
 		token.ENSURES:    "VOW",
 		token.RESULT:     "PREY",
+		token.DEFINE:     "COLON_ASSIGN", // := is Whisker's binding; meow reads it as a stray
 		token.TYPE_ERROR: "TYPE_FURBALL",
 		token.TYPE_LIST:  "TYPE_LITTER",
 		token.TYPE_MAP:   "TYPE_BASKET",

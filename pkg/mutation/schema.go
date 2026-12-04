@@ -260,7 +260,7 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 		walkExprTree(e.Right, fn)
 	case *ast.CatchExpr:
 		walkExprTree(e.Left, fn)
-		walkExprTree(e.Right, fn)
+		walkExprTree(e.Fallback(), fn)
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			walkExprTree(v, fn)

@@ -1,11 +1,11 @@
 // equivalent: examples/list_ops.nyan
-let nums = [1, 2, 3, 4, 5]
+nums := [1, 2, 3, 4, 5]
 
-let doubled = map(nums, fn(x int) { x * 2 })
+doubled := map(nums, fn(x int) { x * 2 })
 print(doubled)
 
-let evens = filter(nums, fn(x int) { x % 2 == 0 })
+evens := filter(nums, fn(x int) { x % 2 == 0 })
 print(evens)
 
-let sum = reduce(nums, 0, fn(acc int, x int) { acc + x })
+sum := reduce(nums, 0, fn(acc int, x int) { acc + x })
 print(sum)

@@ -9,6 +9,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
@@ -20,14 +21,20 @@ type Generator struct {
 	topLevel  []string
 	imports   map[string]string // meow pkg name → Go import path
 	testMode  bool
-	testFuncs []string   // names of test_ prefixed functions
-	propFuncs []propFunc // prop_ prefixed functions, with their examples
+	testFuncs []string   // names of the assertion test functions
+	propFuncs []propFunc // property test functions, with their examples
 	// contractTargets are the functions whose contracts are tried on generated
 	// inputs, and contractProps those of them that can be.
-	contractTargets   map[string]bool
-	contractProps     []contractProp
-	catwalkFuncs      []string // names of catwalk_ prefixed functions
-	catwalkOutput     CatwalkOutput
+	contractTargets map[string]bool
+	// contracted names the top-level functions that have a precondition, so a
+	// call of one can note where it is made from.
+	contracted    map[string]bool
+	contractProps []contractProp
+	catwalkFuncs  []string // names of the output-comparing test functions
+	catwalkOutput CatwalkOutput
+	// dialect is the surface language the program was written in; nil is meow.
+	// Its table says which prefixes mark a test function.
+	dialect           *dialect.Dialect
 	mutations         map[ast.Expr][]mutation.MutationEntry
 	coverEnabled      bool
 	coverFilename     string
@@ -294,7 +301,32 @@ func (g *Generator) SetTypeInfo(ti *checker.TypeInfo) {
 	g.typeInfo = ti
 }
 
-// SetCatwalkOutput sets the expected output map for catwalk_ functions.
+// SetDialect tells the generator which surface language the program was
+// written in, so that it reads the test-function prefixes from that dialect's
+// table. The default is meow.
+func (g *Generator) SetDialect(d *dialect.Dialect) {
+	g.dialect = d
+}
+
+// prefixes are the test-function prefixes of the generator's dialect.
+func (g *Generator) prefixes() dialect.Prefixes {
+	if g.dialect == nil {
+		return dialect.Meow.Prefixes
+	}
+	return g.dialect.Prefixes
+}
+
+// lineComment is how the generator's dialect opens a line comment, as a
+// message shows the `Output:` block it expects.
+func (g *Generator) lineComment() string {
+	if g.dialect == nil {
+		return dialect.Meow.LineComment
+	}
+	return g.dialect.LineComment
+}
+
+// SetCatwalkOutput sets the expected output map for the output-comparing test
+// functions (catwalk_ in meow, example_ in Whisker).
 func (g *Generator) SetCatwalkOutput(co CatwalkOutput) {
 	g.catwalkOutput = co
 }
@@ -316,6 +348,7 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 		return "", err
 	}
 	g.collectKittyDefs(prog)
+	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
@@ -376,13 +409,15 @@ func isGeneratedName(name string) bool {
 }
 
 // GenerateTest produces Go source code from a Program AST in test mode.
-// It auto-imports the testing package and wraps test_ functions with Run/Report
-// and catwalk_ functions with Catwalk.
+// It auto-imports the testing package and wraps test functions with Run/Report
+// and the output-comparing functions (catwalk_, example_) with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
 		return "", err
 	}
+	prefixes := g.prefixes()
 	g.collectKittyDefs(prog)
+	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
@@ -396,7 +431,10 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
-			if strings.HasPrefix(fn.Name, "prop_") {
+			if err := g.refuseRetiredPrefix(fn.Name); err != nil {
+				return "", err
+			}
+			if strings.HasPrefix(fn.Name, prefixes.Prop) {
 				if err := g.addPropFunc(fn); err != nil {
 					return "", err
 				}
@@ -404,18 +442,19 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
 			g.addContractProp(fn)
-			if strings.HasPrefix(fn.Name, "test_") {
+			if strings.HasPrefix(fn.Name, prefixes.Test) {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
 				}
 				g.testFuncs = append(g.testFuncs, fn.Name)
-			} else if strings.HasPrefix(fn.Name, "catwalk_") {
+			} else if strings.HasPrefix(fn.Name, prefixes.Output) {
+				kind := strings.TrimSuffix(prefixes.Output, "_")
 				if len(fn.Params) != 0 {
-					return "", fmt.Errorf("catwalk function %s must not take parameters", fn.Name)
+					return "", fmt.Errorf("%s function %s must not take parameters", kind, fn.Name)
 				}
 				if g.catwalkOutput != nil {
 					if _, ok := g.catwalkOutput[fn.Name]; !ok {
-						return "", fmt.Errorf("catwalk function %s has no # Output: block", fn.Name)
+						return "", fmt.Errorf("%s function %s has no %s Output: block", kind, fn.Name, g.lineComment())
 					}
 				}
 				g.catwalkFuncs = append(g.catwalkFuncs, fn.Name)
@@ -432,6 +471,20 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	}
 	g.ensureImport("testing")
 	return g.emitTest(), nil
+}
+
+// refuseRetiredPrefix stops a test function written with a prefix its dialect
+// retired. There is no migration period, and the function would otherwise be
+// an ordinary one that no test run ever calls, so it is an error that says
+// what to rename it to.
+func (g *Generator) refuseRetiredPrefix(name string) error {
+	if g.dialect == nil {
+		return nil
+	}
+	if renamed, ok := g.dialect.RenamedPrefix(name); ok {
+		return fmt.Errorf("Hiss! %s is not run as a test: rename it to %s, nya~", name, renamed)
+	}
+	return nil
 }
 
 func (g *Generator) emitTest() string {
@@ -491,7 +544,7 @@ func (g *Generator) emitTest() string {
 	}
 
 	// Test-mode main wraps top-level work and emits Furball errors before
-	// running test_/catwalk_ functions. RunMain handles both Furball returns
+	// running the test functions. RunMain handles both Furball returns
 	// and internal panics so failures land as clean stderr messages.
 	b.WriteString("func main() {\n")
 	if len(g.topLevel) > 0 {
@@ -821,6 +874,13 @@ func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	return b.String()
 }
 
+// failsOnReturn reports whether a return statement is in a function that may
+// fail and returns something that may be an error, which then fails the
+// function.
+func (g *Generator) failsOnReturn(s *ast.ReturnStmt) bool {
+	return g.typeInfo != nil && g.typeInfo.FailReturns[s]
+}
+
 // isTailCall reports whether a return statement is a tail call of the function
 // being generated as a loop.
 func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
@@ -954,11 +1014,20 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
-		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), g.genTypedExpr(s.Value))
+		value := g.genTypedExpr(s.Value)
+		if goTypeString(t) == "meow.Value" {
+			// Boxed, so it may be a Furball: see below.
+			value = fmt.Sprintf("meow.Propagate(%s)", value)
+		}
+		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), value)
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
-	code := fmt.Sprintf("var %s meow.Value = %s", goIdent(s.Name), g.genExpr(s.Value))
+	// A boxed value may be a Furball. The untyped path returns it right after
+	// binding; this function returns a native type and cannot, so it is raised
+	// here, as a statement's value is. A handled one (what try or a handler
+	// gave) passes through as a value.
+	code := fmt.Sprintf("var %s meow.Value = meow.Propagate(%s)", goIdent(s.Name), g.genExpr(s.Value))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }
@@ -969,6 +1038,16 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
+	}
+	if g.failsOnReturn(s) {
+		// The value may be an error, and returning an error fails with it. The
+		// function returns a native type and has no way to hand an error back,
+		// so it is raised, as a failure in a typed body always is.
+		boxed := fmt.Sprintf("meow.Propagate(meow.Reraise(%s))", g.genTypedExpr(s.Value))
+		if g.currentReturnType != nil && !types.IsAny(g.currentReturnType) {
+			boxed = unboxToNative(boxed, g.currentReturnType)
+		}
+		return fmt.Sprintf("return meow.Returning(__caller, %s)", boxed)
 	}
 	t := g.getExprType(s.Value)
 	if t != nil && !types.IsAny(t) {
@@ -1423,7 +1502,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("panic(meow.Raise(%s))", strings.Join(args, ", "))
-	case "judge", "expect", "refuse":
+	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)
 		args := make([]string, len(e.Args))
@@ -1494,7 +1573,11 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			for i, a := range e.Args {
 				args[i] = g.genTypedExpr(a)
 			}
-			return fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(args, ", "))
+			goType := ""
+			if n := len(args); n > 0 && n <= len(ft.Params) {
+				goType = goTypeString(ft.Params[n-1])
+			}
+			return g.siteCall(ident, args, goType)
 		}
 	}
 
@@ -1676,6 +1759,9 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 			return g.genTailCall(s, g.genExpr)
 		}
 		if s.Value != nil {
+			if g.failsOnReturn(s) {
+				return fmt.Sprintf("return meow.Returning(__caller, meow.Reraise(%s))", g.genExpr(s.Value))
+			}
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
 		return "return meow.Returning(__caller, meow.NewNil())"
@@ -2217,8 +2303,11 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 						nativeArgs[i] = unboxToNative(args[i], ft.Params[i])
 					}
 				}
-				call := fmt.Sprintf("%s(%s)", goIdent(ident.Name), strings.Join(nativeArgs, ", "))
-				return boxNativeCall(call, ft.Return)
+				goType := ""
+				if n := len(nativeArgs); n > 0 {
+					goType = goTypeString(ft.Params[n-1])
+				}
+				return boxNativeCall(g.siteCall(ident, nativeArgs, goType), ft.Return)
 			}
 		} else {
 			// Not in FuncTypes → must be a variable holding a function value
@@ -2230,6 +2319,11 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 				return fmt.Sprintf("meow.Call(%s, %s)", goIdent(ident.Name), argStr)
 			}
 			return fmt.Sprintf("meow.Call(%s)", goIdent(ident.Name))
+		}
+	}
+	if g.typeInfo != nil {
+		if _, ok := g.namedFunc(ident); ok {
+			return g.siteCall(ident, args, "meow.Value")
 		}
 	}
 	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)
@@ -2506,16 +2600,21 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 }
 
 func (g *Generator) genCatch(e *ast.CatchExpr) string {
-	// Left side is wrapped in a thunk so GagOr can both (a) propagate Furball
-	// values from the untyped path, and (b) recover from panics raised by
-	// typed function bodies — without this, evaluating a typed expression
+	// Left side is wrapped in a thunk so GagOr/GagWith can both (a) propagate
+	// Furball values from the untyped path, and (b) recover from panics raised
+	// by typed function bodies — without this, evaluating a typed expression
 	// inline would bypass ~>'s recovery.
 	left := g.genExpr(e.Left)
-	right := g.genExpr(e.Right)
-	return fmt.Sprintf(
-		"meow.GagOr(meow.NewFunc(\"~>\", func(args ...meow.Value) meow.Value {\n"+
+	thunk := fmt.Sprintf(
+		"meow.NewFunc(\"~>\", func(args ...meow.Value) meow.Value {\n"+
 			"\treturn %s\n"+
-			"}), %s)", left, right)
+			"})", left)
+	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
+	// the value as it stands: a function there is not called.
+	if e.Handler != nil {
+		return fmt.Sprintf("meow.GagWith(%s, %s)", thunk, g.genExpr(e.Handler))
+	}
+	return fmt.Sprintf("meow.GagOr(%s, %s)", thunk, g.genExpr(e.Right))
 }
 
 func (g *Generator) genMatch(e *ast.MatchExpr) string {

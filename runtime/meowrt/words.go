@@ -56,20 +56,37 @@ func sayRaised(msg string) string {
 // (fail). Its Error is the message exactly as it was raised, so whatever reads
 // a panic as text reads the same as before; SayPanic tells it apart, so that
 // only the runtime's "Hiss!" in front of it is voiced.
-type Raised struct{ Message string }
+type Raised struct {
+	Message string
+	// Payload is the value a structured error carries; see Furball.Payload.
+	Payload Value
+}
 
-func (r Raised) Error() string { return r.Message }
+func (r Raised) Error() string { return r.Msg() }
+
+// Msg is the message, written from the carried value when there is no text yet;
+// see Furball.Msg.
+func (r Raised) Msg() string {
+	if r.Message == "" && r.Payload != nil {
+		return structuredMessage(r.Payload)
+	}
+	return r.Message
+}
 
 // Raise is what a typed function panics with for fail(args...): the message
 // hiss gives, marked as the program's own.
 func Raise(args ...Value) Raised {
-	return Raised{Hiss(args...).(*Furball).Message}
+	f := Hiss(args...).(*Furball)
+	return f.AsRaised()
 }
 
 // SayPanic is a recovered panic, r, as a message in the program's voice.
 func SayPanic(r any) string {
+	if v, ok := r.(*Violation); ok {
+		return v.Report()
+	}
 	if raised, ok := r.(Raised); ok {
-		return sayRaised(raised.Message)
+		return sayRaised(raised.Msg())
 	}
 	return Say(fmt.Sprint(r))
 }

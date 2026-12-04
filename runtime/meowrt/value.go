@@ -182,10 +182,36 @@ type Furball struct {
 	// the program's own words after the runtime's "Hiss!", so only that
 	// "Hiss!" is put in the dialect's voice when it prints.
 	Raised bool
+	// Payload is the user-defined value (a variant, a struct or a collar) the
+	// program failed with: fail(BadDigit("x")). A constructor pattern in match
+	// is tried against it, so a handler can tell one kind of error from
+	// another. It is nil for an error that carries only a message, which is
+	// every error the runtime raises itself. Message is empty for such an
+	// error until Msg writes it.
+	Payload Value
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
-func (e *Furball) String() string { return e.said(e.Message) }
+func (e *Furball) String() string { return e.said(e.Msg()) }
+
+// Msg is the message of e, which is what it prints and what an unhandled one
+// reports.
+//
+// A structured error has no message until one is asked for: its Message is
+// empty and the message is written from the value it carries, so an error that
+// is caught and never printed costs no formatting of a value that may be large.
+// Read Msg, not Message, wherever a message is needed.
+func (e *Furball) Msg() string {
+	if e.Message == "" && e.Payload != nil {
+		return structuredMessage(e.Payload)
+	}
+	return e.Message
+}
+
+// AsRaised is e as the panic a typed function raises it with.
+func (e *Furball) AsRaised() Raised {
+	return Raised{Message: e.Message, Payload: e.Payload}
+}
 
 // said is text, a message of e's, in the program's dialect's voice.
 func (e *Furball) said(text string) string {
@@ -400,7 +426,7 @@ func ToJSON(v Value) string {
 		}
 		return "{" + strings.Join(parts, ",") + "}"
 	case *Furball:
-		b, _ := json.Marshal(val.Message)
+		b, _ := json.Marshal(val.Msg())
 		return string(b)
 	default:
 		b, _ := json.Marshal(fmt.Sprintf("Hiss! cannot serialize %s to JSON, nya~", v.Type()))
@@ -500,7 +526,7 @@ func TryAsBool(v Value) (bool, *Furball) {
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -510,7 +536,7 @@ func AsInt(v Value) int64 {
 func AsByte(v Value) byte {
 	n, f := TryAsByte(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -520,7 +546,7 @@ func AsByte(v Value) byte {
 func AsFloat(v Value) float64 {
 	n, f := TryAsFloat(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return n
 }
@@ -530,7 +556,7 @@ func AsFloat(v Value) float64 {
 func AsString(v Value) string {
 	s, f := TryAsString(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return s
 }
@@ -540,7 +566,7 @@ func AsString(v Value) string {
 func AsBool(v Value) bool {
 	b, f := TryAsBool(v)
 	if f != nil {
-		panic(f.Message)
+		panicWith(f)
 	}
 	return b
 }
@@ -561,4 +587,14 @@ func BuiltinFunc(name string, arity int, fn func(args ...Value) Value) *Func {
 		}
 		return fn(args...)
 	})
+}
+
+// panicWith raises f out of a typed function as a Go panic, the bridge back to
+// an error the boundary's recover makes. An error that carries a value panics
+// with it, so the value survives the trip.
+func panicWith(f *Furball) {
+	if f.Payload != nil {
+		panic(f.AsRaised())
+	}
+	panic(f.Message)
 }

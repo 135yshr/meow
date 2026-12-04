@@ -60,7 +60,10 @@ keyword = "let" | "fn"    | "return"   | "if"    | "else"   | "for"
         | "break" | "continue" | "match" | "type" | "import" .
 ```
 
-`let x = 1` binds `x`; `let for = 1` is a syntax error.
+`x := 1` binds `x`; `for := 1` is a syntax error. `let` is reserved but begins
+nothing: it was once how a binding was written, and it is kept only so that
+`let x = 1` can be refused with a pointer to `x := 1`. It cannot be a name
+either, so `let := 1` and `fn let()` are errors too.
 
 ### Contextual Keywords
 
@@ -72,12 +75,13 @@ everywhere else:
 | `struct` | after `type Name` | a struct (or sum) type |
 | `interface` | after `type Name` | an interface type |
 | `pure` | before `fn` at the start of a declaration | a pure function |
+| `catch` | after an operand | catches a failure of what is before it, see [Catch](#catch) |
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `in` | after the loop variables of `for` | the subject of a loop |
 | `go` | directly after `import` | the path names a Go package |
 
-`let in = 1`, `let struct = 2`, `let pure = 3` and `let requires = 4` are valid bindings.
+`in := 1`, `struct := 2`, `pure := 3`, `requires := 4` and `catch := 5` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -92,8 +96,8 @@ one for the rest of its scope.
 | Types | `int` `int8` `int16` `int32` `int64` `uint` `uint8` `uint16` `uint32` `uint64` `float` `float32` `float64` `byte` `rune` `bool` `string` `error` `list` `dict` |
 
 ```whisker
-let print = 1      // valid: print is now an int in this scope
-let true = 0       // valid, though unwise
+print := 1      // valid: print is now an int in this scope
+true := 0       // valid, though unwise
 ```
 
 ### Identifiers
@@ -138,27 +142,35 @@ escape     = "\" ( '"' | "\" | "n" | "t" | "r" ) .
 ```text
 Operators:
   +    -    *    /    %
-  =    ==   !=   <    >    <=   >=
+  :=   =    ==   !=   <    >    <=   >=
   &&   ||   !
   |>   .    ..   =>
 
 Delimiters:
-  (    )    {    }    [    ]    ,    :
+  (    )    {    }    [    ]    ,    :    |
 ```
+
+`|` is written in one place: between a function's result type and the error
+type it may fail with (see [Result Types](#result-types)).
+
+`:=` binds a name (see [Binding](#binding)). `=` is written in a type
+declaration (`type Pred = fn(int) bool`) and nowhere else; it is kept free for
+a future assignment.
 
 Operator precedence, from loosest to tightest:
 
 | Precedence | Operators |
 |------------|-----------|
-| 1 | `\|\|` |
-| 2 | `&&` |
-| 3 | `==` `!=` |
-| 4 | `<` `>` `<=` `>=` |
-| 5 | `\|>` |
-| 6 | `+` `-` |
-| 7 | `*` `/` `%` |
-| 8 | unary `!` `-` |
-| 9 | call `()`, index `[]`, member `.` |
+| 1 | `catch` |
+| 2 | `\|\|` |
+| 3 | `&&` |
+| 4 | `==` `!=` |
+| 5 | `<` `>` `<=` `>=` |
+| 6 | `\|>` |
+| 7 | `+` `-` |
+| 8 | `*` `/` `%` |
+| 9 | unary `!` `-` |
+| 10 | call `()`, index `[]`, member `.` |
 
 ## Types
 
@@ -212,7 +224,9 @@ sum types and interfaces (see [Type Declarations](#type-declarations)).
 
 ```ebnf
 TypeExpr     = identifier | FuncTypeExpr .
-FuncTypeExpr = "fn" "(" [ TypeExpr { "," TypeExpr } ] ")" [ TypeExpr ] .
+FuncTypeExpr = "fn" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
+ResultType   = TypeExpr [ "|" ErrorType ] .
+ErrorType    = "error" | identifier .
 ```
 
 A type name is an identifier: a predeclared type, or one the program declared
@@ -237,6 +251,99 @@ parameters whose known types agree with it; a type left unknown on either side
 agrees with anything, so `fn(x) { x + 1 }` is a fine `fn(int) int`. A value
 whose type is known and is not a function cannot be called.
 
+### Result Types
+
+A function that can fail says so in its result type. `int | error` is an `int`
+when the function succeeds and an error when it fails:
+
+```whisker
+fn divide(a int, b int) int | error {
+  if b == 0 { fail("division by zero") }
+  return a / b
+}
+
+fn parse(s string) int | ParseError { ... }
+```
+
+The right of `|` holds exactly one error type, and only an error type: `error`,
+which accepts a failure of any kind, or a type the program defined for
+failures, such as a sum type (`int | ParseError`), a struct or a new type.
+`int | string` is a compile error, as is a second `|`: `int | ParseError |
+IOError`. To fail with more than one kind, define a sum type with a variant for
+each and write that on the right.
+
+`error` written alone as the result, `fn validate(x int) error`, is a function
+that returns no value when it succeeds and may fail: the `int | error` with the
+left side left out. It can call `fail`, and it returns `nil`, or nothing, on
+success.
+
+Only `error` is special. `fn make() ParseError { return Empty }` returns a
+`ParseError` as an ordinary value, and a caller need not handle anything.
+
+A result type can be written in a function type too, where it says the same of
+the functions that satisfy it:
+
+```whisker
+f fn(string) int | error := parse
+```
+
+Whether a function may stand where a function type is expected depends on what
+each says about failing. A function that can fail is accepted only where the
+type says it may, whether it is an argument, a binding, a returned value, a
+struct field or the method of an interface. A parameter written `fn(string)
+int` does not take `parse`, because its caller would not know to handle a
+failure; declare it `fn(string) int | error`. A function that cannot fail is
+accepted anywhere, including where `| error` is written. Between kinds,
+`| ParseError` is accepted where `| error` or `| ParseError` is written, not
+where `| IOError` is, and `| error` is not accepted where `| ParseError` is
+written. A function type written with no result at all, `fn(string)`, says the
+function cannot fail, so it does not take `parse` either; write `fn(string)
+error` for a function that may fail and returns no value. A function with no
+declared result type, and a lambda that declares none, say nothing about
+failing and are accepted anywhere a function type is, as the gradual typing of
+the rest of the language has it; a failure from one flows at run time as it
+always did.
+
+A function that may fail and is handed to a builtin, as in `map(xs, parse)`,
+is called there, so the call counts as a failing one at that point: the
+enclosing function that declares a result type has to declare the failure, or
+handle it with `catch` or `try`. A lambda written directly as an argument to a
+builtin is checked as part of the enclosing function, so a failing call it
+makes without handling it counts against that function. A lambda anywhere else
+is not checked. What is not tracked is
+a function inside a list or a dict: `[parse]` given to a `list` parameter is
+accepted, and a call of a function taken back out of it is not known to fail.
+
+The `| error` at the end of a function type binds to that type's own result.
+`fn mk() fn(string) int | error` is a function `mk` that returns a function of
+type `fn(string) int | error`, one that may fail; `mk` itself cannot. There are
+no parentheses in a type, so a function that may fail and returns a function is
+written with a name for the function type, made with a `type` alias:
+
+```whisker
+type Parser = fn(string) int
+
+fn mk(ok bool) Parser | error {
+  if !ok { fail("no parser") }
+  return fn(s) { 2 }
+}
+```
+
+The strictness of `| ParseError` is checked on the values the checker knows the
+type of. A value of unknown type, such as what `try` returned, passed to `fail`
+or returned from such a function is not checked, at compile time or at run
+time: the function fails with whatever error the value holds, so a receiver's
+`match` on it needs a `_` arm.
+
+A function declared with `error` alone returns no value on success, so a call
+of it is a statement, or something to handle with `catch`; it is a compile error
+to bind it, pass it, compute with it, put it in a list or dict literal, use it
+as a condition, or `return` it from a function that returns a value (`validate
+returns no value on success`).
+
+What a declaration obliges the checker to enforce is described under [Error
+Model](#error-model).
+
 ## Integers
 
 ### Default type
@@ -244,16 +351,16 @@ whose type is known and is not a function cannot be called.
 An integer literal whose type nothing decides is an `int`:
 
 ```whisker
-let n = 42          // int
-let b uint8 = 42    // uint8: the annotation decides
+n := 42          // int
+b uint8 := 42    // uint8: the annotation decides
 ```
 
 A literal used with a value of a known integer type takes that type, as an
 untyped constant does in Go:
 
 ```whisker
-let x uint8 = 200
-let y = x + 1       // the 1 is a uint8; y is a uint8
+x uint8 := 200
+y := x + 1       // the 1 is a uint8; y is a uint8
 ```
 
 ### Mixing types is an error
@@ -263,8 +370,8 @@ Mixing two different integer types — signed with unsigned, or two sizes — is
 compile error. Convert one of them explicitly.
 
 ```whisker
-let a int = 1
-let b uint = 2
+a int := 1
+b uint := 2
 a + b               // error: mismatched types int and uint
 a + int(b)          // 3
 ```
@@ -280,8 +387,8 @@ is an error then (`Cannot add Int and Float`). The sized types (`int8` ...
 A literal that does not fit the type it takes is a compile error:
 
 ```whisker
-let b uint8 = 300   // error: 300 overflows uint8
-let u uint = -1     // error: -1 overflows uint
+b uint8 := 300   // error: 300 overflows uint8
+u uint := -1     // error: -1 overflows uint
 ```
 
 ### Overflow wraps around
@@ -290,10 +397,10 @@ Arithmetic that leaves the range of its type at run time wraps around, as it
 does in Go:
 
 ```whisker
-let x uint8 = 255
+x uint8 := 255
 print(x + 1)        // 0
 
-let y int8 = 127
+y int8 := 127
 print(y + 1)        // -128
 ```
 
@@ -314,7 +421,7 @@ outside the type's range, is an error:
 print(string(42) + "!")   // 42!
 print(int("42") + 1)      // 43
 print(float(" 3.5 "))     // 3.5
-print(recover(uint8("300"), 0)) // 0
+print(uint8("300") catch 0) // 0
 ```
 
 Between numbers, converting an integer to a smaller integer type keeps the
@@ -322,9 +429,9 @@ low bits; converting between signed and unsigned of the same size reinterprets
 the bits. Converting a float to an integer truncates toward zero.
 
 ```whisker
-let big = 300
+big := 300
 print(uint8(big))   // 44
-let n = 200
+n := 200
 print(int8(n))      // -56
 print(int(3.9))     // 3
 ```
@@ -336,11 +443,11 @@ error, as it is in Go: `uint8(300)` written with the literal itself is refused;
 ### Division by zero
 
 Integer division or remainder by zero does not stop the program. It is an
-error, which `recover` catches like any other:
+error, which `catch` takes like any other:
 
 ```whisker
-let z uint = 0
-print(recover(1 / z, 0))  // 0
+z uint := 0
+print(1 / z catch 0)  // 0
 print(1 / z)              // error: Division by zero
 ```
 
@@ -351,8 +458,8 @@ parameters and lists that carry no annotation. `print` shows its value in
 full:
 
 ```whisker
-let max uint64 = 18446744073709551615
-let copy = max
+max uint64 := 18446744073709551615
+copy := max
 print(copy)         // 18446744073709551615
 ```
 
@@ -400,7 +507,7 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
   answer.
 
 ```whisker
-let m = {"a": "A"}
+m := {"a": "A"}
 print(m["missing"] == nil)                     // true
 
 type Temperature int
@@ -425,7 +532,7 @@ before the program runs, with the position of the call:
 
 ```whisker
 fn add(a int, b int) int { a + b }
-let add5 = add(5)
+add5 := add(5)
 print(add5(3))                  // 8
 
 print(lower())                  // error: lower requires 1 argument(s), got 0
@@ -442,14 +549,14 @@ wrong number answers with an error:
 
 ```whisker
 fn double(n int) int { n * 2 }
-let twice = double
+twice := double
 print(twice(21))                // 42
 print(map([1, 2, 3], double))   // [2, 4, 6]
 
-let f = upper
+f := upper
 print(f("hi"))                  // HI
-let g = lower
-print(recover(g(), "wrong count"))  // wrong count
+g := lower
+print(g() catch "wrong count")  // wrong count
 ```
 
 **Names.** Which declaration a name reaches is settled where it is written. A
@@ -457,7 +564,7 @@ binding takes the name over for as long as it is in scope, whatever it holds,
 and this covers a built-in and a type's constructor as well as a function:
 
 ```whisker
-let upper = fn(s) { "shadowed:" + s }
+upper := fn(s) { "shadowed:" + s }
 print(upper("hi"))              // shadowed:hi
 ```
 
@@ -502,10 +609,10 @@ statement, that expression's value; a body that does neither yields `nil`.
 `return` in a lambda returns from the lambda, not from the function around it.
 
 ```whisker
-let double = fn(x) { x * 2 }
-let add = fn(a int, b int) { return a + b }
-let twice = fn(x) {
-  let y = x * 2
+double := fn(x) { x * 2 }
+add := fn(a int, b int) { return a + b }
+twice := fn(x) {
+  y := x * 2
   y                  // the result
 }
 ```
@@ -532,8 +639,8 @@ bound to what it was reached through, a function like any other:
 type User struct { name string }
 fn (u User) hi() string { "hi " + u.name }
 
-let u = User("mike")
-let say = u.hi
+u := User("mike")
+say := u.hi
 print(say())                    // hi mike
 ```
 
@@ -551,8 +658,8 @@ form. They chain in any order and read left to right:
 type Point struct { x int, y int }
 fn (p Point) show() string { string(p.x) + "," + string(p.y) }
 fn adder(n int) fn(int) int { fn(x int) { x + n } }
-let points = [Point(1, 2)]
-let handlers = [fn(x) { x * 2 }]
+points := [Point(1, 2)]
+handlers := [fn(x) { x * 2 }]
 
 print(adder(1)(2))              // 3: a call of what a call returned
 print(handlers[0](3))           // 6: a call through an index
@@ -593,33 +700,82 @@ The continuation reaches exactly one token past the newline, so a blank line or
 a comment between two stages ends the statement. A `|>` that opens a statement
 is an error.
 
-### Recover
+### Catch
 
 ```ebnf
-RecoverExpr = "recover" "(" Expr "," Expr ")"
-            | Expr "|>" "recover" "(" Expr ")" .
+CatchExpr = Expr "catch" Expr
+          | Expr "catch" identifier Block .
 ```
 
-`recover(x, fallback)` is `x`, unless `x` fails; then it is `fallback`. A
-function as the fallback receives the error. `x |> recover(fallback)` is the
-same, written at the end of a pipe.
+`x catch fallback` is `x`, unless `x` fails; then it is `fallback`. The
+fallback is a value like any other: when it is a function, the function itself
+is the result and it is not called.
+
+`x catch err { ... }` runs the block when `x` fails. `err` is bound to the
+error inside it, and the value of the block (its last expression) is the value
+of the whole expression. The block does not run when `x` succeeds.
+
+`catch` has the lowest precedence of any operator, so it takes everything on
+its left: in `a() |> b() catch 0`, a failure of `a()` or of `b()` gives `0`.
 
 ```whisker
-fn risky() int {
+fn risky() int | error {
   fail("no luck")
   return 1
 }
 fn parse(n int) int { n * 2 }
+fn describe(err error) string { "described" }
 
-print(recover(risky(), 0))                          // 0
-print(recover(risky(), fn(err error) { -1 }))       // -1
-print(risky() |> parse() |> recover(0))             // 0
+print(risky() catch 0)                              // 0
+print(risky() catch err { -1 })                     // -1
+print(risky() |> parse() catch 0)                   // 0
+print(risky() catch describe)                       // <fn describe>, not called
 ```
 
-`recover` looks like a call but is not one: `x` is watched while it is worked
-out, so a failure anywhere inside it is caught, including one raised in a typed
-function. A program that declares a function or type named `recover`
-anywhere, or binds the name in scope, calls its own instead.
+`x` is watched while it is worked out, so a failure anywhere inside it is
+caught, including one raised in a typed function.
+
+`catch` is a contextual keyword: it means something only after an operand, and
+is an ordinary name everywhere else, so `catch := 1` is a valid binding.
+
+In the header of an `if`, a `for` or a `match`, the brace after `x catch name`
+opens the body: it is read as the default-value form, the way Go does not read
+a composite literal there. Put the handler form in parentheses to use it in a
+header:
+
+```whisker
+if ok() catch fallback {            // fallback is the default; { opens the body
+  print("yes")
+}
+if (ok() catch err { false }) {     // a handler
+  print("yes")
+}
+```
+
+A `requires` or `ensures` clause is a header in the same way: `requires n > 0
+catch ok {` reads `ok` as the default value and the brace opens the function's
+body. Inside parentheses, brackets or braces, and in the arms of a `match`, the
+handler form is available again.
+
+A handler block ends the expression. Only another `catch` may follow it;
+anything else after the closing brace, such as `+ 100`, a call, `.name`, an
+index or `|> g()`, is an error that asks for parentheses. In the default form
+`x catch 1 + 100` the `+` belongs to the default value, and the handler form
+keeps to the same rule that `catch` is the lowest precedence operator. Write
+`(x catch err { 1 }) + 100` to go on with the result.
+
+Inside the block of a handler, `return`, `break` and `continue` are compile
+errors for now, since the block is not the code around it; make the last
+expression the value instead.
+
+`recover(x, fallback)` and `x |> recover(fallback)`, which `catch` replaces,
+are compile errors that name `catch`; `whisker fmt` rewrites them, except a
+`recover` whose fallback is a name or member that may be a function (the old
+call invoked it, `catch` would return it), which is left as written: write
+`x catch err { handler(err) }` by hand. `~>`, the
+spelling meow uses, is refused in Whisker the same way. A function literal
+after `catch`, `x catch fn(err) { ... }`, is refused as well and points at
+`x catch err { ... }`: it would be a function value that nothing calls.
 
 ### Match Expression
 
@@ -648,7 +804,7 @@ worked out when the `match` runs, so they may be negative or names; a bound or
 subject that is not a number never matches. `_` matches anything.
 
 ```whisker
-let size = fn(n) {
+size := fn(n) {
   match n {
     0 => "zero",
     1..10 => "low",
@@ -674,7 +830,7 @@ type Option struct {
   None
 }
 
-let describe = fn(found) {
+describe := fn(found) {
   match found {
     Some(0) => "zero",
     Some(Some(x)) => "nested " + string(x),
@@ -704,7 +860,7 @@ type Option struct {
   None
 }
 
-let reading = fn(r) {
+reading := fn(r) {
   match r {
     Some(t) if t > 30 => "hot",
     Some(t) => "fine",
@@ -726,9 +882,9 @@ type Option struct {
   None
 }
 
-let a = fn(found) { match found { Some(x) => x } }
+a := fn(found) { match found { Some(x) => x } }
 // error: match does not cover None; add an arm for it or a _ arm
-let b = fn(found) { match found { Some(x) if x > 0 => x, None => 0 } }
+b := fn(found) { match found { Some(x) if x > 0 => x, None => 0 } }
 // error: match does not cover Some(_); add an arm for it or a _ arm
 ```
 
@@ -743,13 +899,39 @@ structs and new types need not cover every value.
 ### Binding
 
 ```ebnf
-LetStmt = "let" identifier [ TypeExpr ] "=" Expr newline
-        | identifier "=" Expr newline .
+BindStmt = identifier [ TypeExpr ] ":=" Expr newline .
 ```
 
-`let` binds a name to a value. `x = 1` without `let` declares `x` just as
-`let x = 1` does. A binding cannot be rebound: writing `x = ...` for a name
-already bound in the same scope is a compile error, not an assignment.
+`x := 1` binds `x` to a value, and `x int := 1` binds it with a type, in the
+order a parameter `x int` has. A bound name cannot be rebound: there is no
+assignment, and `=` after a name that is already bound is a compile error that
+says to write `:=`.
+
+```whisker
+count := 0
+size uint8 := 255
+f fn(int) int := fn(x) { x * 2 }
+
+fn shadow() int {
+  count := 5                    // a new binding; the outer count is still 0
+  return count
+}
+
+total := 0
+for i in [1, 2, 3] {
+  total = total + i             // error: total is already bound; use total := ...
+}
+```
+
+A binding in an inner scope is a new one, and hides a name from outside it
+until the scope ends. Binding the same name twice in one scope is an error
+(`x already declared in this scope`). `whisker lint` reports a `:=` that hides a
+name bound by an outer block of the same function (`shadows-outer`); a name from
+the top level is not reported.
+
+`let x = 1`, `let x int = 1`, and a bare `x = 1` for a name that is not bound
+anywhere are not bindings: each is a compile error that says to write `:=`.
+`whisker fmt` rewrites them.
 
 A binding at the top level of the program belongs to the whole program, so a
 function can read it even when the function is written above it. Its value
@@ -758,21 +940,21 @@ fails:
 
 ```whisker
 fn greet() string { return label }
-let label = "tama"
+label := "tama"
 print(greet())                  // tama
 
 fn early() string { return later }
 print(early())                  // error: later is used before it is bound
-let later = "too late"
+later := "too late"
 ```
 
-That failure is an error like any other, which `recover` catches. A name bound
+That failure is an error like any other, which `catch` takes. A name bound
 nowhere at all is refused before the program runs.
 
 ### Function Declaration
 
 ```ebnf
-FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ ResultType ]
             { Contract } Block .
 Contract  = ( "requires" | "ensures" ) Expr .
 ParamList = Param { "," Param } .
@@ -781,7 +963,8 @@ Block     = "{" { Stmt } "}" .
 ```
 
 Every parameter of a named function needs a type, and a function that returns
-a value needs a result type. Grouped parameters share the type that follows
+a value needs a result type. A function that can fail writes `| error` after
+the result type (see [Result Types](#result-types)). Grouped parameters share the type that follows
 them: in `fn add(a, b int)`, both are `int`. A function without a result type
 returns `nil`.
 
@@ -835,6 +1018,10 @@ value — binding it, passing it, or returning it.
 The rule is about the declaration a name reaches, not the name: a pure body may
 bind a name of its own that happens to be the name of an impure function.
 
+A pure function cannot fail, so `pure fn f() int | error` is a compile error,
+as is `pure fn f() error`. State what the function needs with `requires`, or
+return a sum type that says what went wrong.
+
 #### Contracts
 
 Between the signature and the body, any number of contract clauses may be
@@ -858,10 +1045,194 @@ pure fn abs(x int) int
 Every clause is checked each time the function runs, under `whisker run`,
 `whisker build` and `whisker test` alike: the `requires` clauses on the way in,
 in order, and the `ensures` clauses on the value about to be returned,
-whichever `return` it comes from. A violation is an error carrying
-`error: abs: requires x > 0 was violated` or `error: abs: ensures result >= 0
-was violated (result = -3)`, which `recover` catches. Only the clause that
-failed is named.
+whichever `return` it comes from.
+
+A clause that does not hold is a *defect*, not an error. A contract is the
+program's own promise about itself: a `requires` that does not hold means a
+function was called wrongly, an `ensures` that does not hold means it answered
+wrongly, and a correct program never meets either. So nothing in the language
+handles one. `catch` and `try` do not catch it, `is_error` never sees it, and
+there is no form that turns it into a value. The program stops, writes a report
+to standard error and ends with exit status 3. (1 stays the status of an error
+nothing handled. 2 is never used: the Go runtime ends a program with 2 for a
+panic of its own, which a report could not be told from.) There is no
+transition period; a program that used to catch a violation now ends at it, and
+the report says where.
+
+`whisker lint` flags a `catch` or a `try` around a call to a function that has
+a contract, since its handler can never see a violation. It leaves alone a
+handler that has more to catch than the contract: one around a function that is
+also declared to fail (`| error`), or around an expression that holds another
+call that may fail. The linter has no types, so a failure it cannot see by name,
+a division by zero or an index out of range, does not count.
+
+The report has five fields:
+
+| Field | Type | Meaning | Example |
+|-------|------|---------|---------|
+| `kind` | string | `"requires"` or `"ensures"` | `requires` |
+| `function` | string | the function whose contract it is | `clamp` |
+| `clause` | string | the clause that did not hold, written back in one fixed spelling | `lo <= hi` |
+| `values` | dict | each name the clause mentions that has a value to show, and that value: the parameters, and for an `ensures` also `result` | `lo = 5`, `hi = 2` |
+| `position` | string | who is answerable, as `file:line:column` | `main.wsk:20:7` |
+
+The `values` are the names the clause mentions, not every argument the function
+was called with: the parameters it names, `result` for an `ensures` when it
+names that, and `self` in a method. A `requires` that mentions only `lo` and
+`hi` reports those two and not `x`. A global the clause reads is not listed,
+since the function has no value of its own to show for it, and neither is a name
+that is no parameter. An `ensures` that names `result` and a global reports only
+`result`:
+
+```whisker
+limit := 10
+fn below(x int, y int) int
+  ensures result < limit
+{
+  return x
+}
+print(assert_violates(fn() { below(50, 7) }).values)   // {result: 50}
+```
+
+The position says whose mistake it is. A `requires` is the caller's to keep, so
+its position is the call that broke it, where the called function's name is
+written. An `ensures` is the function's own promise, so its position is the
+function, where its `fn` begins. A `requires` is reported at the call for a call of
+a named function written with any number of arguments, none included, and for a
+call written as a pipe, `x |> f(y)` or `x |> f`, where the call is the name after
+the pipe. The calls that are not of that kind have no call to point at, and
+report the statement they were made from: a call through a function value (a
+function held in a variable, or passed to `map`), a method call, and a partially
+applied function, which is completed by a call through a function value.
+`whisker run`, `whisker build` and the playground report the same position for
+each.
+
+```text
+main.wsk:20:7: contract violated: clamp requires lo <= hi
+  lo = 5
+  hi = 2
+```
+
+A value is shown on one line. A string is quoted wherever it is, inside a list,
+a dict or a struct as well, and a newline, an escape or any other character that
+cannot be seen is written out (`\n`, `\x1b`), so nothing a value holds can break
+the report into lines of its own:
+
+```text
+main.wsk:8:7: contract violated: first_note requires len(tags) == 0
+  tags = ["line one\nline two", "plain"]
+```
+
+A value longer than 80 characters is cut there, a string that was cut is closed
+with its quote, and `…` ends it. Only as much of a long value is written out as
+the line needs. The `values` field holds the whole value, as it is.
+
+A clause that is itself an error (a function it called failed) is an ordinary
+error, passed on as it is.
+
+##### Contracts or errors
+
+A contract states what is true of a correct program. What depends on the world
+outside it is not that, so it is not a contract: a number a user typed, the
+contents of a file, the answer of a server. A correct program meets all of those
+going wrong, and each one has to be a value the program can handle. Check it
+where it comes in, with `fail`, and let the contract guard what lies behind that
+check:
+
+```whisker
+// The contract: a caller that gets this wrong has a bug.
+fn clamp(x int, lo int, hi int) int
+  requires lo <= hi
+{
+  if x < lo { return lo }
+  if x > hi { return hi }
+  return x
+}
+
+// The door: the range comes from outside, so it is checked as an error.
+fn clamp_input(x int, lo int, hi int) int | error {
+  if lo > hi { fail("lo is above hi") }
+  return clamp(x, lo, hi)
+}
+
+print(clamp_input(15, 0, 10))                       // 10
+print(clamp_input(1, 5, 2) catch "the range is wrong")  // the range is wrong
+```
+
+The rule of thumb is to ask where the value came from. A value the program
+computed itself, from values it has already checked, is the program's to get
+right: write a contract. A value that came in from a user, a file or the
+network is not the program's to get right: write a `fail`. A program is
+usually both, with the entrance doing the checking and the functions behind it
+keeping their promises:
+
+```whisker
+// Inside: the program's own promises. A caller that breaks one has a bug.
+fn percent(part int, whole int) int
+  requires whole > 0
+  requires part >= 0
+  ensures result >= 0
+{
+  return part * 100 / whole
+}
+
+// The entrance: both numbers arrive as text from outside, so every way they
+// can be wrong is an error the caller can handle.
+fn percent_of_text(part string, whole string) int | error {
+  p := int(part)
+  w := int(whole)
+  if w <= 0 { fail("whole must be above zero") }
+  if p < 0 { fail("part must not be negative") }
+  return percent(p, w)
+}
+
+print(percent_of_text("3", "4"))                  // 75
+print(percent_of_text("three", "4") catch -1)     // -1
+print(percent_of_text("3", "0") catch err { err })  // error: whole must be above zero
+print(percent(3, 0))                              // a bug in the caller: ends the program
+```
+
+The last line is not an error to handle. It calls `percent` the way its
+`requires` says no caller will, so it ends the program with status 3:
+
+```text
+main.wsk:23:7: contract violated: percent requires whole > 0
+  whole = 0
+```
+
+##### Looking at a violation
+
+A test of a contract has to see the violation happen, and this is the one place
+a defect is looked at. `assert_violates(fn)` calls `fn()` and passes when the
+call breaks a contract, answering with the report as a value whose five fields
+can be read. It fails when `fn` runs to the end, and when it fails with an
+ordinary error, since an error is not what was asked for.
+
+```whisker
+fn test_clamp_rejects_inverted_range() {
+  v := assert_violates(fn() { clamp(1, 5, 2) })
+  assert_eq(v.kind, "requires")
+  assert_eq(v.clause, "lo <= hi")
+}
+```
+
+An `assert_violates` that fails is an ordinary assertion failure, like a failed
+`assert` or `assert_eq`: it is an error, not a defect, so a `catch` or a `try`
+around it takes it and the test passes without having seen anything. Leave it
+unwrapped. Its message says the error it met once: `error: assert_violates
+expected the function to break a contract, but it failed with an error: Division
+by zero`.
+
+`assert_violates` is a built-in like `assert` and works wherever a program is
+written, not only in a test file, but a program that wants to carry on after a
+broken contract has no other way to say so: a test is where it belongs.
+
+Under `whisker test`, a test that ends at a broken contract fails, and is
+reported with the report of the violation, and the tests after it run. The run
+ends with status 1 as it does for any failed test; 3 is the status of a program
+that stopped at a defect. `-fuzz` fails a case that breaks a contract with the
+same report and the input that did it, and `-mutate` kills a mutant that makes
+a test fail in this way.
 
 A clause must be a `bool`, may call only pure functions and side-effect-free
 builtins (a function need not be pure to carry a contract, but its clauses
@@ -877,7 +1248,8 @@ Three tools use contracts:
   (`foo.wsk` for `foo_test.wsk`) that has an `ensures` and whose parameters are
   all annotated with a type that can be generated (`int`, `float`, `bool`,
   `string`, `list`). It runs the function on 100 generated inputs (`-prop-count`,
-  `-seed`), throwing away those that do not satisfy a `requires`, and reports
+  `-seed`), throwing away those that break the function's own `requires` (an
+  input it refuses is no counter-example), and reports
   `PASS: contract of abs (100 cases)` or `FAIL: contract of abs` with the
   smallest input found and the seed. When 90% or more of the inputs fail a
   `requires`, the function is reported as `SKIP`.
@@ -926,6 +1298,10 @@ ReturnStmt = "return" [ Expr ] newline .
 
 Returns from the innermost function or lambda, with the value if one is given.
 
+In a function declared `| error` or `error`, returning an error value (the `err`
+a `catch` handed over, or what `try` answered with) fails the function with that
+error, as in Go. Such a function cannot return an error as an ordinary value.
+
 ### If Statement
 
 ```ebnf
@@ -937,7 +1313,7 @@ is refused with `Condition must be bool, got int`. A condition whose type is
 known only at run time is tested by its [truthiness](#truthiness).
 
 ```whisker
-let n = 9
+n := 9
 if n % 15 == 0 {
   print("FizzBuzz")
 } else if n % 3 == 0 {
@@ -1022,7 +1398,7 @@ import go u "net/url"
 
 print(strings.to_upper("whisker"))       // WHISKER
 
-let parsed = u.parse("https://example.com/a/b")
+parsed := u.parse("https://example.com/a/b")
 print(parsed.host)                       // example.com
 ```
 
@@ -1044,13 +1420,13 @@ same, and so is Go's own spelling, `resp.StatusCode` for `resp.status_code`.
 Only a Go struct has fields read this way, and a method the name spells exactly
 is the method even when a field has the same name in lower case; that field is
 then read by key. A `time.Time` becomes its text; a trailing `error` becomes a
-Whisker error, which `recover` catches. A client, a connection, a handle — anything with methods and
+Whisker error, which `catch` takes. A client, a connection, a handle — anything with methods and
 nothing to read — is held whole, and the next call is made on it:
 
 ```whisker
 import go "regexp"
 
-let re = regexp.must_compile("[0-9]+")
+re := regexp.must_compile("[0-9]+")
 print(re.find_string("abc 123 def"))     // 123
 ```
 
@@ -1061,11 +1437,11 @@ on and handed to the next call as itself:
 import go u "net/url"
 import go "time"
 
-let p = u.parse("https://example.com/a/b?x=1")
+p := u.parse("https://example.com/a/b?x=1")
 print(p.host)                            // example.com
 print(p.hostname())                      // example.com
 
-let d = time.ParseDuration("90m")
+d := time.ParseDuration("90m")
 print(d)                                 // 5400000000000
 print(d.minutes())                       // 90
 ```
@@ -1084,7 +1460,7 @@ change has somewhere to show:
 ```whisker
 import go u "net/url"
 
-let q = u.ParseQuery("x=1&y=2")
+q := u.ParseQuery("x=1&y=2")
 print(q.set("z", "9"))                   // {x: [1], y: [2], z: [9]}
 print(q)                                 // {x: [1], y: [2]}
 ```
@@ -1152,7 +1528,7 @@ and leaves no trace in the generated code:
 
 ```whisker
 type Nickname = string
-let name Nickname = "Tama"
+name Nickname := "Tama"
 print(name + " chan")           // Tama chan
 ```
 
@@ -1163,7 +1539,7 @@ still different types (see [equality](#unary-and-binary-expressions)).
 
 ```whisker
 type UserId int
-let id = UserId(42)
+id := UserId(42)
 print(id.value)                 // 42
 print(id)                       // UserId{value: 42}
 ```
@@ -1176,7 +1552,7 @@ type Point struct {
   y int
 }
 
-let p = Point(3, 7)
+p := Point(3, 7)
 print(p.x)          // 3
 ```
 
@@ -1278,7 +1654,7 @@ fn at_nine(xs list) int {
   return 0
 }
 
-print(recover(string(at_nine([1, 2])), "caught"))   // caught
+print(string(at_nine([1, 2])) catch "caught")   // caught
 ```
 
 ## Built-in Functions
@@ -1327,7 +1703,7 @@ runs it on generated inputs and reports the first that makes it fail.
   types that can be generated are `int`, `float`, `bool`, `string` and `list`
   (of ints); a sized integer type is generated over its whole range.
 - An input passes when the body returns with no unhandled error. An error that
-  `recover` catches is not a failure; a panic is.
+  `catch` takes is not a failure; a panic is.
 - It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
   first. A generated string or list has 0 to 20 elements.
 - `-seed <n>` fixes the inputs; a failure always prints the seed.
@@ -1340,44 +1716,107 @@ runs it on generated inputs and reports the first that makes it fail.
 
 ## Error Model
 
-1. **Raising.** `fail(args...)` raises an error whose message is its arguments
-   joined with spaces. Built-ins and the runtime raise errors of their own, such
-   as `Division by zero` or `Index 5 out of range`.
-2. **Error values.** An error is a value of type `error` carrying its message.
-   It passes through the program: an operation, a call of a function value, or
-   a member reached through an error answers with that error, and an expression
-   statement holding one fails the enclosing function.
-3. **Catching.** `recover(x, fallback)` (or `x |> recover(fallback)`) is
-   `fallback` when `x` fails; a function as the fallback receives the error.
-   `try(fn)` calls `fn` and answers with the error instead of failing. An error
-   caught this way is *handled*: an ordinary value, which can be printed,
-   passed and stored.
-4. **Checking.** `is_error(v)` is `true` when `v` is an error.
-5. **Reporting.** An error nothing catches ends the program with exit status 1,
-   and is written to standard error after the position of the statement that
-   was running, in the same `file:line:column` form the compiler's own errors
-   use:
+A program meets two kinds of failure, and the language treats them differently.
 
-   ```text
-   probe.wsk:12:3: error: Cannot read "x" as an Int
-   ```
+An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle, and a function that can fail says so in its signature. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. An error is reported as `error: ...`; a defect as `contract violated: ...`.
 
-   The position is on the report only. An error caught with `recover` or `try`
-   carries its message alone, and prints as `error: ` followed by it.
+The rest of this section follows an error from where it is raised to where it is handled, and ends with the defects, which are not errors.
+
+### Raising errors
+
+`fail(args...)` raises an error whose message is its arguments joined with spaces. Built-ins and the runtime raise errors of their own, such as `Division by zero` or `Index 5 out of range`.
+
+`fail(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum type, a struct, or a new type) raises a *structured error*: an error that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type. (`print` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
+
+### Declaring errors
+
+A function that can fail says so with `| error` (see [Result Types](#result-types)). The checker holds a function that declares a result type to it: if its body calls `fail`, or calls a function that can fail without handling the call with `catch` or `try`, the function must itself be declared `| error` (or `error` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| error` calls another without a `catch`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no result type, a lambda (other than one written directly as an argument to a builtin) and the top level are not checked.
+
+`int | ParseError` is stricter: only a `ParseError` value may be passed to `fail` there, and a call to a function that can fail with another kind (or with `error`) has to be handled, converting it with a handler:
 
 ```whisker
-fn divide(a int, b int) int {
+fn load(s string) int | ParseError {
+  return lookup(s) catch err { fail(Empty) }
+}
+```
+
+In the handler of a call to a function declared `| ParseError`, `err` is known to carry a `ParseError`, so `fail(err)` may pass it on. A `match` on it still needs a `_` arm, because an error the runtime raises can arrive there too.
+
+### Error values
+
+An error is a value of type `error` carrying its message, and, if it is a structured error, the value it was raised with. It passes through the program: an operation, a call of a function value, or a member reached through an error answers with that error, and an expression statement holding one fails the enclosing function.
+
+`is_error(v)` is `true` when `v` is an error, structured or not. A `match` on an error, in a `catch` handler or on what `try` answered with, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `fail(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `fail(ParseFailed(3, 7))` for a struct. An error with a message alone, and every error the runtime raises, matches no constructor, so a `match` that names constructors needs a `_` arm.
+
+### Handling errors
+
+There are two ways to handle an error, neither of which handles a defect (see [Defects](#defects)):
+
+- `x catch fallback` is `fallback` when `x` fails, and `x catch err { ... }` runs the block with the error, whose value is the result; a function as the fallback is returned, not called. See [Catch](#catch) for the grammar.
+- `try(fn)` calls `fn` and answers with the error instead of failing. An error caught this way is *handled*: an ordinary value, which can be printed, passed and stored.
+
+```whisker
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
   return a / b
 }
 
-print(recover(divide(10, 0), 0))     // 0
-let result = try(fn() { divide(10, 0) })
+print(divide(10, 0) catch 0)     // 0
+result := try(fn() { divide(10, 0) })
 print(is_error(result))              // true
 print(result)                        // error: division by zero
 ```
+
+An error that carries a value is taken apart by kind:
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int | error {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+print(parse("x") catch err {
+  match err {
+    BadDigit(c) => 0 - len(c),
+    Empty => 0,
+    _ => -99
+  }
+})                                   // -1
+```
+
+### Reporting errors
+
+An error nothing catches ends the program with exit status 1, and is written to standard error after the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
+
+```text
+probe.wsk:12:3: error: Cannot read "x" as an Int
+```
+
+The position is on the report only. An error caught with `catch` or `try` carries its message alone, and prints as `error: ` followed by it. A structured error prints the value it carries, so an unhandled `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
+
+### Defects
+
+A *defect* is a mistake in the program itself, which a correct program does not make. A broken `requires` or `ensures` is the one defect the language reports (see [Contracts](#contracts)). It is not an error: `catch`, `try` and `is_error` do not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report that says whose mistake it was. Division by zero, an index out of range, recursion that is too deep, and a failed `assert` stay errors. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process.
+
+What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked with `fail`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
+
+A program's exit status says how it ended:
+
+| Status | Meaning |
+|--------|---------|
+| 0 | ran to the end, or `exit(0)` |
+| 1 | an error nothing handled, a build that failed, or a test run with a failure |
+| 3 | a contract was broken (a defect) |
+| any other 0 to 255 | what the program gave to `exit` |
+| 2 | never used by Whisker: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `import go` |
 
 ## Truthiness
 
@@ -1420,5 +1859,5 @@ of Go's `main`. `whisker transpile` shows that Go source, and `whisker build`
 compiles it into a native binary.
 
 A file named `foo_test.wsk` is a test file; `whisker test` reads `foo.wsk`
-alongside it, and runs its `test_*`, `catwalk_*`, `prop_*` and `fuzz_*`
+alongside it, and runs its `test_*`, `example_*`, `prop_*` and `fuzz_*`
 functions (see the [standard library reference](stdlib.md#test-files)).

@@ -5,8 +5,8 @@
 type Nickname = string
 type Score = int
 
-let name Nickname = "Nyantyu"
-let score Score = 42
+name Nickname := "Nyantyu"
+score Score := 42
 
 // aliases work just like their underlying types
 print(name + " scored " + string(score) + " points!")

@@ -97,7 +97,8 @@ leaves that to you, with a note at the top of the file. Use `termination_by` and
   exported file says so at the top whenever it contains a division.
 - **Contracts at run time.** A contract is also checked every time the function
   runs. The theorem says it holds for every input; the check catches the day it
-  does not.
+  does not. A clause that does not hold is a defect, not an error: nothing
+  catches it, and the program ends with a `Yowl!` report and exit status 3.
 - **What is not written.** Floats and strings are written as `Float` and `String`
   but the operators on them are the least tested part of the export: read the
   result before relying on it.

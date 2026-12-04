@@ -17,7 +17,7 @@ func TestAContinuationDoesNotSeeABranchLocal(t *testing.T) {
   ensures result == 0
 {
   if x == 0 {
-    let x = 1
+    x := 1
     if x > 5 { return 7 }
   }
   return x
@@ -39,7 +39,7 @@ func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("pure fn f(x int) int\n  ensures result == x\n{\n")
 	for i := range 30 {
-		fmt.Fprintf(&b, "  if x == %d { return x }\n  if x < 0 { let y = x }\n", i)
+		fmt.Fprintf(&b, "  if x == %d { return x }\n  if x < 0 { y := x }\n", i)
 	}
 	b.WriteString("  return x\n}\n")
 	v, err := translate(t, b.String(), "f")
@@ -53,7 +53,7 @@ func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 
 // A parameter called x_1 and a local called x must not become the same symbol.
 func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
-	v, err := translate(t, "pure fn f(x_1 int) int\n  ensures result == x_1\n{\n  let x = x_1\n  return x\n}\n", "f")
+	v, err := translate(t, "pure fn f(x_1 int) int\n  ensures result == x_1\n{\n  x := x_1\n  return x\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ pure fn f(x int) int
   requires x >= 0
   ensures result == 0
 {
-  let y = helper(x)
+  y := helper(x)
   return 0
 }
 `, "f")

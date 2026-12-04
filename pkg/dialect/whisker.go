@@ -16,6 +16,14 @@ var Whisker = newDialect(&Dialect{
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
+	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
+	ShortBinding: true,
+	Prefixes:     Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
+	// catch is a contextual word, so it is still a name everywhere else.
+	Catch: "catch",
+	// catwalk_ was meow's word for the output-comparing test; Whisker took
+	// example_ instead and keeps no migration period.
+	RetiredPrefixes: map[string]string{"catwalk_": "example_"},
 	// Whisker reaches Go's packages directly, so meow's own are not part of it.
 	GoInstead: map[string]string{
 		"file":    `import go "os"`,
@@ -68,6 +76,9 @@ var Whisker = newDialect(&Dialect{
 		// it with "nya~"; Whisker says "error:" and closes with nothing.
 		"Hiss!": "error:",
 		"nya~":  "",
+		// A broken contract is not an error and has a voice of its own: meow
+		// says Yowl!, and Whisker names what happened.
+		"Yowl!": "contract violated:",
 	},
 	tokenNames: map[token.TokenType]string{
 		token.LET:      "let",
@@ -88,6 +99,7 @@ var Whisker = newDialect(&Dialect{
 		token.NEWLINE:  "end of line",
 		token.EOF:      "end of file",
 		token.ASSIGN:   "=",
+		token.DEFINE:   ":=",
 		token.LPAREN:   "(",
 		token.RPAREN:   ")",
 		token.LBRACE:   "{",
@@ -98,6 +110,7 @@ var Whisker = newDialect(&Dialect{
 		token.COLON:    ":",
 		token.ARROW:    "=>",
 		token.PIPE:     "|>",
+		token.BAR:      "|",
 		token.DOTDOT:   "..",
 		token.DOT:      ".",
 	},
@@ -118,6 +131,7 @@ var Whisker = newDialect(&Dialect{
 	"judge":      "assert",
 	"expect":     "assert_eq",
 	"refuse":     "assert_not",
+	"betray":     "assert_violates",
 	// A conversion is the target type's name, as in Go: int(v), float(v),
 	// string(v), like uint8(v). A call of int or float is a conversion (see
 	// the checker); these renames make the bare names reach the same builtins

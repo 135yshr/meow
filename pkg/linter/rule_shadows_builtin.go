@@ -177,7 +177,7 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		s.checkExpr(e.Right)
 	case *ast.CatchExpr:
 		s.checkExpr(e.Left)
-		s.checkExpr(e.Right)
+		s.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		s.checkExpr(e.Subject)
 		for _, arm := range e.Arms {

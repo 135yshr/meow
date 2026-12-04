@@ -15,10 +15,10 @@ pure fn bump_all(xs list) list {
 
 // Pure arithmetic only.
 pure fn area(width int, height int) int {
-  let value = width * height
+  value := width * height
   return value
 }
 
-let sizes = [1, 2, 3]
+sizes := [1, 2, 3]
 print(bump_all(sizes))          // => [2, 3, 4]
 print(area(4, 5))               // => 20

@@ -37,7 +37,7 @@ func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
   ensures result == 0
 {
   if x == 0 {
-    if x == 0 { let y = 1 }
+    if x == 0 { y := 1 }
     if x == 0 { return 0 }
   }
   return 0 / x

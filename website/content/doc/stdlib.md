@@ -34,7 +34,27 @@ hiss("bad value:", x)
 # panics with: Hiss! bad value: <value of x>
 ```
 
-This function never returns.
+This function never returns. A function that declares a return type and calls `hiss` must declare `| furball` after it (see [Error Model](spec.md#error-model)).
+
+With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` raises an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
+
+```meow
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+meow parse(s string) int | furball {
+  sniff (s == "") { hiss(Empty) }
+  sniff (s == "x") { hiss(BadDigit(s)) }
+  bring len(s)
+}
+
+nya(parse("x") ~> err {
+  peek(err) { BadDigit(c) => len(c), _ => 0 }
+})                                    # => 1
+nya(gag(paw() { parse("x") }))        # => Hiss! BadDigit("x")
+```
 
 ### `scram([status])`
 
@@ -88,6 +108,8 @@ nyan result = gag(paw() { divide(10, 0) })
 nyan ok = gag(paw() { divide(10, 2) })
 # ok is 5
 ```
+
+`gag` takes errors only. A broken contract is a defect, not an error: `gag` does not catch it, and the program ends with a `Yowl!` report and exit status 3 (see [Contracts](spec.md#contracts-beg-and-vow)).
 
 ### `is_furball(v)`
 
@@ -934,7 +956,7 @@ meow take_events(events litter, found litter, room int) litter {
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
-meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter {
+meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter | furball {
   sniff (want <= 0) {
     bring found
   }
@@ -1081,13 +1103,15 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 - `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
 - A `trill` function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
-`judge`, `expect` and `refuse` are builtins: they need no `nab` and work
+`judge`, `expect`, `refuse` and `betray` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that
-holds answers with `catnap`. One that fails answers with a `Furball` carrying
+holds answers with `catnap` (`betray` answers with the report, below). One that fails answers with a `Furball` carrying
 its message, so it propagates like any other failure and `~>` can catch it;
 under `meow test` that is what fails the enclosing test. After `nab "testing"`,
-the same three are also written `testing.judge`, `testing.expect` and
-`testing.refuse`; the headings below use that form.
+the same four are also written `testing.judge`, `testing.expect`,
+`testing.refuse` and `testing.betray`; the headings below use that form.
+
+A test that ends at a broken contract (a defect, which nothing catches) fails, and is reported with the report of the violation; the tests after it still run, and the run ends with status 1 like any run with a failed test.
 
 ```meow
 nya(judge(1 == 1, "one is one"))              # => catnap
@@ -1132,6 +1156,22 @@ Assert that a condition is falsy.
 ```meow
 refuse(1 == 2)
 refuse(is_furball(42), "42 should not be a furball")
+```
+
+### `testing.betray(fn)`
+
+Assert that calling `fn()` breaks a contract (a `beg` or a `vow`). This is the one place a program looks at a defect: a broken contract is not an error, so `~>` and `gag` do not catch it, and a test of a contract needs to see it happen.
+
+- **fn**: A function of no arguments, usually `paw() { ... }`.
+- **Returns**: the report of the violation, if `fn` broke a contract. The value has five fields: `kind` (`"beg"` or `"vow"`), `function`, `clause` and `position` as strings, and `values`, a basket from each name in the clause to the whole value it held. Otherwise a `Furball` carrying a message: `fn` ran to the end, or it failed with an ordinary error, which is not what was asked for.
+
+```meow
+meow test_clamp_rejects_inverted_range() {
+  nyan v = betray(paw() { clamp(1, 5, 2) })
+  expect(v.kind, "beg")
+  expect(v.clause, "lo <= hi")
+  expect(v.values["lo"], 5)
+}
 ```
 
 ### `seed(values...)`

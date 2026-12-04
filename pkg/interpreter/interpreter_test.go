@@ -421,7 +421,7 @@ nya(result)
 
 func TestCatchWithFunction(t *testing.T) {
 	got := runMeow(t, `
-nyan result = hiss("error") ~> paw(err string) { "caught" }
+nyan result = hiss("error") ~> err { "caught" }
 nya(result)
 `)
 	if strings.TrimSpace(got) != "caught" {
@@ -1902,6 +1902,9 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"tail_calls",
 		// Sum kitties taken apart by peek, with guards and nested patterns.
 		"sum_kitty",
+		// ~> takes a default value or a handler block; a function after it is
+		// a value, not called (#238).
+		"catch_forms",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))

@@ -81,7 +81,8 @@ Hello, Nyantyu!
 - **Pattern matching** — `peek` expression with ranges and wildcards
 - **Pipe operator** — Chain operations with `|=|`
 - **Cat error messages** — `Hiss! "x" is not defined, nya~`
-- **Contracts** — `beg` (precondition) and `vow` (postcondition) between a signature and its body, checked on every call
+- **Errors in the signature** — `int | furball` says a function can fail; `~>` handles it, with a default or a handler block
+- **Contracts** — `beg` (precondition) and `vow` (postcondition) between a signature and its body, checked on every call. A broken one is a defect, not an error: nothing catches it, and the program ends with a `Yowl!` report and exit status 3
 - **Property tests** — a `prop_` function runs on generated inputs and shrinks a failure to a small one
 - **Proofs** — `meow verify` proves a contract with z3; `meow export lean` writes pure functions and their contracts as Lean 4
 - **Modern Go internals** — Built with `iter.Seq`, `iter.Pull`, generics, `go:embed`
@@ -251,17 +252,17 @@ curl(nums, 0, paw(acc, x) { acc + x }) # => 15
 ### Error Handling
 
 ```
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) { hiss("division by zero") }
   bring a / b
 }
 
-# Concise error recovery with ~>
+# Concise error handling with ~>
 nyan val = divide(10, 0) ~> 0
 nya(val)   # => 0
 
-# With a handler function
-nyan val2 = divide(10, 0) ~> paw(err) { 42 }
+# With a handler block: err is the error, the last expression is the result
+nyan val2 = divide(10, 0) ~> err { 42 }
 nya(val2)  # => 42
 
 # Verbose style with gag/is_furball
@@ -342,7 +343,7 @@ nyan result = peek(score) {
 | `<` `>` `<=` `>=` | Comparison | `x < 10` |
 | `&&` `\|\|` `!` | Logical | `x > 0 && !done` |
 | `\|=\|` | Pipe | `nums \|=\| lick(double)` |
-| `~>` | Error recovery | `divide(10, 0) ~> 0` |
+| `~>` | Error recovery | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `..` | Range | `1..10` |
 | `=>` | Match arm | `0 => "zero"` |
 | `=` | Bind a name (bindings are immutable) | `nyan x = 1` |

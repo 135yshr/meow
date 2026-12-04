@@ -70,7 +70,7 @@ result type is inferred.
 | `float` | 64-bit floating-point | `nyan pi float = 3.14` |
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
-| `furball` | Error value | `paw(err furball) { ... }` |
+| `furball` | Error value; after a `\|` in a signature, "may fail" | `paw(err furball) { ... }`, `meow f() int \| furball` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
 | `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
 
@@ -90,6 +90,28 @@ meow add(a int, b int) int {
   bring a + b
 }
 ```
+
+A function that can fail says so with `| furball` after its return type. The
+right of `|` is one error type: `furball` for any failure, or a type of your own
+(`int | ParseError`) for that kind alone. `furball` written alone is a function
+that returns no value and may fail:
+
+```meow
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") }
+  bring a / b
+}
+
+meow validate(x int) furball {
+  sniff (x < 0) { hiss("negative") }
+}
+
+meow parse(s string) int | ParseError { ... }
+```
+
+A function with a declared return type that calls `hiss`, or calls a function
+that may fail without handling it, must itself be declared `| furball`. See
+the [spec](spec.md#result-types).
 
 Function types — `paw(param types) return type`, the way a lambda's head is written:
 
@@ -151,7 +173,7 @@ meow add(a, b int) int {
 | Operator | Meaning | Example |
 |----------|---------|---------|
 | `\|=\|` | Pipe (chain operations) | `nums \|=\| lick(double)` |
-| `~>` | Error recovery (catch) | `divide(10, 0) ~> 0` |
+| `~>` | Error recovery (catch) | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `.` | Member access | `cat.name`, `file.snoop("x")` |
 | `..` | Range (inclusive) | `1..10` |
 | `=>` | Match arm separator | `0 => "zero"` |
@@ -193,6 +215,7 @@ From lowest to highest:
 | `[` `]` | List / index access | `[1, 2, 3]`, `nums[0]` |
 | `,` | Separator | `add(a, b)` |
 | `:` | Type annotation / map key-value | `name: string`, `{"k": v}` |
+| `\|` | Separates a return type from the error it may fail with | `int \| furball` |
 
 ## Comments
 
@@ -293,12 +316,17 @@ trill meow abs(x int) int
 }
 ```
 
-Every clause is checked each time the function runs; a violation is a Furball:
+Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: `~>` and `gag` do not catch it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
 
+```text
+main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
+  lo = 5
+  hi = 2
+math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
+  prey = -3
 ```
-Hiss! abs: requires x > -9223372036854775807 was violated, nya~
-Hiss! abs: ensures result >= 0 was violated (result = -3), nya~
-```
+
+`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
 
 `meow test` also tries each `trill` function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
@@ -436,14 +464,15 @@ Use `hiss` to raise an error and stop execution. The error message
 is prefixed with `Hiss!` automatically.
 
 ```meow
-meow divide(a int, b int) int {
+meow divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }
   bring a / b
 }
 
-nya(divide(10, 0))   # => Hiss! division by zero
+nya(divide(10, 0))   # nothing handles it, so the program ends with
+                     # main.nyan:3:5: Hiss! division by zero
 ```
 
 Multiple arguments are joined with spaces:
@@ -492,11 +521,43 @@ nyan val = divide(10, 2) ~> 0
 nya(val)   # => 5
 ```
 
-The fallback can also be a handler function that receives the error:
+To use the error, write a handler block: a name and a block. The name is bound
+to the error, and the value of the block is the result:
 
 ```meow
-nyan val = divide(10, 0) ~> paw(err) { 42 }
+nyan val = divide(10, 0) ~> err { 42 }
 nya(val)   # => 42
+```
+
+A function after `~>` is a value, not a handler: `x ~> handler` yields the
+function `handler` itself and does not call it. Write `x ~> err { handler(err) }`
+to call it. (The old form `x ~> paw(err) { ... }` is a compile error; `meow fmt`
+rewrites it.)
+
+`hiss` takes a value of a type you defined as well as a message. An error that
+carries one is taken apart by kind with `peek`; a message-only error, and any
+error the runtime raises, falls to `_`:
+
+```meow
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+meow parse(s string) int | furball {
+  sniff (s == "") { hiss(Empty) }
+  sniff (s == "x") { hiss(BadDigit(s)) }
+  bring len(s)
+}
+
+nyan kind = parse("x") ~> err {
+  peek(err) {
+    BadDigit(c) => 1,
+    Empty => 2,
+    _ => 3
+  }
+}
+nya(kind)   # => 1
 ```
 
 ### Lambdas
@@ -797,4 +858,4 @@ meow export lean abs.nyan -o Abs.lean
 
 `meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function that is not `trill` as `skipped: f (not pure)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
-See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, and other testing functions.
+See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, `betray`, and other testing functions.

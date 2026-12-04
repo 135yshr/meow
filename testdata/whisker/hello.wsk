@@ -1,5 +1,5 @@
 // equivalent: examples/hello.nyan
-let name = "Nyantyu"
+name := "Nyantyu"
 
 fn greet(who string) string {
   return "Hello, " + who + "!"

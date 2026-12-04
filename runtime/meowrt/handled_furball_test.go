@@ -59,7 +59,7 @@ func TestHigherOrderBuiltinsCheckLambdaArity(t *testing.T) {
 		"lick":  Lick(l, two),
 		"picky": Picky(l, zero),
 		"curl":  Curl(l, NewInt(0), one),
-		"~>":    Recover(&Furball{Message: "Hiss! x"}, two),
+		"~>":    RecoverWith(&Furball{Message: "Hiss! x"}, two),
 	} {
 		if _, ok := v.(*Furball); !ok {
 			t.Errorf("%s: want Furball, got %v", name, v)

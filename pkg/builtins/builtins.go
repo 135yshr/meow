@@ -91,6 +91,11 @@ var table = index(
 	variadic("judge", "meow_testing.Judge", meowtest.Judge, Unrated),
 	variadic("expect", "meow_testing.Expect", meowtest.Expect, Unrated),
 	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Unrated),
+	// betray runs a function and passes when it breaks a contract, answering
+	// with the report of the break. It is the one way a program looks at a
+	// defect, which nothing else can catch, so it belongs to tests; it is not
+	// refused elsewhere, the way judge is not.
+	unary("betray", "meow_testing.Betray", meowtest.Betray, Unrated),
 
 	unary("gag", "meow.Gag", meow.Gag, Impure),
 	unary("is_furball", "meow.IsFurball", meow.IsFurball, Pure),

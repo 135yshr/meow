@@ -20,7 +20,7 @@ pure fn f(x int) int
   requires x >= 0
   ensures result == 0
 {
-  let y = helper(x)
+  y := helper(x)
   return 0
 }
 `)

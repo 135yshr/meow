@@ -32,7 +32,7 @@ file.stalk("input.txt")
 ```meow
 nab "http"
 
-nyan response = http.pounce("https://httpbin.org/get") ~> paw(err) {
+nyan response = http.pounce("https://httpbin.org/get") ~> err {
   nya("Request failed:", err)
   "{}"
 }
@@ -64,7 +64,7 @@ nyan data = {
   "color": "orange"
 }
 
-nyan response = http.toss("https://httpbin.org/post", data) ~> paw(err) {
+nyan response = http.toss("https://httpbin.org/post", data) ~> err {
   nya("POST failed:", err)
   "{}"
 }
@@ -194,8 +194,8 @@ Output:
 Process data through a pipeline:
 
 ```meow
-meow double(x) { x * 2 }
-meow add_one(x) { x + 1 }
+meow double(x int) int { bring x * 2 }
+meow add_one(x int) int { bring x + 1 }
 
 # Build a pipeline
 [1, 2, 3]
@@ -261,7 +261,7 @@ meow catwalk_greeting() {
 ```meow
 nab "testing"
 
-meow safe_divide(a int, b int) int {
+meow safe_divide(a int, b int) int | furball {
   sniff (b == 0) {
     hiss("division by zero")
   }
@@ -281,7 +281,7 @@ meow test_division_success() {
 ## 10. Find Maximum in a List (curl pattern)
 
 ```meow
-meow find_max(nums litter) {
+meow find_max(nums litter) int {
   bring curl(tail(nums), head(nums), paw(max, x) {
     peek(x > max) {
       yarn => x,
@@ -297,7 +297,7 @@ nya("Max:", find_max(numbers))   # => Max: 9
 Find minimum using the same pattern:
 
 ```meow
-meow find_min(nums litter) {
+meow find_min(nums litter) int {
   bring curl(tail(nums), head(nums), paw(min, x) {
     peek(x < min) {
       yarn => x,
@@ -318,7 +318,7 @@ Handle different error scenarios:
 nab "http"
 
 meow fetch_data(url string) string {
-  bring http.pounce(url) ~> paw(err) {
+  bring http.pounce(url) ~> err {
     nya("Failed to fetch " + url + ":", err)
     "[]"
   }
@@ -328,32 +328,30 @@ nyan data = fetch_data("https://api.example.com/cats")
 nya(data)
 ```
 
-Chain recovery with pipe:
+Handle the error with a block, and use its message:
 
 ```meow
-meow risky_parse(input string) {
+meow risky_parse(input string) string | furball {
   sniff (len(input) == 0) {
     hiss("empty input")
   }
   bring input
 }
 
-nyan result = risky_parse("") ~> paw(err) {
+nyan result = risky_parse("") ~> err {
   nya("Parse error handled:", err)
   "default"
 }
 nya(result)   # => default
 ```
 
-Nested recovery:
+Chained recovery:
 
 ```meow
 nab "file"
 
 meow get_config() string {
-  bring file.snoop("config.json")
-    ~> paw(err) { file.snoop("config.default.json") }
-    ~> paw(err) { "{}" }
+  bring file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
 }
 ```
 

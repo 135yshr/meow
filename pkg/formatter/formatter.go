@@ -60,6 +60,11 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		}
 	}
 
+	if d.ShortBinding {
+		toks = rewriteBindings(toks)
+	}
+	toks = rewriteCatch(toks, d)
+
 	var buf strings.Builder
 	indent := 0
 	blankCount := 0
@@ -295,7 +300,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary)) {
+		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary) || followsCatchOperator(toks, i)) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
@@ -371,7 +376,7 @@ func isExpressionEnd(t token.TokenType) bool {
 func isBinaryOp(t token.TokenType) bool {
 	switch t {
 	case token.PLUS, token.MINUS, token.STAR, token.SLASH, token.PERCENT,
-		token.ASSIGN, token.EQ, token.NEQ,
+		token.ASSIGN, token.DEFINE, token.EQ, token.NEQ,
 		token.LT, token.GT, token.LTE, token.GTE,
 		token.AND, token.OR,
 		token.PIPE, token.TILDEARROW,
@@ -517,6 +522,11 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// start of an expression after `bring`, which is never called. Pulled tight
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
+	if cur == token.LPAREN || cur == token.LBRACKET {
+		if followsCatchOperator(toks, idx) {
+			return true
+		}
+	}
 	if cur == token.LPAREN {
 		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx) ||
 			opensAReceiver(toks, idx, prev)

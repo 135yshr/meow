@@ -166,15 +166,15 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		e.enumExpr(ex.Left)
 		e.enumExpr(ex.Right)
 	case *ast.CatchExpr:
-		origRight := ex.Right
+		origRight, origHandler := ex.Right, ex.Handler
 		e.add(
 			fmt.Sprintf("remove catch at %s", ex.Pos()),
 			ex.Pos(), CatchRemove,
-			func() { ex.Right = nil },
-			func() { ex.Right = origRight },
+			func() { ex.Right, ex.Handler = nil, nil },
+			func() { ex.Right, ex.Handler = origRight, origHandler },
 		)
 		e.enumExpr(ex.Left)
-		e.enumExpr(ex.Right)
+		e.enumExpr(ex.Fallback())
 	case *ast.MapLit:
 		for _, v := range ex.Vals {
 			e.enumExpr(v)

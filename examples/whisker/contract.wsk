@@ -36,7 +36,15 @@ print(abs(-5))
 print(clamp(15, 0, 10))
 report(3)
 
-// A violation is an error, so recover catches it.
-print(recover(abs(-9223372036854775807 - 1), "caught: abs of the smallest int"))
-print(recover(clamp(1, 5, 2), "caught: lo is above hi"))
-print(recover(report(-1), "caught: report needs a non-negative number"))
+// A broken contract is a defect, not an error: catch does not take it, and the
+// program ends with a report and status 3. So a condition that depends on what
+// comes from outside (a number a user typed, a file's contents) is not a
+// contract. Check it where it comes in with fail, and let the inside lean on the
+// contract.
+fn checked_clamp(x int, lo int, hi int) int | error {
+  if lo > hi { fail("lo is above hi") }
+  return clamp(x, lo, hi)
+}
+
+print(checked_clamp(15, 0, 10))
+print(checked_clamp(1, 5, 2) catch "caught: lo is above hi")

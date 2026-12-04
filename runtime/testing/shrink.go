@@ -15,6 +15,10 @@ const (
 	FailAssert FailKind = iota + 1
 	// FailPanic is a panic inside the property.
 	FailPanic
+	// FailViolation is a contract that broke inside the property: a defect, not
+	// an error, so it is its own kind and shrinking does not wander from it
+	// into an ordinary failure or the other way.
+	FailViolation
 )
 
 // Failure is what a property reports when an input fails it.
@@ -23,6 +27,8 @@ type Failure struct {
 	Msg  string
 	// Said is Msg in the program's voice, for the report; empty means Msg.
 	Said string
+	// Violation is the broken contract, for a FailViolation.
+	Violation *meowrt.Violation
 }
 
 // said is what the report shows for f.

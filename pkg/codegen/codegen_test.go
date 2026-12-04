@@ -503,7 +503,7 @@ nya(caller(5))`)
 // hiss raises rather than answering, so in a typed function it is emitted as a
 // Go panic — a statement with no value to pass through anything.
 func TestTypedHissStatementStaysAPanic(t *testing.T) {
-	code := generateTyped(t, `meow caller(n int) int {
+	code := generateTyped(t, `meow caller(n int) int | furball {
   hiss("bad")
   bring n
 }

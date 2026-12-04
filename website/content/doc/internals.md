@@ -50,7 +50,7 @@ The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` com
 
 A `*dialect.Dialect` holds what a language spells its own way:
 
-- **Reserved words.** The token each word lexes to (`nyan` and `let` both lex to `LET`). Token types are named by what they do, not by any one dialect's spelling.
+- **Reserved words.** The token each word lexes to (`nyan` and `let` both lex to `LET`). Token types are named by what they do, not by any one dialect's spelling. Whisker binds with `:=` (the token `DEFINE`) and keeps `let` reserved only to refuse it, pointing at `:=`.
 - **Builtin names.** The name of each builtin in that dialect, resolved to its canonical (meow) name in `pkg/builtins`. Whisker's `print` reaches `nya`.
 - **Syntax.** Comment syntax (`#` / `-~ ~-` or `//` / `/* */`) and the pipe (`|=|` or `|>`).
 - **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
@@ -281,7 +281,7 @@ classDiagram
 ### Key Nodes
 
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
-- **CatchExpr**: `Left ~> Right` — desugared to `GagOr` in codegen
+- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; desugared to `GagOr` or `GagWith` in codegen
 - **RangeStmt**: The three forms of `purr` that walk something — count (`Start=nil`), range (`Start!=nil`, with `Inclusive` for `a..b`), and string, where `End` holds the string and `IndexVar` the optional second variable
 - **WhileStmt**: The conditional form `purr (cond) { ... }`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
@@ -344,6 +344,18 @@ What stays gradual is everything else:
 - The annotation you choose may itself be imprecise. `litter` is `ListType{Elem: AnyType}` and `basket` is `MapType{Val: AnyType}` — annotated, but saying nothing about what is inside
 
 `AnyType` represents a dynamically-typed value, and `types.IsAny` is what the checker consults before comparing two types: a comparison with `AnyType` on either side is skipped rather than failed.
+
+### Result Types and Failure
+
+A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and what it may fail with, and the second part is kept in `types.FuncType.Fail` (nil, a plain `FurballType`, or the one kitty, collar or sum type for `| ParseError`) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. A result of `furball` alone is an unknown `Return` with a `Fail`.
+
+A function that declares a return type is checked against `Checker.failCtx`:
+
+- `hiss` called directly, or a call to a function whose `Fail` is set that is not on the left of a `~>` (`handledDepth`), must be in a function that itself has a `Fail`.
+- With `| ParseError`, the argument of `hiss` must be a `ParseError` and a callee's `Fail` must be the same type. `FurballType.Carries` is what a handler's `err` is known to carry, taken from the callee of the call on the left of the `~>`.
+- Lambdas, functions with no return type and the top level have no `failCtx`; a handler's block keeps the one of the function around it. Operators that fail at run time are not counted.
+
+`bring err` in a function with a `Fail` is recorded in `TypeInfo.FailReturns`; codegen emits `meow.Reraise` there (and `meow.Propagate` on the typed path, which cannot hand an error back), and the interpreter calls `meowrt.Reraise`, which turns a handled `Furball` into one that fails again.
 
 ### Scope Stack
 
@@ -455,7 +467,7 @@ x |=| f       →    f(x)
 
 ### Catch Desugaring
 
-The catch `~>` is desugared to `GagOr`:
+The catch `~>` is desugared to `GagOr` when it has a default value and to `GagWith` when it has a handler block:
 
 ```meow
 expr ~> fallback
@@ -468,6 +480,22 @@ meow.GagOr(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
     return <expr>
 }), <fallback>)
 ```
+
+and
+
+```meow
+expr ~> err { ... }
+```
+
+Becomes:
+
+```go
+meow.GagWith(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
+    return <expr>
+}), <the handler, generated as a lambda of one parameter>)
+```
+
+`GagOr` returns the fallback as it stands, even when it is a function; `GagWith` calls the handler with the error. The interpreter makes the same two calls.
 
 ### Self Tail Calls
 
@@ -512,11 +540,13 @@ Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves 
 
 In test mode (`GenerateTest`), the codegen:
 1. Auto-imports the testing package
-2. Collects `test_` prefixed functions and wraps them with `meow_testing.Run()`
-3. Collects `catwalk_` prefixed functions and wraps them with `meow_testing.Catwalk()`
-4. Collects `prop_` prefixed functions and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
+2. Collects the functions with the dialect's `Test` prefix (`test_`) and wraps them with `meow_testing.Run()`
+3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example_` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
+4. Collects the functions with the dialect's `Prop` prefix (`prop_`) and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
 5. Wraps each pure `trill` function that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`
+
+The prefixes are `dialect.Prefixes`, set on the generator with `SetDialect`; no prefix is written into codegen, the compiler or the CLI as a string. The expected output of an `Output` function comes from its `Output:` comment block, which `codegen.ExtractOutputs` reads from the token stream with the dialect's prefix and line comment before parsing; the runtime's own names (`testing.Catwalk`) are internal and the same in every dialect.
 
 ## Contracts, Properties and Proofs
 
@@ -528,7 +558,11 @@ A function may carry `beg` and `vow` clauses between its signature and its body 
 
 ### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
 
-`genContractedFunc` moves the body into `__meow_body_<name>`, and the function itself checks every `beg` on the way in, calls the body, binds the result to `__result`, and checks every `vow` on the way out. A violation is `meowrt.RequiresViolated` or `meowrt.EnsuresViolated`, a Furball that names the clause and, for a `vow`, the result. A function with a contract is not turned into a loop by the self tail call rewrite, because its `vow` has to see each result. The interpreter does the same in `checkRequires` and `checkEnsures`, so the playground agrees.
+`genContractedFunc` moves the body into `__meow_body_<name>`, and the function itself checks every `beg` on the way in, calls the body, binds the result to `__result`, and checks every `vow` on the way out. A violation is a defect, not an error, so it is not a Furball: the check calls `meowrt.Violated`, which panics with a `*meowrt.Violation` (kind `beg` or `vow`, the function, the clause, the names the clause mentions with their values, and the position). The panic is the same in boxed and native-typed functions, and in the interpreter. Everything that recovers a panic passes it on: `Gag` (so `~>`, `catch`, `gag` and `try` cannot catch it) and the reflection bridge of `nab go`. What stops at it is `RunMain`, which writes `Violation.Report()` to standard error and ends with status 3 (`meowrt.ExitContract`; 2 is the Go runtime's own status for an unrecovered panic, so it is left alone); `testing.Run`, `Catwalk` and `callProp`, which fail the test or the property with the report and go on; `testing.Betray`, which returns the report as a kitty; and `Interpreter.RunSafe`, which answers a `*ViolationError` and sets `ExitCode` to 3. A fuzz target meets it in a deferred `recover` the generator writes, and fails the case.
+
+A `beg` reports the call that broke it, so the caller says where it is: a call by name of a function that has a `beg` wraps its last argument in `meow.Site(pos, arg)`, which runs after every argument is worked out and just before the function is entered, and the function reads it first of all with `meow.TakeSite` (the interpreter calls `meow.NoteSite` in `evalCall`). A pipe into a named function is marked the same way, at the name after the pipe. A call with no such mark, one made by value or a method call, reports `meow.Where()`, the statement it was made from. A `vow` reports `FuncStmt.Pos()`. The clause is `ast.ExprStringIn(e, resultWord)` with the dialect's word for the returned value (`prey` or `result`), and the values are those of the names `ast.ClauseNames` finds in it that are parameters, plus the returned value for a `vow`. The text is in the runtime's voice: the dialect's `Yowl!` term says `contract violated:` in Whisker, and meow's own words are the default.
+
+A function with a contract is not turned into a loop by the self tail call rewrite, because its `vow` has to see each result. The interpreter does the same in `checkRequires` and `checkEnsures`, so the playground agrees.
 
 ### Property tests (`pkg/codegen/prop.go`, `runtime/testing/`)
 
@@ -713,7 +747,7 @@ The interpreter reuses `runtime/meowrt` extensively:
 |----------|-----------------|
 | Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewNil`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
-| Builtins | `Hiss`, `Gag`, `GagOr`, `IsFurball`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
+| Builtins | `Hiss`, `Gag`, `GagOr`, `GagWith`, `IsFurball`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
 | Methods | `RegisterMethod`, `LookupMethod`, `DispatchMethod`, `ClearMethods` |
 | Matching | `MatchValue`, `MatchRange` |

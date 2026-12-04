@@ -87,9 +87,12 @@ const (
 )
 
 // isPrecondition reports whether a failure is the named function refusing its
-// input at a requires clause, as opposed to anything breaking inside it.
+// input at a requires clause (a beg), as opposed to anything breaking inside it.
+// A contract is a defect, and a defect is not an error to look for in a
+// message: the function's refusal is recognized by what it is, a violation of
+// that function's own precondition.
 func isPrecondition(fnName string, f *Failure) bool {
-	return f != nil && strings.Contains(f.Msg, "Hiss! "+fnName+": requires ")
+	return f != nil && f.Violation != nil && f.Violation.Kind == meowrt.KindBeg && f.Violation.Function == fnName
 }
 
 func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value, seed uint64, count int, contractOf string) meowrt.Value {
@@ -121,7 +124,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 		fmt.Fprintf(&b, "\n    %s", formatArgs(names, small))
 		if sf != nil && sf.Msg != "" {
-			fmt.Fprintf(&b, "\n    %s", sf.said())
+			fmt.Fprintf(&b, "\n    %s", indentLines(sf.said(), "    "))
 		}
 		if formatArgs(names, small) != formatArgs(names, args) {
 			fmt.Fprintf(&b, "\n    original: %s", formatArgs(names, args))
@@ -184,9 +187,16 @@ func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) 
 // told apart by its words (isPrecondition) and voiced only when it is printed.
 func panicMessage(r any) string {
 	if f, ok := r.(*meowrt.Furball); ok {
-		return f.Message
+		return f.Msg()
 	}
 	return fmt.Sprint(r)
+}
+
+// indentLines puts indent at the start of every line of s but the first, which
+// the caller has already placed: a report that spans lines, a broken contract's
+// values, stays under the line it belongs to.
+func indentLines(s, indent string) string {
+	return strings.ReplaceAll(s, "\n", "\n"+indent)
 }
 
 // callProp runs the property once. A Furball it returns, unless it handled
@@ -195,11 +205,15 @@ func panicMessage(r any) string {
 func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (fail *Failure) {
 	defer func() {
 		if r := recover(); r != nil {
+			if v, ok := meowrt.AsViolation(r); ok {
+				fail = &Failure{Kind: FailViolation, Msg: v.Report(), Said: v.Report(), Violation: v}
+				return
+			}
 			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r), Said: "panic: " + meowrt.SayPanic(r)}
 		}
 	}()
 	if f, ok := meowrt.AsFurball(fn(args...)); ok {
-		return &Failure{Kind: FailAssert, Msg: f.Message, Said: f.String()}
+		return &Failure{Kind: FailAssert, Msg: f.Msg(), Said: f.String()}
 	}
 	return nil
 }

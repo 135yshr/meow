@@ -1,6 +1,6 @@
 # List helper functions
 
-meow find_max(nums litter) int {
+meow find_max(nums litter) int | furball {
   sniff (len(nums) == 0) {
     hiss("find_max: empty litter")
   }

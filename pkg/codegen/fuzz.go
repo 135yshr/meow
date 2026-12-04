@@ -37,7 +37,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			continue
 		}
-		if strings.HasPrefix(fn.Name, "fuzz_") {
+		if strings.HasPrefix(fn.Name, g.prefixes().Fuzz) {
 			seeds := extractSeeds(fn)
 			funcs = append(funcs, fuzzFunc{
 				name:   fn.Name,
@@ -139,7 +139,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 
 	var names []string
 	for _, ff := range funcs {
-		goName := "Fuzz" + capitalizeFirst(strings.TrimPrefix(ff.name, "fuzz_"))
+		goName := "Fuzz" + capitalizeFirst(strings.TrimPrefix(ff.name, g.prefixes().Fuzz))
 		names = append(names, goName)
 
 		fmt.Fprintf(&fb, "func %s(f *testing.F) {\n", goName)
@@ -181,10 +181,18 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		// reaching here is precisely what the fuzzer was run to find, so it
 		// fails the case and names both the assertion and the input that
 		// provoked it, rather than being unwound in silence.
+		// A contract that breaks inside the body is a defect, not a Furball, so
+		// it does not come back as a value: it is met here, and fails the case
+		// with its report and the input, as a Furball does.
+		fmt.Fprintf(&fb, "\t\tdefer func() {\n\t\t\tif __r := recover(); __r != nil {\n\t\t\t\tif __v, __ok := meow.AsViolation(__r); __ok {\n")
+		fmt.Fprintf(&fb, "\t\t\t\t\t%s.Fatalf(%q, %s)\n", tName,
+			fmt.Sprintf("Hiss! %s(%s) broke a contract, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
+			strings.Join(append(fuzzRawArgs(ff.params), "__v.Report()"), ", "))
+		fb.WriteString("\t\t\t\t}\n\t\t\t\tpanic(__r)\n\t\t\t}\n\t\t}()\n")
 		fmt.Fprintf(&fb, "\t\tif __f, __ok := meow.AsFurball(%s(%s)); __ok {\n", ff.name, strings.Join(argNames, ", "))
 		fmt.Fprintf(&fb, "\t\t\t%s.Fatalf(%q, %s)\n", tName,
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
-			strings.Join(append(fuzzRawArgs(ff.params), "__f.Message"), ", "))
+			strings.Join(append(fuzzRawArgs(ff.params), "__f.Msg()"), ", "))
 		fb.WriteString("\t\t}\n")
 
 		fb.WriteString("\t})\n")

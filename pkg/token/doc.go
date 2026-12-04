@@ -5,7 +5,8 @@
 //
 // The keyword token types have neutral names (LET, FUNC, RETURN, ...). The
 // words that spell them are a dialect's to choose and live in pkg/dialect:
-// meow writes LET as `nyan` and Whisker writes it as `let`.
+// meow writes LET as `nyan` and Whisker writes it as `let`, which it only
+// refuses; a Whisker binding is `:=`.
 //
 // # Operators
 //

@@ -1,14 +1,14 @@
 // Runtime messages and printed values name Whisker's builtins and types.
-let d = {"a": 1}
-print(recover(map(d["a"], fn(v) { v }), fn(e error) { e }))
-print(recover(filter(d["a"], fn(v) { true }), fn(e error) { e }))
-print(recover(reduce(d["a"], 0, fn(a, v) { a }), fn(e error) { e }))
-print(recover(contains(d["a"], "x"), fn(e error) { e }))
-let f = fn(x) { x }
+d := {"a": 1}
+print(map(d["a"], fn(v) { v }) catch e { e })
+print(filter(d["a"], fn(v) { true }) catch e { e })
+print(reduce(d["a"], 0, fn(a, v) { a }) catch e { e })
+print(contains(d["a"], "x") catch e { e })
+f := fn(x) { x }
 print(f)
-let e = try(fn() { fail("boom") })
-print(recover(int(e), fn(x error) { x }))
-print(recover(reverse(d["a"]), fn(e error) { e }))
-print(recover(sort(d["a"]), fn(e error) { e }))
-print(recover(try(d["a"]), fn(e error) { e }))
-print(recover(exit(300), fn(e error) { e }))
+e := try(fn() { fail("boom") })
+print(int(e) catch x { x })
+print(reverse(d["a"]) catch e { e })
+print(sort(d["a"]) catch e { e })
+print(try(d["a"]) catch e { e })
+print(exit(300) catch e { e })

@@ -12,6 +12,7 @@ package dialect
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/token"
@@ -33,6 +34,22 @@ type Dialect struct {
 	BlockOpen, BlockClose string
 	// Pipe is how the pipe operator is written.
 	Pipe string
+	// ShortBinding is true when a name is bound with `name := value`, and
+	// `name T := value` with a type, rather than with a keyword. The keyword
+	// that began a binding is then reserved and refused, so that the error can
+	// point at `:=`.
+	ShortBinding bool
+	// Catch is the contextual word that spells the catch operator, `x catch 0`
+	// and `x catch err { ... }`. Empty when the dialect writes it with the
+	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
+	// dialect that has a word refuses `~>` and points at it.
+	Catch string
+	// Prefixes are the name prefixes that mark a test function in a test file.
+	Prefixes Prefixes
+	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
+	// replaced it, so a function still written with the old one can be refused
+	// with a rename instead of being left unrun. Nil when nothing was retired.
+	RetiredPrefixes map[string]string
 	// GoInstead, when set, means the dialect has none of meow's own packages
 	// (file, http, ...): each is mapped to what a program writes instead, a Go
 	// package to import or a sentence saying what to use.
@@ -51,6 +68,33 @@ type Dialect struct {
 	// the dialect's own word for it. A word missing here is the dialect's
 	// word too.
 	terms map[string]string
+}
+
+// Prefixes are the name prefixes by which a test file marks its functions.
+// Every one is a table entry, so no prefix is written into codegen, the
+// compiler or the CLI.
+type Prefixes struct {
+	// Test marks a function that asserts: it passes unless it fails.
+	Test string
+	// Prop marks a property test, run on generated inputs.
+	Prop string
+	// Fuzz marks a fuzz target, and the file prefix of a fuzz file.
+	Fuzz string
+	// Output marks a function whose printed output is compared with the
+	// comment block at the end of its body (`Output:`), as Go's Example
+	// functions are. It is the one prefix that differs between dialects.
+	Output string
+}
+
+// RenamedPrefix reports whether name starts with a prefix the dialect retired,
+// and if so returns name written with the prefix that replaced it.
+func (d *Dialect) RenamedPrefix(name string) (renamed string, ok bool) {
+	for _, old := range slices.Sorted(maps.Keys(d.RetiredPrefixes)) {
+		if rest, found := strings.CutPrefix(name, old); found {
+			return d.RetiredPrefixes[old] + rest, true
+		}
+	}
+	return "", false
 }
 
 // Lookup returns the token type a word lexes to: a keyword's own type, or

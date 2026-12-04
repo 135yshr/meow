@@ -1,6 +1,7 @@
 // Package linter reads a Meow program and reports what is legal but probably
 // not meant: a name declared and never used, a statement after a `bring`, a
-// body with nothing in it, a binding that quietly takes a builtin's name.
+// body with nothing in it, a binding that quietly takes a builtin's name, a
+// `:=` that hides a name from an outer block.
 //
 // Nothing here refuses a program. `pkg/checker` decides what a program may
 // say; this says what a reader of it would raise an eyebrow at, and `meow
@@ -64,6 +65,8 @@ func New() *Linter {
 			&UnreachableCodeRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
+			&CatchFunctionRule{},
+			&CatchContractRule{},
 		},
 	}
 }
@@ -74,10 +77,19 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 	l := New()
 	if d != dialect.Meow {
 		for i, r := range l.rules {
-			if _, ok := r.(*ShadowsBuiltinRule); ok {
+			switch r.(type) {
+			case *ShadowsBuiltinRule:
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
+			case *CatchFunctionRule:
+				l.rules[i] = &CatchFunctionRule{Dialect: d}
+			case *CatchContractRule:
+				l.rules[i] = &CatchContractRule{Dialect: d}
 			}
 		}
+	}
+	// Only a dialect that binds with := can hide a name with one.
+	if d.ShortBinding {
+		l.rules = append(l.rules, &ShadowsOuterRule{})
 	}
 	return l
 }

@@ -40,6 +40,8 @@ const (
 	DOT        // .
 	DOTDOT     // ..
 	ARROW      // =>
+	DEFINE     // :=
+	BAR        // | (the bar of `int | error`)
 
 	// Delimiters
 	LPAREN   // (
@@ -56,9 +58,10 @@ const (
 	//
 	// The names are neutral: they say what the token does, not how a dialect
 	// spells it. Which word lexes to which token is each dialect's own table, in
-	// pkg/dialect — meow spells LET `nyan` and Whisker spells it `let`.
+	// pkg/dialect — meow spells LET `nyan` and Whisker spells it `let`, which
+	// it keeps reserved though a binding there is `:=` (DEFINE).
 	keywordsStart
-	LET       // binding (meow: nyan, whisker: let)
+	LET       // binding (meow: nyan, whisker: let, reserved only to refuse it)
 	FUNC      // function (meow: meow, whisker: fn)
 	RETURN    // return (meow: bring, whisker: return)
 	IF        // if (meow: sniff, whisker: if)

@@ -93,12 +93,12 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
-		"print(true, false, nil)\n":                                  "true false nil\n",
-		"let true = 5\nprint(true)\n":                                "5\n",
-		"fn show(nil int) { print(nil) }\nshow(3)\n":                 "3\n",
-		"let print = fn(x) { x }\nlet y = print(2)\n":                "",
-		"let nyan = \"cat\"\nprint(nyan)\n":                          "cat\n",
-		"let xs = [1, 2, 3]\nxs |> map(fn(x) { x * 10 }) |> print\n": "[10, 20, 30]\n",
+		"print(true, false, nil)\n":                               "true false nil\n",
+		"true := 5\nprint(true)\n":                                "5\n",
+		"fn show(nil int) { print(nil) }\nshow(3)\n":              "3\n",
+		"print := fn(x) { x }\ny := print(2)\n":                   "",
+		"nyan := \"cat\"\nprint(nyan)\n":                          "cat\n",
+		"xs := [1, 2, 3]\nxs |> map(fn(x) { x * 10 }) |> print\n": "[10, 20, 30]\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
@@ -112,10 +112,10 @@ func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 // named nya answer for it — the compiled program does not.
 func TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName(t *testing.T) {
 	for src, want := range map[string]string{
-		"let nya = 0\nlet output = print\noutput(\"Hello\")\n":        "Hello\n",
-		"let nya = 0\n[1, 2] |> print\n":                              "[1, 2]\n",
-		"let lick = 0\nlet m = map\nprint(m([1], fn(x) { x + 1 }))\n": "[2]\n",
-		"let nya = 7\nprint(nya)\n":                                   "7\n",
+		"nya := 0\noutput := print\noutput(\"Hello\")\n":        "Hello\n",
+		"nya := 0\n[1, 2] |> print\n":                           "[1, 2]\n",
+		"lick := 0\nm := map\nprint(m([1], fn(x) { x + 1 }))\n": "[2]\n",
+		"nya := 7\nprint(nya)\n":                                "7\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
@@ -133,7 +133,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":                "Hi, Hoge\n",
 		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                             "25\n",
 		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n": "neg\n",
-		"fn show(s string) { print(s) }\nlet r = show(\"once\")\nprint(r)\n":                                          "once\nnil\n",
+		"fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                             "once\nnil\n",
 		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":         "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
@@ -145,7 +145,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 // TestALongerBodyStillNeedsReturn: only a body of exactly one expression
 // statement yields its value.
 func TestALongerBodyStillNeedsReturn(t *testing.T) {
-	src := "fn f(x int) int {\n  let y = x + 1\n  y\n}\nprint(f(1))\n"
+	src := "fn f(x int) int {\n  y := x + 1\n  y\n}\nprint(f(1))\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
@@ -161,16 +161,16 @@ func TestALongerBodyStillNeedsReturn(t *testing.T) {
 func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
 	for src, want := range map[string]string{
-		"break\n":                                  "break used outside a for loop",
-		"continue\n":                               "continue used outside a for loop",
-		"fn f(x int) {\n  return x\n}\n":           "Function f has return statements but no return type annotation",
-		"return 1\n":                               "return used outside function",
-		"for i, x in 3 { print(x) }\n":             "Two-variable form is only allowed for list or dict iteration",
-		"let d = {\"a\": 1}\nlet n int = d\n":      "assigned dict[any]",
-		"let f = fn(x int) { x }\nlet n int = f\n": "assigned fn(int) int",
-		"type T = int\nfn (t T) m() int { 1 }\n":   "method receiver T is not a known struct or new type",
-		"import \"file\"\nlet file = 1\n":          "use an alias to rename the import (e.g., import f \"file\")",
-		"let n = 0\nfor n < 3 {\n  n = n + 1\n}\n": "use let n to declare a new one",
+		"break\n":                                "break used outside a for loop",
+		"continue\n":                             "continue used outside a for loop",
+		"fn f(x int) {\n  return x\n}\n":         "Function f has return statements but no return type annotation",
+		"return 1\n":                             "return used outside function",
+		"for i, x in 3 { print(x) }\n":           "Two-variable form is only allowed for list or dict iteration",
+		"d := {\"a\": 1}\nn int := d\n":          "assigned dict[any]",
+		"f := fn(x int) { x }\nn int := f\n":     "assigned fn(int) int",
+		"type T = int\nfn (t T) m() int { 1 }\n": "method receiver T is not a known struct or new type",
+		"import \"file\"\nfile := 1\n":           "use an alias to rename the import (e.g., import f \"file\")",
+		"n := 0\nfor n < 3 {\n  n = n + 1\n}\n":  "use n := ... to declare a new one",
 		"type S struct {\n  A\n  B\n}\nfn f(s S) int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")
@@ -197,8 +197,8 @@ func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 // when its name is one of meow's words.
 func TestAUserTypeKeepsItsNameInErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"type furball struct { n int }\nlet x int = furball(1)\n":                   "assigned furball",
-		"type basket struct { n int }\nlet f = fn(b basket) { b }\nlet x int = f\n": "assigned fn(basket) basket",
+		"type furball struct { n int }\nx int := furball(1)\n":                "assigned furball",
+		"type basket struct { n int }\nf := fn(b basket) { b }\nx int := f\n": "assigned fn(basket) basket",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) > 0 {
@@ -240,10 +240,10 @@ func TestEachInterpreterRunsWithItsOwnWords(t *testing.T) {
 		}
 		return buf.String()
 	}
-	if got := run(dialect.Whisker, "let d = {\"a\": 1}\nprint(recover(map(d[\"a\"], fn(v) { v }), fn(e error) { e }))\n"); !strings.Contains(got, "map requires") {
+	if got := run(dialect.Whisker, "d := {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }) catch e { e })\n"); !strings.Contains(got, "map requires") {
 		t.Errorf("Whisker printed %q, want it to name map", got)
 	}
-	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> paw(e furball) { e })\n"); !strings.Contains(got, "lick requires") {
+	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> e { e })\n"); !strings.Contains(got, "lick requires") {
 		t.Errorf("meow, after a Whisker run, printed %q, want it to name lick", got)
 	}
 }
@@ -273,14 +273,14 @@ func TestThePlaygroundNamesAnImportAsWhiskerWritesIt(t *testing.T) {
 }
 
 func TestABlockCommentIsWhitespaceInsideAnExpression(t *testing.T) {
-	src := "let n = 1 /* note */ + 2\nprint(n /* end */)\n"
+	src := "n := 1 /* note */ + 2\nprint(n /* end */)\n"
 	if got := interpret(t, dialect.Whisker, src); got != "3\n" {
 		t.Errorf("printed %q, want %q", got, "3\n")
 	}
 }
 
 func TestAnImportAliasTakesOverAPredeclaredName(t *testing.T) {
-	prog, errs := whisker.Parse("import nil \"file\"\nlet x = nil.snoop\n", "p.wsk")
+	prog, errs := whisker.Parse("import nil \"file\"\nx := nil.snoop\n", "p.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -330,7 +330,7 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 }
 
 func TestTheLargestUint64KeepsEveryDigitWithoutAType(t *testing.T) {
-	src := "let max uint64 = 18446744073709551615\nlet copy = max\nlet xs = [copy]\nprint(copy, xs[0])\n"
+	src := "max uint64 := 18446744073709551615\ncopy := max\nxs := [copy]\nprint(copy, xs[0])\n"
 	if got, want := interpret(t, dialect.Whisker, src), "18446744073709551615 18446744073709551615\n"; got != want {
 		t.Errorf("printed %q, want %q", got, want)
 	}
@@ -346,24 +346,26 @@ var unpaired = map[string]bool{
 	"runtime_words.wsk": true,
 	// Converts by a type's name, which meow spells to_int and to_string.
 	"conversions.wsk": true,
-	// Writes recover where meow writes ~>, and uses Whisker's conversions.
-	"recover.wsk": true,
+	// Uses Whisker's conversions, which meow spells to_int and to_string.
+	"catch.wsk": true,
+	// Quotes its clauses in the program's words: result, where meow's has prey.
+	"contract.wsk": true,
 }
 
 func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
-		"let x = 1 /*\n*/ let y = 2\nprint(x + y)\n": "3\n",
-		"true = 1\nprint(true)\n":                    "1\n",
+		"x := 1 /*\n*/ y := 2\nprint(x + y)\n": "3\n",
+		"true := 1\nprint(true)\n":             "1\n",
 		"type Box struct { n int }\nfn (true Box) get() int { return true.n }\nprint(Box(3).get())\n": "3\n",
-		"type int = string\nlet x int = \"cat\"\nprint(x)\n":                                          "cat\n",
+		"type int = string\nx int := \"cat\"\nprint(x)\n":                                             "cat\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}
 	for src, want := range map[string]string{
-		"let x = 1 let y = 2\n": "expected end of line but got let",
-		"import \"fi\\qle\"\n":  "unknown escape",
+		"x := 1 let y = 2\n":   "expected end of line but got let",
+		"import \"fi\\qle\"\n": "unknown escape",
 	} {
 		_, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) == 0 || !strings.Contains(errs[0].Error(), want) {
@@ -376,48 +378,5 @@ func TestWhiskerParserFixes(t *testing.T) {
 	}
 	if name := prog.Stmts[0].(*ast.FetchStmt).Name(); name != "nyan" {
 		t.Errorf("a Go package at example.com/nyan is named %q, want nyan", name)
-	}
-}
-
-// TestRecoverIsWhiskersCatch reads recover(x, fallback) and x |> recover(y) as
-// Meow's x ~> fallback: the same tree, so the same Go and the same output.
-func TestRecoverIsWhiskersCatch(t *testing.T) {
-	for _, src := range []string{"recover(int(\"x\"), 0)\n", "int(\"x\") |> recover(0)\n"} {
-		prog, errs := whisker.Parse(src, "prog.wsk")
-		if len(errs) > 0 {
-			t.Fatalf("%q: %v", src, errs)
-		}
-		stmt, ok := prog.Stmts[0].(*ast.ExprStmt)
-		if !ok {
-			t.Fatalf("%q: got %T", src, prog.Stmts[0])
-		}
-		if _, ok := stmt.Expr.(*ast.CatchExpr); !ok {
-			t.Errorf("%q read as %T, want a catch expression", src, stmt.Expr)
-		}
-	}
-	for src, want := range map[string]string{
-		"print(recover(int(\"x\"), 0))\n":                                                      "0\n",
-		"print(int(\"x\") |> recover(-1))\n":                                                   "-1\n",
-		"print(recover(1 / 0, fn(e error) { \"caught\" }))\n":                                  "caught\n",
-		"fn whole(x float) int { int(x) }\nprint(recover(whole(99999999999999999999.0), 7))\n": "7\n",
-		// A program's own recover is called, not read as Whisker's.
-		"fn recover(a int, b int) int { a + b }\nprint(recover(1, 2))\n": "3\n",
-		// Declared below its use, as a top-level function may be.
-		"print(recover(1, 2))\nfn recover(a int, b int) int { a + b }\n": "3\n",
-		// A nested function its sibling calls before it is declared.
-		"fn run() int {\n  fn call() int { recover(1, 2) }\n  fn recover(a int, b int) int { a + b }\n  return call()\n}\nprint(run())\n": "3\n",
-		// A type's constructor.
-		"type recover struct { a int\n b int }\nlet pair = recover(1, 2)\nprint(pair.b)\n": "2\n",
-	} {
-		if got := interpret(t, dialect.Whisker, src); got != want {
-			t.Errorf("%q printed %q, want %q", src, got, want)
-		}
-	}
-}
-
-func TestWhiskerHasNoCatchArrow(t *testing.T) {
-	_, errs := whisker.Parse("print(int(\"x\") ~> 0)\n", "prog.wsk")
-	if len(errs) == 0 || !strings.Contains(errs[0].Message, "write recover(x, fallback)") {
-		t.Errorf("errors %v, want ~> refused with recover named", errs)
 	}
 }

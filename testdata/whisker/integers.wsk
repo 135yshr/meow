@@ -1,51 +1,51 @@
 // Sized and unsigned integers (docs/whisker/spec.md, "Integers")
 
 // Overflow wraps around
-let x uint8 = 255
+x uint8 := 255
 print(x + 1)
-let y int8 = 127
+y int8 := 127
 print(y + 1)
 
 // A conversion of a value known at run time keeps the low bits
-let big = 300
+big := 300
 print(uint8(big))
-let n = 200
+n := 200
 print(int8(n))
 print(int(3.9))
 
-// Division by zero is a Furball recover catches
-let z uint = 0
-print(recover(1 / z, 0))
+// Division by zero is a Furball catch takes
+z uint := 0
+print(1 / z catch 0)
 
 // The whole range of uint64, typed and not
-let max uint64 = 18446744073709551615
+max uint64 := 18446744073709551615
 print(max)
-let copy = max
+copy := max
 print(copy)
 
 // Constants take the type of where they are used
-let w int8 = -128
+w int8 := -128
 print(w)
 fn add(a uint16, b uint16) uint16 { return a + b }
 print(add(65535, 1))
-let f float32 = 1.5
+f float32 := 1.5
 print(f * 2.0)
-let r rune = 65
-let b byte = 255
+r rune := 65
+b byte := 255
 print(r, b + 1)
 print(x == 255, y < 0, uint32(n) % 7)
 
 // A float past the largest int64 still converts to uint64
-let huge = 18000000000000000000.0
+huge := 18000000000000000000.0
 print(uint64(huge))
 
 // An alias of a sized type is that type
 type Small = int8
-let s Small = 127
+s Small := 127
 print(s + 1)
 
 // A float32 NaN is unordered
-let big32 float32 = 340000000000000000000000000000000000000.0
-let inf = big32 * 10.0
-let nan = inf - inf
+big32 float32 := 340000000000000000000000000000000000000.0
+inf := big32 * 10.0
+nan := inf - inf
 print(nan == nan, nan != nan, nan <= 0.0)

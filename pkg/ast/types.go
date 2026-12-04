@@ -44,6 +44,28 @@ func (n *FuncTypeExpr) Pos() token.Position { return n.Token.Pos }
 func (n *FuncTypeExpr) nodeTag()            {}
 func (n *FuncTypeExpr) typeExprTag()        {}
 
+// ResultType is the result a function declares when it may fail:
+// `int | error` (meow: `int | furball`), or `int | ParseError`. It is written
+// only where a function's result type is, and its right-hand side holds
+// exactly one error type.
+//
+// A function that may fail and returns no value on success is written with
+// the error type alone, as a BasicType: `fn validate(x int) error`.
+type ResultType struct {
+	// Token is the | token.
+	Token token.Token
+	// Value is the type of the value returned on success.
+	Value TypeExpr
+	// Err is the one error type on the right: error / furball, or a type the
+	// program defined. It is a BasicType "furball" or a NamedType; the checker
+	// refuses any other.
+	Err TypeExpr
+}
+
+func (n *ResultType) Pos() token.Position { return n.Token.Pos }
+func (n *ResultType) nodeTag()            {}
+func (n *ResultType) typeExprTag()        {}
+
 // Param represents a function parameter with optional type annotation.
 type Param struct {
 	Name    string

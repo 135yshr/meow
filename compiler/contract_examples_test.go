@@ -27,8 +27,7 @@ func contractExampleDialects() []struct {
 
 // The contract examples run, and say the same thing in both dialects.
 func TestContractExamplesRun(t *testing.T) {
-	want := "5\n10\nreport:  3\n" +
-		"caught: abs of the smallest int\ncaught: lo is above hi\ncaught: report needs a non-negative number\n"
+	want := "5\n10\nreport:  3\n10\ncaught: lo is above hi\n"
 	for _, ex := range contractExampleDialects() {
 		t.Run(ex.d.Name, func(t *testing.T) {
 			bin := filepath.Join(t.TempDir(), "ex.bin")

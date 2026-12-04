@@ -50,29 +50,28 @@ meow noContract(x int) int {
   bring x + 1
 }
 
+# A broken contract is a defect, so betray is the one thing that can look at it.
 nya(f(2))
-nya(gag(paw() { f(0) }))
-nya(gag(paw() { f(5) }))
-nya(f(0) ~> "caught")
-nya(gag(paw() { first([1]) }))
-nya(gag(paw() { first([]) }))
-nya(gag(paw() { first([1, 2, 3]) }))
-nya(gag(paw() { first([0 - 4]) }))
+nya(betray(paw() { f(0) }).clause)
+nya(betray(paw() { f(5) }).clause)
+nya(first([1]))
+nya(betray(paw() { first([]) }).clause)
+nya(betray(paw() { first([1, 2, 3]) }).clause)
+nya(betray(paw() { first([0 - 4]) }).clause)
 nya(fact(5))
-nya(gag(paw() { fact(0 - 1) }))
+nya(betray(paw() { fact(0 - 1) }).clause)
 nya(noContract(1))
 `
 
 const contractWant = `2
-Hiss! f: requires x > 0 was violated, nya~
-Hiss! f: ensures result >= 0 was violated (result = -3), nya~
-caught
+x > 0
+prey >= 0
 1
-Hiss! first: requires len(xs) > 0 was violated, nya~
-Hiss! first: requires len(xs) < 3 was violated, nya~
-Hiss! first: ensures result > 0 was violated (result = -4), nya~
+len(xs) > 0
+len(xs) < 3
+prey > 0
 120
-Hiss! fact: requires n >= 0 was violated, nya~
+n >= 0
 2
 `
 
@@ -90,9 +89,9 @@ meow f(x int, y int) int
 {
   bring x + y
 }
-nya(gag(paw() { f(1, 0) }))
+nya(betray(paw() { f(1, 0) }).clause)
 `)
-	if !strings.Contains(got, "requires y > 0") || strings.Contains(got, "requires x > 0") {
+	if got != "y > 0\n" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -121,11 +120,11 @@ meow outer(x int) int {
 
 nyan c = Counter(3)
 nya(c.take(2))
-nya(gag(paw() { c.take(5) }))
+nya(betray(paw() { c.take(5) }).clause)
 nya(outer(4))
-nya(gag(paw() { outer(0) }))
+nya(betray(paw() { outer(0) }).function)
 `)
-	want := "1\nHiss! take: requires k <= self.n was violated, nya~\n8\nHiss! inner: requires y > 0 was violated, nya~\n"
+	want := "1\nk <= self.n\n8\ninner\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -140,7 +139,7 @@ meow f(xs litter) int
 }
 nya(gag(paw() { f([]) }))
 `)
-	if got == "" || strings.Contains(got, "was violated") {
+	if got == "" || strings.Contains(got, "Yowl!") || strings.Contains(got, "beg") {
 		t.Errorf("got %q", got)
 	}
 }

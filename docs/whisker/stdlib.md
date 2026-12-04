@@ -30,20 +30,47 @@ print([1, 2, 3])           // [1, 2, 3]
 #### `fail(args...)`
 
 Raise an error whose message is the arguments joined with spaces. It fails the
-expression it is in, which `recover` can catch.
+expression it is in, which `catch` can take.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
   return a / b
 }
-print(recover(divide(1, 0), -1))   // -1
+print(divide(1, 0) catch -1)   // -1
 print(try(fn() { fail("bad value:", 42) }))   // error: bad value: 42
 ```
 
 A typed function that ends in `fail` still needs a `return` on its other paths.
+
+With exactly one argument whose value is of a type the program defined (a
+variant of a sum type, a struct, or a new type), `fail(V)` raises an error that
+carries `V`, and `match` takes it apart with constructor patterns. The error
+prints `V` written out with its type's name and its fields, a string in quotes:
+`BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for
+a new type. With two or more arguments, or arguments that are only
+strings, numbers and the like, it is a message as above, and `match` sends it
+to the `_` arm.
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int | error {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+print(parse("x") catch err {
+  match err { BadDigit(c) => len(c), _ => 0 }
+})                                    // 1
+print(try(fn() { parse("x") }))       // error: BadDigit("x")
+```
 
 #### `try(fn)`
 
@@ -52,13 +79,13 @@ fails, answer with the error instead of failing. The error is then a handled
 value, which can be printed, stored and passed along.
 
 ```whisker
-fn divide(a int, b int) int {
+fn divide(a int, b int) int | error {
   if b == 0 {
     fail("division by zero")
   }
   return a / b
 }
-let result = try(fn() { divide(10, 0) })
+result := try(fn() { divide(10, 0) })
 print(is_error(result))     // true
 print(result)               // error: division by zero
 print(try(fn() { divide(10, 2) }))   // 5
@@ -82,10 +109,10 @@ shell, cron job or CI step that started it what it found.
 A status outside 0 to 255, or one that is not an int, is refused rather than
 wrapped — a shell would see only the low eight bits, and `exit(256)` would read
 as success. The program then carries on, and `exit` answers with an error that
-`recover` can catch.
+`catch` can take.
 
 ```whisker
-print(recover(exit(300), "refused"))   // refused
+print(exit(300) catch "refused")   // refused
 exit(1)
 ```
 
@@ -109,7 +136,7 @@ called and keeps whatever it printed.
 None of them changes the list it is given.
 
 ```whisker
-let nums = [1, 2, 3, 4, 5]
+nums := [1, 2, 3, 4, 5]
 print(len(nums), head(nums), tail(nums))           // 5 1 [2, 3, 4, 5]
 print(head([]), tail([]))                          // nil []
 print(append(nums, 6))                             // [1, 2, 3, 4, 5, 6]
@@ -118,7 +145,7 @@ print(filter(nums, fn(x) { x % 2 == 0 }))          // [2, 4]
 print(reduce(nums, 0, fn(acc, x) { acc + x }))     // 15
 print(nums |> map(fn(x) { x * x }) |> reverse)     // [25, 16, 9, 4, 1]
 print(sort(["pear", "apple"]))                     // [apple, pear]
-print(recover(sort([1, "a"]), "mixed"))            // mixed
+print(sort([1, "a"]) catch "mixed")            // mixed
 print(len("hello"), len({"a": 1, "b": 2}))         // 5 2
 ```
 
@@ -176,17 +203,17 @@ Every conversion is the target type's name, as
 [the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
 `string(x)`, and the sized types `uint8(x)`, `int64(x)`, `float32(x)`. A
 numeric type reads a string as a number, ignoring space around it, and text
-that is not one is an error, which `recover` catches. Everything a program takes
+that is not one is an error, which `catch` takes. Everything a program takes
 from outside — the environment, a file, an HTTP body — arrives as text, so this
 is how a number gets in.
 
 ```whisker
 print(int("42") + 1)              // 43
-print(recover(int("forty"), 0))   // 0
+print(int("forty") catch 0)   // 0
 print(int(3.7), int(true))        // 3 1
 print(float(42), float("3.5"))    // 42 3.5
 print(string(7) + " lives")       // 7 lives
-let big = 300
+big := 300
 print(uint8(big))                 // 44
 print(round(3.14159, 2))          // 3.14
 print(round(2.5, 0))              // 3
@@ -211,16 +238,32 @@ print(join(to_runes("abc"), ""))    // abc
 | `assert(cond [, msg])` | Fails unless `cond` holds |
 | `assert_eq(got, want [, msg])` | Fails unless `got` and `want` print the same (it compares printed forms, so `assert_eq([1], "[1]")` holds) |
 | `assert_not(cond [, msg])` | Fails if `cond` holds |
+| `assert_violates(fn)` | Passes when calling `fn()` breaks a contract, and answers with the report of the violation (see below); fails when `fn` runs to the end or fails with an ordinary error |
 | `seed(values...)` | One entry of a fuzz corpus, or one example of a `prop_` function |
 
 The assertions work anywhere, not only under `whisker test`. One that holds
 answers with `nil`; one that fails answers with an error carrying its message,
 which fails the enclosing test under `whisker test` and can be caught with
-`recover` anywhere else.
+`catch` anywhere else.
 
 ```whisker
 print(assert(1 == 1, "one is one"))              // nil
-print(recover(assert(1 == 2, "nope"), "caught")) // caught
+print(assert(1 == 2, "nope") catch "caught") // caught
+```
+
+`assert_violates` is the one place a program looks at a defect: a broken
+contract is not an error, so `catch` and `try` do not take it, and a test of a
+contract needs to see it happen. It answers with a value of five fields: `kind`
+(`"requires"` or `"ensures"`), `function`, `clause` and `position` as strings,
+and `values`, a dict from each name in the clause to the whole value it held.
+Like `assert` it works anywhere, not only under `whisker test`, but a test is
+where it belongs.
+
+```whisker
+v := assert_violates(fn() { clamp(1, 5, 2) })
+print(v.kind)     // requires
+print(v.clause)   // lo <= hi
+print(v.values)   // {hi: 2, lo: 5}
 ```
 
 See [Testing](#testing) for how test files are run.
@@ -237,15 +280,24 @@ alongside it, and runs every function named by one of these prefixes:
 
 - `test_*` takes no parameters, and fails when an error escapes it, such as a
   failed assertion.
-- `catwalk_*` takes no parameters, and compares what it prints with the
+- `example_*` takes no parameters, and compares what it prints with the
   `// Output:` comment block written as the last lines of its body.
 - `prop_*` is a property, run on generated inputs (see below).
 - `fuzz_*` is run under `whisker test -fuzz` on inputs the Go fuzzer makes,
   starting from its `seed(...)` corpus.
 
+An `example_*` function with no `// Output:` block is an error, and so is one
+that takes parameters. A bare `//` line in the block is an empty line, and an
+`// Output:` with nothing under it means the function prints nothing. Like Go's
+`Example` functions, `example_*` is the only prefix that compares output.
+
 Each `pure fn` in `foo.wsk` with an `ensures` contract is also tried on
 generated inputs, and reported as `contract of <name>`; see
 [Contracts](spec.md#contracts).
+
+A test that ends at a broken contract (a defect, which nothing catches) fails,
+and is reported with the report of the violation; the tests after it still run,
+and the run ends with status 1 like any run with a failed test.
 
 ```whisker
 fn add(a int, b int) int { a + b }
@@ -254,7 +306,7 @@ fn test_add() {
   assert_eq(add(1, 2), 3, "one and two")
 }
 
-fn catwalk_greeting() {
+fn example_greeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!
@@ -272,7 +324,7 @@ if any failed:
 ```text
   PASS: test_add
   PASS: prop_add_commutative (100 cases)
-  PASS: catwalk_greeting
+  PASS: example_greeting
 
 All 3 tests passed!
 ```
@@ -331,7 +383,7 @@ import go "strings"
 import go "strconv"
 
 print(strings.repeat("ab", 3))              // ababab
-print(recover(strconv.atoi("x"), "not a number"))   // not a number
+print(strconv.atoi("x") catch "not a number")   // not a number
 ```
 
 A package is called by the last element of its path (`os` for `"os"`). A name
@@ -345,7 +397,7 @@ print(rand.int_n(1) == 0)           // true
 
 Go's own spelling works too: `strings.ToUpper` and `strings.to_upper` are the
 same function. A Go function that returns an `error` as its last result gives
-an error value when it fails, which `try`, `is_error` and `recover` handle like
+an error value when it fails, which `try`, `is_error` and `catch` handle like
 any other.
 
 ### The usual jobs
@@ -368,9 +420,9 @@ import go "os"
 import go "strings"
 
 os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
-let names = strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
+names := strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
-print(recover(os.read_file("missing.txt"), "no such file"))   // no such file
+print(os.read_file("missing.txt") catch "no such file")   // no such file
 ```
 
 An HTTP reply is a record: its fields are read with a dot, and its body is held
@@ -380,9 +432,9 @@ by Go and read with `io.read_all`.
 import go "net/http"
 import go "io"
 
-let resp = http.get("https://example.com/")
+resp := http.get("https://example.com/")
 print(resp.status_code)                       // 200
-let page = string(io.read_all(resp.body))
+page := string(io.read_all(resp.body))
 resp.body.close()
 print(len(page) > 0)                          // true
 ```
@@ -425,10 +477,10 @@ the AWS CLI does on the same machine:
 import go cfg "github.com/aws/aws-sdk-go-v2/config"
 import go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-let conf = cfg.load_default_config()
-let client = sts.new_from_config(conf)
+conf := cfg.load_default_config()
+client := sts.new_from_config(conf)
 
-let me = try(fn() { client.get_caller_identity({}) })
+me := try(fn() { client.get_caller_identity({}) })
 if is_error(me) {
   fail("not authenticated:", me)
 }
