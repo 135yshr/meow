@@ -55,7 +55,13 @@ A `sorry` is a promise to prove it later; Lean accepts the file with warnings
 until you do. Put the proof in the same file, or in a second file that imports
 this one. For a fixed-width integer the tool to reach for is `bv_decide` (it turns
 the statement into a bit-vector problem for a SAT solver) or `omega` for
-arithmetic over unbounded `Int`:
+arithmetic over unbounded `Int`. `bv_decide` lives in `Std`, so add its import
+as the first line of the file (an import has to come before everything else,
+`namespace Meow` included):
+
+```lean
+import Std.Tactic.BVDecide
+```
 
 ```lean
 theorem abs_ensures_1 (x : Int64) (h1 : x > 0 - 9223372036854775807) : abs x >= 0 := by
