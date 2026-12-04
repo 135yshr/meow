@@ -228,7 +228,7 @@ func Equal(a, b Value) Value {
 	case *Furball:
 		// Only a handled Furball reaches here: it is an ordinary value.
 		if b, ok := b.(*Furball); ok {
-			return NewBool(a.Message == b.Message)
+			return NewBool(a.Msg() == b.Msg())
 		}
 	case *Kitty:
 		if b, ok := b.(*Kitty); ok {

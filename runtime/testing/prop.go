@@ -184,7 +184,7 @@ func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) 
 // told apart by its words (isPrecondition) and voiced only when it is printed.
 func panicMessage(r any) string {
 	if f, ok := r.(*meowrt.Furball); ok {
-		return f.Message
+		return f.Msg()
 	}
 	return fmt.Sprint(r)
 }
@@ -199,7 +199,7 @@ func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (
 		}
 	}()
 	if f, ok := meowrt.AsFurball(fn(args...)); ok {
-		return &Failure{Kind: FailAssert, Msg: f.Message, Said: f.String()}
+		return &Failure{Kind: FailAssert, Msg: f.Msg(), Said: f.String()}
 	}
 	return nil
 }

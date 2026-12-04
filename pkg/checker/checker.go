@@ -2274,6 +2274,11 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	paramTypes := make([]types.Type, len(e.Params))
 	for i, p := range e.Params {
 		pt := c.resolveTypeExpr(p.TypeAnn)
+		if handler && p.TypeAnn == nil {
+			// The error a handler is given, so that match can take apart
+			// the value it carries.
+			pt = types.FurballType{}
+		}
 		paramTypes[i] = pt
 		c.define(p.Name, pt)
 	}

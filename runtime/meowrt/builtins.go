@@ -53,7 +53,23 @@ func Nya(args ...Value) Value {
 
 // Hiss raises an error with the given message, returning a Furball value
 // that propagates through the runtime as a value (no panic).
+//
+// A single argument that is a user-defined value (a variant, a struct or a
+// collar) makes a structured error: the error carries that value, and a
+// constructor pattern in match is tried against it. Failing with an error that
+// carries a value fails again with the same value. Every other call joins its
+// arguments into a message.
 func Hiss(args ...Value) Value {
+	if len(args) == 1 {
+		switch v := args[0].(type) {
+		case *Kitty:
+			return &Furball{Raised: true, Payload: v}
+		case *Furball:
+			if v.Payload != nil {
+				return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
+			}
+		}
+	}
 	parts := make([]string, len(args))
 	for i, v := range args {
 		parts[i] = v.String()
@@ -269,8 +285,12 @@ func Gag(fn Value) (result Value) {
 			if sig, ok := r.(ScramSignal); ok {
 				panic(sig)
 			}
-			_, raised := r.(Raised)
-			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true, Raised: raised}
+			raised, isRaised := r.(Raised)
+			if isRaised {
+				result = &Furball{Message: raised.Message, Handled: true, Raised: true, Payload: raised.Payload}
+			} else {
+				result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true}
+			}
 		}
 		if fb, ok := result.(*Furball); ok {
 			result = markHandled(fb)
@@ -290,7 +310,7 @@ func Gag(fn Value) (result Value) {
 func Propagate(v Value) Value {
 	if f, ok := v.(*Furball); ok && !f.Handled {
 		if f.Raised {
-			panic(Raised{f.Message})
+			panic(f.AsRaised())
 		}
 		panic(f.Message)
 	}
@@ -303,7 +323,7 @@ func markHandled(f *Furball) *Furball {
 	if f.Handled {
 		return f
 	}
-	return &Furball{Message: f.Message, Handled: true, Raised: f.Raised}
+	return &Furball{Message: f.Message, Handled: true, Raised: f.Raised, Payload: f.Payload}
 }
 
 // GagOr calls fn (a zero-argument Func) and returns its result.

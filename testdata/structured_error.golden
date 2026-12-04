@@ -1,0 +1,13 @@
+bad digit x
+empty
+failed at 3:7
+code 404
+other: Hiss! just words
+other: Hiss! two words
+ok abc
+runtime
+Hiss! BadDigit("x")
+unused
+true
+x
+21

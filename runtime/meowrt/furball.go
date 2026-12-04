@@ -57,7 +57,7 @@ func RecoverWith(left, handler Value) Value {
 // replacing the previous panic-based termination.
 func ExitOnFurball(v Value) {
 	if f, ok := v.(*Furball); ok {
-		fmt.Fprintln(os.Stderr, f.said(Located(f.Message)))
+		fmt.Fprintln(os.Stderr, f.said(Located(f.Msg())))
 		os.Exit(1)
 	}
 }
@@ -69,7 +69,7 @@ func RunMain(fn func() Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			if raised, ok := r.(Raised); ok {
-				r = Raised{Located(raised.Message)}
+				r = Raised{Message: Located(raised.Msg()), Payload: raised.Payload}
 			} else {
 				r = Located(fmt.Sprint(r))
 			}

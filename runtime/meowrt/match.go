@@ -1,5 +1,11 @@
 package meowrt
 
+import (
+	"strconv"
+	"strings"
+	"sync/atomic"
+)
+
 // MatchRange checks if a value is within an integer range [low, high].
 func MatchRange(v Value, low, high int64) bool {
 	switch v := v.(type) {
@@ -13,24 +19,83 @@ func MatchRange(v Value, low, high int64) bool {
 }
 
 // MatchValue checks if two values are equal.
+//
+// An error that carries a value is compared by that value, so a variant with no
+// fields (Empty) written as a pattern matches fail(Empty).
 func MatchValue(v, pattern Value) bool {
+	if f, ok := v.(*Furball); ok && f.Payload != nil {
+		v = f.Payload
+	}
 	return Equal(v, pattern).IsTruthy()
 }
 
 // MatchConstructor reports whether v was built by the named constructor with
 // the given number of fields — a variant, a kitty or a collar. It is the test a
 // constructor pattern such as Some(x) makes before its fields are looked at.
+//
+// An error that carries a value (fail(BadDigit("x"))) is matched by that value;
+// an error with only a message, and so any error the runtime raises, matches no
+// constructor.
 func MatchConstructor(v Value, name string, arity int) bool {
-	k, ok := v.(*Kitty)
+	k, ok := constructed(v).(*Kitty)
 	return ok && k.TypeName == name && len(k.FieldNames) == arity
 }
 
 // ConstructorField returns the i-th field of a value MatchConstructor has
 // accepted, in declaration order.
 func ConstructorField(v Value, i int) Value {
-	k, ok := v.(*Kitty)
+	k, ok := constructed(v).(*Kitty)
 	if !ok || i < 0 || i >= len(k.FieldNames) {
 		return NewFurball("Hiss! no field %d to match, nya~", i)
 	}
 	return k.Fields[k.FieldNames[i]]
+}
+
+// constructed is the value a constructor pattern looks at: v itself, or the
+// value an error carries when v is an error.
+func constructed(v Value) Value {
+	if f, ok := v.(*Furball); ok {
+		return f.Payload
+	}
+	return v
+}
+
+// payloadFormats counts the payloads structuredMessage has written out, for a
+// test to see that a caught error never has its value formatted.
+var payloadFormats atomic.Int64
+
+// structuredMessage is the message of an error that carries v.
+func structuredMessage(v Value) string {
+	payloadFormats.Add(1)
+	return "Hiss! " + showValue(v)
+}
+
+// showValue is v as it is written in a program: a string in quotes, a variant
+// or struct with its fields shown the same way. It is how a structured error
+// reads when it is printed.
+func showValue(v Value) string {
+	switch v := v.(type) {
+	case *String:
+		return strconv.Quote(v.Val)
+	case *Kitty:
+		if v.isCollar() {
+			return v.TypeName + "(" + showValue(v.Fields["value"]) + ")"
+		}
+		parts := make([]string, len(v.FieldNames))
+		for i, name := range v.FieldNames {
+			if v.Sum != "" {
+				parts[i] = showValue(v.Fields[name])
+			} else {
+				parts[i] = name + ": " + showValue(v.Fields[name])
+			}
+		}
+		if v.Sum != "" {
+			if len(parts) == 0 {
+				return v.TypeName
+			}
+			return v.TypeName + "(" + strings.Join(parts, ", ") + ")"
+		}
+		return v.TypeName + "{" + strings.Join(parts, ", ") + "}"
+	}
+	return v.String()
 }

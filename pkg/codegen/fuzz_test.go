@@ -75,7 +75,7 @@ func TestAFuzzFailureIsRaisedOnTheTestingT(t *testing.T) {
 	if !strings.Contains(tests, "meow.AsFurball(fuzz_half_round_trip(x))") {
 		t.Errorf("expected the closure to call the body and inspect its answer, got:\n%s", tests)
 	}
-	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, __f.Message)`) {
+	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, __f.Msg())`) {
 		t.Errorf("expected a failure naming the target, the input and the message, got:\n%s", tests)
 	}
 }

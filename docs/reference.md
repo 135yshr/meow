@@ -501,6 +501,32 @@ function `handler` itself and does not call it. Write `x ~> err { handler(err) }
 to call it. (The old form `x ~> paw(err) { ... }` is a compile error; `meow fmt`
 rewrites it.)
 
+`hiss` takes a value of a type you defined as well as a message. An error that
+carries one is taken apart by kind with `peek`; a message-only error, and any
+error the runtime raises, falls to `_`:
+
+```meow
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+meow parse(s string) int {
+  sniff (s == "") { hiss(Empty) }
+  sniff (s == "x") { hiss(BadDigit(s)) }
+  bring len(s)
+}
+
+nyan kind = parse("x") ~> err {
+  peek(err) {
+    BadDigit(c) => 1,
+    Empty => 2,
+    _ => 3
+  }
+}
+nya(kind)   # => 1
+```
+
 ### Lambdas
 
 ```meow

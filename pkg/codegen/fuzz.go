@@ -184,7 +184,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		fmt.Fprintf(&fb, "\t\tif __f, __ok := meow.AsFurball(%s(%s)); __ok {\n", ff.name, strings.Join(argNames, ", "))
 		fmt.Fprintf(&fb, "\t\t\t%s.Fatalf(%q, %s)\n", tName,
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
-			strings.Join(append(fuzzRawArgs(ff.params), "__f.Message"), ", "))
+			strings.Join(append(fuzzRawArgs(ff.params), "__f.Msg()"), ", "))
 		fb.WriteString("\t\t}\n")
 
 		fb.WriteString("\t})\n")

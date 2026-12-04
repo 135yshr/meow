@@ -1424,7 +1424,17 @@ runs it on generated inputs and reports the first that makes it fail.
 1. **Raising.** `fail(args...)` raises an error whose message is its arguments
    joined with spaces. Built-ins and the runtime raise errors of their own, such
    as `Division by zero` or `Index 5 out of range`.
-2. **Error values.** An error is a value of type `error` carrying its message.
+
+   `fail(V)` with exactly one argument whose value is of a type the program
+   defined (a variant of a sum type, a struct, or a new type) raises a
+   *structured error*: an error that carries `V`. Its message is `V` written
+   out with its type's name and its fields, a string in quotes: `BadDigit("x")`
+   for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type.
+   (`print` of the value itself writes a string without its quotes.) Any other call, whether it
+   has two or more arguments or only strings, numbers and the like, raises an
+   error with a message alone.
+2. **Error values.** An error is a value of type `error` carrying its message,
+   and, if it is a structured error, the value it was raised with.
    It passes through the program: an operation, a call of a function value, or
    a member reached through an error answers with that error, and an expression
    statement holding one fails the enclosing function.
@@ -1434,7 +1444,13 @@ runs it on generated inputs and reports the first that makes it fail.
    `try(fn)` calls `fn` and answers with the error instead of failing. An error
    caught this way is *handled*: an ordinary value, which can be printed,
    passed and stored.
-4. **Checking.** `is_error(v)` is `true` when `v` is an error.
+4. **Checking.** `is_error(v)` is `true` when `v` is an error, structured or not.
+   A `match` on an error, in a `catch` handler or on what `try` answered with,
+   tries its constructor patterns against the value the error carries:
+   `BadDigit(c)` matches `fail(BadDigit("x"))` and binds `c` to `"x"`, and
+   `ParseFailed(l, c)` matches `fail(ParseFailed(3, 7))` for a struct. An error
+   with a message alone, and every error the runtime raises, matches no
+   constructor, so a `match` that names constructors needs a `_` arm.
 5. **Reporting.** An error nothing catches ends the program with exit status 1,
    and is written to standard error after the position of the statement that
    was running, in the same `file:line:column` form the compiler's own errors
@@ -1445,7 +1461,9 @@ runs it on generated inputs and reports the first that makes it fail.
    ```
 
    The position is on the report only. An error caught with `catch` or `try`
-   carries its message alone, and prints as `error: ` followed by it.
+   carries its message alone, and prints as `error: ` followed by it. A
+   structured error prints the value it carries, so an unhandled
+   `fail(BadDigit("x"))` is reported as `error: BadDigit("x")`.
 
 ```whisker
 fn divide(a int, b int) int {
@@ -1459,6 +1477,29 @@ print(divide(10, 0) catch 0)     // 0
 result := try(fn() { divide(10, 0) })
 print(is_error(result))              // true
 print(result)                        // error: division by zero
+```
+
+An error that carries a value is taken apart by kind:
+
+```whisker
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn parse(s string) int {
+  if s == "" { fail(Empty) }
+  if s == "x" { fail(BadDigit(s)) }
+  return len(s)
+}
+
+print(parse("x") catch err {
+  match err {
+    BadDigit(c) => 0 - len(c),
+    Empty => 0,
+    _ => -99
+  }
+})                                   // -1
 ```
 
 ## Truthiness

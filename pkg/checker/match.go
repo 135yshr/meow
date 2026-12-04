@@ -40,7 +40,8 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = types.AnyType{}
 		}
 	}
-	if _, ok := subjectType.(types.SumType); !ok {
+	_, subjectIsError := subjectType.(types.FurballType)
+	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError {
 		// Nothing says what the subject is, so the first variant an arm names
 		// does: every other arm has to take apart the same sum.
 		var first types.Type
@@ -149,6 +150,11 @@ func (c *Checker) checkConstructorFits(name string, pos token.Position, want typ
 	if w == nil || types.IsAny(w) {
 		return
 	}
+	if _, isError := w.(types.FurballType); isError {
+		// An error may carry a value of any user-defined type (fail(V)), so
+		// any constructor can match one.
+		return
+	}
 	if _, isPose := w.(types.TrickType); isPose {
 		return
 	}
@@ -221,9 +227,13 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		}
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
-	if _, subjectIsSum := subjectType.(types.SumType); !subjectIsSum && !c.namesVariant(e.Arms) {
-		// Only a sum has to be covered. A kitty or a collar taken apart is a
-		// comparison like any literal pattern, and may leave values out.
+	_, subjectIsSum := subjectType.(types.SumType)
+	_, subjectIsError := subjectType.(types.FurballType)
+	if !subjectIsSum && !subjectIsError && !c.namesVariant(e.Arms) {
+		// Only a sum has to be covered, and an error: one that carries nothing
+		// matches no constructor, so whatever the arms name, the rest needs a
+		// _ arm. A kitty or a collar taken apart is a comparison like any
+		// literal pattern, and may leave values out.
 		return
 	}
 	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
