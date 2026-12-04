@@ -40,7 +40,11 @@ program in the steps below.
 
    It leaves as written what it cannot move without a risk of changing its
    meaning, and the compiler's message says what to write: a `recover` call
-   spread over lines or holding a comment, a handler written in the header of
+   spread over lines or holding a comment, a `recover` whose fallback is a bare
+   name or a member that may be a function (a function declared in the file, a
+   parameter or binding of a function, a method value, a name the file does not
+   bind to a literal; convert it by hand to `x catch err { handler(err) }`), a
+   handler written in the header of
    an `if`, `for` or `match`, and a bare `x = 1` for a name that is already
    bound (turning it into `:=` would hide the name rather than refuse the
    program).

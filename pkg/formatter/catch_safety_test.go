@@ -83,6 +83,50 @@ func TestFormatWhiskerNeverWritesAfterAComment(t *testing.T) {
 	}
 }
 
+// The old recover CALLED a function fallback with the error; `catch f` returns
+// f itself. Without types the formatter rewrites a bare name only when the file
+// binds it to a literal, and leaves anything that may be a function as written.
+func TestFormatWhiskerRecoverFunctionFallbackKept(t *testing.T) {
+	left := map[string]string{
+		"declared fn":         "fn handler(err error) int { 0 }\na := recover(parse(\"\"), handler)\n",
+		"piped declared fn":   "fn handler(err error) int { 0 }\na := parse(\"\") |> recover(handler)\n",
+		"fn literal binding":  "handler := fn(err error) int { 0 }\na := recover(parse(\"\"), handler)\n",
+		"typed binding":       "handler fn(error) int := other\na := recover(parse(\"\"), handler)\n",
+		"typed parameter":     "fn g(handler fn(error) int) int {\n  return recover(parse(\"\"), handler)\n}\n",
+		"untyped parameter":   "fn g(handler) int {\n  return recover(parse(\"\"), handler)\n}\n",
+		"method value":        "a := recover(parse(\"\"), obj.handler)\n",
+		"piped method value":  "a := parse(\"\") |> recover(obj.handler)\n",
+		"unknown name":        "a := recover(parse(\"\"), imported)\n",
+		"bound to a call":     "d := pick()\na := recover(parse(\"\"), d)\n",
+		"one binding is a fn": "d := 1\nfn k() {\n  d := fn(e error) int { 0 }\n}\na := recover(parse(\"\"), d)\n",
+	}
+	for name, in := range left {
+		t.Run("left/"+name, func(t *testing.T) {
+			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+			if strings.Contains(got, "catch") {
+				t.Errorf("rewrote a fallback that may be a function:\n%s", got)
+			}
+		})
+	}
+	for name, in := range map[string]string{
+		"literal":           "a := recover(parse(\"\"), 0)\n",
+		"string":            "a := recover(parse(\"\"), \"\")\n",
+		"bound to number":   "d := 0\na := recover(parse(\"\"), d)\n",
+		"bound to string":   "d := \"x\"\na := parse(\"\") |> recover(d)\n",
+		"bound to list":     "d := [1, 2]\na := recover(parse(\"\"), d)\n",
+		"bound to negative": "d := -1\na := recover(parse(\"\"), d)\n",
+		"typed binding":     "d int := 3\na := recover(parse(\"\"), d)\n",
+		"fn literal":        "a := recover(parse(\"\"), fn(err error) int { 0 })\n",
+	} {
+		t.Run("rewritten/"+name, func(t *testing.T) {
+			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+			if strings.Contains(got, "recover") || !strings.Contains(got, "catch") {
+				t.Errorf("not rewritten:\n%s", got)
+			}
+		})
+	}
+}
+
 // Deeply nested calls are left as written past a depth, and cost no more than
 // they are long.
 func TestFormatWhiskerDeepRecoverIsFast(t *testing.T) {

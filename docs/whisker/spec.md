@@ -769,7 +769,10 @@ errors for now, since the block is not the code around it; make the last
 expression the value instead.
 
 `recover(x, fallback)` and `x |> recover(fallback)`, which `catch` replaces,
-are compile errors that name `catch`; `whisker fmt` rewrites them. `~>`, the
+are compile errors that name `catch`; `whisker fmt` rewrites them, except a
+`recover` whose fallback is a name or member that may be a function (the old
+call invoked it, `catch` would return it), which is left as written: write
+`x catch err { handler(err) }` by hand. `~>`, the
 spelling meow uses, is refused in Whisker the same way. A function literal
 after `catch`, `x catch fn(err) { ... }`, is refused as well and points at
 `x catch err { ... }`: it would be a function value that nothing calls.

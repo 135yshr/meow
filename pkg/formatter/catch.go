@@ -256,14 +256,14 @@ const maxRecoverDepth = 64
 
 // convertRecovers rewrites each recover(x, v) and `|> recover(v)` it can.
 func convertRecovers(toks []token.Token, word string) []token.Token {
-	out, _ := convertRecoversAt(toks, word, 0)
+	out, _ := convertRecoversAt(toks, word, 0, nonFunctionNames(toks))
 	return out
 }
 
 // convertRecoversAt is convertRecovers at a nesting depth. It answers false
 // when a recover inside toks is nested deeper than maxRecoverDepth, so that the
 // call holding it can be kept whole as written.
-func convertRecoversAt(toks []token.Token, word string, depth int) (_ []token.Token, ok bool) {
+func convertRecoversAt(toks []token.Token, word string, depth int, safe map[string]bool) (_ []token.Token, ok bool) {
 	if depth > maxRecoverDepth {
 		return nil, false
 	}
@@ -289,8 +289,11 @@ func convertRecoversAt(toks []token.Token, word string, depth int) (_ []token.To
 			if !ok || len(args) != 2 || len(args[0]) == 0 || len(args[1]) == 0 {
 				break
 			}
-			x, okX := convertRecoversAt(args[0], word, depth+1)
-			v, okV := convertRecoversAt(args[1], word, depth+1)
+			if mayBeFunction(args[1], safe) {
+				break
+			}
+			x, okX := convertRecoversAt(args[0], word, depth+1, safe)
+			v, okV := convertRecoversAt(args[1], word, depth+1, safe)
 			if !okX || !okV {
 				if depth > 0 {
 					return nil, false
@@ -323,7 +326,10 @@ func convertRecoversAt(toks []token.Token, word string, depth int) (_ []token.To
 			if !ok || len(args) != 1 || len(args[0]) == 0 {
 				break
 			}
-			v, okV := convertRecoversAt(args[0], word, depth+1)
+			if mayBeFunction(args[0], safe) {
+				break
+			}
+			v, okV := convertRecoversAt(args[0], word, depth+1, safe)
 			if !okV {
 				if depth > 0 {
 					return nil, false
