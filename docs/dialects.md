@@ -160,3 +160,67 @@ type evaluates to a `Sized` value, a conversion calls the runtime's
 their type as the compiled program's native signature holds them. When
 `TypeInfo.Sized` is false none of this is asked, so a meow program runs as it
 did. `BenchmarkIntOnlyMeow` measures that path.
+
+## How Whisker corresponds to meow
+
+Whisker's own documents (`docs/whisker/`) describe it without reference to
+meow. This table is for the maintainers of both: every one of meow's 37
+keywords, and what it is in Whisker. **Reserved** means a Whisker reserved
+word; **contextual**, a contextual keyword; **predeclared**, a predeclared
+identifier; **syntax**, a form written without a word of its own; **removed**,
+no counterpart.
+
+| meow | Whisker | Kind |
+|------|---------|------|
+| `nyan` | `let` | reserved |
+| `meow` | `fn` | reserved |
+| `bring` | `return` | reserved |
+| `sniff` | `if` | reserved |
+| `scratch` | `else` | reserved |
+| `purr` | `for` | reserved |
+| `bolt` | `break` | reserved |
+| `slink` | `continue` | reserved |
+| `peek` | `match` | reserved |
+| `nab` | `import` | reserved |
+| `paw` | `fn(…) { … }` | syntax |
+| `nya` | `print` | predeclared |
+| `lick` | `map` | predeclared |
+| `picky` | `filter` | predeclared |
+| `curl` | `reduce` | predeclared |
+| `hiss` | `fail` | predeclared |
+| `catnap` | `nil` | predeclared |
+| `yarn` | `true` | predeclared |
+| `hairball` | `false` | predeclared |
+| `int` | `int` | predeclared |
+| `float` | `float` | predeclared |
+| `string` | `string` | predeclared |
+| `bool` | `bool` | predeclared |
+| `furball` | `error` | predeclared |
+| `litter` | `list` | predeclared |
+| `basket` | `dict` | predeclared |
+| `kitty` | `type X struct { … }` | contextual (`struct`) |
+| `pose` | `type X interface { … }` | contextual (`interface`) |
+| `trill` | `pure fn` | contextual (`pure`) |
+| `beg` | `requires` | contextual (`requires`) |
+| `vow` | `ensures` | contextual (`ensures`) |
+| `prey` | `result` | contextual (`result`) |
+| `breed` | `type X = T` | syntax |
+| `collar` | `type X T` | syntax |
+| `groom` | `fn (x X) m() { … }` | syntax |
+| `self` | the receiver's name | removed |
+| `flaunt` | — | removed |
+
+meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
+`|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except
+that Whisker has no `~>`: it writes `recover(x, fallback)`, or
+`x |> recover(fallback)`. meow's keywords are ordinary names in Whisker:
+`let nyan = 1` is valid there.
+
+The builtins Whisker renames are those in its builtin table in
+`pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`fail`, `gag`→`try`,
+`is_furball`→`is_error`, `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
+`curl`→`reduce`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
+`tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,
+`refuse`→`assert_not`, and `to_int`/`to_float`/`to_string`→`int`/`float`/`string`.
+The others keep their names. Members of imported packages (`file.snoop`,
+`http.pounce`, `testing.judge`, ...) are spelled the same in both.

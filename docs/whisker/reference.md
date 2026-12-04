@@ -146,10 +146,11 @@ print(add5(3), double(4))                 // 8 8
 ### Conditionals
 
 ```whisker
+let n = 9
 if n % 15 == 0 {
   print("FizzBuzz")
 } else if n % 3 == 0 {
-  print("Fizz")
+  print("Fizz")           // printed: 9 is a multiple of 3
 } else {
   print(n)
 }
@@ -171,12 +172,15 @@ for { break }                            // until break
 ### Pattern Matching
 
 ```whisker
-match n {
-  0 => "zero",
-  1..9 => "small",
-  _ if n < 0 => "negative",
-  _ => "large"
+let size = fn(n) {
+  match n {
+    0 => "zero",
+    1..9 => "small",
+    _ if n < 0 => "negative",
+    _ => "large"
+  }
 }
+print(size(5), size(-3), size(42))   // small negative large
 ```
 
 ### Error Handling
@@ -276,7 +280,8 @@ pure fn abs(x int) int
 `whisker test` tries the contract of each `pure fn` in the file under test on
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
 writes the pure functions as Lean definitions and each `ensures` as a theorem
-with `sorry` for its proof, to be proved there (see `docs/proving-with-lean.md`).
+with `sorry` for its proof, to be proved there (see the
+[specification](spec.md#contracts)).
 
 ### Tests
 
@@ -314,5 +319,3 @@ fn catwalk_hello() {
 | `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
-
-`whisker` refuses a `.nyan` file, and `meow` a `.wsk` one.
