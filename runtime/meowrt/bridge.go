@@ -784,7 +784,7 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
 		if t.Key().Kind() != reflect.String {
-			return reflect.Value{}, fmt.Errorf("cannot read a basket as a %s", t)
+			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", Word("basket"), t)
 		}
 		out := reflect.MakeMapWithSize(t, len(m.Items))
 		for k, item := range m.Items {

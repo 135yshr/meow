@@ -15,7 +15,7 @@ as Meow does; the [Meow specification](../spec.md) is the reference for the
 shared semantics. The table in [Correspondence with Meow](#correspondence-with-meow)
 maps each Meow keyword to its Whisker form.
 
-Error messages keep Meow's voice: `Hiss! Division by zero, nya~`.
+Error messages read `error: Division by zero`.
 
 ## Notation
 
@@ -234,7 +234,7 @@ compile error. Convert one of them explicitly.
 ```whisker
 let a int = 1
 let b uint = 2
-a + b               // Hiss! mismatched types int and uint, nya~
+a + b               // error: mismatched types int and uint
 a + int(b)          // 3
 ```
 
@@ -246,8 +246,8 @@ a + int(b)          // 3
 A literal that does not fit the type it takes is a compile error:
 
 ```whisker
-let b uint8 = 300   // Hiss! 300 overflows uint8, nya~
-let u uint = -1     // Hiss! -1 overflows uint, nya~
+let b uint8 = 300   // error: 300 overflows uint8
+let u uint = -1     // error: -1 overflows uint
 ```
 
 ### Overflow wraps around
@@ -307,7 +307,7 @@ Furball, which `recover` catches like any other:
 ```whisker
 let z uint = 0
 print(recover(1 / z, 0))  // 0
-print(1 / z)              // Hiss! Division by zero, nya~
+print(1 / z)              // error: Division by zero
 ```
 
 ### Values without an annotation
@@ -329,8 +329,8 @@ print(copy)         // 18446744073709551615
 `true`, `false` and `nil` are the predeclared constants. A name evaluates to
 the value it is bound to.
 
-Values print as they do in Meow, since the runtime is shared: `print(nil)`
-prints `catnap`, and an error prints its `Hiss! … nya~` message.
+`print(nil)` prints `nil`, and an error prints its message, such as
+`error: Division by zero`.
 
 ### Unary and Binary Expressions
 
@@ -498,8 +498,8 @@ pure fn abs(x int) int
 Every clause is checked each time the function runs: the `requires` clauses on
 the way in, in order, and the `ensures` clauses on the value about to be
 returned, whichever `return` it comes from. A violation is an error carrying
-`Hiss! abs: requires x > 0 was violated, nya~` or `Hiss! abs: ensures result >=
-0 was violated (result = -3), nya~`, which `recover` catches. A clause must be a
+`error: abs: requires x > 0 was violated` or `error: abs: ensures result >= 0
+was violated (result = -3)`, which `recover` catches. A clause must be a
 `bool`, may call only pure functions and side-effect-free builtins, and sees the
 parameters and the top-level bindings but not the locals of the body. `result`
 exists only in `ensures`, in a function that returns a value, and a parameter

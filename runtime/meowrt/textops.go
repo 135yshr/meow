@@ -174,7 +174,7 @@ func sortableKind(items []Value) (string, *Furball) {
 			continue
 		}
 		if kind != this {
-			return "", NewFurball("Hiss! sort cannot order a litter holding both %s and %s, nya~", kind, this)
+			return "", NewFurball("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
 		}
 	}
 	return kind, nil
@@ -318,7 +318,7 @@ func roundDecimal(val float64, places int) float64 {
 // typeNameOf names a value for an error message, allowing for a missing one.
 func typeNameOf(v Value) string {
 	if v == nil {
-		return "catnap"
+		return Word("catnap")
 	}
 	return v.Type()
 }

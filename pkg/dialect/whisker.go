@@ -54,6 +54,10 @@ var Whisker = newDialect(&Dialect{
 		// name of an error value's type.
 		"meow":    "fn",
 		"Furball": "Error",
+		// The voice of every message: meow opens one with "Hiss!" and closes
+		// it with "nya~"; Whisker says "error:" and closes with nothing.
+		"Hiss!": "error:",
+		"nya~":  "",
 	},
 	tokenNames: map[token.TokenType]string{
 		token.LET:      "let",

@@ -30,14 +30,14 @@ func PropConfig() (seed uint64, count int, err error) {
 	if s := os.Getenv(EnvPropCount); s != "" {
 		n, perr := strconv.Atoi(s)
 		if perr != nil || n < 1 {
-			return 0, 0, fmt.Errorf("Hiss! the number of cases must be 1 or more, got %q, nya~", s)
+			return 0, 0, fmt.Errorf(meowrt.Say("Hiss! the number of cases must be 1 or more, got %q, nya~"), s)
 		}
 		count = n
 	}
 	if s := os.Getenv(EnvPropSeed); s != "" {
 		n, perr := strconv.ParseUint(s, 10, 64)
 		if perr != nil {
-			return 0, 0, fmt.Errorf("Hiss! the seed must be a non-negative whole number, got %q, nya~", s)
+			return 0, 0, fmt.Errorf(meowrt.Say("Hiss! the seed must be a non-negative whole number, got %q, nya~"), s)
 		}
 		return n, count, nil
 	}
@@ -53,7 +53,7 @@ func PropConfig() (seed uint64, count int, err error) {
 func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
 		return meowrt.NewNil()
 	}
@@ -71,7 +71,7 @@ func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn 
 func ContractProp(fnName string, names, typeNames []string, fn func(args ...meowrt.Value) meowrt.Value) meowrt.Value {
 	seed, count, err := PropConfig()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
 		return meowrt.NewNil()
 	}
@@ -97,7 +97,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 	for i, tn := range typeNames {
 		g, ok := GenFor(tn)
 		if !ok {
-			return recordProp(name, false, fmt.Sprintf("Hiss! cannot generate a value of type %s, nya~", tn))
+			return recordProp(name, false, fmt.Sprintf(meowrt.Say("Hiss! cannot generate a value of type %s, nya~"), tn))
 		}
 		gens[i] = g
 	}
@@ -121,7 +121,7 @@ func runProp(name string, names, typeNames []string, examples [][]meowrt.Value, 
 		}
 		fmt.Fprintf(&b, "\n    %s", formatArgs(names, small))
 		if sf != nil && sf.Msg != "" {
-			fmt.Fprintf(&b, "\n    %s", sf.Msg)
+			fmt.Fprintf(&b, "\n    %s", sf.said())
 		}
 		if formatArgs(names, small) != formatArgs(names, args) {
 			fmt.Fprintf(&b, "\n    original: %s", formatArgs(names, args))
@@ -179,17 +179,27 @@ func runContract(name, fnName string, gens []Gen, fn func(args ...meowrt.Value) 
 	return recordProp(name, true, fmt.Sprintf("(%d cases)", valid))
 }
 
+// panicMessage is what a panic says, in meow's own words: a Furball's message
+// as it was raised, not as the program's dialect prints it, since a failure is
+// told apart by its words (isPrecondition) and voiced only when it is printed.
+func panicMessage(r any) string {
+	if f, ok := r.(*meowrt.Furball); ok {
+		return f.Message
+	}
+	return fmt.Sprint(r)
+}
+
 // callProp runs the property once. A Furball it returns, unless it handled
 // it, and a panic are both failures — told apart, so that shrinking does not
 // wander from one into the other.
 func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (fail *Failure) {
 	defer func() {
 		if r := recover(); r != nil {
-			fail = &Failure{Kind: FailPanic, Msg: fmt.Sprintf("panic: %v", r)}
+			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r), Said: "panic: " + meowrt.SayPanic(r)}
 		}
 	}()
 	if f, ok := meowrt.AsFurball(fn(args...)); ok {
-		return &Failure{Kind: FailAssert, Msg: f.Message}
+		return &Failure{Kind: FailAssert, Msg: f.Message, Said: f.String()}
 	}
 	return nil
 }
@@ -216,13 +226,15 @@ func formatValue(v meowrt.Value) string {
 // recordSkip prints the line for a check that could not be run, and records it
 // as neither passed nor failed.
 func recordSkip(name, detail string) meowrt.Value {
-	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, detail)
+	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, meowrt.Say(detail))
 	results = append(results, testResult{name: name, skipped: true, msg: detail})
 	return meowrt.NewNil()
 }
 
 // recordProp prints the line for a prop_ function and records its result for
-// the summary, the way Run does for a test_ function.
+// the summary, the way Run does for a test_ function. detail is already in the
+// program's voice: it quotes the inputs that failed, which are printed as they
+// were generated.
 func recordProp(name string, passed bool, detail string) meowrt.Value {
 	status := "PASS"
 	if !passed {

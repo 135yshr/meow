@@ -7,8 +7,8 @@ Meow. Where a description here is brief, the [Meow standard library
 reference](../stdlib.md) has the whole of it under the Meow name given in each
 heading.
 
-Values print as they do in Meow: `nil` prints as `catnap`, and an error prints
-its `Hiss! … nya~` message.
+`nil` prints as `nil`, and an error prints its message, such as
+`error: Division by zero`.
 
 ## Built-in Functions (no `import` required)
 

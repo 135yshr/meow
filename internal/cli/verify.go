@@ -15,7 +15,7 @@ import (
 )
 
 func runVerifyCommand(args []string) {
-	os.Exit(runVerify(args, os.Stdout, os.Stderr))
+	os.Exit(runVerify(args, outOut, errOut))
 }
 
 // parseTimeout reads -timeout: a Go duration (10s, 500ms) or a bare number of
@@ -47,14 +47,14 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 			i++
 			t, err := parseTimeout(args[i])
 			if err != nil {
-				fmt.Fprintln(stderr, err)
+				report(stderr, err)
 				return 1
 			}
 			timeout = t
 		case strings.HasPrefix(args[i], "-timeout="):
 			t, err := parseTimeout(strings.TrimPrefix(args[i], "-timeout="))
 			if err != nil {
-				fmt.Fprintln(stderr, err)
+				report(stderr, err)
 				return 1
 			}
 			timeout = t
@@ -68,13 +68,13 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 
 	z3, err := verify.FindSolver()
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		report(stderr, err)
 		return 1
 	}
 
 	files, err := resolveLintPaths(patterns)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		report(stderr, err)
 		return 1
 	}
 	if len(files) == 0 {
@@ -87,7 +87,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "Hiss! Cannot read %s, nya~: %v\n", f, err)
+			cannotRead(stderr, f, err)
 			return 1
 		}
 		checkSource(f)

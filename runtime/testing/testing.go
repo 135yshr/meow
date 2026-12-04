@@ -136,16 +136,16 @@ func Run(args ...meowrt.Value) meowrt.Value {
 			if r := recover(); r != nil {
 				passed = false
 				if tf, ok := r.(testFailure); ok {
-					msg = tf.message
+					msg = meowrt.Say(tf.message)
 				} else {
-					msg = fmt.Sprintf("%v", r)
+					msg = meowrt.SayPanic(r)
 				}
 			}
 		}()
 		ret := fn.Call()
 		if f, ok := ret.(*meowrt.Furball); ok {
 			passed = false
-			msg = f.Message
+			msg = f.String()
 		}
 	}()
 
@@ -206,16 +206,16 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 			if rec := recover(); rec != nil {
 				passed = false
 				if tf, ok := rec.(testFailure); ok {
-					msg = tf.message
+					msg = meowrt.Say(tf.message)
 				} else {
-					msg = fmt.Sprintf("panic: %v", rec)
+					msg = "panic: " + meowrt.SayPanic(rec)
 				}
 			}
 		}()
 		ret := fn.Call()
 		if f, ok := ret.(*meowrt.Furball); ok {
 			passed = false
-			msg = f.Message
+			msg = f.String()
 		}
 	}()
 
@@ -267,9 +267,9 @@ func Report(args ...meowrt.Value) meowrt.Value {
 		skips = fmt.Sprintf(" (%d skipped)", skipped)
 	}
 	if failed == 0 {
-		fmt.Fprintf(output, "All %d tests passed%s, nya~!\n", passed, skips)
+		fmt.Fprintln(output, meowrt.Say(fmt.Sprintf("All %d tests passed%s, nya~!", passed, skips)))
 	} else {
-		fmt.Fprintf(output, "%d passed, %d failed%s, nya~\n", passed, failed, skips)
+		fmt.Fprintln(output, meowrt.Say(fmt.Sprintf("%d passed, %d failed%s, nya~", passed, failed, skips)))
 	}
 
 	if failed > 0 {

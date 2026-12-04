@@ -59,9 +59,9 @@ func Hiss(args ...Value) Value {
 		parts[i] = v.String()
 	}
 	if len(parts) == 0 {
-		return &Furball{Message: "Hiss!"}
+		return &Furball{Message: "Hiss!", Raised: true}
 	}
-	return &Furball{Message: "Hiss! " + strings.Join(parts, " ")}
+	return &Furball{Message: "Hiss! " + strings.Join(parts, " "), Raised: true}
 }
 
 // Call invokes a function value with the given arguments.
@@ -269,7 +269,8 @@ func Gag(fn Value) (result Value) {
 			if sig, ok := r.(ScramSignal); ok {
 				panic(sig)
 			}
-			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true}
+			_, raised := r.(Raised)
+			result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true, Raised: raised}
 		}
 		if fb, ok := result.(*Furball); ok {
 			result = markHandled(fb)
@@ -288,7 +289,10 @@ func Gag(fn Value) (result Value) {
 // a Furball at the boundary.
 func Propagate(v Value) Value {
 	if f, ok := v.(*Furball); ok && !f.Handled {
-		panic(f.String())
+		if f.Raised {
+			panic(Raised{f.Message})
+		}
+		panic(f.Message)
 	}
 	return v
 }
@@ -299,7 +303,7 @@ func markHandled(f *Furball) *Furball {
 	if f.Handled {
 		return f
 	}
-	return &Furball{Message: f.Message, Handled: true}
+	return &Furball{Message: f.Message, Handled: true, Raised: f.Raised}
 }
 
 // GagOr calls fn (a zero-argument Func) and returns its result.

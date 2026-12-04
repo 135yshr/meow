@@ -1422,7 +1422,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		return fmt.Sprintf("panic(meow.Hiss(%s).String())", strings.Join(args, ", "))
+		return fmt.Sprintf("panic(meow.Raise(%s))", strings.Join(args, ", "))
 	case "judge", "expect", "refuse":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)

@@ -21,6 +21,13 @@ import (
 // printed, with the error it stopped on, if any.
 func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	t.Helper()
+	return interpretIn(t, d, d, source)
+}
+
+// interpretIn runs source, written in d, with the runtime speaking in heard's
+// words.
+func interpretIn(t *testing.T, d, heard *dialect.Dialect, source string) string {
+	t.Helper()
 	prog, errs := parse(d, source)
 	if len(errs) > 0 {
 		t.Fatalf("%s: parse: %v", d.Name, errs)
@@ -32,7 +39,7 @@ func interpret(t *testing.T, d *dialect.Dialect, source string) string {
 	var buf bytes.Buffer
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
-	in.SetDialect(d)
+	in.SetDialect(heard)
 	if err := in.RunSafe(prog); err != nil {
 		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
@@ -72,8 +79,11 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The two print the same values, and Whisker says them in its own
+			// words: the meow program runs with Whisker's runtime words, so
+			// its nil, its errors and the names in them are Whisker's.
 			got := interpret(t, dialect.Whisker, string(src))
-			want := interpret(t, dialect.Meow, string(meowSrc))
+			want := interpretIn(t, dialect.Meow, dialect.Whisker, string(meowSrc))
 			if got != want {
 				t.Errorf("Whisker printed\n%s\nmeow printed\n%s", got, want)
 			}
@@ -83,7 +93,7 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
-		"print(true, false, nil)\n":                                  "true false catnap\n",
+		"print(true, false, nil)\n":                                  "true false nil\n",
 		"let true = 5\nprint(true)\n":                                "5\n",
 		"fn show(nil int) { print(nil) }\nshow(3)\n":                 "3\n",
 		"let print = fn(x) { x }\nlet y = print(2)\n":                "",
@@ -123,7 +133,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":                "Hi, Hoge\n",
 		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                             "25\n",
 		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n": "neg\n",
-		"fn show(s string) { print(s) }\nlet r = show(\"once\")\nprint(r)\n":                                          "once\ncatnap\n",
+		"fn show(s string) { print(s) }\nlet r = show(\"once\")\nprint(r)\n":                                          "once\nnil\n",
 		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":         "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {

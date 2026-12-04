@@ -166,11 +166,30 @@ func (c *Compiler) fetchGoPins(dir string) error {
 	return nil
 }
 
+// ReadError is a file the compiler could not read. The path is kept apart
+// from the message, so that a tool saying the message in a dialect's voice
+// can do so before the path is filled in, and never take part of a path for
+// one of meow's markers.
+type ReadError struct {
+	What string // what the file is, as "companion ", or empty
+	Path string
+	Err  error
+}
+
+// Message is the error's text with %s for the path and %v for the cause.
+func (e *ReadError) Message() string {
+	return "Hiss! Cannot read " + e.What + "%s, nya~: %v"
+}
+
+func (e *ReadError) Error() string { return fmt.Sprintf(e.Message(), e.Path, e.Err) }
+
+func (e *ReadError) Unwrap() error { return e.Err }
+
 // Build compiles a .nyan file to an executable binary.
 func (c *Compiler) Build(nyanPath, outputPath string) error {
 	source, err := os.ReadFile(nyanPath)
 	if err != nil {
-		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", nyanPath, err)
+		return &ReadError{Path: nyanPath, Err: err}
 	}
 
 	goCode, err := c.CompileToGo(string(source), filepath.Base(nyanPath))
@@ -230,7 +249,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	cmd.Stderr = &buildOut
 	err = cmd.Run()
 	if buildOut.Len() > 0 {
-		fmt.Fprint(os.Stderr, explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath)))
+		fmt.Fprint(os.Stderr, c.Dialect().Say(explainBuildErrors(buildOut.String(), goCode, string(source), filepath.Base(nyanPath))))
 	}
 	if err != nil {
 		return fmt.Errorf("Hiss! go build failed, nya~: %w", err)
@@ -365,7 +384,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	source, err := os.ReadFile(nyanPath)
 	if err != nil {
-		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", nyanPath, err)
+		return &ReadError{Path: nyanPath, Err: err}
 	}
 
 	var companion *sourceFile
@@ -375,7 +394,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 			c.logger.Debug("including companion source", "file", companionPath)
 			companion = &sourceFile{name: filepath.Base(companionPath), text: string(companionData)}
 		} else if !os.IsNotExist(readErr) {
-			return fmt.Errorf("Hiss! Cannot read companion %s, nya~: %w", companionPath, readErr)
+			return &ReadError{What: "companion ", Path: companionPath, Err: readErr}
 		}
 	}
 
@@ -482,7 +501,7 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 	source, err := os.ReadFile(nyanPath)
 	if err != nil {
-		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", nyanPath, err)
+		return &ReadError{Path: nyanPath, Err: err}
 	}
 
 	helpers, fuzzTests, fuzzNames, err := c.CompileFuzzToGo(string(source), filepath.Base(nyanPath))
@@ -607,7 +626,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	// Read and parse the source file
 	source, err := os.ReadFile(sourcePath)
 	if err != nil {
-		return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", sourcePath, err)
+		return &ReadError{Path: sourcePath, Err: err}
 	}
 
 	prog, err := c.parse(string(source), filepath.Base(sourcePath))
@@ -618,17 +637,17 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	// Enumerate mutations
 	mutants := mutation.Enumerate(prog)
 	if len(mutants) == 0 {
-		fmt.Println("No mutations found, nya~")
+		fmt.Println(c.Dialect().Say("No mutations found, nya~"))
 		return nil
 	}
-	fmt.Printf("Found %d mutations, nya~\n", len(mutants))
+	fmt.Println(c.Dialect().Say(fmt.Sprintf("Found %d mutations, nya~", len(mutants))))
 
 	// Parse test files and combine ASTs (source AST nodes are shared so mutant closures remain valid)
 	combinedProg := &ast.Program{Stmts: append([]ast.Stmt{}, prog.Stmts...)}
 	for _, tp := range testPaths {
 		data, readErr := os.ReadFile(tp)
 		if readErr != nil {
-			return fmt.Errorf("Hiss! Cannot read %s, nya~: %w", tp, readErr)
+			return &ReadError{Path: tp, Err: readErr}
 		}
 		testProg, parseErr := c.parse(string(data), filepath.Base(tp))
 		if parseErr != nil {

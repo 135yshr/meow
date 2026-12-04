@@ -26,7 +26,7 @@ func expectName(fn string, name meowrt.Value) (string, meowrt.Value) {
 	}
 	n, ok := name.(*meowrt.String)
 	if !ok {
-		typeName := "catnap"
+		typeName := meowrt.Word("catnap")
 		if name != nil {
 			typeName = name.Type()
 		}

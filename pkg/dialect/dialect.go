@@ -15,6 +15,7 @@ import (
 
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/token"
+	"github.com/135yshr/meow/runtime/meowrt"
 )
 
 // Dialect is one surface language.
@@ -105,6 +106,13 @@ func (d *Dialect) Term(word string) string {
 		return t
 	}
 	return word
+}
+
+// Say is msg in the dialect's voice: meow's messages open with "Hiss!" and
+// close with "nya~", and a dialect with its own words for those two says them
+// instead. A meow message is returned as it is.
+func (d *Dialect) Say(msg string) string {
+	return meowrt.Revoice(msg, d.terms)
 }
 
 // RuntimeWords is the table a program of this dialect hands the runtime
