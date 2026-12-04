@@ -189,7 +189,7 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		c.checkExpr(e.Right)
 	case *ast.CatchExpr:
 		c.checkExpr(e.Left)
-		c.checkExpr(e.Right)
+		c.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
 		for _, arm := range e.Arms {
