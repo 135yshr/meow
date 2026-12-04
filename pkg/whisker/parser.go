@@ -56,6 +56,10 @@ type Parser struct {
 	// inEnsures is set while an ensures clause is read: `result` there is the
 	// value the function returns, and a name like any other everywhere else.
 	inEnsures bool
+	// inHeader is set while the header of an if, for or match is read: the
+	// brace after `x catch name` there opens the body (#238). Brackets inside
+	// the header clear it.
+	inHeader bool
 }
 
 type receiver struct {
@@ -519,6 +523,9 @@ func (p *Parser) parseResultType() ast.TypeExpr {
 func (p *Parser) parseBlock() []ast.Stmt {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
+	outer := p.inHeader
+	p.inHeader = false
+	defer func() { p.inHeader = outer }()
 	p.pushScope()
 	defer p.popScope()
 	p.skipNewlines()
@@ -543,7 +550,7 @@ func (p *Parser) parseReturnStmt() ast.Stmt {
 
 func (p *Parser) parseIfStmt() *ast.IfStmt {
 	tok := p.advance() // if
-	cond := p.parseExpr(precNone)
+	cond := p.parseHeaderExpr()
 	body := p.parseBlock()
 	var elseBody []ast.Stmt
 	if p.nextIsElse() {
@@ -580,7 +587,7 @@ func (p *Parser) parseForStmt() ast.Stmt {
 		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
 	}
 	if !p.atLoopVars() {
-		cond := p.parseExpr(precNone)
+		cond := p.parseHeaderExpr()
 		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
 	}
 
@@ -595,12 +602,12 @@ func (p *Parser) parseForStmt() ast.Stmt {
 		varName, varPos = second.Literal, second.Pos
 	}
 	p.advance() // in
-	subject := p.parseExpr(precNone)
+	subject := p.parseHeaderExpr()
 	stmt := &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos}
 	if p.cur.Type == token.DOTDOT {
 		p.advance()
 		stmt.Start = subject
-		stmt.End = p.parseExpr(precNone)
+		stmt.End = p.parseHeaderExpr()
 		stmt.Inclusive = true
 	} else {
 		stmt.End = subject
@@ -921,6 +928,15 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if precPipe > minPrec && p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
 			p.advance()
 		}
+		// catch is a contextual keyword: after an operand it is the lowest
+		// precedence operator, and anywhere else a name like any other.
+		if p.curWord(dialect.Whisker.Catch) {
+			if precCatch <= minPrec {
+				return left
+			}
+			left = p.parseCatch(left)
+			continue
+		}
 		prec := infixPrec(p.cur.Type)
 		if prec <= minPrec {
 			return left
@@ -929,19 +945,60 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		right := p.parseExpr(prec)
 		switch tok.Type {
 		case token.PIPE:
-			// x |> recover(fallback) is recover(x, fallback).
+			// x |> recover(fallback) is the retired form of x catch fallback.
+			// It is still read, so that the checker can refuse it by name.
 			if fallback, ok := p.pipedRecover(right); ok {
-				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback}
+				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback, Recover: true}
 				continue
 			}
 			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
 		case token.TILDEARROW:
-			p.errorf(tok.Pos, "Whisker has no ~>; write recover(x, fallback) or x |> recover(fallback)")
+			p.errorf(tok.Pos, "Whisker has no ~>; write x catch fallback, or x catch err { ... } to handle the error")
 			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
 		}
 	}
+}
+
+// parseCatch reads what follows the catch word, after the operand it catches
+// for. `x catch err { ... }` is the handler form: a name and a block, whose
+// value is the result and in which err is the error. Anything else is a
+// default value, `x catch 0`, which is the result as it stands.
+//
+// In the header of an if, for or match the brace after a name starts the body,
+// so `if ok() catch fallback {` is a default value, as a Go composite literal
+// is not read there. A parenthesis brings the handler form back.
+func (p *Parser) parseCatch(left ast.Expr) ast.Expr {
+	tok := p.advance() // catch
+	if !p.inHeader && p.cur.Type == token.IDENT && p.peek().Type == token.LBRACE {
+		nameTok := p.advance()
+		p.pushScope()
+		p.bind(nameTok.Literal)
+		stmts := p.parseBlock()
+		p.popScope()
+		return &ast.CatchExpr{Token: tok, Left: left, Handler: parser.HandlerLambda(tok, nameTok, stmts)}
+	}
+	right := p.parseExpr(precCatch)
+	return &ast.CatchExpr{Token: tok, Left: left, Right: right}
+}
+
+// parseHeaderExpr reads the expression in the header of an if, for or match,
+// where a brace after a name opens the body.
+func (p *Parser) parseHeaderExpr() ast.Expr {
+	outer := p.inHeader
+	p.inHeader = true
+	defer func() { p.inHeader = outer }()
+	return p.parseExpr(precNone)
+}
+
+// parseNested reads an expression inside brackets, where a header's rule no
+// longer applies.
+func (p *Parser) parseNested() ast.Expr {
+	outer := p.inHeader
+	p.inHeader = false
+	defer func() { p.inHeader = outer }()
+	return p.parseExpr(precNone)
 }
 
 // predeclared constants, read as literals where nothing has taken them over.
@@ -969,7 +1026,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseName()
 	case token.LPAREN:
 		p.advance()
-		expr := p.parseExpr(precNone)
+		expr := p.parseNested()
 		p.expect(token.RPAREN)
 		return expr
 	case token.MINUS, token.NOT:
@@ -1062,7 +1119,7 @@ func (p *Parser) parseListLit() ast.Expr {
 	var items []ast.Expr
 	p.skipNewlines()
 	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
-		items = append(items, p.parseExpr(precNone))
+		items = append(items, p.parseNested())
 		p.skipNewlines()
 		if p.cur.Type != token.COMMA {
 			break
@@ -1080,9 +1137,9 @@ func (p *Parser) parseMapLit() ast.Expr {
 	var keys, vals []ast.Expr
 	p.skipNewlines()
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		keys = append(keys, p.parseExpr(precNone))
+		keys = append(keys, p.parseNested())
 		p.expect(token.COLON)
-		vals = append(vals, p.parseExpr(precNone))
+		vals = append(vals, p.parseNested())
 		p.skipNewlines()
 		if p.cur.Type != token.COMMA {
 			break
@@ -1102,7 +1159,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 		switch p.cur.Type {
 		case token.LBRACKET:
 			tok := p.advance()
-			index := p.parseExpr(precNone)
+			index := p.parseNested()
 			p.expect(token.RBRACKET)
 			left = &ast.IndexExpr{Token: tok, Left: left, Index: index}
 		case token.DOT:
@@ -1118,16 +1175,17 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			tok := p.advance()
 			var args []ast.Expr
 			for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
-				args = append(args, p.parseExpr(precNone))
+				args = append(args, p.parseNested())
 				if p.cur.Type != token.COMMA {
 					break
 				}
 				p.advance()
 			}
 			p.expect(token.RPAREN)
-			// recover(x, fallback) is x, or fallback when x fails.
+			// recover(x, fallback) is the retired form of x catch fallback. It
+			// is still read, so that the checker can refuse it by name.
 			if p.isRecover(left) && len(args) == 2 {
-				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1]}
+				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1], Recover: true}
 				continue
 			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
@@ -1171,7 +1229,7 @@ func (p *Parser) pipedRecover(right ast.Expr) (ast.Expr, bool) {
 
 func (p *Parser) parseMatch() ast.Expr {
 	tok := p.advance() // match
-	subject := p.parseExpr(precNone)
+	subject := p.parseHeaderExpr()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()

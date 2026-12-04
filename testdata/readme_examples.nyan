@@ -44,7 +44,7 @@ meow divide(a int, b int) int {
 }
 nyan val = divide(10, 0) ~> 0
 nya(val)
-nyan val2 = divide(10, 0) ~> paw(err) { 42 }
+nyan val2 = divide(10, 0) ~> err { 42 }
 nya(val2)
 nyan result = gag(paw() { divide(10, 0) })
 sniff (is_furball(result)) {

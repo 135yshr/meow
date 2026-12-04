@@ -307,10 +307,17 @@ func markHandled(f *Furball) *Furball {
 }
 
 // GagOr calls fn (a zero-argument Func) and returns its result.
-// If the result is a Furball, the fallback is used: if fallback is a Func
-// it is called with the Furball as argument; otherwise fallback is returned.
+// If the result is a Furball, the fallback is returned as it is, even when it
+// is a Func: it is a default value, never a handler.
 func GagOr(fn, fallback Value) Value {
 	return Recover(Gag(fn), fallback)
+}
+
+// GagWith calls fn (a zero-argument Func) and returns its result. If the
+// result is a Furball, handler (a one-parameter Func) is called with it and
+// its result is returned instead.
+func GagWith(fn, handler Value) Value {
+	return RecoverWith(Gag(fn), handler)
 }
 
 // IsFurball returns NewBool(true) if v is a Furball, NewBool(false) otherwise.

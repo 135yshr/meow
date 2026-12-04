@@ -131,6 +131,11 @@ type Checker struct {
 	// loop outside is not one the body can bolt from — Go would reject the
 	// generated break, and the interpreter would unwind past the loop.
 	loopDepth int
+	// inHandler is set while the block of `x ~> err { ... }` is checked, in
+	// which bring, bolt and slink are refused for now: the block is a function
+	// the expression calls, so they would leave it and not the code around it.
+	// Entering a function or lambda body clears it, as it clears loopDepth.
+	inHandler bool
 	// pipedInto holds the calls that a pipe hands its left-hand value to, and
 	// that value. It is an argument the call does not write down, so counting
 	// or checking a call's arguments has to know about it: `xs |=| lick(f)`
@@ -158,9 +163,9 @@ func (c *Checker) enterLoop() func() {
 // leaveLoops forgets the enclosing loops for the duration of a function or
 // lambda body, returning a function that restores them.
 func (c *Checker) leaveLoops() func() {
-	prev := c.loopDepth
-	c.loopDepth = 0
-	return func() { c.loopDepth = prev }
+	prev, prevHandler := c.loopDepth, c.inHandler
+	c.loopDepth, c.inHandler = 0, false
+	return func() { c.loopDepth, c.inHandler = prev, prevHandler }
 }
 
 // NewWithDialect creates a checker for a program written in the given dialect.
@@ -406,7 +411,7 @@ func (c *Checker) spelledHint(name string) string {
 	}
 	// What is left of a recover the parser could not read as one.
 	if name == "recover" {
-		return "; recover takes a value and a fallback: recover(x, fallback) or x |> recover(fallback)"
+		return "; recover is gone: write x catch fallback, or x catch err { ... } to handle the error"
 	}
 	if !builtins.Known(name) {
 		return ""
@@ -1336,7 +1341,7 @@ func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 		c.checkPurityExpr(fnName, e.Right)
 	case *ast.CatchExpr:
 		c.checkPurityExpr(fnName, e.Left)
-		c.checkPurityExpr(fnName, e.Right)
+		c.checkPurityExpr(fnName, e.Fallback())
 	case *ast.MatchExpr:
 		c.checkPurityExpr(fnName, e.Subject)
 		for _, arm := range e.Arms {
@@ -1499,6 +1504,10 @@ func hasReturnStmt(stmts []ast.Stmt) bool {
 }
 
 func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
+	if c.inHandler {
+		c.addError(s.Token.Pos, "%s is not allowed in the block of %s for now; make the block's last expression its value", c.term("bring"), c.catchHandlerForm())
+		return
+	}
 	if c.currentReturnType == nil {
 		c.addError(s.Token.Pos, "%s used outside function", c.term("bring"))
 		return
@@ -1722,15 +1731,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		}
 		return rightType
 	case *ast.CatchExpr:
-		leftType := c.inferExpr(e.Left)
-		rightType := c.inferExpr(e.Right)
-		if !types.IsAny(leftType) {
-			return leftType
-		}
-		if ft, ok := rightType.(types.FuncType); ok {
-			return ft.Return
-		}
-		return rightType
+		return c.inferCatch(e)
 	case *ast.MapLit:
 		for _, k := range e.Keys {
 			// A basket is keyed by string literals. Anything else was accepted
@@ -2205,10 +2206,70 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	return ft.Return
 }
 
+// catchHandlerForm is how a program of this dialect writes the handler form.
+func (c *Checker) catchHandlerForm() string {
+	if c.dialect != nil && c.dialect.ShortBinding {
+		return "x catch err { ... }"
+	}
+	return "x ~> err { ... }"
+}
+
+// inferCatch checks `x ~> value` and `x ~> err { ... }` (Whisker: catch).
+//
+// A value on the right is the result as it stands, so a function there is a
+// function the expression yields, never one it calls. Two older spellings are
+// refused with a pointer to the handler form: Whisker's recover, and a lambda
+// written where the value goes.
+func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
+	switch {
+	case e.Recover:
+		if _, isLambda := e.Right.(*ast.LambdaExpr); isLambda {
+			c.addError(e.Token.Pos, "recover is gone; write x catch err { ... } to handle the error")
+		} else {
+			c.addError(e.Token.Pos, "recover is gone; write x catch fallback, or x |> f() catch fallback")
+		}
+	default:
+		if _, isLambda := e.Right.(*ast.LambdaExpr); isLambda {
+			if c.dialect != nil && c.dialect.ShortBinding {
+				c.addError(e.Token.Pos, "x catch fn(err) { ... } is no longer a handler: a function after catch is a value that is not called; write x catch err { ... }")
+			} else {
+				c.addError(e.Token.Pos, "x ~> paw(err) { ... } is no longer a handler: a function after ~> is a value that is not called; write x ~> err { ... }")
+			}
+		}
+	}
+	leftType := c.inferExpr(e.Left)
+	if e.Handler != nil {
+		handlerType := c.inferHandler(e.Handler)
+		if !types.IsAny(leftType) {
+			return leftType
+		}
+		if ft, ok := handlerType.(types.FuncType); ok {
+			return ft.Return
+		}
+		return handlerType
+	}
+	rightType := c.inferExpr(e.Right)
+	if !types.IsAny(leftType) {
+		return leftType
+	}
+	return rightType
+}
+
+// inferHandler checks the block of a handler, a lambda of one parameter, with
+// bring, bolt and slink refused in it.
+func (c *Checker) inferHandler(e *ast.LambdaExpr) types.Type {
+	return c.inferLambdaIn(e, true)
+}
+
 func (c *Checker) inferLambda(e *ast.LambdaExpr) types.Type {
+	return c.inferLambdaIn(e, false)
+}
+
+func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	// As for a named function: a lambda passed to lick runs per element, and a
 	// bolt inside it has no loop of its own to leave.
 	defer c.leaveLoops()()
+	c.inHandler = handler
 	c.pushScope()
 	paramTypes := make([]types.Type, len(e.Params))
 	for i, p := range e.Params {
@@ -2290,7 +2351,9 @@ func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
 // Without this the compiler passed the break straight to Go, which rejected it
 // with a message about generated code the reader never wrote.
 func (c *Checker) checkLoopJump(pos token.Position, keyword string) {
-	if c.loopDepth == 0 {
+	if c.loopDepth == 0 && c.inHandler {
+		c.addError(pos, "%s is not allowed in the block of %s for now; it has no loop of its own to leave", c.term(keyword), c.catchHandlerForm())
+	} else if c.loopDepth == 0 {
 		c.addError(pos, "%s used outside a %s loop", c.term(keyword), c.term("purr"))
 	}
 }

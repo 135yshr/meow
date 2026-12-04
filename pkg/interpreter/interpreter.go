@@ -1178,8 +1178,12 @@ func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.
 	thunk := meowrt.NewFunc("~>", func(args ...meowrt.Value) meowrt.Value {
 		return interp.evalExpr(e.Left, env)
 	})
-	fallback := interp.evalExpr(e.Right, env)
-	return meowrt.GagOr(thunk, fallback)
+	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
+	// the value as it stands: a function there is not called.
+	if e.Handler != nil {
+		return meowrt.GagWith(thunk, interp.evalExpr(e.Handler, env))
+	}
+	return meowrt.GagOr(thunk, interp.evalExpr(e.Right, env))
 }
 
 // --- Pattern Match ---

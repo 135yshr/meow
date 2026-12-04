@@ -801,11 +801,36 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 		return &ast.PipeExpr{Token: tok, Left: left, Right: right}
 	}
 	if tok.Type == token.TILDEARROW {
+		// `x ~> err { ... }` is the handler form: a name and a block. Meow
+		// writes every header's subject in parentheses, so the brace after a
+		// name here is never the start of a body.
+		if p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
+			name := p.advance()
+			stmts := p.parseBlock()
+			return &ast.CatchExpr{Token: tok, Left: left, Handler: HandlerLambda(tok, name, stmts)}
+		}
 		right := p.parseExpr(prec)
 		return &ast.CatchExpr{Token: tok, Left: left, Right: right}
 	}
 	right := p.parseExpr(prec)
 	return &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
+}
+
+// HandlerLambda is the handler of `x ~> err { ... }`: a lambda of one
+// parameter, err, whose body is the block. A block of a single expression is
+// kept as that expression, as a lambda's is. Whisker's parser builds its
+// handlers the same way.
+func HandlerLambda(tok, name token.Token, stmts []ast.Stmt) *ast.LambdaExpr {
+	params := []ast.Param{{Name: name.Literal, Pos: name.Pos}}
+	if len(stmts) == 1 {
+		if exprStmt, ok := stmts[0].(*ast.ExprStmt); ok {
+			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr}
+		}
+	}
+	if stmts == nil {
+		stmts = []ast.Stmt{}
+	}
+	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
 }
 
 func (p *Parser) parseInt() ast.Expr {
