@@ -147,7 +147,7 @@ nya(doubled)   # => [2, 4, 6]
 
 ### `picky(list, fn)`
 
-Filter: return a new list containing only elements where `fn` returns a truthy value.
+Filter: return a new list containing only elements where `fn` returns `yarn`. `fn` answers a `bool`; any other answer is a defect.
 
 ```meow
 nyan evens = picky([1, 2, 3, 4, 5], paw(x) { x % 2 == 0 })

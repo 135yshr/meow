@@ -430,6 +430,8 @@ sniff (x > 0) {
 }
 ```
 
+A condition is a `bool`: there is no truthiness, so `sniff (n)` for an `int` is an error, and the same goes for the guard of a `peek` arm and the operands of `!`, `&&` and `||`. Write the comparison (`n != 0`).
+
 `sniff` is also an expression: it is the value of the branch it takes, and a block is worth its last expression. Both branches are needed when a value is wanted; a `sniff` with no `scratch` has no value (its type is `unit`).
 
 ```meow
@@ -697,7 +699,40 @@ nyan label = peek(found) {
 }
 ```
 
-A `peek` over a sum kitty must cover every variant, or it does not compile.
+Every `peek` must cover what it is given, or it does not compile: a sum kitty
+needs an arm for every variant, a `bool` needs `yarn` and `hairball`, and anything
+else (an `int`, a `string`, a litter, a value of no known type) needs a `_` arm.
+A guarded arm covers nothing for certain. `meow lint` reports an arm written
+after the arms that already cover everything (`unreachable-arm`).
+
+```meow
+peek(n) { 0 => "zero", 1 => "one" }   # Hiss! peek does not cover every int; add a _ arm
+```
+
+An arm's body is an expression, or a block worth its last expression. A `{`
+after `=>` opens a block, unless it starts a basket literal (`{}` or `{ "key": ... }`):
+
+```meow
+nyan v = peek(found) {
+  Some(x) => {
+    nyan y = x + 1
+    y * 2
+  },
+  None => 0
+}
+```
+
+A `peek` that ends a function is in tail position: a call an arm ends in to the
+function itself is a loop, however many turns it takes.
+
+```meow
+meow count(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+```
 
 ### Import (Nab)
 

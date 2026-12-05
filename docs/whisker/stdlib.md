@@ -105,7 +105,7 @@ called and keeps whatever it printed.
 | `tail(list)` | Everything after the first element; `[]` when there is nothing after it |
 | `append(list, value)` | A new list with `value` added at the end |
 | `map(list, fn)` | A new list of `fn` applied to each element |
-| `filter(list, fn)` | The elements for which `fn` answers true |
+| `filter(list, fn)` | The elements for which `fn` answers `true`; `fn` answers a `bool`, and any other answer is a defect |
 | `fold(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
 | `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
 | `each(list, fn)` | Call `fn` on every element, in order, for what it does; it has side effects, and gives back `nil` |

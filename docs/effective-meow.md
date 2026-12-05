@@ -181,7 +181,7 @@ file.stalk("input.txt")?
 
 ### Always include a wildcard
 
-Every `peek` expression should include a `_` wildcard arm as the last case. This ensures all values are handled:
+Every `peek` has to cover every value it is given, so one over an `int` or a `string` needs a `_` wildcard arm as the last case:
 
 ```meow
 # Good
@@ -192,7 +192,7 @@ nyan label = peek(score) {
   _ => "unknown"
 }
 
-# Risky — no wildcard means unmatched values return catnap
+# Does not compile — peek does not cover every int; add a _ arm
 nyan label = peek(score) {
   0 => "zero",
   1..50 => "low"
@@ -497,6 +497,7 @@ Current lint rules:
 - `snake-case` — identifiers must be snake_case
 - `unused-var` — a binding that is declared and never read
 - `unreachable-code` — statements after a `bring`
+- `unreachable-arm` — an arm of a `peek` that the arms before it already cover
 - `empty-block` — a function or `sniff` body with nothing in it
 - `shadows-builtin` — a binding or parameter that takes a
   builtin's name, or the name of a `kitty` or `collar` constructor. Doing so is

@@ -340,8 +340,8 @@ UnaryExpr = ( "-" | "!" ) Expr .
 ```
 
 - `-` negates an `int` or `float`.
-- `!` inverts truthiness (see [Truthiness](#truthiness)); it accepts an operand
-  of any type.
+- `!` negates a `bool`. There is no [truthiness](#truthiness): any other operand
+  is an error.
 
 ### Binary Expressions
 
@@ -386,7 +386,7 @@ nya(Temperature(72) == Humidity(72))      # => false
 Two different `kitty` types are not excepted: comparing them is an error, as
 `1 == "one"` is.
 
-Logical operators (`&&`, `||`) use short-circuit evaluation. `&&` returns the left operand if falsy, otherwise the right. `||` returns the left operand if truthy, otherwise the right.
+Logical operators (`&&`, `||`) take `bool` operands, give a `bool`, and use short-circuit evaluation: `&&` does not look at its right operand when the left is `hairball`, and `||` does not when the left is `yarn`. An operand that is not a `bool` is an error, or, where its type is known only when the program runs, a defect (see [Truthiness](#truthiness)).
 
 ### Call Expression
 
@@ -427,7 +427,8 @@ meow fact(n int) int {
 The arguments are worked out before the next turn begins, so
 `bring gcd(b, a % b)` swaps as a call would, and a lambda made on one turn keeps
 the values it saw then. A tail call may be written anywhere in the function's
-own body, including inside `sniff`. Only a call of the function to
+own body, including inside `sniff` and as the last expression of a `peek` arm
+that ends the function (see [Match Expression](#match-expression)). Only a call of the function to
 itself counts: a call to another function, one inside a lambda or a nested
 `meow`, one written as a pipe (`bring x |=| f`), and a groomed method calling
 itself are ordinary calls.
@@ -630,7 +631,7 @@ meow halve(a int, b int) int | furball {
 
 ```ebnf
 MatchExpr = "peek" "(" Expr ")" "{" { MatchArm } "}" .
-MatchArm  = Pattern [ "sniff" Expr ] "=>" Expr [ "," ] .
+MatchArm  = Pattern [ "sniff" Expr ] "=>" ( Expr | Block ) [ "," ] .
 Pattern   = CtorPattern | LitPattern | RangePattern | WildcardPattern .
 CtorPattern     = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
 SubPattern      = BindPattern | Pattern .
@@ -643,10 +644,43 @@ WildcardPattern = "_" .
 Evaluates the subject and tests it against each pattern in order. Returns the
 body of the first arm whose pattern matches and whose guard, if it has one,
 holds.
-If no arm matches, the result is `catnap`; in a function whose declared return
-type is a native type (`int`, `float`, `string`, `bool`) that is a
-runtime type failure like any other mismatched return, in the compiled program
-and in the playground alike. Put a `_` arm last to be sure of a value.
+Every `peek` must cover what it is given (see [Exhaustiveness](#exhaustiveness)),
+so some arm is always taken; there is no run-time "no arm matched".
+
+An arm's body is an expression, or a block. A block runs its statements in a
+scope of its own, and is worth its last expression, as the body of a `sniff` that
+is a value is:
+
+```meow
+peek(found) {
+  Some(x) => {
+    nyan y = x + 1
+    y * 2
+  },
+  None => 0
+}
+```
+
+A `{` after `=>` opens a block, unless what follows it is a basket literal: `{}`,
+or a string and a colon, `{ "a": 1 }`. Those two shapes are baskets, so a
+basket in an arm stays possible; a basket whose first key is not a string
+literal is written in a block (`{ nyan d = { k: 1 }  d }`) or bound first. A
+block arm may not use `bring` or `?`, for the same reasons the branches of a
+`sniff` that is a value may not.
+
+When a `peek` is the last expression of a function body (or of a branch of a
+`sniff` that is), each arm is in tail position: a call an arm ends in to the
+function itself is a tail call, run as a loop (see the self tail call rule under [Call Expression](#call-expression)),
+so a function can count through any number of turns with a `peek`:
+
+```meow
+meow count(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+```
 
 A pattern is a *primary* expression: a literal, a name, a `-` followed by a
 number, a parenthesised expression, or one of these followed by a member
@@ -709,23 +743,35 @@ peek(reading) {
 
 #### Exhaustiveness
 
-A `peek` that takes apart a sum kitty — because its subject is known to be one,
-or because an arm names one of its variants — must cover every variant. One
-that leaves a value out is a compile error that names it:
+Every `peek` must cover every value its subject can have. One that leaves a value
+out is a compile error that names it:
+
+| Subject | Covered by |
+|---------|------------|
+| a sum kitty | an arm for every variant (and every value of each field) |
+| `bool` | `yarn` and `hairball` together |
+| anything else: an `int`, `float`, `string`, litter, basket, kitty or collar, or a value whose type is not known | a `_` arm |
 
 ```meow
 peek(found) { Some(x) => x }            # Hiss! peek does not cover None
 peek(found) { Some(x) sniff (x > 0) => x, None => 0 }
                                         # Hiss! peek does not cover Some(_)
+peek(n) { 0 => "zero", 1 => "one" }     # Hiss! peek does not cover every int; add a _ arm
+peek(flag) { yarn => 1 }                # Hiss! peek does not cover hairball
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
-literal in a field position covers only that value — except that `yarn` and
+literal or a range covers only the values it names — except that `yarn` and
 `hairball` together cover a `bool`. An arm of `_` covers everything. Every
 variant an arm names must belong to the same sum kitty, and a kitty or collar
 constructor in a `peek` over a sum is an error, since it can never match. A
-`peek` that takes apart only kitties and collars is a comparison like any
-other, and need not cover every value.
+kitty or a collar taken apart is covered once its fields are (`Box(_)`).
+
+An arm written after the arms that already cover everything can never be
+reached; `meow lint` reports it as `unreachable-arm`. If an arm that has to
+answer "no value" for the values it does not want, say so with `catnap`:
+`_ => catnap`; a `peek` with an arm that answers `catnap` and arms that answer
+anything else is of a type not known until it runs.
 
 ## Statements
 
@@ -1160,10 +1206,11 @@ A `sniff` that starts a statement is run for what it does; its branches' last ex
 IfStmt = "sniff" "(" Expr ")" Block [ "scratch" ( IfStmt | Block ) ] .
 ```
 
-Evaluates the condition. If truthy, executes the body. Optional `scratch` provides else/else-if branches.
+Evaluates the condition, which is a `bool`, and executes the body if it is `yarn`. Optional `scratch` provides else/else-if branches.
 When the checker can tell what type the condition has, it must be `bool`
 (`sniff (5)` is rejected with `Condition must be bool`); a condition whose type
-is not known until the program runs is tested by [Truthiness](#truthiness).
+is not known until the program runs is checked then, and is a defect if it is
+not a `bool` (see [Truthiness](#truthiness)).
 
 ```meow
 sniff (x > 0) {
@@ -1593,7 +1640,7 @@ nya(run_checks(-1) ~> 0)   # => 0
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `lick` | `lick(list, fn)` → list | Map: apply `fn` to each element. A `fn` that may fail gives a litter of results |
-| `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy; `fn` may not be one that can fail |
+| `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns `yarn`; `fn` answers a `bool`, and may not be one that can fail |
 | `curl` | `curl(list, init, fn)` → value | Reduce: fold list with accumulator |
 | `each` | `each(list, fn)` → nothing useful | Call `fn` on each element for its effect |
 | `flat_map` | `flat_map(list, fn)` → list | Map, then join: `fn` gives a list for each element and the lists are concatenated |
@@ -1780,29 +1827,15 @@ func main() {
 
 ## Truthiness
 
-All values have a truthiness, used by `!` and, whenever the value's type is
-only known at run time (an unannotated lambda parameter, say), by `sniff` conditions and the logical operators `&&` and `||`. Where the checker
-*can* tell that a condition or a logical operand is not a `bool` — `sniff (5)` or `1 && 2` — the program is rejected with an error, so write the comparison
-out (`n != 0`, `len(s) > 0`). Declaring the rule this way keeps the compiler's
-static checks; the dynamic case follows the table, which is why the same
-expression can be accepted in an unannotated lambda and rejected where its type
-is known.
-The table below is the truthiness applied to dynamic values:
+There is none. A condition is a `bool`: the condition of `sniff`, the guard of
+a `peek` arm, and the operands of `!`, `&&` and `||`. Where the checker can tell
+that one is not, the program is rejected, so write the comparison out
+(`n != 0`, `len(s) > 0`). Where the type is not known until the program runs
+(an unannotated lambda parameter, say), the value is checked when it is used,
+and one that is not a `bool` is a defect: `Hiss! condition must be bool, got Int`.
+`&&` and `||` always give a `bool`.
 
-| Value | Truthy? |
-|-------|---------|
-| `yarn` | yes |
-| `hairball` | no |
-| `catnap` | no |
-| `0` (int) | no |
-| `0.0` (float) | no |
-| `""` (empty string) | no |
-| non-zero int/float | yes |
-| non-empty string | yes |
-| empty list `[]` | no |
-| non-empty list | yes |
-| empty map `{}` | no |
-| non-empty map | yes |
-| kitty | yes |
-| furball | no |
-| func | yes |
+The assertions `judge` and `refuse` are the one place a value stands for a
+condition without being a `bool`: `judge` passes for any value except `hairball`,
+`catnap`, zero, the empty string, an empty litter or basket, and a furball, and
+`refuse` passes for exactly those.

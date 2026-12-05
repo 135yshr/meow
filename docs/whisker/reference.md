@@ -237,6 +237,33 @@ size := fn(n) {
 print(size(5), size(-3), size(42))   // small negative large
 ```
 
+Every `match` must cover what it is given, or it does not compile: a sum type
+needs an arm for every variant, a `bool` needs `true` and `false`, and anything
+else (an `int`, a `string`, a list, a value of no known type) needs a `_` arm.
+A guarded arm covers nothing for certain. `whisker lint` reports an arm written
+after the arms that already cover everything (`unreachable-arm`).
+
+An arm's body is an expression, or a block worth its last expression. A `{`
+after `=>` opens a block, unless it starts a dict literal (`{}` or
+`{ "key": ... }`):
+
+```whisker
+v := match found {
+  Some(x) => {
+    y := x + 1
+    y * 2
+  },
+  None => 0
+}
+```
+
+A `match` that ends a function is in tail position: a call an arm ends in to
+the function itself is a loop, however many turns it takes.
+
+A condition is a `bool`: there is no truthiness, so `if n { ... }` for an `int`
+is an error, and the same goes for a guard and the operands of `!`, `&&` and
+`||`. Write the comparison (`n != 0`).
+
 ### Error Handling
 
 A call of a function that may fail is a value that holds its result or the

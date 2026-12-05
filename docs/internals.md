@@ -112,7 +112,7 @@ func New(tokens iter.Seq[token.Token]) *Parser {
 }
 ```
 
-The parser maintains two tokens: `cur` (current) and `peek` (lookahead).
+The parser maintains two tokens: `cur` (current) and `peek` (lookahead). Where it must look further (`peekAt`, as to tell the block of a `peek` arm from a basket literal) it reads ahead into a small buffer.
 
 ### Precedence Levels
 
@@ -604,7 +604,7 @@ All Meow values implement:
 type Value interface {
     Type() string     // "Int", "Float", "String", "Bool", etc.
     String() string   // String representation
-    IsTruthy() bool   // Truthiness for conditions
+    IsTruthy() bool   // read by judge/refuse and contract clauses; conditions use Cond
 }
 ```
 

@@ -409,8 +409,8 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
            | "&&" | "||" .
 ```
 
-- `-` negates a number. `!` negates a `bool`, and accepts a value of any
-  other type too, inverting its [truthiness](#truthiness): `!0` is `true`.
+- `-` negates a number. `!` negates a `bool`; any other operand is an error
+  (there is no [truthiness](#truthiness)).
 - Arithmetic (`+`, `-`, `*`, `/`, `%`) needs operands of the same type (see
   [Integers](#integers)). `+` also joins strings.
 - Ordering (`<`, `>`, `<=`, `>=`) works on numbers of the same type.
@@ -420,10 +420,10 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
   `nil`. And any two values of [new types](#type-declarations) may be compared:
   two of the same type compare their underlying values, and two of different
   types are never equal. Two different struct types are not excepted.
-- `&&` and `||` need `bool` operands wherever the checker can tell their types
-  (see [Truthiness](#truthiness) for the operands whose type is known only at
-  run time), and evaluate the right side only when the left does not decide the
-  answer.
+- `&&` and `||` take `bool` operands and give a `bool`, and evaluate the right
+  side only when the left does not decide the answer. An operand that is not a
+  `bool` is an error, or, where its type is known only at run time, a defect
+  (see [Truthiness](#truthiness)).
 
 ```whisker
 m := {"a": "A"}
@@ -721,7 +721,7 @@ fn halve(a int, b int) int | error {
 
 ```ebnf
 MatchExpr = "match" Expr "{" { MatchArm } "}" .
-MatchArm  = Pattern [ "if" Expr ] "=>" Expr [ "," ] .
+MatchArm  = Pattern [ "if" Expr ] "=>" ( Expr | Block ) [ "," ] .
 Pattern   = CtorPattern | LitPattern | RangePattern | "_" .
 CtorPattern  = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
 SubPattern   = identifier | Pattern .   (* a lower-case identifier binds the field *)
@@ -731,9 +731,44 @@ LitPattern   = PrimaryExpr .
 
 `match` works out its subject and tests it against each pattern in order. Its
 value is the body of the first arm whose pattern matches and whose guard, if it
-has one, holds. If no arm matches, the value is `nil`; in a function whose
-result type is a native type such as `int` or `string`, that is an error. Put a
-`_` arm last to be sure of a value.
+has one, holds. Every `match` must cover what it is given (see
+[Exhaustiveness](#exhaustiveness)), so some arm is always taken: there is no
+value of `nil` for "no arm matched".
+
+An arm's body is an expression, or a block. A block runs its statements in a
+scope of its own, and is worth its last expression, as the branch of an `if`
+that is a value is:
+
+```whisker
+match found {
+  Some(x) => {
+    y := x + 1
+    y * 2
+  },
+  None => 0
+}
+```
+
+A `{` after `=>` opens a block, unless what follows it is a dict literal: `{}`,
+or a string and a colon, `{ "a": 1 }`. Those two shapes are dicts, so a dict in
+an arm stays possible; a dict whose first key is not a string literal is written
+in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm may not use
+`return` or `?`, for the same reasons the branches of an `if` that is a value
+may not.
+
+When a `match` is the last expression of a function body (or of a branch of an
+`if` that is), each arm is in tail position: a call an arm ends in to the
+function itself is a tail call, run as a loop, so a function can count through
+any number of turns with a `match`:
+
+```whisker
+fn count(n int, acc int) int {
+  match n {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+```
 
 A literal pattern is a *primary* expression: a literal, a name, a `-` followed
 by a number, a parenthesized expression, or one of these followed by a member,
@@ -812,9 +847,14 @@ print(reading(Some(35)))   // hot
 
 #### Exhaustiveness
 
-A `match` that takes apart a sum type — because its subject is known to be one,
-or because an arm names one of its variants — must cover every variant. One
-that leaves a value out is a compile error that names it:
+Every `match` must cover every value its subject can have. One that leaves a
+value out is a compile error that names it:
+
+| Subject | Covered by |
+|---------|------------|
+| a sum type | an arm for every variant (and every value of each field) |
+| `bool` | `true` and `false` together |
+| anything else: an `int`, `float`, `string`, list, dict, struct or new type, or a value whose type is not known | a `_` arm |
 
 ```whisker
 type Option struct {
@@ -826,13 +866,20 @@ a := fn(found) { match found { Some(x) => x } }
 // error: match does not cover None; add an arm for it or a _ arm
 b := fn(found) { match found { Some(x) if x > 0 => x, None => 0 } }
 // error: match does not cover Some(_); add an arm for it or a _ arm
+c := fn(n int) { match n { 0 => "zero", 1 => "one" } }
+// error: match does not cover every int; add a _ arm
+d := fn(flag bool) { match flag { true => 1 } }
+// error: match does not cover false; add an arm for it or a _ arm
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
-literal in a field position covers only that value, except that `true` and
-`false` together cover a `bool`. An arm of `_` covers everything. Every variant
-an arm names must belong to the same sum type. A `match` that takes apart only
-structs and new types need not cover every value.
+literal or a range covers only the values it names; `true` and `false` together
+cover a `bool`. An arm of `_` covers everything. A struct or a new type taken
+apart is covered once its fields are (`Box(_)`).
+
+An arm written after the arms that already cover everything is never reached;
+`whisker lint` reports it as `unreachable-arm`. An arm that has to answer "no
+value" for the values it does not want says so with `nil`: `_ => nil`.
 
 ## Statements
 
@@ -1344,7 +1391,8 @@ are then needed.
 
 The condition is written without parentheses and must be a `bool`: `if 5 { … }`
 is refused with `Condition must be bool, got int`. A condition whose type is
-known only at run time is tested by its [truthiness](#truthiness).
+known only at run time is checked then, and is a defect if it is not a `bool`
+(see [Truthiness](#truthiness)).
 
 ```whisker
 size := if n > 10 { "big" } else { "small" }
@@ -1849,28 +1897,18 @@ A program's exit status says how it ended:
 
 ## Truthiness
 
-Conditions — of `if` and of a guard — and the operands of `&&`
-and `||` must be `bool` wherever the checker can tell their type: `if 5`,
-`1 && 2` are refused, so write the comparison out (`n != 0`,
-`len(s) > 0`). Only where a value's type is known only at run time, such as an
-unannotated lambda parameter, is it tested by its truthiness instead. `!`
-accepts any value, and inverts the truthiness of one that is not a `bool`. `&&` and `||` on such values answer with one of their
-operands: `&&` with the left one if it is falsy and the right one otherwise,
-`||` with the left one if it is truthy and the right one otherwise.
+There is none. A condition is a `bool`: the condition of `if`, the guard of a
+`match` arm, and the operands of `!`, `&&` and `||`. Where the checker can tell
+that one is not, the program is rejected, so write the comparison out
+(`n != 0`, `len(s) > 0`). Where the type is not known until the program runs
+(an unannotated lambda parameter, say), the value is checked when it is used,
+and one that is not a `bool` is a defect: `error: condition must be bool, got int`.
+`&&` and `||` always give a `bool`.
 
-| Value | Truthy? |
-|-------|---------|
-| `true` | yes |
-| `false` | no |
-| `nil` | no |
-| `0`, `0.0` | no |
-| any other number | yes |
-| `""` | no |
-| any other string | yes |
-| `[]`, `{}` | no |
-| a non-empty list or dict | yes |
-| a struct, a function | yes |
-| an error | no |
+The assertions `assert` and `assert_not` are the one
+place a value stands for a condition without being a `bool`: they pass for any
+value except `false`, `nil`, zero, `""`, an empty list or dict, and an error
+(and the reverse).
 
 ## Program Structure
 
