@@ -130,16 +130,21 @@ nya(betray(paw() { outer(0) }).function)
 	}
 }
 
-func TestAContractThatFailsItselfIsPassedOn(t *testing.T) {
-	got := bothAgree(t, `
+// A clause that cannot be worked out is a defect of its own, not a broken
+// contract: the program ends, with the reason the clause failed.
+func TestAContractThatFailsItselfIsADefect(t *testing.T) {
+	src := `
 meow f(xs litter) int
   beg head(xs) > 0
 {
   bring 1
 }
-nya(f([]) ~> err { err })
-`)
-	if got == "" || strings.Contains(got, "Yowl!") || strings.Contains(got, "beg") {
-		t.Errorf("got %q", got)
+nya(f([]))
+`
+	for name, run := range map[string]func(*testing.T, string) (string, string){"compiled": runCompiled, "interpreted": runInterpreted} {
+		out, failure := run(t, src)
+		if out != "" || failure == "" || strings.Contains(failure, "Yowl!") || strings.Contains(failure, "beg") {
+			t.Errorf("%s: printed %q and failed with %q, want a defect that is not a broken contract", name, out, failure)
+		}
 	}
 }

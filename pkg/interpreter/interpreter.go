@@ -18,11 +18,12 @@ import (
 // program with nothing to pass it on to. RunSafe's deferred recover surfaces
 // this as the program's error result.
 func failTop(f *meowrt.Furball) {
-	if f.Payload != nil {
-		// An error that carries a value keeps it, for the report.
-		panic(f.AsRaised())
-	}
-	panic(f.Message)
+	panic(topFailure{f})
+}
+
+// topFailure is the panic failTop raises: the failure that ended the run.
+type topFailure struct {
+	failure *meowrt.Furball
 }
 
 // tailCallSignal carries the arguments of a call a function makes to itself
@@ -147,8 +148,8 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				switch v := r.(type) {
 				case string:
 					err = fmt.Errorf("%s", meowrt.Located(v))
-				case meowrt.Raised:
-					err = fmt.Errorf("%s", meowrt.Located(v.Msg()))
+				case topFailure:
+					err = fmt.Errorf("%s", meowrt.Located(v.failure.Msg()))
 				case meowrt.AssertionFailure:
 					err = fmt.Errorf("%s", meowrt.Located(v.Message))
 				default:

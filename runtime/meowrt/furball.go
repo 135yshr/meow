@@ -73,12 +73,7 @@ func RunMain(fn func() Value) {
 				ExitOnFurball(&Furball{Message: a.Message})
 				return
 			}
-			if raised, ok := r.(Raised); ok {
-				r = Raised{Message: Located(raised.Msg()), Payload: raised.Payload}
-			} else {
-				r = Located(fmt.Sprint(r))
-			}
-			fmt.Fprintln(os.Stderr, SayPanic(r))
+			fmt.Fprintln(os.Stderr, SayPanic(Located(fmt.Sprint(r))))
 			exit(1)
 		}
 	}()

@@ -203,11 +203,6 @@ func (e *Furball) Msg() string {
 	return e.Message
 }
 
-// AsRaised is e as the panic a typed function raises it with.
-func (e *Furball) AsRaised() Raised {
-	return Raised{Message: e.Message, Payload: e.Payload}
-}
-
 // said is text, a message of e's, in the program's dialect's voice.
 func (e *Furball) said(text string) string {
 	if e.Raised {
@@ -510,11 +505,9 @@ func TryAsBool(v Value) (bool, *Furball) {
 	return false, &Furball{Message: fmt.Sprintf("Hiss! expected bool but got %s, nya~", v.Type())}
 }
 
-// AsInt extracts an int64 from a Value. A Furball input panics with the
-// Hiss message so callers that haven't short-circuited can't silently
-// receive a zero value — Gag's deferred recover converts the panic back
-// into a Furball at the typed-path boundary. Non-Furball type mismatch
-// also panics for the same loud-failure reason.
+// AsInt extracts an int64 from a Value. A Furball input or a type mismatch is
+// a defect, so callers that haven't handled a result can't silently receive a
+// zero value.
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
 	if f != nil {
@@ -581,12 +574,9 @@ func BuiltinFunc(name string, arity int, fn func(args ...Value) Value) *Func {
 	})
 }
 
-// panicWith raises f out of a typed function as a Go panic, the bridge back to
-// an error the boundary's recover makes. An error that carries a value panics
-// with it, so the value survives the trip.
+// panicWith ends the program for a value that is not the type it was read as:
+// a result where a value was needed, or the wrong kind of value. It is a
+// defect, which no program can catch.
 func panicWith(f *Furball) {
-	if f.Payload != nil {
-		panic(f.AsRaised())
-	}
-	panic(f.Message)
+	Defect("%s", f.Msg())
 }

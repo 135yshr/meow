@@ -116,19 +116,14 @@ func Betray(fn meowrt.Value) (result meowrt.Value) {
 		if r == nil {
 			return
 		}
-		if v, ok := meowrt.AsViolation(r); ok {
+		// A defect is not a broken contract: it ends the program as it would
+		// anywhere else.
+		if v, ok := meowrt.AsViolation(r); ok && v.Kind != meowrt.KindDefect {
 			meowrt.Here(here)
 			result = v.Value()
 			return
 		}
-		switch e := r.(type) {
-		case meowrt.Raised:
-			result = notAViolation(name, e.Msg())
-		case string:
-			result = notAViolation(name, e)
-		default:
-			panic(r)
-		}
+		panic(r)
 	}()
 	ret := f.Call()
 	if fb, ok := meowrt.AsFurball(ret); ok {

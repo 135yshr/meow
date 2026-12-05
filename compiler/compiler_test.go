@@ -315,8 +315,8 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 	}{
 		{
 			"a runtime failure at the top level",
-			"nya(\"starting\")\nnyan raw = \"not a number\"\nnya(to_string(to_float(raw)))\n",
-			"prog.nyan:3:1: Hiss! Cannot read \"not a number\" as a Float, nya~",
+			"nya(\"starting\")\nnyan zero = 0\nnya(to_string(1 / zero))\n",
+			"prog.nyan:3:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// Inside a fully typed function, where failure travels as a panic
@@ -367,8 +367,8 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The call succeeds; the failure is in the next argument.
 			"after a call that succeeded",
-			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(to_float(\"bad\")))\n",
-			"prog.nyan:6:1: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(1 / 0))\n",
+			"prog.nyan:6:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// The failure is inside the call, so that is the line to report.

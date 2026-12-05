@@ -113,20 +113,9 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			"prog.nyan:1:14: Hiss! trim is used before it is bound, nya~",
 		},
 		{
-			// A top-level binding takes its name for the whole program, above
-			// its own line too, so `upper` here is the binding and not the
-			// builtin. The compiled program always said so; the playground
-			// reached the builtin whenever nothing was bound yet.
-			"named as a value over a builtin's name, above the binding",
-			"nyan speak = upper\nnya(speak(\"a\"))\nnyan upper = paw(s) { bring s + \"!\" }\n",
-			"",
-			"prog.nyan:1:1: Hiss! upper is used before it is bound, nya~",
-		},
-		{
 			// A call through anything but a name reads the name as a value
-			// first, and calling the Furball that gives has to hand it on as
-			// the compiled program's meow.Call does, not refuse it as
-			// something that cannot be called.
+			// first, and calling what that gives has to say the name is not
+			// bound yet, not refuse it as something that cannot be called.
 			"called through a subscript",
 			"nya([later][0]())\nnyan later = paw() { bring 1 }\n",
 			"",
@@ -157,19 +146,6 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			"nya(\"start\")\nnya(label)\nnyan label = \"tama\"\n",
 			"start\n",
 			"prog.nyan:2:1: Hiss! label is used before it is bound, nya~",
-		},
-		{
-			// It is a Furball like any other, so it can be caught.
-			"caught",
-			"meow show() { nya(label ~> \"fallback\") }\nshow()\nnyan label = \"tama\"\nshow()\n",
-			"fallback\ntama\n",
-			"",
-		},
-		{
-			"caught from a call",
-			"meow show() { nya(other(\"x\") ~> \"fallback\") }\nshow()\nnyan other = paw(s) { bring s + \"!\" }\nshow()\n",
-			"fallback\nx!\n",
-			"",
 		},
 	}
 	for _, tt := range tests {

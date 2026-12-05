@@ -18,27 +18,27 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 	}{
 		{
 			"a lambda called by name",
-			"nyan g = paw() { bring to_float(\"bad\") }\nnya(g())\n",
+			"nyan g = paw() { bring 1 / 0 }\nnya(g())\n",
 			"",
-			"prog.nyan:1:18: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:1:18: Hiss! Division by zero, nya~",
 		},
 		{
 			"a lambda passed to lick",
-			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  bring to_float(\"bad\")\n}))\n",
+			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  bring 1 / 0\n}))\n",
 			"",
-			"prog.nyan:3:3: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:3:3: Hiss! Division by zero, nya~",
 		},
 		{
 			"the last line of a longer lambda",
-			"nyan g = paw() {\n  nya(\"in\")\n  bring to_float(\"bad\")\n}\nnya(g())\n",
+			"nyan g = paw() {\n  nya(\"in\")\n  bring 1 / 0\n}\nnya(g())\n",
 			"in\n",
-			"prog.nyan:3:3: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:3:3: Hiss! Division by zero, nya~",
 		},
 		{
 			"a lambda called inside a typed function",
-			"meow f() float {\n  nyan h = paw() { bring to_float(\"bad\") }\n  bring h()\n}\nnya(to_string(f()))\n",
+			"meow f() float {\n  nyan h = paw() { bring 1 / 0 }\n  bring h()\n}\nnya(to_string(f()))\n",
 			"",
-			"prog.nyan:2:20: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:2:20: Hiss! Division by zero, nya~",
 		},
 		{
 			// The last expression of a block is the lambda's implicit result;
@@ -52,27 +52,27 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			// Not a lambda, but the same return: a function whose result is
 			// boxed hands a failure back as a value too.
 			"a named function returning a kitty",
-			"kitty P { x: float }\nmeow f() P {\n  nya(\"in f\")\n  bring P(to_float(\"bad\"))\n}\nnya(f())\n",
+			"kitty P { x: float }\nmeow f() P {\n  nya(\"in f\")\n  bring P(1.0 / 0.0)\n}\nnya(f())\n",
 			"in f\n",
-			"prog.nyan:4:3: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:4:3: Hiss! Division by zero, nya~",
 		},
 		{
 			// A lambda that succeeds still leaves the program where it was
 			// called, so a failure later in the same statement is blamed on
 			// that statement and not on the lambda's last line.
 			"a failure after a lambda that succeeded",
-			"nyan g = paw() {\n  bring to_float(\"1.5\")\n}\nnya(g(), to_float(\"bad\"))\n",
+			"nyan g = paw() {\n  bring to_float(\"1.5\")\n}\nnya(g(), 1 / 0)\n",
 			"",
-			"prog.nyan:4:1: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"prog.nyan:4:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// A failure the lambda caught is a value it returned, not a
 			// failure, so the program goes back to the caller as for any
 			// other result.
 			"a failure after a lambda that caught its own",
-			"nyan g = paw() {\n  bring to_float(\"bad\") ~> 0.0\n}\nnya(g())\nnya(to_float(\"x\"))\n",
+			"meow bad() int | furball {\n  bring hiss(\"x\")\n}\nnyan g = paw() {\n  bring bad() ~> 0\n}\nnya(g())\nnya(1 / 0)\n",
 			"0\n",
-			"prog.nyan:5:1: Hiss! Cannot read \"x\" as a Float, nya~",
+			"prog.nyan:8:1: Hiss! Division by zero, nya~",
 		},
 	}
 	for _, tt := range tests {

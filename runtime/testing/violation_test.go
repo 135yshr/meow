@@ -43,7 +43,6 @@ func TestBetrayFailsOnAnOrdinaryError(t *testing.T) {
 	setup(t)
 	for name, fn := range map[string]*meowrt.Func{
 		"a returned furball": meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { return meowrt.NewFurball("Hiss! boom, nya~") }),
-		"a raised error":     meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("boom"))) }),
 	} {
 		v := failing(func() meowrt.Value { return meowtest.Betray(fn) })
 		f, ok := v.(*meowrt.Furball)
@@ -139,8 +138,6 @@ func TestBetrayFailureReadsCleanlyOnceInEachVoice(t *testing.T) {
 	}{
 		"a runtime error": {fails(meowrt.NewFurball("Hiss! Division by zero, nya~")),
 			"Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
-		"a raised error": {meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("boom"))) }),
-			"Hiss! betray expected the function to break a contract, but it failed with an error: boom, nya~"},
 	} {
 		f, ok := failing(func() meowrt.Value { return meowtest.Betray(tt.fn) }).(*meowrt.Furball)
 		if !ok {

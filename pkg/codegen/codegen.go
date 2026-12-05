@@ -126,7 +126,7 @@ func (g *Generator) hoistNestedFuncs(body []ast.Stmt) string {
 		// "undefined function" there, where a nil meow.Value would be a bare Go
 		// nil dereference. _ = name because Go rejects a variable that is only
 		// ever assigned, and a nested function nothing calls is still valid.
-		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewFurball(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
+		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewUnbound(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
 			goIdent(fn.Name), fn.Name, goIdent(fn.Name))
 	}
 	return b.String()
@@ -691,7 +691,7 @@ func (g *Generator) genGlobalDecls() string {
 		// undefined: the name is defined, further down, and a real undefined
 		// name never gets this far — the checker refuses it (#161).
 		fmt.Fprintf(&b,
-			"var %s meow.Value = meow.NewFurball(\"Hiss! %s is used before it is bound, nya~\")\n",
+			"var %s meow.Value = meow.NewUnbound(\"Hiss! %s is used before it is bound, nya~\")\n",
 			goIdent(name), name)
 	}
 	b.WriteString("\n")
@@ -1478,15 +1478,11 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		}
 		return fmt.Sprintf("meow.Scram(%s)", strings.Join(args, ", "))
 	case "hiss":
-		// In typed contexts a function returns a native Go type (int64, etc.)
-		// and cannot return a Furball value. Panic so that `gag`'s deferred
-		// recover converts the failure into a Furball at the boundary —
-		// this is the typed-path bridge to the value-propagation model.
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		return fmt.Sprintf("panic(meow.Raise(%s))", strings.Join(args, ", "))
+		return fmt.Sprintf("meow.Hiss(%s)", strings.Join(args, ", "))
 	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)

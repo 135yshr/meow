@@ -103,8 +103,7 @@ func TestAHandledRaisedErrorKeepsTheProgramsWords(t *testing.T) {
 }
 
 // A message the program raised is its own text after the runtime's "Hiss!",
-// however it ends and whatever its later lines say, and it stays so when it
-// is raised out of a typed function as a panic.
+// however it ends and whatever its later lines say.
 func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
 	defer UseWords(nil)
 	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
@@ -116,10 +115,6 @@ func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
 		if got := sayRaised(in); got != want {
 			t.Errorf("sayRaised(%q) = %q, want %q", in, got, want)
 		}
-	}
-	panicked := Raised{Message: "Hiss! hello, nya~"}
-	if got := SayPanic(panicked); got != "error: hello, nya~" {
-		t.Errorf("SayPanic(a raised panic) = %q", got)
 	}
 	if got := SayPanic("Hiss! Division by zero, nya~"); got != "error: Division by zero" {
 		t.Errorf("SayPanic(a runtime panic) = %q", got)
