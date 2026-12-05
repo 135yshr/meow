@@ -1357,8 +1357,9 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 }
 
 func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
+	prevIn, prevFn := c.inContractClause, c.contractFn
 	c.inContractClause, c.contractFn = true, c.fn
-	defer func() { c.inContractClause, c.contractFn = false, nil }()
+	defer func() { c.inContractClause, c.contractFn = prevIn, prevFn }()
 	t := types.Unwrap(c.inferExpr(e))
 	if !types.IsAny(t) {
 		if _, ok := t.(types.BoolType); !ok {

@@ -82,3 +82,12 @@ func TestATryInAFunctionDeclaredInAContractClauseIsAllowed(t *testing.T) {
 		t.Errorf("errors %q, want ? allowed in a function the clause declares", got)
 	}
 }
+
+// A function with a contract of its own, declared inside a clause, must not
+// end the restriction on the clause around it.
+func TestATryAfterANestedContractIsStillRefused(t *testing.T) {
+	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() {\n    trill meow inner() bool\n      beg yarn\n    { bring yarn }\n    f(n) ~> yarn\n  })()?\n{\n  bring yarn\n}\n")
+	if !strings.Contains(got, "? cannot be used in a contract clause") {
+		t.Errorf("errors %q, want ? refused after a nested contract", got)
+	}
+}
