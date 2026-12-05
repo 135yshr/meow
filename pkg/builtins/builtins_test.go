@@ -118,7 +118,7 @@ func TestPurityIsReadOffTheTable(t *testing.T) {
 		"nya":   builtins.Impure,
 		"len":   builtins.Pure,
 		"lick":  builtins.Pure,
-		"judge": builtins.Unrated,
+		"judge": builtins.Impure,
 	} {
 		if b, _ := builtins.Lookup(name); b.Purity != want {
 			t.Errorf("%s purity = %v, want %v", name, b.Purity, want)

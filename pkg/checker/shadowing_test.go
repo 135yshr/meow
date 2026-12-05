@@ -112,7 +112,7 @@ nya(lower("HI"))`)
 // checked where it is written. Judging by the name rather than by the
 // declaration it reaches is what #137 and #138 fixed for functions.
 func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) {
-	src := `trill meow clean(s string) string {
+	src := `meow clean(s string) string {
   nyan scram = paw(x) { bring "safe:" + x }
   bring scram(s)
 }`
@@ -123,13 +123,13 @@ func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) 
 
 // The impure builtin itself is still refused.
 func TestAPureFunctionStillMayNotCallAnImpureBuiltin(t *testing.T) {
-	_, errs := check(t, `trill meow noisy(s string) string {
+	_, errs := check(t, `meow noisy(s string) string {
   bring scram(s)
 }`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
 	}
-	if want := "must not call impure builtin scram"; !strings.Contains(errs[0].Message, want) {
+	if want := "cannot call scram, which has side effects"; !strings.Contains(errs[0].Message, want) {
 		t.Errorf("says %q, want %q", errs[0].Message, want)
 	}
 }
@@ -137,14 +137,14 @@ func TestAPureFunctionStillMayNotCallAnImpureBuiltin(t *testing.T) {
 // And a binding holding something impure is refused where the impurity is
 // written, so taking a pure builtin's name is not a way round the check.
 func TestABindingHoldingSomethingImpureIsStillRefused(t *testing.T) {
-	_, errs := check(t, `trill meow sneaky(s string) string {
+	_, errs := check(t, `meow sneaky(s string) string {
   nyan len = paw(x) { nya("side effect") bring x }
   bring len(s)
 }`)
 	if len(errs) == 0 {
 		t.Fatal("expected an error about the side effect, got none")
 	}
-	if want := "must not call impure builtin nya"; !strings.Contains(errs[0].Message, want) {
+	if want := "cannot call len, which has side effects"; !strings.Contains(errs[0].Message, want) {
 		t.Errorf("says %q, want %q", errs[0].Message, want)
 	}
 }
@@ -173,20 +173,20 @@ nya(p.x)`)
 // A top-level function named after a builtin is reached by a call now (#154),
 // so it is the function's purity that the call must answer to — not the
 // builtin's, and not nothing at all. Exempting every name a binding has taken
-// would exempt this one too, and a `trill` body could call a non-`trill`
-// function doing I/O with no diagnostic anywhere.
+// would exempt this one too, and a pure body could call a function
+// doing I/O with no diagnostic anywhere.
 func TestAPureFunctionMayNotCallAnImpureFunctionNamedAfterABuiltin(t *testing.T) {
-	_, errs := check(t, `meow gag(s string) string {
+	_, errs := check(t, `pounce meow gag(s string) string {
   nya("side effect")
   bring s
 }
-trill meow f(s string) string {
+meow f(s string) string {
   bring gag(s)
 }`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
 	}
-	if want := "must not call non-pure function gag"; !strings.Contains(errs[0].Message, want) {
+	if want := "cannot call gag, which has side effects"; !strings.Contains(errs[0].Message, want) {
 		t.Errorf("says %q, want %q", errs[0].Message, want)
 	}
 }
@@ -194,10 +194,10 @@ trill meow f(s string) string {
 // And a pure one of the same shape is allowed, so the check is about the
 // declaration the call reaches rather than about the name.
 func TestAPureFunctionMayCallAPureFunctionNamedAfterABuiltin(t *testing.T) {
-	src := `trill meow gag(s string) string {
+	src := `meow gag(s string) string {
   bring s
 }
-trill meow f(s string) string {
+meow f(s string) string {
   bring gag(s)
 }`
 	if _, errs := check(t, src); len(errs) > 0 {

@@ -586,8 +586,6 @@ type FuncStmt struct {
 	ReturnType TypeExpr
 	// Body is the list of statements in the function body.
 	Body []Stmt
-	// Pure is true when the function was declared with the trill modifier.
-	Pure bool
 	// Effect is true when the function or method was declared with the effect
 	// marker (meow: pounce meow, whisker: effect fn): it may have side
 	// effects. Without it the function is pure when effects are checked.

@@ -52,7 +52,7 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			// Not a lambda, but the same return: a function whose result is
 			// boxed hands a failure back as a value too.
 			"a named function returning a kitty",
-			"kitty P { x: float }\nmeow f() P {\n  nya(\"in f\")\n  bring P(1.0 / 0.0)\n}\nnya(f())\n",
+			"kitty P { x: float }\npounce meow f() P {\n  nya(\"in f\")\n  bring P(1.0 / 0.0)\n}\nnya(f())\n",
 			"in f\n",
 			"prog.nyan:4:3: Hiss! Division by zero, nya~",
 		},

@@ -131,15 +131,9 @@ func TestGoldenTestFiles(t *testing.T) {
 	}
 }
 
-// MEOW_STRICT_EFFECTS=1 turns the effect rules on, so a function that is not
-// marked pounce cannot print; without it the same program compiles.
-func TestStrictEffectsFromTheEnvironment(t *testing.T) {
+// A function that is not marked pounce cannot print.
+func TestEffectsAreChecked(t *testing.T) {
 	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nf(1)\n"
-	t.Setenv(compiler.StrictEffectsEnv, "")
-	if _, err := compiler.New(nil).CompileToGo(src, "e.nyan"); err != nil {
-		t.Fatalf("effects are off by default, got: %v", err)
-	}
-	t.Setenv(compiler.StrictEffectsEnv, "1")
 	_, err := compiler.New(nil).CompileToGo(src, "e.nyan")
 	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call nya") {
 		t.Fatalf("expected an effect error, got: %v", err)
@@ -303,7 +297,7 @@ func TestRunReportsNoErrorWhenTheProgramSucceeds(t *testing.T) {
 func TestScramRefusedInsideATypedFunction(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "meow f() int {\n  scram(300)\n  bring 7\n}\nnya(to_string(f()))\n"
+	source := "pounce meow f() int {\n  scram(300)\n  bring 7\n}\nnya(to_string(f()))\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +386,7 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
+			"pounce meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
 			"prog.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~",
 		},
 	}

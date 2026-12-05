@@ -35,7 +35,7 @@ type Skipped struct {
 
 // Reasons a definition is left out that do not depend on how it is written.
 const (
-	reasonNotPure = "not pure"
+	reasonNotPure = "has side effects"
 	reasonMethod  = "a method"
 )
 
@@ -77,7 +77,7 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 		switch s := s.(type) {
 		case *ast.FuncStmt:
 			e.funcs[s.Name] = s
-			if s.Pure {
+			if !s.Effect {
 				order = append(order, s)
 				declared = append(declared, Skipped{Func: s.Name})
 			} else {
@@ -614,8 +614,8 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 		if !ok || !t.e.info.FuncRefs[id] {
 			return "", "", unsup("it calls %s, which is a builtin or not a function it can see", id.Name)
 		}
-		if !callee.Pure {
-			return "", "", unsup("it calls %s, which is not pure", id.Name)
+		if callee.Effect {
+			return "", "", unsup("it calls %s, which has side effects", id.Name)
 		}
 		if len(e.Args) != len(callee.Params) {
 			return "", "", unsup("the call %s is not fully applied", ast.ExprString(e))

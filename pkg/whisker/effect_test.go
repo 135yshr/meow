@@ -1,6 +1,7 @@
 package whisker_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -89,4 +90,15 @@ func TestEffectIsAnOrdinaryName(t *testing.T) {
 	if v := prog.Stmts[0].(*ast.VarStmt); v.Name != "effect" {
 		t.Errorf("binding = %q", v.Name)
 	}
+}
+
+// `pure fn` is gone: functions are pure by default, so the word is refused with
+// the way forward, and it is one message and no more.
+func TestPureFnIsRefusedWithAMessage(t *testing.T) {
+	_, errs := whisker.Parse("pure fn f(x int) int { return x }\nf(1)\n", "p.wsk")
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "functions are pure by default; remove pure (mark side effects with effect instead)") {
+		t.Fatalf("errors = %v", errs)
+	}
+	// pure is still an ordinary name where fn does not follow.
+	parseWsk(t, "pure := 1\nprint(pure)\n")
 }

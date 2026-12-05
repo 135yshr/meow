@@ -1,6 +1,6 @@
 # Run: meow test examples/contract_test.nyan
 #
-# contract.nyan is read alongside this file. Its trill functions that have a
+# contract.nyan is read alongside this file. Its pure functions that have a
 # vow (abs and clamp) are tried on generated inputs with nothing written here.
 
 meow test_abs_of_a_negative() {

@@ -120,7 +120,6 @@ type Checker struct {
 	// clause itself has nowhere to go, while one in a lambda or a function the
 	// clause declares returns from that function.
 	contractFn *fnContext
-	pureFuncs  map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -167,22 +166,10 @@ type Checker struct {
 	// found it, and records in evidence which functions may fail.
 	probe    bool
 	evidence map[*ast.FuncStmt]bool
-	// strictEffects turns on the effect rules: a function, method or lambda
-	// that is not marked as having effects (meow: pounce, whisker: effect) may
-	// not call anything that has them. It is off by default, so a program
-	// written before the marker existed still checks.
-	strictEffects bool
 	// lambdaEffects holds, for each lambda inferred to have effects, the
 	// first thing in its body that gave it them, for the message about where
 	// it flows.
 	lambdaEffects map[*ast.LambdaExpr]string
-}
-
-// SetStrictEffects turns the effect rules on or off; see Checker.strictEffects.
-// It returns the checker, so that it can be chained onto its constructor.
-func (c *Checker) SetStrictEffects(on bool) *Checker {
-	c.strictEffects = on
-	return c
 }
 
 // enterBody forgets the handler and lazy parts around a function or lambda
@@ -269,7 +256,6 @@ func (c *Checker) typeName(t types.Type) string {
 func New() *Checker {
 	c := &Checker{
 		info:          NewTypeInfo(),
-		pureFuncs:     make(map[string]bool),
 		topLevelNames: make(map[string]bool),
 		pipedInto:     make(map[*ast.CallExpr]ast.Expr),
 		builtinIdents: make(map[*ast.Ident]bool),
@@ -838,9 +824,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		ft := c.funcSignatureType(fn)
 		c.info.FuncTypes[fn.Name] = ft
 		c.define(fn.Name, ft)
-		if fn.Pure {
-			c.pureFuncs[fn.Name] = true
-		}
 	}
 
 	// Third pass: check all statements
@@ -1165,7 +1148,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		prevReturnType := c.currentReturnType
 		c.currentReturnType = methodReturnType
 		leaveFn := c.enterFunc(m.Name, m.ReturnType != nil, methodReturnType, methodMayFail, isBareError(m.ReturnType))
-		c.fn.kind, c.fn.pure = "method", c.strictEffects && !c.declEffect(m)
+		c.fn.kind, c.fn.pure = "method", !c.declEffect(m)
 
 		c.pushScope()
 		// Register self as the target type
@@ -1275,7 +1258,7 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	c.currentReturnType = retType
 	restore := c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))
 	c.fn.decl = fn
-	c.fn.kind, c.fn.pure = "function", c.strictEffects && !c.declEffect(fn)
+	c.fn.kind, c.fn.pure = "function", !c.declEffect(fn)
 	defer restore()
 
 	// Typed functions must return on all paths
@@ -1308,12 +1291,6 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	c.popScope()
 
 	c.currentReturnType = prevReturnType
-
-	// Purity check for trill functions: the body may only call other trill
-	// functions and side-effect-free builtins.
-	if fn.Pure {
-		c.checkPurity(fn)
-	}
 }
 
 // resultScopeName is where the returned value is kept while the ensures clauses
@@ -1322,11 +1299,11 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 const resultScopeName = "\x00result"
 
 // checkContracts checks the clauses between a signature and its body. Each is
-// a condition, so it must be a bool, and each is held to the rules of a pure
-// function's body, since it is evaluated for its value alone: it may call a
-// pure function and a side-effect-free builtin, and nothing else. In an
-// ensures clause, `result` is the value the function returns. A function that
-// is not pure may carry a contract; it is checked as it runs.
+// a condition, so it must be a bool, and each is a pure place, since it is
+// evaluated for its value alone: it may call any function that has no effects,
+// and nothing that has them. In an ensures clause, `result` is the value the
+// function returns. A function with effects may carry a contract too; it is
+// checked as it runs.
 func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 	if len(fn.Requires) == 0 && len(fn.Ensures) == 0 {
 		return
@@ -1367,252 +1344,6 @@ func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
 			c.addError(e.Pos(), "A contract must be a bool, got %s in the %s clause of %s", t, c.term(kind), fn.Name)
 		}
 	}
-	c.checkPurityExpr(fn.Name+"'s "+c.term(kind)+" clause", e)
-}
-
-// impureBuiltins are builtins that perform I/O or control-flow side effects
-// and are therefore forbidden inside a trill (pure) function body.
-var impureBuiltins = builtinsRated(builtins.Impure)
-
-// pureBuiltins are builtins with no side effects, allowed inside trill bodies.
-// Arithmetic/comparison operators are expressions, not calls, so they are
-// always allowed and need not be listed here.
-var pureBuiltins = builtinsRated(builtins.Pure)
-
-// builtinsRated reads the builtins of one purity off the one table in
-// pkg/builtins.
-func builtinsRated(p builtins.Purity) map[string]bool {
-	m := make(map[string]bool)
-	for _, name := range builtins.Names() {
-		if b, _ := builtins.Lookup(name); b.Purity == p {
-			m[name] = true
-		}
-	}
-	return m
-}
-
-// checkPurity walks the body of a trill function and reports any call that
-// would introduce a side effect. See §1 of the design notes for the rules:
-// only other trill functions and side-effect-free builtins may be called.
-func (c *Checker) checkPurity(fn *ast.FuncStmt) {
-	for _, stmt := range fn.Body {
-		c.checkPurityStmt(fn.Name, stmt)
-	}
-}
-
-func (c *Checker) checkPurityStmt(fnName string, stmt ast.Stmt) {
-	switch s := stmt.(type) {
-	case *ast.VarStmt:
-		c.checkPurityExpr(fnName, s.Value)
-	case *ast.ReturnStmt:
-		if s.Value != nil {
-			c.checkPurityExpr(fnName, s.Value)
-		}
-	case *ast.IfStmt:
-		c.checkPurityExpr(fnName, s.Condition)
-		for _, b := range s.Body {
-			c.checkPurityStmt(fnName, b)
-		}
-		for _, b := range s.ElseBody {
-			c.checkPurityStmt(fnName, b)
-		}
-	case *ast.ExprStmt:
-		c.checkPurityExpr(fnName, s.Expr)
-	case *ast.FuncStmt:
-		// A function defined inside a trill body must itself be pure — its
-		// calls are not tracked as top-level functions, so walk its body
-		// directly rather than trusting it.
-		for _, b := range s.Body {
-			c.checkPurityStmt(fnName, b)
-		}
-	case *ast.LearnStmt:
-		// A groom block nested in a trill body: walk every method body so an
-		// impure method (nya/hiss/...) defined there is caught, mirroring the
-		// nested-function case above.
-		for i := range s.Methods {
-			for _, b := range s.Methods[i].Body {
-				c.checkPurityStmt(fnName, b)
-			}
-		}
-	case *ast.FetchStmt, *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
-		// Declaration statements carry no runtime value expressions, so there
-		// is nothing to walk. Listed explicitly so a newly added statement kind
-		// is not silently skipped without consideration.
-	}
-}
-
-func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
-	switch e := expr.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.SelfExpr, *ast.ResultExpr:
-		// leaves: nothing to walk
-	case *ast.Ident:
-		// Step 2: a bare reference to a non-pure user function (passing it as a
-		// value rather than calling it) still lets an impure function escape the
-		// pure body, so reject it. Call targets are handled by checkPurityCall
-		// and never reach here, so this fires only for genuine value references.
-		// Idents naming pure functions, constructors, or in-scope locals are
-		// fine — which is what the recorded resolution says, a name a local took
-		// over having nothing to do with the function it shadows.
-		if c.info.FuncRefs[e] && !c.pureFuncs[e.Name] {
-			c.addError(e.Token.Pos, "pure function %s must not reference non-pure function %s", fnName, e.Name)
-		}
-		// The same escape exists for a builtin: lick(xs, nya) hands nya out as
-		// a value rather than calling it directly, and whatever receives that
-		// value can call it well outside this body. BuiltinRefs is the same
-		// kind of recorded resolution FuncRefs is, so it gets the same check.
-		if c.info.BuiltinRefs[e] && impureBuiltins[c.canon(e.Name)] {
-			c.addError(e.Token.Pos, "pure function %s must not reference non-pure function %s", fnName, e.Name)
-		}
-	case *ast.UnaryExpr:
-		c.checkPurityExpr(fnName, e.Right)
-	case *ast.BinaryExpr:
-		c.checkPurityExpr(fnName, e.Left)
-		c.checkPurityExpr(fnName, e.Right)
-	case *ast.CallExpr:
-		c.checkPurityCall(fnName, e)
-	case *ast.LambdaExpr:
-		if e.Body != nil {
-			c.checkPurityExpr(fnName, e.Body)
-		}
-		for _, stmt := range e.Block {
-			c.checkPurityStmt(fnName, stmt)
-		}
-	case *ast.ListLit:
-		for _, item := range e.Items {
-			c.checkPurityExpr(fnName, item)
-		}
-	case *ast.IndexExpr:
-		c.checkPurityExpr(fnName, e.Left)
-		c.checkPurityExpr(fnName, e.Index)
-	case *ast.PipeExpr:
-		c.checkPurityExpr(fnName, e.Left)
-		c.checkPurityExpr(fnName, e.Right)
-	case *ast.TryExpr:
-		c.checkPurityExpr(fnName, e.X)
-	case *ast.CatchExpr:
-		c.checkPurityExpr(fnName, e.Left)
-		c.checkPurityExpr(fnName, e.Fallback())
-	case *ast.MatchExpr:
-		c.checkPurityExpr(fnName, e.Subject)
-		for _, arm := range e.Arms {
-			c.checkPurityPattern(fnName, arm.Pattern)
-			if arm.Guard != nil {
-				c.checkPurityExpr(fnName, arm.Guard)
-			}
-			c.checkPurityExpr(fnName, arm.Body)
-		}
-	case *ast.MapLit:
-		for _, k := range e.Keys {
-			c.checkPurityExpr(fnName, k)
-		}
-		for _, v := range e.Vals {
-			c.checkPurityExpr(fnName, v)
-		}
-	case *ast.MemberExpr:
-		// Reading a member of an imported package as a value (not a call) is
-		// still an impure reference and must be rejected.
-		if pkg, ok := c.importPackageMember(e); ok {
-			c.addError(e.Token.Pos, "pure function %s must not use imported package %s", fnName, pkg)
-		}
-		c.checkPurityExpr(fnName, e.Object)
-	}
-}
-
-// importPackageMember reports whether m accesses a member of an imported
-// package (e.g. file.snoop), returning the package name when it does.
-func (c *Checker) importPackageMember(m *ast.MemberExpr) (string, bool) {
-	if obj, ok := m.Object.(*ast.Ident); ok {
-		if _, isImport := c.info.ImportNames[obj.Name]; isImport {
-			return obj.Name, true
-		}
-	}
-	return "", false
-}
-
-func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
-	switch fn := e.Fn.(type) {
-	case *ast.Ident:
-		name := fn.Name
-		switch {
-		case c.info.FuncRefs[fn]:
-			// A name reaching a top-level function is that function's to
-			// answer for, whatever else is named that. A `meow len` takes the
-			// builtin's name now (#154), so asking the builtin's purity about
-			// this call would be asking about a declaration the call does not
-			// reach — and exempting it as "taken by a binding" would ask
-			// nobody at all, letting a trill body call a non-trill function
-			// doing I/O.
-			if !c.pureFuncs[name] {
-				c.addError(e.Token.Pos, "pure function %s must not call non-pure function %s", fnName, name)
-			}
-		case c.info.TakenByBinding[fn]:
-			// The name reaches a binding rather than the builtin or the
-			// constructor it is named after, so neither of those has anything
-			// to say about this call. What the binding holds is checked where
-			// it is written — a lambda's body is walked there — which is the
-			// same reason an in-scope function value is left alone below.
-			// Judging by the name rather than by the declaration it reaches is
-			// what #137 and #138 fixed for functions; a builtin gets the same
-			// treatment now that a binding can take its name (#154). In a
-			// contract, though, the binding was written outside any pure body,
-			// so nothing has judged it there either.
-			if c.holdsUncheckedFunction(name) {
-				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
-			}
-		case impureBuiltins[c.canon(name)]:
-			c.addError(e.Token.Pos, "pure function %s must not call impure builtin %s", fnName, name)
-		case pureBuiltins[c.canon(name)]:
-			// allowed
-		default:
-			// Everything left is an unknown ident — a kitty or collar
-			// constructor, or an in-scope function value. A function value
-			// written inside a body is checked where it is written; a contract
-			// has no body, so whatever a variable it calls holds was written
-			// outside it and nothing has judged it.
-			if c.holdsUncheckedFunction(name) {
-				c.addError(e.Token.Pos, "pure function %s must not call %s: it is a variable, and what it holds is not checked to be pure", fnName, name)
-			}
-		}
-	case *ast.MemberExpr:
-		// A member call is either an imported-package call (file.snoop(...)) or
-		// a groom method call (c.show()). Neither can be verified pure — groom
-		// methods are plain meow functions and may perform I/O — so both are
-		// rejected to preserve the transitive purity guarantee.
-		if pkg, ok := c.importPackageMember(fn); ok {
-			c.addError(e.Token.Pos, "pure function %s must not use imported package %s", fnName, pkg)
-		} else {
-			c.addError(e.Token.Pos, "pure function %s must not call method %s", fnName, fn.Member)
-		}
-		// walk the object expression regardless (e.g. self.field.method())
-		c.checkPurityExpr(fnName, fn.Object)
-	default:
-		// higher-order / chained call target — walk it
-		c.checkPurityExpr(fnName, e.Fn)
-	}
-	// Always walk arguments (lambdas, nested calls) to catch impurity there.
-	for _, arg := range e.Args {
-		c.checkPurityExpr(fnName, arg)
-	}
-}
-
-// holdsUncheckedFunction reports whether a name called in a contract clause is
-// a variable, whose function nobody has checked for purity: a top-level binding
-// was written outside any pure body, and a parameter's function comes from the
-// caller. A constructor is not a variable.
-func (c *Checker) holdsUncheckedFunction(name string) bool {
-	if _, ok := c.info.KittyTypes[name]; ok {
-		return false
-	}
-	if _, ok := c.info.CollarTypes[name]; ok {
-		return false
-	}
-	if _, ok := c.info.VariantSum[name]; ok {
-		return false
-	}
-	// A trill body is judged after its scope has closed, so which binding a
-	// name reached there cannot be asked again; a contract is judged while its
-	// scope is open, and there any variable's function came from outside.
-	return c.inContractClause && c.bound(name)
 }
 
 // blockAlwaysReturns checks if all control-flow paths end with a return statement.
@@ -2166,7 +1897,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			if effectBuiltin(c.canon(ident.Name)) {
 				c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", ident.Name))
 			}
-			c.checkPureCallbacks(e, c.canon(ident.Name), ident.Name)
+			c.noteCallbackEffects(e, c.canon(ident.Name), ident.Name)
 			if callbackResult != nil {
 				return types.ListType{Elem: callbackResult}
 			}
@@ -2707,7 +2438,7 @@ func (c *Checker) assignable(dst, src types.Type) bool {
 	if dst.Equals(src) {
 		df, dok := types.Unwrap(dst).(types.FuncType)
 		sf, sok := types.Unwrap(src).(types.FuncType)
-		return !dok || !sok || (types.FailFits(df, sf) && (!c.strictEffects || types.EffectFits(df, sf)))
+		return !dok || !sok || (types.FailFits(df, sf) && types.EffectFits(df, sf))
 	}
 	trick, ok := types.Unwrap(dst).(types.TrickType)
 	if !ok {
@@ -2762,7 +2493,7 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 				name, trick.Name, m.Name, ft.Return, m.ReturnType)
 		}
 		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, Effect: m.Effect}
-		if c.strictEffects && !types.EffectFits(want, ft) {
+		if !types.EffectFits(want, ft) {
 			return fmt.Sprintf("%s does not satisfy %s: method %s has side effects, which %s does not allow; declare it as %s in %s",
 				name, trick.Name, m.Name, trick.Name, c.effectWord()+" "+c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail}), trick.Name)
 		}
@@ -2783,7 +2514,7 @@ func (c *Checker) methodSig(name string, ft types.FuncType) string {
 // or a function type.
 func (c *Checker) poseNote(dst, src types.Type) string {
 	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
-		if sf, ok := types.Unwrap(src).(types.FuncType); ok && c.strictEffects && !types.EffectFits(df, sf) {
+		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.EffectFits(df, sf) {
 			return c.effectNote(df, sf)
 		}
 		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.FailFits(df, sf) {
@@ -2841,22 +2572,6 @@ func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
 		return false
 	}
 	return len(call.Args) == len(fn.Params)
-}
-
-// checkPurityPattern walks the expressions a pattern evaluates — the values a
-// literal or range pattern compares against, at any depth.
-func (c *Checker) checkPurityPattern(fnName string, pat ast.Pattern) {
-	switch p := pat.(type) {
-	case *ast.LiteralPattern:
-		c.checkPurityExpr(fnName, p.Value)
-	case *ast.RangePattern:
-		c.checkPurityExpr(fnName, p.Low)
-		c.checkPurityExpr(fnName, p.High)
-	case *ast.ConstructorPattern:
-		for _, a := range p.Args {
-			c.checkPurityPattern(fnName, a)
-		}
-	}
 }
 
 // fnContext is what the body being checked is: a function, or a lambda. It

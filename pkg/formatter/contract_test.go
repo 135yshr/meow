@@ -16,8 +16,8 @@ func TestFormatContractClauses(t *testing.T) {
 		{
 			"whisker, several lines",
 			dialect.Whisker,
-			"pure fn abs(x int) int\nrequires x > -9223372036854775807\n      ensures result >= 0\n{\nif x < 0 { return -x }\nreturn x\n}\n",
-			"pure fn abs(x int) int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n",
+			"fn abs(x int) int\nrequires x > -9223372036854775807\n      ensures result >= 0\n{\nif x < 0 { return -x }\nreturn x\n}\n",
+			"fn abs(x int) int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n",
 		},
 		{
 			"whisker, one line",
@@ -40,8 +40,8 @@ func TestFormatContractClauses(t *testing.T) {
 		{
 			"meow",
 			dialect.Meow,
-			"trill meow abs(x int) int beg x > 0\nvow prey >= 0 {\nbring x\n}\n",
-			"trill meow abs(x int) int\n  beg x > 0\n  vow prey >= 0\n{\n  bring x\n}\n",
+			"meow abs(x int) int beg x > 0\nvow prey >= 0 {\nbring x\n}\n",
+			"meow abs(x int) int\n  beg x > 0\n  vow prey >= 0\n{\n  bring x\n}\n",
 		},
 		{
 			"a function without clauses is left alone",

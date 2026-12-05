@@ -13,7 +13,7 @@ func TestAFunctionThatMayFailBesideAPureOneDoesNotGetInTheWay(t *testing.T) {
 fn check(x int) error {
   if x < 0 { return err("negative") }
 }
-pure fn double(x int) int
+fn double(x int) int
   requires x > 0
   ensures result > x
 {
@@ -27,7 +27,7 @@ pure fn double(x int) int
 meow check(x int) furball {
   sniff (x < 0) { bring hiss("negative") }
 }
-trill meow double(x int) int
+meow double(x int) int
   beg x > 0
   vow prey > x
 {

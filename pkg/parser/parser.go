@@ -96,8 +96,6 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseVarStmt()
 	case token.FUNC:
 		return p.parseFuncStmt()
-	case token.PURE:
-		return p.parsePureFuncStmt()
 	case token.EFFECT:
 		// `pounce meow` declares a function; `pounce paw(...) { ... }` is a
 		// lambda, which is an expression like any other.
@@ -195,21 +193,6 @@ func (p *Parser) parseContractExpr(kw token.Token) ast.Expr {
 	p.inContract = true
 	defer func() { p.inEnsures, p.inContract = prev, outer }()
 	return p.parseExpr(0)
-}
-
-func (p *Parser) parsePureFuncStmt() *ast.FuncStmt {
-	trillTok := p.advance() // consume trill
-	if p.cur.Type != token.FUNC {
-		// Don't hand a non-meow token to parseFuncStmt: it would parse from the
-		// wrong position and cascade errors. Report once and return a stub; the
-		// trill token is already consumed, so the caller's loop makes progress
-		// by re-parsing the current token as its own statement.
-		p.errs = append(p.errs, newError(p.cur.Pos, "expected meow after trill but got %s", tokenName(p.cur.Type)))
-		return &ast.FuncStmt{Token: trillTok, Pure: true}
-	}
-	fn := p.parseFuncStmt()
-	fn.Pure = true
-	return fn
 }
 
 // parseEffectFuncStmt reads `pounce meow name(...) { ... }`: a function that
@@ -435,6 +418,12 @@ func (p *Parser) parseIfStmt() *ast.IfStmt {
 // message is the only one.
 func (p *Parser) parseRetiredStmt() ast.Stmt {
 	tok := p.advance()
+	if tok.Literal == "trill" {
+		// The function itself is fine; only the modifier goes. Parse it on so
+		// that the one message is the only one.
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredPureMessage(tok.Literal, "pounce")))
+		return p.parseStmt()
+	}
 	p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, each")))
 	depth := 0
 	for p.cur.Type != token.EOF {

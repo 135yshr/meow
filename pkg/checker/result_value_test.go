@@ -22,12 +22,12 @@ func TestAResultCannotBeUsedAsTheValueItHolds(t *testing.T) {
 		"direct":     wskParse + "print(parse(\"a\") + 1)\n",
 		"condition":  wskParse + "if parse(\"a\") == 1 { print(1) }\n",
 		"index":      wskParse + "xs := [1, 2]\nprint(xs[parse(\"a\")])\n",
-		"member":     "type Box struct { n int }\nfn mk(s string) Box | error { return err(\"x\") }\nprint(mk(\"a\").n)\n",
+		"member":     "type Box struct { n int }\neffect fn mk(s string) Box | error { return err(\"x\") }\nprint(mk(\"a\").n)\n",
 		"negated":    wskParse + "print(-parse(\"a\"))\n",
 		"typed":      wskParse + "n int := parse(\"a\")\n",
-		"argument": wskParse + "fn double(x int) int { return x * 2 }\n" +
+		"argument": wskParse + "effect fn double(x int) int { return x * 2 }\n" +
 			"print(double(parse(\"a\")))\n",
-		"returned": wskParse + "fn plain(s string) int {\n  return parse(s)\n}\n",
+		"returned": wskParse + "effect fn plain(s string) int {\n  return parse(s)\n}\n",
 		"match":    wskParse + "print(match parse(\"a\") { 1 => \"one\", _ => \"other\" })\n",
 	} {
 		got := wskErrs(t, src)
@@ -49,7 +49,7 @@ func TestAResultMayBeBoundListedAndHandledLater(t *testing.T) {
 		"bound":  wskParse + "r := parse(\"a\")\nprint(r catch 0 + 1)\n",
 		"listed": wskParse + "r := parse(\"a\")\nxs := [r, parse(\"\")]\nprint(xs[0] catch 0)\n",
 		"passed": wskParse + "show := fn(r) { print(r catch 0) }\nshow(parse(\"a\"))\n",
-		"later":  wskParse + "r := parse(\"a\")\nfn g() int | error {\n  return r?\n}\n",
+		"later":  wskParse + "r := parse(\"a\")\neffect fn g() int | error {\n  return r?\n}\n",
 		"printed": wskParse +
 			"print(parse(\"a\"))\n",
 	} {
@@ -67,17 +67,17 @@ func TestAResultMayBeBoundListedAndHandledLater(t *testing.T) {
 
 // a := f()? in a function that may fail is accepted and a is an int.
 func TestQuestionGivesTheValueInAFunctionThatMayFail(t *testing.T) {
-	src := wskParse + "fn load(s string) int | error {\n  a := parse(s)?\n  n int := parse(s)?\n  return a + n\n}\n"
+	src := wskParse + "effect fn load(s string) int | error {\n  a := parse(s)?\n  n int := parse(s)?\n  return a + n\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
 	// It is an int, not a string.
-	bad := wskParse + "fn load(s string) int | error {\n  a := parse(s)?\n  return a + \"x\"\n}\n"
+	bad := wskParse + "effect fn load(s string) int | error {\n  a := parse(s)?\n  return a + \"x\"\n}\n"
 	if got := wskErrs(t, bad); !strings.Contains(got, "Cannot add int and string") {
 		t.Errorf("errors = %q, want a being an int", got)
 	}
 	// Meow.
-	if got := checkErrors(t, nyanParse+"meow load(s string) int | furball {\n  nyan a = parse(s)?\n  bring a + 1\n}\n"); got != "" {
+	if got := checkErrors(t, nyanParse+"pounce meow load(s string) int | furball {\n  nyan a = parse(s)?\n  bring a + 1\n}\n"); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
 	}
 }
@@ -85,8 +85,8 @@ func TestQuestionGivesTheValueInAFunctionThatMayFail(t *testing.T) {
 // ? is refused where nothing can receive the failure.
 func TestQuestionIsRefusedInAFunctionThatCannotFail(t *testing.T) {
 	for name, src := range map[string]string{
-		"typed":  wskParse + "fn f(s string) int {\n  return parse(s)?\n}\n",
-		"bool":   wskParse + "fn f(s string) bool {\n  n := parse(s)?\n  return n == 1\n}\n",
+		"typed":  wskParse + "effect fn f(s string) int {\n  return parse(s)?\n}\n",
+		"bool":   wskParse + "effect fn f(s string) bool {\n  n := parse(s)?\n  return n == 1\n}\n",
 		"method": wskParse + "type Box struct { n int }\nfn (b Box) get(s string) int {\n  return parse(s)?\n}\n",
 	} {
 		got := wskErrs(t, src)
@@ -95,7 +95,7 @@ func TestQuestionIsRefusedInAFunctionThatCannotFail(t *testing.T) {
 			t.Errorf("%s: errors = %q, want one that points at | error", name, got)
 		}
 	}
-	got := checkErrors(t, nyanParse+"meow f(s string) int {\n  bring parse(s)?\n}\n")
+	got := checkErrors(t, nyanParse+"pounce meow f(s string) int {\n  bring parse(s)?\n}\n")
 	if !strings.Contains(got, "? passes a failure on") || !strings.Contains(got, "furball") {
 		t.Errorf("meow: errors = %q", got)
 	}
@@ -106,23 +106,23 @@ func TestQuestionIsRefusedInAFunctionThatCannotFail(t *testing.T) {
 func TestQuestionIsAcceptedWhereAFailureCanGoSomewhere(t *testing.T) {
 	for name, src := range map[string]string{
 		"top level":   wskParse + "n := parse(\"a\")?\nprint(n)\n",
-		"test":        wskParse + "fn test_parse() {\n  n := parse(\"a\")?\n  assert_eq(n, 1)\n}\n",
-		"example":     wskParse + "fn example_parse() {\n  n := parse(\"a\")?\n  print(n)\n  // Output:\n  // 1\n}\n",
-		"typed test":  wskParse + "fn test_parse() int {\n  return parse(\"a\")?\n}\n",
+		"test":        wskParse + "effect fn test_parse() {\n  n := parse(\"a\")?\n  assert_eq(n, 1)\n}\n",
+		"example":     wskParse + "effect fn example_parse() {\n  n := parse(\"a\")?\n  print(n)\n  // Output:\n  // 1\n}\n",
+		"typed test":  wskParse + "effect fn test_parse() int {\n  return parse(\"a\")?\n}\n",
 		"lambda":      wskParse + "f := fn(s string) { return parse(s)? + 1 }\nprint(f(\"a\") catch 0)\n",
 		"lambda arg":  wskParse + "print(map([\"a\"], fn(s) { parse(s)? }))\n",
-		"untyped fn":  wskParse + "fn go(s string) {\n  n := parse(s)?\n  print(n)\n}\n",
-		"in function": wskParse + "fn load(s string) int | error {\n  return parse(s)?\n}\n",
-		"error only":  wskParse + "fn run(s string) error {\n  parse(s)?\n}\n",
+		"untyped fn":  wskParse + "effect fn go(s string) {\n  n := parse(s)?\n  print(n)\n}\n",
+		"in function": wskParse + "effect fn load(s string) int | error {\n  return parse(s)?\n}\n",
+		"error only":  wskParse + "effect fn run(s string) error {\n  parse(s)?\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
 	}
-	if got := checkErrors(t, nyanParse+"nyan n = parse(\"a\")?\nnya(n)\nmeow test_p() {\n  parse(\"a\")?\n}\n"); got != "" {
+	if got := checkErrors(t, nyanParse+"nyan n = parse(\"a\")?\nnya(n)\npounce meow test_p() {\n  parse(\"a\")?\n}\n"); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
 	}
-	if got := checkErrors(t, nyanParse+"meow catwalk_p() {\n  parse(\"a\")?\n}\n"); got != "" {
+	if got := checkErrors(t, nyanParse+"pounce meow catwalk_p() {\n  parse(\"a\")?\n}\n"); got != "" {
 		t.Errorf("meow catwalk: unexpected errors:\n%s", got)
 	}
 }
@@ -130,7 +130,7 @@ func TestQuestionIsAcceptedWhereAFailureCanGoSomewhere(t *testing.T) {
 // A handler's block is a function the catch calls, so ? in it would leave the
 // block and not the code around it: it is refused for now, as bring is.
 func TestQuestionIsRefusedInAHandlerBlock(t *testing.T) {
-	src := wskParse + "fn f(s string) int | error {\n  return parse(s) catch err { parse(\"b\")? }\n}\n"
+	src := wskParse + "effect fn f(s string) int | error {\n  return parse(s) catch err { parse(\"b\")? }\n}\n"
 	if got := wskErrs(t, src); !strings.Contains(got, "? is not allowed in the block of") {
 		t.Errorf("errors = %q", got)
 	}
@@ -144,7 +144,7 @@ func TestCatchGivesTheValueTheResultHolds(t *testing.T) {
 		"typed":   wskParse + "n int := parse(\"a\") catch 0\nprint(n)\n",
 		"bound":   wskParse + "r := parse(\"a\")\nn int := r catch 0\nprint(n)\n",
 		"piped":   wskParse + "n int := \"a\" |> parse catch 0\nprint(n)\n",
-		"piped call": wskParse + "fn add(s string, k int) int | error { return parse(s)? + k }\n" +
+		"piped call": wskParse + "effect fn add(s string, k int) int | error { return parse(s)? + k }\n" +
 			"n int := \"a\" |> add(2) catch 0\nprint(n)\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
@@ -179,33 +179,33 @@ func TestCatchOfAnExpressionThatCannotFailIsRefused(t *testing.T) {
 // A function that may fail returns its value as it is, and fails with err(...).
 func TestReturningTheValueOrAFailure(t *testing.T) {
 	for name, src := range map[string]string{
-		"value":   "fn f(b int) int | error {\n  return b\n}\n",
-		"message": "fn f(b int) int | error {\n  if b == 0 { return err(\"zero\") }\n  return b\n}\n",
-		"a sum":   wskKinds + "fn f(b int) int | error {\n  if b == 0 { return err(Empty) }\n  return err(BadDigit(\"x\"))\n}\n",
+		"value":   "effect fn f(b int) int | error {\n  return b\n}\n",
+		"message": "effect fn f(b int) int | error {\n  if b == 0 { return err(\"zero\") }\n  return b\n}\n",
+		"a sum":   wskKinds + "effect fn f(b int) int | error {\n  if b == 0 { return err(Empty) }\n  return err(BadDigit(\"x\"))\n}\n",
 		"a struct": "type Bad struct { line int }\n" +
-			"fn f(b int) int | error {\n  if b == 0 { return err(Bad(1)) }\n  return b\n}\n",
-		"a new type":  "type Code int\nfn f(b int) int | error {\n  if b == 0 { return err(Code(4)) }\n  return b\n}\n",
-		"error alone": "fn f(b int) error {\n  if b == 0 { return err(\"zero\") }\n}\n",
+			"effect fn f(b int) int | error {\n  if b == 0 { return err(Bad(1)) }\n  return b\n}\n",
+		"a new type":  "type Code int\neffect fn f(b int) int | error {\n  if b == 0 { return err(Code(4)) }\n  return b\n}\n",
+		"error alone": "effect fn f(b int) error {\n  if b == 0 { return err(\"zero\") }\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
 	}
 	for name, src := range map[string]string{
-		"a number": "fn f(b int) int | error {\n  return err(42)\n}\n",
-		"a bool":   "fn f(b int) int | error {\n  return err(true)\n}\n",
-		"a list":   "fn f(b int) int | error {\n  return err([1, 2])\n}\n",
-		"a float":  "fn f(b int) int | error {\n  return err(1.5)\n}\n",
+		"a number": "effect fn f(b int) int | error {\n  return err(42)\n}\n",
+		"a bool":   "effect fn f(b int) int | error {\n  return err(true)\n}\n",
+		"a list":   "effect fn f(b int) int | error {\n  return err([1, 2])\n}\n",
+		"a float":  "effect fn f(b int) int | error {\n  return err(1.5)\n}\n",
 	} {
 		got := wskErrs(t, src)
 		if !strings.Contains(got, "err cannot make a failure from") {
 			t.Errorf("%s: errors = %q, want err refused", name, got)
 		}
 	}
-	if got := checkErrors(t, "meow f(b int) int | furball {\n  bring hiss(42)\n}\n"); !strings.Contains(got, "hiss cannot make a failure from int") {
+	if got := checkErrors(t, "pounce meow f(b int) int | furball {\n  bring hiss(42)\n}\n"); !strings.Contains(got, "hiss cannot make a failure from int") {
 		t.Errorf("meow: errors = %q", got)
 	}
-	if got := checkErrors(t, nyanKinds+"meow f(b int) int | furball {\n  sniff (b == 0) { bring hiss(Empty) }\n  bring hiss(\"x\")\n}\n"); got != "" {
+	if got := checkErrors(t, nyanKinds+"pounce meow f(b int) int | furball {\n  sniff (b == 0) { bring hiss(Empty) }\n  bring hiss(\"x\")\n}\n"); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
 	}
 }
@@ -216,20 +216,20 @@ const nyanKinds = "kitty ParseError {\n  Empty\n  BadDigit(ch: string)\n}\n"
 // from a function that may fail, with nothing around it.
 func TestAValueWithAMessageMethodIsReturnedAsAFailure(t *testing.T) {
 	for name, src := range map[string]string{
-		"sum":   wskKindsParse + "fn f(b int) int | error {\n  if b == 0 { return Empty }\n  return BadDigit(\"x\")\n}\n",
-		"bound": wskKindsParse + "fn f(b int) int | error {\n  e := Empty\n  if b == 0 { return e }\n  return b\n}\n",
+		"sum":   wskKindsParse + "effect fn f(b int) int | error {\n  if b == 0 { return Empty }\n  return BadDigit(\"x\")\n}\n",
+		"bound": wskKindsParse + "effect fn f(b int) int | error {\n  e := Empty\n  if b == 0 { return e }\n  return b\n}\n",
 		"struct": "type Bad struct { line int }\nfn (b Bad) message() string { return \"bad\" }\n" +
-			"fn f(b int) int | error {\n  return Bad(1)\n}\n",
+			"effect fn f(b int) int | error {\n  return Bad(1)\n}\n",
 		"new type": "type Code int\nfn (c Code) message() string { return \"code\" }\n" +
-			"fn f(b int) error {\n  return Code(3)\n}\n",
-		"declared below": "fn f(b int) int | error {\n  return Empty\n}\ntype P struct { Empty }\nfn (e P) message() string { return \"e\" }\n",
+			"effect fn f(b int) error {\n  return Code(3)\n}\n",
+		"declared below": "effect fn f(b int) int | error {\n  return Empty\n}\ntype P struct { Empty }\nfn (e P) message() string { return \"e\" }\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
 	}
 	meow := nyanKinds + "groom ParseError {\n  meow mew() string { bring \"parse\" }\n}\n" +
-		"meow f(b int) int | furball {\n  sniff (b == 0) { bring Empty }\n  bring 1\n}\n"
+		"pounce meow f(b int) int | furball {\n  sniff (b == 0) { bring Empty }\n  bring 1\n}\n"
 	if got := checkErrors(t, meow); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
 	}
@@ -239,10 +239,10 @@ func TestAValueWithAMessageMethodIsReturnedAsAFailure(t *testing.T) {
 // make a typo fail silently. It stays a type error that says what to write.
 func TestAValueWithoutAMessageMethodIsNotAFailure(t *testing.T) {
 	for name, src := range map[string]string{
-		"sum":    wskKinds + "fn f(b int) int | error {\n  return Empty\n}\n",
-		"struct": "type Bad struct { line int }\nfn f(b int) int | error {\n  return Bad(1)\n}\n",
+		"sum":    wskKinds + "effect fn f(b int) int | error {\n  return Empty\n}\n",
+		"struct": "type Bad struct { line int }\neffect fn f(b int) int | error {\n  return Bad(1)\n}\n",
 		"wrong signature": wskKinds + "fn (e ParseError) message(x int) string { return \"m\" }\n" +
-			"fn f(b int) int | error {\n  return Empty\n}\n",
+			"effect fn f(b int) int | error {\n  return Empty\n}\n",
 	} {
 		got := wskErrs(t, src)
 		if !strings.Contains(got, "Return type mismatch") || !strings.Contains(got, "err(...)") ||
@@ -250,12 +250,12 @@ func TestAValueWithoutAMessageMethodIsNotAFailure(t *testing.T) {
 			t.Errorf("%s: errors = %q, want a type error that points at err(...) and message()", name, got)
 		}
 	}
-	got := checkErrors(t, nyanKinds+"meow f(b int) int | furball {\n  bring Empty\n}\n")
+	got := checkErrors(t, nyanKinds+"pounce meow f(b int) int | furball {\n  bring Empty\n}\n")
 	if !strings.Contains(got, "Return type mismatch") || !strings.Contains(got, "hiss(...)") || !strings.Contains(got, "mew()") {
 		t.Errorf("meow: errors = %q", got)
 	}
 	// A function that returns no value on success says it plainly.
-	got = wskErrs(t, wskKinds+"fn f(b int) error {\n  return Empty\n}\n")
+	got = wskErrs(t, wskKinds+"effect fn f(b int) error {\n  return Empty\n}\n")
 	if !strings.Contains(got, "returns no value on success") || !strings.Contains(got, "err(...)") {
 		t.Errorf("error alone: errors = %q", got)
 	}
@@ -264,15 +264,15 @@ func TestAValueWithoutAMessageMethodIsNotAFailure(t *testing.T) {
 // Errors of any kind propagate with ?, whatever the other function fails with.
 func TestAnyKindOfFailurePropagatesWithQuestion(t *testing.T) {
 	src := wskKindsParse + `fn (e LookupError) message() string { return "not found" }
-fn parse(s string) int | error {
+effect fn parse(s string) int | error {
   if s == "" { return Empty }
   return 1
 }
-fn look(s string) int | error {
+effect fn look(s string) int | error {
   if s == "" { return NotFound }
   return 1
 }
-fn both(s string) int | error {
+effect fn both(s string) int | error {
   a := parse(s)?
   b := look(s)?
   return a + b
@@ -286,10 +286,10 @@ fn both(s string) int | error {
 // A kind of error written after the bar is refused, and error is what to write.
 func TestAKindAfterTheBarIsRefusedAndErrorIsSuggested(t *testing.T) {
 	for name, src := range map[string]string{
-		"sum":      wskKinds + "fn f() int | ParseError {\n  return 1\n}\n",
-		"struct":   "type Bad struct { line int }\nfn f() int | Bad {\n  return 1\n}\n",
-		"new type": "type Code int\nfn f() int | Code {\n  return 1\n}\n",
-		"in a type": wskKinds + "fn parse() int | error { return 1 }\n" +
+		"sum":      wskKinds + "effect fn f() int | ParseError {\n  return 1\n}\n",
+		"struct":   "type Bad struct { line int }\neffect fn f() int | Bad {\n  return 1\n}\n",
+		"new type": "type Code int\neffect fn f() int | Code {\n  return 1\n}\n",
+		"in a type": wskKinds + "effect fn parse() int | error { return 1 }\n" +
 			"f fn() int | ParseError := parse\n",
 		"method": wskKinds + "type Box struct { n int }\nfn (b Box) get() int | ParseError { return 1 }\n",
 	} {
@@ -298,7 +298,7 @@ func TestAKindAfterTheBarIsRefusedAndErrorIsSuggested(t *testing.T) {
 			t.Errorf("%s: errors = %q, want one that suggests | error", name, got)
 		}
 	}
-	got := checkErrors(t, nyanKinds+"meow f() int | ParseError {\n  bring 1\n}\n")
+	got := checkErrors(t, nyanKinds+"pounce meow f() int | ParseError {\n  bring 1\n}\n")
 	if !strings.Contains(got, "can only be furball") || !strings.Contains(got, "| furball") {
 		t.Errorf("meow: errors = %q", got)
 	}
@@ -307,14 +307,14 @@ func TestAKindAfterTheBarIsRefusedAndErrorIsSuggested(t *testing.T) {
 // A function of error alone succeeds when it reaches its end; a call of it as a
 // statement needs ? or catch.
 func TestAFunctionOfErrorAloneAndItsCalls(t *testing.T) {
-	check := "fn check(x int) error {\n  if x < 0 { return err(\"negative\") }\n}\n"
+	check := "effect fn check(x int) error {\n  if x < 0 { return err(\"negative\") }\n}\n"
 	if got := wskErrs(t, check); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
 	for name, src := range map[string]string{
 		"top level": check + "check(5)\n",
-		"function":  check + "fn run() error {\n  check(5)\n}\n",
-		"untyped":   check + "fn run() {\n  check(5)\n}\n",
+		"function":  check + "effect fn run() error {\n  check(5)\n}\n",
+		"untyped":   check + "effect fn run() {\n  check(5)\n}\n",
 		"pipe":      check + "5 |> check\n",
 		"after":     check + "check(5)\nprint(1)\n",
 	} {
@@ -330,8 +330,8 @@ func TestAFunctionOfErrorAloneAndItsCalls(t *testing.T) {
 		"default":  check + "check(5) catch 0\n",
 		"piped":    check + "(5 |> check)?\n",
 		"bound":    check + "r := check(5)\nr?\n",
-		"function": check + "fn run() error {\n  check(5)?\n  check(6)?\n}\n",
-		"returned": check + "fn run() error {\n  return check(5)\n}\n",
+		"function": check + "effect fn run() error {\n  check(5)?\n  check(6)?\n}\n",
+		"returned": check + "effect fn run() error {\n  return check(5)\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -342,11 +342,11 @@ func TestAFunctionOfErrorAloneAndItsCalls(t *testing.T) {
 	if !strings.Contains(got, "returns no value on success") {
 		t.Errorf("errors = %q", got)
 	}
-	got = checkErrors(t, "meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(5)\n")
+	got = checkErrors(t, "pounce meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(5)\n")
 	if !strings.Contains(got, "check may fail, and its result is thrown away") || !strings.Contains(got, "~>") {
 		t.Errorf("meow: errors = %q", got)
 	}
-	if got := checkErrors(t, "meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(5)?\n"); got != "" {
+	if got := checkErrors(t, "pounce meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(5)?\n"); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
 	}
 }
@@ -355,7 +355,7 @@ func TestAFunctionOfErrorAloneAndItsCalls(t *testing.T) {
 // result; a value nothing is known about is left to the running program.
 func TestUntypedCodeIsCheckedAgainstAKnownResult(t *testing.T) {
 	for name, src := range map[string]string{
-		"function": wskParse + "fn g(s string) {\n  print(parse(s) + 1)\n}\n",
+		"function": wskParse + "effect fn g(s string) {\n  print(parse(s) + 1)\n}\n",
 		"lambda":   wskParse + "f := fn(s) { parse(s) + 1 }\n",
 		"top":      wskParse + "print(parse(\"a\") * 2)\n",
 	} {
@@ -365,7 +365,7 @@ func TestUntypedCodeIsCheckedAgainstAKnownResult(t *testing.T) {
 		}
 	}
 	// Nothing is known about g's result, so it is not checked.
-	src := "g := fn(s) { print(s + 1) }\nfn h(f fn(string) int | error) int | error {\n  return f(\"a\")? + 1\n}\n"
+	src := "g := fn(s) { print(s + 1) }\neffect fn h(f fn(string) int | error) int | error {\n  return f(\"a\")? + 1\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
@@ -386,11 +386,11 @@ func TestALambdaThatPassesAFailureOnGivesAResult(t *testing.T) {
 
 // A pure function may be declared to fail: a failure is a value.
 func TestAPureFunctionMayFail(t *testing.T) {
-	got := wskErrs(t, "pure fn f(x int) int | error {\n  return x\n}\n")
+	got := wskErrs(t, "effect fn f(x int) int | error {\n  return x\n}\n")
 	if got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
-	got = wskErrs(t, wskParse+"pure fn g(x int) int {\n  return parse(\"a\")? + x\n}\n")
+	got = wskErrs(t, wskParse+"effect fn g(x int) int {\n  return parse(\"a\")? + x\n}\n")
 	if got == "" {
 		t.Error("a pure function that cannot fail used ?")
 	}
@@ -399,15 +399,15 @@ func TestAPureFunctionMayFail(t *testing.T) {
 // A failure is returned, so the function that returns it declares it. The
 // statement form of err fails nothing and is refused (#258).
 func TestFailingAStatementStillNeedsAFunctionThatMayFail(t *testing.T) {
-	got := wskErrs(t, "fn f(b int) int {\n  if b == 0 { err(\"zero\") }\n  return b\n}\n")
+	got := wskErrs(t, "effect fn f(b int) int {\n  if b == 0 { err(\"zero\") }\n  return b\n}\n")
 	if !strings.Contains(got, "as a statement fails nothing") || !strings.Contains(got, "return err(") {
 		t.Errorf("errors = %q, want one that points at return err(...)", got)
 	}
-	got = wskErrs(t, "fn f(b int) int {\n  return err(\"zero\")\n}\n")
+	got = wskErrs(t, "effect fn f(b int) int {\n  return err(\"zero\")\n}\n")
 	if !strings.Contains(got, "Function f declares return type int but calls err") {
 		t.Errorf("errors = %q", got)
 	}
-	got = wskErrs(t, "fn f(b int) int | error {\n  if b == 0 { return err(\"zero\") }\n  return b\n}\n")
+	got = wskErrs(t, "effect fn f(b int) int | error {\n  if b == 0 { return err(\"zero\") }\n  return b\n}\n")
 	if got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}

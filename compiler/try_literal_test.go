@@ -22,12 +22,12 @@ func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 	}{
 		{
 			"a list in a function",
-			"meow lst() litter | furball {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  bring xs\n}\nnya(lst() ~> err { \"caught\" })\nnya(\"after\")\n",
+			"pounce meow lst() litter | furball {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  bring xs\n}\nnya(lst() ~> err { \"caught\" })\nnya(\"after\")\n",
 			"caught\nafter\n", false,
 		},
 		{
 			"a basket in a function",
-			"meow mk() basket | furball {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  bring d\n}\nnya(mk() ~> err { \"caught\" })\nnya(\"after\")\n",
+			"pounce meow mk() basket | furball {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  bring d\n}\nnya(mk() ~> err { \"caught\" })\nnya(\"after\")\n",
 			"caught\nafter\n", false,
 		},
 		{

@@ -5,7 +5,7 @@
 // Prove:  whisker verify examples/whisker/contract.wsk   (needs z3)
 
 // Always passes: -x cannot overflow once the smallest int is excluded.
-pure fn abs(x int) int
+fn abs(x int) int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -14,7 +14,7 @@ pure fn abs(x int) int
 }
 
 // Two ensures: the result lies between the bounds.
-pure fn clamp(x int, lo int, hi int) int
+fn clamp(x int, lo int, hi int) int
   requires lo <= hi
   ensures result >= lo
   ensures result <= hi

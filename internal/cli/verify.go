@@ -110,7 +110,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		var order []*ast.FuncStmt
 		for _, stmt := range prog.Stmts {
 			fn, ok := stmt.(*ast.FuncStmt)
-			if ok && fn.Pure && (len(fn.Requires) > 0 || len(fn.Ensures) > 0) {
+			if ok && !fn.Effect && (len(fn.Requires) > 0 || len(fn.Ensures) > 0) {
 				order = append(order, fn)
 			}
 		}
@@ -163,7 +163,7 @@ func verifyAll(prog *ast.Program, info *checker.TypeInfo, order []*ast.FuncStmt,
 	// contracts it calls, before a caller may rely on it.
 	byName := map[string]*ast.FuncStmt{}
 	for _, stmt := range prog.Stmts {
-		if fn, ok := stmt.(*ast.FuncStmt); ok && fn.Pure {
+		if fn, ok := stmt.(*ast.FuncStmt); ok && !fn.Effect {
 			byName[fn.Name] = fn
 		}
 	}

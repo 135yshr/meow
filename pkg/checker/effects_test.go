@@ -11,9 +11,8 @@ import (
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
-// effectErrs checks src in the dialect with strict effects on or off, and
-// answers the errors, one to a line.
-func effectErrs(t *testing.T, d *dialect.Dialect, strict bool, src string) string {
+// effectErrs checks src in the dialect and answers the errors, one to a line.
+func effectErrs(t *testing.T, d *dialect.Dialect, src string) string {
 	t.Helper()
 	var errs []*checker.TypeError
 	if d == dialect.Whisker {
@@ -21,13 +20,13 @@ func effectErrs(t *testing.T, d *dialect.Dialect, strict bool, src string) strin
 		if len(perrs) > 0 {
 			t.Fatalf("parse: %v\n%s", perrs, src)
 		}
-		_, errs = checker.NewWithDialect(d).SetStrictEffects(strict).Check(prog)
+		_, errs = checker.NewWithDialect(d).Check(prog)
 	} else {
 		prog, perrs := parser.New(lexer.New(src, "t.nyan").Tokens()).Parse()
 		if len(perrs) > 0 {
 			t.Fatalf("parse: %v\n%s", perrs, src)
 		}
-		_, errs = checker.New().SetStrictEffects(strict).Check(prog)
+		_, errs = checker.New().Check(prog)
 	}
 	var b strings.Builder
 	for _, e := range errs {
@@ -53,7 +52,7 @@ func runEffectCases(t *testing.T, cases []effectCase) {
 			want string
 		}{{dialect.Whisker, tc.wsk, tc.wantWsk}, {dialect.Meow, tc.meow, tc.wantMeow}} {
 			t.Run(tc.name+"/"+d.d.Name, func(t *testing.T) {
-				got := effectErrs(t, d.d, true, d.src)
+				got := effectErrs(t, d.d, d.src)
 				if d.want == "" {
 					if got != "" {
 						t.Errorf("unexpected errors:\n%s", got)
@@ -186,24 +185,32 @@ func TestStrictEffectsFunctionValues(t *testing.T) {
 			meow:     "pounce meow show(x int) {\n  nya(x)\n}\nkitty H { f: paw(int) }\nnyan h = H(show)\n",
 			wantWsk:  "side effects",
 			wantMeow: "side effects"},
-		{name: "an effect function cannot be mapped",
-			wsk:      "effect fn show(x int) int {\n  print(x)\n  return x\n}\nprint(map([1], show))\n",
-			meow:     "pounce meow show(x int) int {\n  nya(x)\n  bring x\n}\nnya(lick([1], show))\n",
-			wantWsk:  "map takes a pure function, but it has side effects",
-			wantMeow: "lick takes a pure function, but it has side effects"},
-		{name: "a builtin with effects cannot be mapped",
-			wsk:      "print(map([1], print))\n",
-			meow:     "nya(lick([1], nya))\n",
-			wantWsk:  "map takes a pure function, but print has side effects",
-			wantMeow: "lick takes a pure function, but nya has side effects"},
+		{name: "an effect function can be mapped in an effect context",
+			wsk:  "effect fn show(x int) int {\n  print(x)\n  return x\n}\nprint(map([1], show))\neffect fn f() {\n  print(map([1], show))\n}\n",
+			meow: "pounce meow show(x int) int {\n  nya(x)\n  bring x\n}\nnya(lick([1], show))\npounce meow f() {\n  nya(lick([1], show))\n}\n"},
+		{name: "mapping an effect function is an effect",
+			wsk:      "effect fn show(x int) int {\n  print(x)\n  return x\n}\nfn f() list {\n  return map([1], show)\n}\n",
+			meow:     "pounce meow show(x int) int {\n  nya(x)\n  bring x\n}\nmeow f() litter {\n  bring lick([1], show)\n}\n",
+			wantWsk:  "function f is pure, so it cannot call map with a function that has side effects",
+			wantMeow: "function f is pure, so it cannot call lick with a function that has side effects"},
+		{name: "mapping an effect builtin is an effect",
+			wsk:      "fn f() {\n  map([1], print)\n}\n",
+			meow:     "meow f() {\n  lick([1], nya)\n}\n",
+			wantWsk:  "cannot call map with a function that has side effects",
+			wantMeow: "cannot call lick with a function that has side effects"},
 		{name: "each takes effects",
 			wsk:  "effect fn show(x int) {\n  print(x)\n}\neach([1], show)\neach([1], fn(x int) { print(x) })\n",
 			meow: "pounce meow show(x int) {\n  nya(x)\n}\neach([1], show)\neach([1], paw(x int) { nya(x) })\n"},
-		{name: "filter and fold and flat_map are pure callbacks",
-			wsk:      "print(filter([1], fn(x int) { print(x)\n true }))\nprint(fold([1], 0, fn(a int, x int) { print(x)\n a }))\nprint(flat_map([1], fn(x int) { print(x)\n [x] }))\n",
-			meow:     "nya(picky([1], paw(x int) { nya(x)\n yarn }))\nnya(curl([1], 0, paw(a int, x int) { nya(x)\n a }))\nnya(flat_map([1], paw(x int) { nya(x)\n [x] }))\n",
-			wantWsk:  "filter takes a pure function",
-			wantMeow: "picky takes a pure function"},
+		{name: "filter and fold and flat_map take the effect of the callback",
+			wsk:      "fn f() {\n  filter([1], fn(x int) { print(x)\n true })\n}\nfn g() {\n  fold([1], 0, fn(a int, x int) { print(x)\n a })\n}\nfn h() {\n  flat_map([1], fn(x int) { print(x)\n [x] })\n}\n",
+			meow:     "meow f() {\n  picky([1], paw(x int) { nya(x)\n yarn })\n}\nmeow g() {\n  curl([1], 0, paw(a int, x int) { nya(x)\n a })\n}\nmeow h() {\n  flat_map([1], paw(x int) { nya(x)\n [x] })\n}\n",
+			wantWsk:  "function h is pure, so it cannot call flat_map with a function that has side effects",
+			wantMeow: "function h is pure, so it cannot call flat_map with a function that has side effects"},
+		{name: "a lambda that maps an effect function is an effect lambda",
+			wsk:      "fn f() {\n  g := fn(xs list) { map(xs, print) }\n  g([1])\n}\n",
+			meow:     "meow f() {\n  nyan g = paw(xs litter) { lick(xs, nya) }\n  g([1])\n}\n",
+			wantWsk:  "function f is pure, so it cannot call g, which has side effects",
+			wantMeow: "function f is pure, so it cannot call g, which has side effects"},
 		{name: "a pure lambda can be mapped",
 			wsk:  "print(map([1], fn(x int) { x * 2 }))\n",
 			meow: "nya(lick([1], paw(x int) { x * 2 }))\n"},
@@ -228,21 +235,24 @@ func TestStrictEffectsLambdas(t *testing.T) {
 		{name: "defining an effect lambda in a pure body is allowed",
 			wsk:  "fn g() effect fn(int) {\n  return fn(x int) { print(x) }\n}\n",
 			meow: "meow g() pounce paw(int) {\n  bring paw(x int) { nya(x) }\n}\n"},
-		{name: "an inferred effect lambda cannot be mapped",
-			wsk:      "print(map([1], fn(x int) { print(x) }))\n",
-			meow:     "nya(lick([1], paw(x int) { nya(x) }))\n",
-			wantWsk:  "map takes a pure function, but it can call print, which has side effects",
-			wantMeow: "lick takes a pure function, but it can call nya, which has side effects"},
+		{name: "an inferred effect lambda can be mapped at the top level",
+			wsk:  "print(map([1], fn(x int) { print(x) }))\n",
+			meow: "nya(lick([1], paw(x int) { nya(x) }))\n"},
+		{name: "an inferred effect lambda cannot be mapped in a pure function",
+			wsk:      "fn f() {\n  map([1], fn(x int) { print(x) })\n}\n",
+			meow:     "meow f() {\n  lick([1], paw(x int) { nya(x) })\n}\n",
+			wantWsk:  "function f is pure, so it cannot call map with a function that has side effects",
+			wantMeow: "function f is pure, so it cannot call lick with a function that has side effects"},
 		{name: "an inferred effect lambda is not a pure parameter",
 			wsk:      "fn twice(f fn(int), x int) {\n  f(x)\n}\ntwice(fn(x int) { print(x) }, 1)\n",
 			meow:     "meow twice(f paw(int), x int) {\n  f(x)\n}\ntwice(paw(x int) { nya(x) }, 1)\n",
 			wantWsk:  "side effects",
 			wantMeow: "side effects"},
 		{name: "a marked lambda has effects",
-			wsk:      "print(map([1], effect fn(x int) { 1 }))\n",
-			meow:     "nya(lick([1], pounce paw(x int) { 1 }))\n",
-			wantWsk:  "map takes a pure function, but it is marked effect",
-			wantMeow: "lick takes a pure function, but it is marked pounce"},
+			wsk:      "fn f() {\n  map([1], effect fn(x int) { 1 })\n}\n",
+			meow:     "meow f() {\n  lick([1], pounce paw(x int) { 1 })\n}\n",
+			wantWsk:  "cannot call map with a function that has side effects",
+			wantMeow: "cannot call lick with a function that has side effects"},
 		{name: "a lambda that calls a pure function stays pure",
 			wsk:  "fn d(x int) int { return x * 2 }\nf := fn(x int) { d(x) }\nprint(map([1], f))\nfn g() int { return f(2) }\n",
 			meow: "meow d(x int) int { bring x * 2 }\nnyan f = paw(x int) { d(x) }\nnya(lick([1], f))\nmeow g() int { bring f(2) }\n"},
@@ -285,27 +295,10 @@ func TestStrictEffectsContracts(t *testing.T) {
 	})
 }
 
-func TestEffectMarkersAreRecordedButNotEnforcedByDefault(t *testing.T) {
-	for _, tc := range []struct {
-		d   *dialect.Dialect
-		src string
-	}{
-		{dialect.Whisker, "effect fn show(x int) {\n  print(x)\n}\nfn f(x int) {\n  show(x)\n  print(x)\n}\nfn twice(g fn(int)) { g(1) }\ntwice(show)\nprint(map([1], fn(x int) { print(x) }))\n"},
-		{dialect.Meow, "pounce meow show(x int) {\n  nya(x)\n}\nmeow f(x int) {\n  show(x)\n  nya(x)\n}\nmeow twice(g paw(int)) { g(1) }\ntwice(show)\nnya(lick([1], paw(x int) { nya(x) }))\n"},
-	} {
-		if got := effectErrs(t, tc.d, false, tc.src); got != "" {
-			t.Errorf("%s: unexpected errors with strict effects off:\n%s", tc.d.Name, got)
-		}
-		if got := effectErrs(t, tc.d, true, tc.src); got == "" {
-			t.Errorf("%s: strict effects found nothing wrong", tc.d.Name)
-		}
-	}
-}
-
 // A failure is a value, so a pure function may be declared to fail and may
 // make one.
 func TestAPureFunctionMayFailUnderStrictEffects(t *testing.T) {
-	if got := effectErrs(t, dialect.Whisker, true, "fn f(x int) int | error {\n  if x < 0 { return err(\"neg\") }\n  return x\n}\n"); got != "" {
+	if got := effectErrs(t, dialect.Whisker, "fn f(x int) int | error {\n  if x < 0 { return err(\"neg\") }\n  return x\n}\n"); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
 }

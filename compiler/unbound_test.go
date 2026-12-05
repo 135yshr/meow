@@ -82,15 +82,15 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 		},
 		{
 			"read from an untyped function",
-			"meow show() { nya(label) }\nnya(\"start\")\nshow()\nnyan label = \"tama\"\n",
+			"pounce meow show() { nya(label) }\nnya(\"start\")\nshow()\nnyan label = \"tama\"\n",
 			"start\n",
-			"prog.nyan:1:15: Hiss! label is used before it is bound, nya~",
+			"prog.nyan:1:22: Hiss! label is used before it is bound, nya~",
 		},
 		{
 			"called",
-			"meow run() { nya(other(\"x\")) }\nrun()\nnyan other = paw(s) { bring s }\n",
+			"pounce meow run() { nya(other(\"x\")) }\nrun()\nnyan other = paw(s) { bring s }\n",
 			"",
-			"prog.nyan:1:14: Hiss! other is used before it is bound, nya~",
+			"prog.nyan:1:21: Hiss! other is used before it is bound, nya~",
 		},
 		{
 			"called from a typed function",
@@ -100,17 +100,17 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 		},
 		{
 			"piped into",
-			"meow run() { nya(\"x\" |=| other) }\nrun()\nnyan other = paw(s) { bring s }\n",
+			"pounce meow run() { nya(\"x\" |=| other) }\nrun()\nnyan other = paw(s) { bring s }\n",
 			"",
-			"prog.nyan:1:14: Hiss! other is used before it is bound, nya~",
+			"prog.nyan:1:21: Hiss! other is used before it is bound, nya~",
 		},
 		{
 			// Since #154 a top-level binding can take a builtin's name, so an
 			// ordinary builtin can be the name that is not bound yet.
 			"called over a builtin's name",
-			"meow run() { nya(trim(\"  x  \")) }\nrun()\nnyan trim = paw(s) { bring s }\n",
+			"pounce meow run() { nya(trim(\"  x  \")) }\nrun()\nnyan trim = paw(s) { bring s }\n",
 			"",
-			"prog.nyan:1:14: Hiss! trim is used before it is bound, nya~",
+			"prog.nyan:1:21: Hiss! trim is used before it is bound, nya~",
 		},
 		{
 			// A call through anything but a name reads the name as a value

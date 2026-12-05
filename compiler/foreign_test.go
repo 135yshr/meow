@@ -90,7 +90,7 @@ func TestReadingAFileIsAResult(t *testing.T) {
 	src := `nab "file"
 nya(file.snoop("/no/such/file.txt") ~> "none")
 nya(len(file.stalk("/no/such/file.txt") ~> []))
-meow first(path string) string | furball {
+pounce meow first(path string) string | furball {
   bring file.snoop(path)?
 }
 nya(first("/no/such/file.txt") ~> err { "handled" })

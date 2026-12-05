@@ -234,8 +234,8 @@ func (t *translator) fresh(base string) string {
 
 func (t *translator) translate() (*Verification, error) {
 	fn := t.fn
-	if !fn.Pure {
-		return nil, unsup("it is not a pure function (trill / pure fn)")
+	if fn.Effect {
+		return nil, unsup("it has side effects, so it is not a pure function")
 	}
 	ft, ok := t.info.FuncTypes[fn.Name]
 	if !ok {
@@ -708,8 +708,8 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 	if callee == t.fn {
 		return val{}, unsup("it calls itself (recursion)")
 	}
-	if !callee.Pure {
-		return val{}, unsup("it calls %s, which is not pure", id.Name)
+	if callee.Effect {
+		return val{}, unsup("it calls %s, which has side effects", id.Name)
 	}
 	ft, ok := t.info.FuncTypes[callee.Name]
 	if !ok || len(e.Args) != len(callee.Params) {

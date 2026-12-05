@@ -117,31 +117,31 @@ func TestATryInTheMiddleOfAStatementKeepsTheOrderOfEvaluation(t *testing.T) {
 		src    string
 		stdout string
 	}{
-		{dialect.Meow, `meow ok(n int) int | furball {
+		{dialect.Meow, `pounce meow ok(n int) int | furball {
   nya("ok")
   sniff (n < 0) { bring hiss("neg") }
   bring n
 }
-meow say(s string) string {
+pounce meow say(s string) string {
   nya(s)
   bring s
 }
-meow g(n int) string | furball {
+pounce meow g(n int) string | furball {
   bring say("first") + to_string(ok(n)?) + say("last")
 }
 nya(g(1) ~> "failed")
 nya(g(-1) ~> "failed")
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
-		{dialect.Whisker, `fn ok(n int) int | error {
+		{dialect.Whisker, `effect fn ok(n int) int | error {
   print("ok")
   if n < 0 { return err("neg") }
   return n
 }
-fn say(s string) string {
+effect fn say(s string) string {
   print(s)
   return s
 }
-fn g(n int) string | error {
+effect fn g(n int) string | error {
   return say("first") + string(ok(n)?) + say("last")
 }
 print(g(1) catch "failed")
@@ -172,11 +172,11 @@ func TestATryInAMethodCallsArgumentsKeepsOrder(t *testing.T) {
 }
 kitty Box { v: int }
 groom Box { meow plus(k int) int { bring self.v + k } }
-meow mk() Box {
+pounce meow mk() Box {
   nya("mk")
   bring Box(1)
 }
-meow t(n int) int | furball {
+pounce meow t(n int) int | furball {
   bring mk().plus(f(n)?)
 }
 nya(t(2) ~> -1)

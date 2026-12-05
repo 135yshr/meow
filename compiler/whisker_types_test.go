@@ -33,9 +33,9 @@ func TestAnAliasIsTheTypeItNames(t *testing.T) {
 }
 
 func TestAPureFunctionMayNotPrint(t *testing.T) {
-	err := compileWhisker("pure fn f() { print(1) }\n")
-	if err == nil || !strings.Contains(err.Error(), "pure function f must not call impure builtin print") {
-		t.Fatalf("got %v, want the purity error trill gives", err)
+	err := compileWhisker("fn f() { print(1) }\n")
+	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call print") {
+		t.Fatalf("got %v, want the effect error", err)
 	}
 }
 
@@ -46,11 +46,11 @@ func TestAMethodReceivesItsReceiver(t *testing.T) {
 	src := filepath.Join(dir, "recv.wsk")
 	program := `type X int
 
-fn (x X) show() {
+effect fn (x X) show() {
   print(x.value)
 }
 
-fn (x X) shadowed() {
+effect fn (x X) shadowed() {
   x := "inner"
   print(x)
 }

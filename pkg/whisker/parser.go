@@ -261,7 +261,9 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseTypeDecl()
 	case token.IDENT:
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
-			return p.parsePureFuncStmt()
+			tok := p.advance()
+			p.errorf(tok.Pos, "%s", parser.RetiredPureMessage(tok.Literal, "effect"))
+			return p.parseFuncStmt()
 		}
 		if p.atEffectMarker() {
 			return p.parseEffectStmt()
@@ -395,13 +397,6 @@ func (p *Parser) parseEffectStmt() ast.Stmt {
 		return fn
 	}
 	return p.parseExprStmtOrAssign()
-}
-
-func (p *Parser) parsePureFuncStmt() ast.Stmt {
-	p.advance() // pure
-	fn := p.parseFuncStmt()
-	fn.Pure = true
-	return fn
 }
 
 func (p *Parser) parseFuncStmt() *ast.FuncStmt {

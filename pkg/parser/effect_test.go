@@ -1,6 +1,7 @@
 package parser_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -80,4 +81,13 @@ func TestPounceNeedsMeowOrPaw(t *testing.T) {
 func TestPounceIsStillAMemberName(t *testing.T) {
 	parse(t, `nab "http"
 nyan r = http.pounce("x")`)
+}
+
+// trill is gone: functions are pure by default. It stays reserved so that the
+// old spelling is told what to write instead.
+func TestTrillIsRefusedWithAMessage(t *testing.T) {
+	_, errs := parser.New(lexer.New("trill meow f(x int) int {\n  bring x\n}\nnya(f(1))\n", "t.nyan").Tokens()).Parse()
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "functions are pure by default; remove trill (mark side effects with pounce instead)") {
+		t.Fatalf("errors = %v", errs)
+	}
 }

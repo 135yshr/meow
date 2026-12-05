@@ -1,20 +1,21 @@
-# Pure function example (trill modifier)
-# `trill` marks a function as pure: its body may only call other trill
-# functions and side-effect-free builtins (len, to_int, head, lick, ...).
-# The checker rejects any impure call at compile time.
+# Pure functions example
+# Functions are pure by default: a function may only call other pure functions
+# and side-effect-free builtins (len, to_int, head, lick, ...). The checker
+# rejects any call with side effects at compile time. A function that has side
+# effects says so with `pounce`.
 
 # A pure building block.
-trill meow inc(a int) int {
+meow inc(a int) int {
   bring a + 1
 }
 
 # Pure functions may call other pure functions and pure builtins.
-trill meow bump_all(xs litter) litter {
+meow bump_all(xs litter) litter {
   bring lick(xs, paw(x int) { inc(x) })
 }
 
 # Pure arithmetic only.
-trill meow area(width int, height int) int {
+meow area(width int, height int) int {
   nyan value = width * height
   bring value
 }
@@ -23,22 +24,27 @@ nyan sizes = [1, 2, 3]
 nya(bump_all(sizes))          # => [2, 3, 4]
 nya(area(4, 5))               # => 20
 
+# An effect function may print; the top level may too.
+pounce meow show(label string, n int) {
+  nya(label, n)
+}
+show("area", area(4, 5))      # => area 20
+
 # --- Violations (uncomment to see the checker complain) ---
 #
-# trill meow noisy(a int) int {
-#   nya(a)                    # Hiss! pure function noisy must not call impure builtin nya
+# meow noisy(a int) int {
+#   nya(a)                    # Hiss! function noisy is pure, so it cannot call nya, ...
 #   bring a
 # }
 #
-# meow helper(a int) int { bring a + 1 }
-# trill meow user(a int) int {
-#   bring helper(a)           # Hiss! pure function user must not call non-pure function helper
+# meow user(a int) int {
+#   show("a", a)              # Hiss! function user is pure, so it cannot call show, ...
+#   bring a
 # }
 #
-# Referencing an impure function as a bare value (without calling it) is
-# rejected too, so impurity cannot escape a pure body:
+# A function that has side effects, handed to lick, makes that call an effect
+# call as well: lick takes the effect of the function it is given.
 #
-# meow shout(a int) int { nya(a) bring a }
-# trill meow leak(xs litter) litter {
-#   bring lick(xs, shout)     # Hiss! pure function leak must not reference non-pure function shout
+# meow leak(xs litter) litter {
+#   bring lick(xs, paw(x int) { nya(x) })   # Hiss! ... cannot call lick with a function that has side effects
 # }

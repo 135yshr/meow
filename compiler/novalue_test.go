@@ -28,12 +28,12 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 		},
 		{
 			"with a fallback, as an argument",
-			"meow h(x int) string {\n  validate(x) ~> err { nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
+			"pounce meow h(x int) string {\n  validate(x) ~> err { nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
 			"done\nbad\ndone\n",
 		},
 		{
 			"a statement in a function that cannot fail goes on handled",
-			"meow k(x int) int {\n  validate(x) ~> err { nya(\"handled\") }\n  bring 1\n}\nnya(k(-1))\n",
+			"pounce meow k(x int) int {\n  validate(x) ~> err { nya(\"handled\") }\n  bring 1\n}\nnya(k(-1))\n",
 			"handled\n1\n",
 		},
 		{

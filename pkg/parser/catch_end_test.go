@@ -55,7 +55,7 @@ func TestTailHandlerEndsTheCatchExpression(t *testing.T) {
 // A contract clause is a header: the brace after the name starts the body.
 func TestTailInAContractClauseReadsADefaultValue(t *testing.T) {
 	for _, kw := range []string{"beg", "vow"} {
-		src := "trill meow f(n int) int " + kw + " n > 0 ~> ok {\n  n\n}"
+		src := "meow f(n int) int " + kw + " n > 0 ~> ok {\n  n\n}"
 		prog := parse(t, src)
 		fn := prog.Stmts[0].(*ast.FuncStmt)
 		clause := fn.Requires
@@ -67,10 +67,10 @@ func TestTailInAContractClauseReadsADefaultValue(t *testing.T) {
 			t.Errorf("%s: read as %+v with body %v", kw, clause[0], fn.Body)
 		}
 	}
-	if got := parseErrorText("trill meow f(n int) int beg (n > 0 ~> ok { true }) {\n  n\n}"); got != "" {
+	if got := parseErrorText("meow f(n int) int beg (n > 0 ~> ok { true }) {\n  n\n}"); got != "" {
 		t.Errorf("parenthesised handler: %s", got)
 	}
-	if got := parseErrorText("trill meow f(n int) int beg g(n > 0 ~> ok { true }) {\n  n\n}"); got != "" {
+	if got := parseErrorText("meow f(n int) int beg g(n > 0 ~> ok { true }) {\n  n\n}"); got != "" {
 		t.Errorf("handler in a call: %s", got)
 	}
 }

@@ -782,8 +782,8 @@ Examples:
 
 		"export": `Usage: meow export lean <file.nyan> [-o out.lean]
 
-Write the pure functions (trill) of a file as Lean 4, so that they can be proved
-about there. Each function becomes a def, ordered so that every one comes after
+Write the pure functions of a file (those not marked pounce) as Lean 4, so that they
+can be proved about there. Each function becomes a def, ordered so that every one comes after
 those it calls; for each beg / vow of a function, a theorem whose proof is left as
 sorry:
 
@@ -792,7 +792,7 @@ sorry:
 The output goes to standard output, or to the file given with -o. A function that
 cannot be written (it uses a litter or a basket, or has a parameter
 with no type) is reported on standard error as "skipped: f (reason)". So is
-a function that is not trill ("skipped: f (not pure)") and a method of a groom
+a function with side effects ("skipped: f (has side effects)") and a method of a groom
 block ("skipped: T.m (a method)"), in the order they appear in the file. None of
 them changes the exit status; the command fails only when nothing can be written.
 
@@ -942,8 +942,7 @@ func say(s string) string {
 		// Words only meow spells this way; whisker writes the neutral ones.
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
-		"pure functions (trill)", "pure functions (pure fn)",
-		"a function that is not trill", "a function that is not pure fn",
+		"(those not marked pounce)", "(those not marked effect)",
 		"a method of a groom\nblock", "a method",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",

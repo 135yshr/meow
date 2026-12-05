@@ -149,7 +149,7 @@ func TestPatternErrors(t *testing.T) {
 
 func TestPureFunctionMayTakeASumApart(t *testing.T) {
 	_, errs := check(t, optionDecl+`
-trill meow get(o Option, d int) int {
+meow get(o Option, d int) int {
   bring peek(o) { Some(v) sniff (v > 0) => v, _ => d }
 }`)
 	if len(errs) > 0 {

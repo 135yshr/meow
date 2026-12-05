@@ -95,7 +95,7 @@ func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
 		"print(true, false, nil)\n":                               "true false nil\n",
 		"true := 5\nprint(true)\n":                                "5\n",
-		"fn show(nil int) { print(nil) }\nshow(3)\n":              "3\n",
+		"effect fn show(nil int) { print(nil) }\nshow(3)\n":       "3\n",
 		"print := fn(x) { x }\ny := print(2)\n":                   "",
 		"nyan := \"cat\"\nprint(nyan)\n":                          "cat\n",
 		"xs := [1, 2, 3]\nxs |> map(fn(x) { x * 10 }) |> print\n": "[10, 20, 30]\n",
@@ -131,9 +131,9 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		"fn double(x int) int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
 		"fn total(xs list) int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
 		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
-		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                                                  "25\n",
+		"fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
 		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
-		"fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                                  "once\nnil\n",
+		"effect fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\nnil\n",
 		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {

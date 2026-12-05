@@ -21,9 +21,9 @@ func TestWhatComesFromOutsideIsAResultToHandle(t *testing.T) {
 	}
 	for name, src := range map[string]string{
 		"to_int caught":     "nyan n = to_int(\"42\") ~> 0\nnya(n + 1)\n",
-		"to_int passed on":  "meow f(s string) int | furball {\n  bring to_int(s)?\n}\nnya(f(\"1\") ~> 0)\n",
+		"to_int passed on":  "pounce meow f(s string) int | furball {\n  bring to_int(s)?\n}\nnya(f(\"1\") ~> 0)\n",
 		"snoop caught":      "nab \"file\"\nnya(upper(file.snoop(\"a.txt\") ~> \"\"))\n",
-		"stalk passed on":   "nab \"file\"\nmeow f() int | furball {\n  nyan ls = file.stalk(\"a.txt\")?\n  bring len(ls)\n}\nnya(f() ~> 0)\n",
+		"stalk passed on":   "nab \"file\"\npounce meow f() int | furball {\n  nyan ls = file.stalk(\"a.txt\")?\n  bring len(ls)\n}\nnya(f() ~> 0)\n",
 		"http handled":      "nab \"http\"\nnya(http.pounce(\"http://x\") ~> \"down\")\n",
 		"a number needs no": "nya(to_int(3.7) + 1)\nnya(to_float(2) + 1.0)\nnya(to_int(yarn) + 1)\n",
 	} {
@@ -51,7 +51,7 @@ func TestAConversionThatCannotFailIsNotAResult(t *testing.T) {
 func TestCatchOfAnythingThatCannotFailIsRefused(t *testing.T) {
 	for name, src := range map[string]string{
 		"a call":        "nya(len(\"abc\") ~> 0)\n",
-		"a typed name":  "meow f(n int) int {\n  bring n ~> 0\n}\n",
+		"a typed name":  "pounce meow f(n int) int {\n  bring n ~> 0\n}\n",
 		"an arithmetic": "nya((1 + 2) ~> 0)\n",
 	} {
 		if got := checkErrors(t, src); !strings.Contains(got, "cannot fail") {
@@ -62,7 +62,7 @@ func TestCatchOfAnythingThatCannotFailIsRefused(t *testing.T) {
 
 // A predicate that returns a result is not a predicate: filter wants a bool.
 func TestAPredicateThatMayFailIsRefused(t *testing.T) {
-	src := "meow ok(n int) bool | furball {\n  sniff (n < 0) { bring hiss(\"neg\") }\n  bring n > 1\n}\nnya(picky([1, 2], ok))\n"
+	src := "pounce meow ok(n int) bool | furball {\n  sniff (n < 0) { bring hiss(\"neg\") }\n  bring n > 1\n}\nnya(picky([1, 2], ok))\n"
 	if got := checkErrors(t, src); !strings.Contains(got, "may fail") {
 		t.Errorf("errors = %q, want the predicate refused", got)
 	}

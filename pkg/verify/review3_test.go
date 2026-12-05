@@ -11,33 +11,33 @@ import (
 // Requires clauses that call each other are refused, as ensures clauses are.
 func TestRequiresThatCallEachOtherAreRefused(t *testing.T) {
 	for name, src := range map[string]string{
-		"requires and requires": `pure fn a(n int) int
+		"requires and requires": `fn a(n int) int
   requires b(n) > 0
 {
   return n
 }
-pure fn b(n int) int
+fn b(n int) int
   requires a(n) > 0
 {
   return n
 }
-pure fn f(n int) int
+fn f(n int) int
   ensures result == result
 {
   return a(n)
 }
 `,
-		"requires and ensures": `pure fn a(n int) int
+		"requires and ensures": `fn a(n int) int
   requires b(n) > 0
 {
   return n
 }
-pure fn b(n int) int
+fn b(n int) int
   ensures a(result) > 0
 {
   return n
 }
-pure fn f(n int) int
+fn f(n int) int
   ensures result == result
 {
   return a(n)
@@ -56,7 +56,7 @@ pure fn f(n int) int
 
 // A parameter called result does not share the returned value's symbol.
 func TestAParameterCalledResultGetsItsOwnSymbol(t *testing.T) {
-	v, err := translate(t, "pure fn f(result int) int\n  requires result != 0\n{\n  return 10 / result\n}\n", "f")
+	v, err := translate(t, "fn f(result int) int\n  requires result != 0\n{\n  return 10 / result\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}

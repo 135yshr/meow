@@ -155,30 +155,34 @@ nya("User ID:", id.value)
 nya("Email:", email.value)`
     },
     {
-        name: "Pure Functions (Trill)",
-        code: `# trill marks a function as pure. Its body may only call other trill
+        name: "Pure Functions",
+        code: `# Functions are pure by default: a function may only call other pure
 # functions and side-effect-free builtins (len, lick, to_string, ...).
-# Impure calls (nya, hiss, imported packages, non-trill functions) are
-# rejected at compile time.
+# A function that has side effects is marked with pounce.
 
-trill meow inc(a int) int {
+meow inc(a int) int {
     bring a + 1
 }
 
 # Pure functions may call other pure functions and pure builtins.
-trill meow bump_all(xs litter) litter {
+meow bump_all(xs litter) litter {
     bring lick(xs, paw(x int) { inc(x) })
 }
 
-trill meow area(width int, height int) int {
+meow area(width int, height int) int {
     bring width * height
 }
 
-nya("Bumped:", bump_all([1, 2, 3]))
-nya("Area:", area(4, 5))
+# pounce marks a function that has side effects, such as printing.
+pounce meow show(label string, value int) {
+    nya(label, value)
+}
 
-# Uncomment to see the checker reject an impure call:
-# trill meow noisy(a int) int {
+nya("Bumped:", bump_all([1, 2, 3]))
+show("Area:", area(4, 5))
+
+# Uncomment to see the checker reject a call with side effects:
+# meow noisy(a int) int {
 #     nya(a)
 #     bring a
 # }`

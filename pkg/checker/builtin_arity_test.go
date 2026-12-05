@@ -124,9 +124,9 @@ nya(f(1, 2))`
 // count reported per walk would say the same thing twice about one call.
 func TestAWrongCountIsReportedOncePerCall(t *testing.T) {
 	src := `meow inAFunction() string { bring lower() }
-trill meow inAPureFunction() int { bring len() }
+meow inAPureFunction() int { bring len() }
 nyan inALambda = paw() { bring upper() }
-meow inAnEffect() int {
+pounce meow inAnEffect() int {
   nya(trim())
   bring 1
 }

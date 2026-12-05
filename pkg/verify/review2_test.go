@@ -8,7 +8,7 @@ import (
 
 // A parameter the program calls __result is its own, not the returned value.
 func TestAParameterCalledUnderscoreResultIsNotTheReturnedValue(t *testing.T) {
-	v, err := translate(t, "pure fn f(__result int) int\n  requires __result == 1\n  ensures result == __result\n{\n  return 0\n}\n", "f")
+	v, err := translate(t, "fn f(__result int) int\n  requires __result == 1\n  ensures result == __result\n{\n  return 0\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestAParameterCalledUnderscoreResultIsNotTheReturnedValue(t *testing.T) {
 // an if without a return comes before it in the same branch.
 func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
 	for name, src := range map[string]string{
-		"return alone": `pure fn f(x int) int
+		"return alone": `fn f(x int) int
   ensures result == 0
 {
   if x == 0 {
@@ -30,7 +30,7 @@ func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
   return 0 / x
 }
 `,
-		"after an if without a return": `pure fn f(x int) int
+		"after an if without a return": `fn f(x int) int
   ensures result == 0
 {
   if x == 0 {

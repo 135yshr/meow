@@ -25,15 +25,13 @@ import (
 // handed; `judge` takes a condition and an optional message.
 const Variadic = -1
 
-// Purity says whether a builtin may be called from a pure (trill) function.
+// Purity says whether a builtin has side effects: a pure function may call
+// only the builtins rated Pure.
 type Purity int
 
 const (
-	// Unrated builtins are neither listed as pure nor as impure: a pure
-	// function that calls one is told it may not, like any other call.
-	Unrated Purity = iota
 	// Pure builtins have no side effects.
-	Pure
+	Pure Purity = iota
 	// Impure builtins perform I/O or leave by a route other than returning.
 	Impure
 )
@@ -87,17 +85,17 @@ var table = index(
 	// seed marks one entry of a fuzz corpus. `meow test -fuzz` reads the calls
 	// off the AST before a body is generated and everywhere else compiles one
 	// to catnap, so nothing here ever counts its arguments.
-	variadic("seed", "meow.Seed", meow.Seed, Unrated),
+	variadic("seed", "meow.Seed", meow.Seed, Impure),
 	// The assertions take a condition (or a pair of values) and an optional
 	// message, so the count is theirs to judge rather than ours.
-	variadic("judge", "meow_testing.Judge", meowtest.Judge, Unrated),
-	variadic("expect", "meow_testing.Expect", meowtest.Expect, Unrated),
-	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Unrated),
+	variadic("judge", "meow_testing.Judge", meowtest.Judge, Impure),
+	variadic("expect", "meow_testing.Expect", meowtest.Expect, Impure),
+	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Impure),
 	// betray runs a function and passes when it breaks a contract, answering
 	// with the report of the break. It is the one way a program looks at a
 	// defect, which nothing else can catch, so it belongs to tests; it is not
 	// refused elsewhere, the way judge is not.
-	unary("betray", "meow_testing.Betray", meowtest.Betray, Unrated),
+	unary("betray", "meow_testing.Betray", meowtest.Betray, Impure),
 
 	unary("len", "meow.Len", meow.Len, Pure),
 	unary("head", "meow.Head", meow.Head, Pure),

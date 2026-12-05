@@ -63,7 +63,7 @@ func funcs(t *testing.T, d *dialect.Dialect, src string) []*ast.FuncStmt {
 	return out
 }
 
-const absWhisker = `pure fn abs(x int) int
+const absWhisker = `fn abs(x int) int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -72,7 +72,7 @@ const absWhisker = `pure fn abs(x int) int
 }
 `
 
-const absMeow = `trill meow abs(x int) int
+const absMeow = `meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
@@ -83,8 +83,8 @@ const absMeow = `trill meow abs(x int) int
 
 func TestContractsAreKeptOnTheFunction(t *testing.T) {
 	fn := funcs(t, dialect.Whisker, absWhisker)[0]
-	if len(fn.Requires) != 1 || len(fn.Ensures) != 1 || !fn.Pure {
-		t.Fatalf("requires=%d ensures=%d pure=%v", len(fn.Requires), len(fn.Ensures), fn.Pure)
+	if len(fn.Requires) != 1 || len(fn.Ensures) != 1 {
+		t.Fatalf("requires=%d ensures=%d effect=%v", len(fn.Requires), len(fn.Ensures), fn.Effect)
 	}
 }
 

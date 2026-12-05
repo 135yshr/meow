@@ -55,7 +55,7 @@ func TestATryIsRefusedInAContractClause(t *testing.T) {
 		"vow": "vow f(n)? == yarn",
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  "+clause+"\n{\n  bring f(n)?\n}\n")
+			got := checkErrors(t, tryPrelude+"meow g(n int) bool | furball\n  "+clause+"\n{\n  bring f(n)?\n}\n")
 			if !strings.Contains(got, "? cannot be used in a contract clause") {
 				t.Errorf("errors %q, want ? refused in a contract clause", got)
 			}
@@ -66,7 +66,7 @@ func TestATryIsRefusedInAContractClause(t *testing.T) {
 // A lambda inside a clause is a function of its own: a `?` in it returns from
 // the lambda, so it is not the clause's `?`.
 func TestATryInALambdaInAContractClauseIsAllowed(t *testing.T) {
-	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() { f(n)? })() ~> yarn\n{\n  bring yarn\n}\n")
+	got := checkErrors(t, tryPrelude+"meow g(n int) bool | furball\n  beg (paw() { f(n)? })() ~> yarn\n{\n  bring yarn\n}\n")
 	if strings.Contains(got, "contract clause") {
 		t.Errorf("errors %q, want ? allowed in a lambda of a clause", got)
 	}
@@ -75,7 +75,7 @@ func TestATryInALambdaInAContractClauseIsAllowed(t *testing.T) {
 // The same holds for a function the clause declares inside a lambda: its `?`
 // returns from that function, not from the owner of the clause.
 func TestATryInAFunctionDeclaredInAContractClauseIsAllowed(t *testing.T) {
-	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() {\n    meow inner() bool | furball { bring f(n)? }\n    inner() ~> yarn\n  })()\n{\n  bring yarn\n}\n")
+	got := checkErrors(t, tryPrelude+"meow g(n int) bool | furball\n  beg (paw() {\n    meow inner() bool | furball { bring f(n)? }\n    inner() ~> yarn\n  })()\n{\n  bring yarn\n}\n")
 	if strings.Contains(got, "contract clause") {
 		t.Errorf("errors %q, want ? allowed in a function the clause declares", got)
 	}
@@ -84,7 +84,7 @@ func TestATryInAFunctionDeclaredInAContractClauseIsAllowed(t *testing.T) {
 // A function with a contract of its own, declared inside a clause, must not
 // end the restriction on the clause around it.
 func TestATryAfterANestedContractIsStillRefused(t *testing.T) {
-	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() {\n    trill meow inner() bool\n      beg yarn\n    { bring yarn }\n    f(n) ~> yarn\n  })()?\n{\n  bring yarn\n}\n")
+	got := checkErrors(t, tryPrelude+"meow g(n int) bool | furball\n  beg (paw() {\n    meow inner() bool\n      beg yarn\n    { bring yarn }\n    f(n) ~> yarn\n  })()?\n{\n  bring yarn\n}\n")
 	if !strings.Contains(got, "? cannot be used in a contract clause") {
 		t.Errorf("errors %q, want ? refused after a nested contract", got)
 	}

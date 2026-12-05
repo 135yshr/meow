@@ -85,7 +85,7 @@ const (
 	INTERFACE // interface (meow: pose)
 	IMPL      // method impl (meow: groom)
 	SELF      // self reference (meow: self)
-	RETIRED   // a word whose construct was removed, kept reserved so the parser can say so (meow: purr, bolt, slink; whisker: for, break, continue)
+	RETIRED   // a word whose construct was removed, kept reserved so the parser can say so (meow: purr, bolt, slink, trill; whisker: for, break, continue)
 	TYPE      // type declaration (whisker: type)
 
 	// Type keywords
@@ -98,7 +98,6 @@ const (
 	TYPE_MAP    // map type (meow: basket)
 
 	// Function modifiers
-	PURE // pure-function modifier (meow: trill)
 	// EFFECT marks a function, method, lambda or function type as one that may
 	// have side effects (meow: pounce). Whisker reads `effect` as a contextual
 	// word before `fn`, so only meow's lexer makes this token.

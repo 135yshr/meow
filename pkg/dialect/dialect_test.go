@@ -15,7 +15,7 @@ func TestMeowReservesItsCatWordsUnderNeutralTokens(t *testing.T) {
 		"bring":  token.RETURN,
 		"purr":   token.RETIRED,
 		"paw":    token.LAMBDA,
-		"trill":  token.PURE,
+		"trill":  token.RETIRED,
 		"pounce": token.EFFECT,
 		"int":    token.TYPE_INT,
 	} {

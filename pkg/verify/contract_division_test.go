@@ -9,7 +9,7 @@ import (
 // to prove: `ensures result / result == result / result` is reflexive, but
 // evaluating it when result is 0 is a Furball.
 func TestADivisionInAnEnsuresClauseIsAnObligation(t *testing.T) {
-	v, err := translate(t, "pure fn f(x int) int\n  ensures result / result == result / result\n{\n  return 0\n}\n", "f")
+	v, err := translate(t, "fn f(x int) int\n  ensures result / result == result / result\n{\n  return 0\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestADivisionInAnEnsuresClauseIsAnObligation(t *testing.T) {
 // A requires clause is evaluated before the ones after it, so a division in
 // the first cannot lean on the second to keep its divisor off zero.
 func TestARequiresClauseMayAssumeOnlyTheOnesBeforeIt(t *testing.T) {
-	v, err := translate(t, "pure fn f(x int) int\n  requires 10 / x > 0\n  requires x != 0\n{\n  return x\n}\n", "f")
+	v, err := translate(t, "fn f(x int) int\n  requires 10 / x > 0\n  requires x != 0\n{\n  return x\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}

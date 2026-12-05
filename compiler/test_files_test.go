@@ -154,7 +154,7 @@ func TestWhiskerExampleWithoutOutputBlock(t *testing.T) {
 // says to rename it, not a function that silently goes unrun.
 func TestWhiskerCatwalkFunctionIsAnError(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"a_test.wsk": "fn catwalk_greeting() {\n  print(\"hi\")\n  // Output:\n  // hi\n}\n",
+		"a_test.wsk": "effect fn catwalk_greeting() {\n  print(\"hi\")\n  // Output:\n  // hi\n}\n",
 	})
 	_, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
 	if err == nil {
@@ -169,7 +169,7 @@ func TestWhiskerCatwalkFunctionIsAnError(t *testing.T) {
 // is neither run nor held to an Output block.
 func TestMeowExampleFunctionIsNotAnOutputTest(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"a_test.nyan": "meow example_greeting() {\n  nya(\"hi\")\n}\n" +
+		"a_test.nyan": "pounce meow example_greeting() {\n  nya(\"hi\")\n}\n" +
 			"meow test_ok() {\n  judge(yarn)\n}\n",
 	})
 	out, err := buildAndRun(t, compiler.New(nil), filepath.Join(dir, "a_test.nyan"))

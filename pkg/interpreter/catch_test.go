@@ -24,7 +24,7 @@ func TestCatchHandlerAndDefaultValue(t *testing.T) {
 
 // A function after ~> is returned as it is, and never called.
 func TestCatchReturnsAFunctionValueWithoutCallingIt(t *testing.T) {
-	src := `meow handler(e furball) int {
+	src := `pounce meow handler(e furball) int {
   nya("called")
   bring 1
 }

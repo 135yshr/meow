@@ -28,7 +28,7 @@ func (g *Generator) SetContractTargets(names []string) {
 
 // addContractProp records fn when it is one of the targets and can be tried.
 func (g *Generator) addContractProp(fn *ast.FuncStmt) {
-	if !g.contractTargets[fn.Name] || !fn.Pure || len(fn.Ensures) == 0 || len(fn.Params) == 0 {
+	if !g.contractTargets[fn.Name] || fn.Effect || len(fn.Ensures) == 0 || len(fn.Params) == 0 {
 		return
 	}
 	cp := contractProp{fn: fn}

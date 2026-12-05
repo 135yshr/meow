@@ -15,9 +15,9 @@ func TestAWrittenFunctionTypeWithNoResultCannotTakeAFunctionThatMayFail(t *testi
 		t.Errorf("errors = %q, want one saying the function may fail", got)
 	}
 	good := []string{
-		wskParse + "fn apply(f fn(string) error, s string) string {\n  f(s) catch err { print(err) }\n  return \"x\"\n}\nprint(apply(fn(s string) { return err(\"x\") }, \"\"))\n",
-		wskParse + "fn apply(f fn(string), s string) string {\n  f(s)\n  return \"x\"\n}\nprint(apply(fn(s) { print(s) }, \"\"))\n",
-		"fn show(s string) { print(s) }\nfn apply(f fn(string), s string) string {\n  f(s)\n  return \"x\"\n}\nprint(apply(show, \"\"))\n",
+		wskParse + "effect fn apply(f fn(string) error, s string) string {\n  f(s) catch err { print(err) }\n  return \"x\"\n}\nprint(apply(fn(s string) { return err(\"x\") }, \"\"))\n",
+		wskParse + "effect fn apply(f effect fn(string), s string) string {\n  f(s)\n  return \"x\"\n}\nprint(apply(fn(s) { print(s) }, \"\"))\n",
+		"effect fn show(s string) { print(s) }\neffect fn apply(f effect fn(string), s string) string {\n  f(s)\n  return \"x\"\n}\nprint(apply(show, \"\"))\n",
 	}
 	for i, src := range good {
 		if got := wskErrs(t, src); got != "" {

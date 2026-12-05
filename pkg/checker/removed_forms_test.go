@@ -8,13 +8,13 @@ import (
 // The forms #253 retired are compile errors that name what replaces them, in
 // the words of the dialect being written (#258).
 
-const rmWskParse = "fn parse(s string) int | error {\n  if s == \"\" { return err(\"empty\") }\n  return 1\n}\n"
-const rmNyanParse = "meow parse(s string) int | furball {\n  sniff (s == \"\") { bring hiss(\"empty\") }\n  bring 1\n}\n"
+const rmWskParse = "effect fn parse(s string) int | error {\n  if s == \"\" { return err(\"empty\") }\n  return 1\n}\n"
+const rmNyanParse = "pounce meow parse(s string) int | furball {\n  sniff (s == \"\") { bring hiss(\"empty\") }\n  bring 1\n}\n"
 
 func TestWhiskerFailIsGoneAndPointsAtReturnErr(t *testing.T) {
 	for name, src := range map[string]string{
-		"a statement": "fn f(x int) int | error {\n  if x < 0 { fail(\"negative\") }\n  return x\n}\n",
-		"a return":    "fn f(x int) int | error {\n  return fail(\"negative\")\n}\n",
+		"a statement": "effect fn f(x int) int | error {\n  if x < 0 { fail(\"negative\") }\n  return x\n}\n",
+		"a return":    "effect fn f(x int) int | error {\n  return fail(\"negative\")\n}\n",
 		"top level":   "fail(\"negative\")\n",
 		"a binding":   "e := fail(\"negative\")\n",
 	} {
@@ -29,7 +29,7 @@ func TestWhiskerFailIsGoneAndPointsAtReturnErr(t *testing.T) {
 }
 
 func TestAProgramMayDefineItsOwnFail(t *testing.T) {
-	src := "fn fail(msg string) string {\n  return \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
+	src := "effect fn fail(msg string) string {\n  return \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
@@ -76,7 +76,7 @@ func TestGagAndIsFurballAreGoneInMeow(t *testing.T) {
 }
 
 func TestGagAndIsFurballAreOrdinaryNamesInWhisker(t *testing.T) {
-	src := "fn gag(x int) int { return x }\nfn is_furball(x int) bool { return true }\nprint(gag(1))\nprint(is_furball(1))\n"
+	src := "effect fn gag(x int) int { return x }\neffect fn is_furball(x int) bool { return true }\nprint(gag(1))\nprint(is_furball(1))\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
@@ -84,10 +84,10 @@ func TestGagAndIsFurballAreOrdinaryNamesInWhisker(t *testing.T) {
 
 func TestTheFailureBuiltinAsAStatementPointsAtReturn(t *testing.T) {
 	for name, src := range map[string]string{
-		"in a function": "fn f(x int) int | error {\n  err(\"bad\")\n  return x\n}\n",
-		"in an if":      "fn f(x int) int | error {\n  if x < 0 {\n    err(\"negative \" + string(x))\n  }\n  return x\n}\n",
-		"untyped":       "fn f(x int) {\n  print(x)\n  err(\"bad\")\n}\n",
-		"piped":         "fn f(x int) int | error {\n  \"bad\" |> err()\n  return x\n}\n",
+		"in a function": "effect fn f(x int) int | error {\n  err(\"bad\")\n  return x\n}\n",
+		"in an if":      "effect fn f(x int) int | error {\n  if x < 0 {\n    err(\"negative \" + string(x))\n  }\n  return x\n}\n",
+		"untyped":       "effect fn f(x int) {\n  print(x)\n  err(\"bad\")\n}\n",
+		"piped":         "effect fn f(x int) int | error {\n  \"bad\" |> err()\n  return x\n}\n",
 	} {
 		got := wskErrs(t, src)
 		if !strings.Contains(got, "return err(") {
@@ -97,21 +97,21 @@ func TestTheFailureBuiltinAsAStatementPointsAtReturn(t *testing.T) {
 			t.Errorf("%s: errors = %q, want Whisker's words", name, got)
 		}
 	}
-	got := wskErrs(t, "fn f(x int) int | error {\n  err(\"bad\")\n  return x\n}\n")
+	got := wskErrs(t, "effect fn f(x int) int | error {\n  err(\"bad\")\n  return x\n}\n")
 	if !strings.Contains(got, `return err("bad")`) {
 		t.Errorf("errors = %q, want the argument carried into the advice", got)
 	}
 
 	for name, src := range map[string]string{
-		"in a function": "meow f(x int) int | furball {\n  hiss(\"bad\")\n  bring x\n}\n",
-		"in an if":      "meow f(x int) int | furball {\n  sniff (x < 0) {\n    hiss(\"negative\")\n  }\n  bring x\n}\n",
+		"in a function": "pounce meow f(x int) int | furball {\n  hiss(\"bad\")\n  bring x\n}\n",
+		"in an if":      "pounce meow f(x int) int | furball {\n  sniff (x < 0) {\n    hiss(\"negative\")\n  }\n  bring x\n}\n",
 	} {
 		got := checkErrors(t, src)
 		if !strings.Contains(got, `bring hiss(`) {
 			t.Errorf("%s: errors = %q, want it to say write bring hiss(...)", name, got)
 		}
 	}
-	if got := checkErrors(t, "meow f(x int) int | furball {\n  hiss(\"bad\")\n  bring x\n}\n"); !strings.Contains(got, `bring hiss("bad")`) {
+	if got := checkErrors(t, "pounce meow f(x int) int | furball {\n  hiss(\"bad\")\n  bring x\n}\n"); !strings.Contains(got, `bring hiss("bad")`) {
 		t.Errorf("errors = %q, want the argument carried into the advice", got)
 	}
 }
@@ -119,22 +119,22 @@ func TestTheFailureBuiltinAsAStatementPointsAtReturn(t *testing.T) {
 // The failure builtin stays as a value.
 func TestTheFailureBuiltinAsAValueIsStillAllowed(t *testing.T) {
 	for name, src := range map[string]string{
-		"returned":     "fn f(x int) int | error {\n  if x < 0 { return err(\"negative\") }\n  return x\n}\n",
+		"returned":     "effect fn f(x int) int | error {\n  if x < 0 { return err(\"negative\") }\n  return x\n}\n",
 		"bound":        "e := err(\"x\")\nprint(e)\n",
 		"in a list":    "xs := [err(\"a\"), err(\"b\")]\nprint(len(xs))\n",
-		"an argument":  "fn show(e error) string { return \"x\" }\nprint(show(err(\"a\")))\n",
-		"a handler":    rmWskParse + "fn g(s string) int | error {\n  return parse(s) catch e { err(\"again\") }\n}\n",
+		"an argument":  "effect fn show(e error) string { return \"x\" }\nprint(show(err(\"a\")))\n",
+		"a handler":    rmWskParse + "effect fn g(s string) int | error {\n  return parse(s) catch e { err(\"again\") }\n}\n",
 		"a lambda":     "f := fn() { err(\"later\") }\nprint(len([f]))\n",
-		"a handler if": rmWskParse + "fn g(s string) int | error {\n  return parse(s) catch e {\n    print(e)\n    err(\"again\")\n  }\n}\n",
+		"a handler if": rmWskParse + "effect fn g(s string) int | error {\n  return parse(s) catch e {\n    print(e)\n    err(\"again\")\n  }\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
 	}
 	for name, src := range map[string]string{
-		"returned":  "meow f(x int) int | furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n  bring x\n}\n",
+		"returned":  "pounce meow f(x int) int | furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n  bring x\n}\n",
 		"bound":     "nyan e = hiss(\"x\")\nnya(e)\n",
-		"a handler": rmNyanParse + "meow g(s string) int | furball {\n  bring parse(s) ~> e { hiss(\"again\") }\n}\n",
+		"a handler": rmNyanParse + "pounce meow g(s string) int | furball {\n  bring parse(s) ~> e { hiss(\"again\") }\n}\n",
 	} {
 		if got := checkErrors(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -144,7 +144,7 @@ func TestTheFailureBuiltinAsAValueIsStillAllowed(t *testing.T) {
 
 // A statement in a function inside a handler is the function's own.
 func TestAStatementFailureInsideAHandlerBlockIsRefused(t *testing.T) {
-	src := rmWskParse + "fn g(s string) int | error {\n  return parse(s) catch e {\n    err(\"first\")\n    0\n  }\n}\n"
+	src := rmWskParse + "effect fn g(s string) int | error {\n  return parse(s) catch e {\n    err(\"first\")\n    0\n  }\n}\n"
 	got := wskErrs(t, src)
 	if !strings.Contains(got, "return err(") {
 		t.Errorf("errors = %q, want the statement refused", got)

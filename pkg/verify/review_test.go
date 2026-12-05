@@ -12,7 +12,7 @@ import (
 // What follows a branch is read in the scope the `if` is written in: a binding
 // made inside the branch must not reach it.
 func TestAContinuationDoesNotSeeABranchLocal(t *testing.T) {
-	v, err := translate(t, `pure fn f(x int) int
+	v, err := translate(t, `fn f(x int) int
   requires x == 0
   ensures result == 0
 {
@@ -37,7 +37,7 @@ func TestAContinuationDoesNotSeeABranchLocal(t *testing.T) {
 // translated once, not once per path.
 func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 	var b strings.Builder
-	b.WriteString("pure fn f(x int) int\n  ensures result == x\n{\n")
+	b.WriteString("fn f(x int) int\n  ensures result == x\n{\n")
 	for i := range 30 {
 		fmt.Fprintf(&b, "  if x == %d { return x }\n  if x < 0 { y := x }\n", i)
 	}
@@ -53,7 +53,7 @@ func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 
 // A parameter called x_1 and a local called x must not become the same symbol.
 func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
-	v, err := translate(t, "pure fn f(x_1 int) int\n  ensures result == x_1\n{\n  x := x_1\n  return x\n}\n", "f")
+	v, err := translate(t, "fn f(x_1 int) int\n  ensures result == x_1\n{\n  x := x_1\n  return x\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,17 +65,17 @@ func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
 
 // Contracts that call each other cannot be read to the end.
 func TestContractsThatCallEachOtherAreRefused(t *testing.T) {
-	_, err := translate(t, `pure fn a(n int) int
+	_, err := translate(t, `fn a(n int) int
   ensures b(result) > 0
 {
   return n
 }
-pure fn b(n int) int
+fn b(n int) int
   ensures a(result) > 0
 {
   return n
 }
-pure fn f(n int) int
+fn f(n int) int
   ensures result == a(n)
 {
   return a(n)
@@ -89,7 +89,7 @@ pure fn f(n int) int
 
 // A guard is tested on the path that reaches its own arm.
 func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
-	v, err := translate(t, `pure fn f(x int) int
+	v, err := translate(t, `fn f(x int) int
   ensures result == 0
 {
   return match x {
@@ -121,12 +121,12 @@ func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
 
 // The functions a proof calls are named, whether or not they promise anything.
 func TestEveryCalleeIsRecorded(t *testing.T) {
-	v, err := translate(t, `pure fn helper(x int) int
+	v, err := translate(t, `fn helper(x int) int
   requires x >= 0
 {
   return 10 / x
 }
-pure fn f(x int) int
+fn f(x int) int
   requires x >= 0
   ensures result == 0
 {

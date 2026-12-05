@@ -41,14 +41,15 @@ func TestContractMustBeBool(t *testing.T) {
 }
 
 func TestContractIsHeldToPurity(t *testing.T) {
-	got := contractErrs(t, "meow noisy(x int) bool {\n  nya(x)\n  bring yarn\n}\nmeow f(x int) int\n  beg noisy(x)\n  beg nya(x) == nya(x)\n{\n  bring x\n}\n")
-	if !strings.Contains(got, "must not call non-pure function noisy") || !strings.Contains(got, "must not call impure builtin nya") {
+	got := contractErrs(t, "pounce meow noisy(x int) bool {\n  nya(x)\n  bring yarn\n}\nmeow f(x int) int\n  beg noisy(x)\n  beg nya(x) == nya(x)\n{\n  bring x\n}\n")
+	if !strings.Contains(got, "a contract clause must be pure, so it cannot call noisy") || !strings.Contains(got, "a contract clause must be pure, so it cannot call nya") {
 		t.Errorf("errors:\n%s", got)
 	}
 }
 
+// Any function without effects may be called in a contract.
 func TestContractMayCallAPureFunction(t *testing.T) {
-	got := contractErrs(t, "trill meow positive(x int) bool {\n  bring x > 0\n}\nmeow f(x int) int\n  beg positive(x)\n  vow positive(prey)\n{\n  bring x\n}\n")
+	got := contractErrs(t, "meow positive(x int) bool {\n  bring x > 0\n}\nmeow f(x int) int\n  beg positive(x)\n  vow positive(prey)\n{\n  bring x\n}\n")
 	if got != "" {
 		t.Errorf("errors:\n%s", got)
 	}
@@ -74,12 +75,12 @@ func TestResultOnlyInEnsures(t *testing.T) {
 }
 
 func TestResultInAFunctionWithNoValue(t *testing.T) {
-	got := contractErrs(t, "meow f(x int)\n  vow prey > 0\n{\n  nya(x)\n}\n")
+	got := contractErrs(t, "pounce meow f(x int)\n  vow prey > 0\n{\n  nya(x)\n}\n")
 	if !strings.Contains(got, "cannot be used in the vow clause of a function that returns no value") {
 		t.Errorf("errors:\n%s", got)
 	}
 	// An ensures that does not mention result is fine without a return value.
-	if got := contractErrs(t, "meow f(x int)\n  vow x > 0\n{\n  nya(x)\n}\n"); got != "" {
+	if got := contractErrs(t, "pounce meow f(x int)\n  vow x > 0\n{\n  nya(x)\n}\n"); got != "" {
 		t.Errorf("errors:\n%s", got)
 	}
 }
@@ -110,14 +111,14 @@ func TestContractCannotSeeALocalOfTheBody(t *testing.T) {
 }
 
 func TestAFunctionThatIsNotPureMayCarryAContract(t *testing.T) {
-	got := contractErrs(t, "meow f(x int) int\n  beg x > 0\n{\n  nya(x)\n  bring x\n}\n")
+	got := contractErrs(t, "pounce meow f(x int) int\n  beg x > 0\n{\n  nya(x)\n  bring x\n}\n")
 	if got != "" {
 		t.Errorf("errors:\n%s", got)
 	}
 }
 
 func TestContractMessagesSpeakWhisker(t *testing.T) {
-	prog, perrs := whisker.Parse("fn f(x int)\n  ensures result > 0\n{\n  print(x)\n}\nfn g(x int) int\n  requires result > 0\n{\n  return x\n}\n", "t.wsk")
+	prog, perrs := whisker.Parse("effect fn f(x int)\n  ensures result > 0\n{\n  print(x)\n}\nfn g(x int) int\n  requires result > 0\n{\n  return x\n}\n", "t.wsk")
 	if len(perrs) > 0 {
 		t.Fatal(perrs)
 	}

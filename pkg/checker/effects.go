@@ -17,9 +17,7 @@ import (
 // (meow: `pounce meow`, `pounce paw`; whisker: `effect fn`). The marker is part
 // of a function's type, so that passing a function around does not lose it.
 //
-// The rules below are enforced only when strict effects are on
-// (SetStrictEffects); with them off the markers are read and recorded and
-// nothing more is refused. With them on:
+// The rules:
 //
 //   - a pure function or method may not call anything that has effects: an
 //     effect builtin, a function, method or lambda whose type says it has
@@ -28,8 +26,10 @@ import (
 //     that prints is a function with effects without being marked; the
 //     violation surfaces where that function flows into something pure;
 //   - a function with effects is not a pure function: it may not be passed
-//     where a pure function type is wanted, nor to the builtins that call the
-//     function they are given as a pure one (map, filter, fold, flat_map);
+//     where a pure function type is wanted;
+//   - the builtins that call the function they are given (map, filter, fold,
+//     flat_map) take that function's effect: with a pure function the call is
+//     pure, with one that has effects the call has effects itself;
 //   - the top level and the tests are where effects happen, so both may
 //     call whatever they like;
 //   - a contract clause is a pure place.
@@ -40,14 +40,14 @@ import (
 // of the gradual system, and the one place a pure function can reach an effect.
 
 // effectBuiltin reports whether a call of the builtin of that canonical name
-// has effects: one rated impure, or not rated at all (the test assertions).
+// has effects: one rated impure.
 func effectBuiltin(canon string) bool {
 	b, ok := builtins.Lookup(canon)
-	return ok && b.Purity != builtins.Pure
+	return ok && b.Purity == builtins.Impure
 }
 
-// pureCallbackBuiltins call the function they are given as a pure one.
-var pureCallbackBuiltins = map[string]bool{"lick": true, "picky": true, "curl": true, "flat_map": true}
+// callbackBuiltins call the function they are given, and have its effect.
+var callbackBuiltins = map[string]bool{"lick": true, "picky": true, "curl": true, "flat_map": true}
 
 // effectWord is the dialect's word for the marker: pounce, or effect.
 func (c *Checker) effectWord() string { return c.term("pounce") }
@@ -73,9 +73,9 @@ func (c *Checker) isEffectName(name string) bool {
 }
 
 // declEffect reports whether a declared function or method has effects: it is
-// marked so, or (under strict effects) it is a test.
+// marked so, or it is a test.
 func (c *Checker) declEffect(fn *ast.FuncStmt) bool {
-	return fn.Effect || (c.strictEffects && c.isEffectName(fn.Name))
+	return fn.Effect || c.isEffectName(fn.Name)
 }
 
 // methodSignature is the function type a method declaration makes.
@@ -89,9 +89,6 @@ func (c *Checker) methodSignature(m *ast.FuncStmt) types.FuncType {
 // Where that is not allowed it is an error; in a lambda that is not marked it
 // is what makes the lambda a function with effects.
 func (c *Checker) noteEffect(pos token.Position, what string) {
-	if !c.strictEffects {
-		return
-	}
 	f := c.fn
 	switch {
 	case f != nil && f.lambda:
@@ -178,15 +175,16 @@ func (c *Checker) isEffectValue(arg ast.Expr) (reason string, ok bool) {
 	return "it has side effects", true
 }
 
-// checkPureCallbacks refuses a function with effects given to a builtin that
-// calls it as a pure one. each is the builtin that takes them.
-func (c *Checker) checkPureCallbacks(e *ast.CallExpr, canon, written string) {
-	if !c.strictEffects || !pureCallbackBuiltins[canon] {
+// noteCallbackEffects notes the effect of a call of a builtin that calls the
+// function it is given: if that function has effects, so does the call.
+func (c *Checker) noteCallbackEffects(e *ast.CallExpr, canon, written string) {
+	if !callbackBuiltins[canon] {
 		return
 	}
 	for _, arg := range c.callArgs(e) {
-		if why, ok := c.isEffectValue(arg); ok {
-			c.addError(arg.Pos(), "%s takes a pure function, but %s; use each for a function that has side effects", written, why)
+		if _, ok := c.isEffectValue(arg); ok {
+			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s with a function that has side effects", written))
+			return
 		}
 	}
 }

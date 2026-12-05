@@ -843,7 +843,7 @@ nya(under(3))`, "true\n"},
 meow shadow(limit int) int { bring limit }
 nya(shadow(99))`, "99\n"},
 		{"walk a global litter", `nyan hosts = ["h1", "h2"]
-meow show() int {
+pounce meow show() int {
   each(hosts, paw(h) { nya(h) })
   bring len(hosts)
 }
