@@ -20,19 +20,21 @@ Returns `catnap`.
 
 ### `hiss(args...)`
 
-Raise an error by panicking. Arguments are joined with spaces and prefixed with `"Hiss! "`.
+Make an error. Arguments are joined with spaces and prefixed with `"Hiss! "`. It makes the error and gives it back as a value; it does not fail anything by itself, so `bring hiss(...)` is how a function fails.
 
 ```meow
-hiss("something went wrong")
-# panics with: Hiss! something went wrong
+meow check(x int) int | furball {
+  sniff (x < 0) { bring hiss("bad value:", x) }
+  bring x
+}
 
-hiss("bad value:", x)
-# panics with: Hiss! bad value: <value of x>
+nya(check(-3) ~> err { to_string(err) })
+# => Hiss! bad value: -3
 ```
 
-This function never returns. A function that declares a return type and calls `hiss` must declare `| furball` after it (see [Error Model](spec.md#error-model)).
+Calling `hiss` alone as a statement is a compile error, since its result would be thrown away. A function that declares a return type and makes an error must declare `| furball` after it (see [Error Model](spec.md#error-model)).
 
-With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` raises an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
+With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` makes an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
 
 ```meow
 kitty ParseError {
@@ -41,16 +43,18 @@ kitty ParseError {
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { hiss(Empty) }
-  sniff (s == "x") { hiss(BadDigit(s)) }
+  sniff (s == "") { bring hiss(Empty) }
+  sniff (s == "x") { bring hiss(BadDigit(s)) }
   bring len(s)
 }
 
 nya(parse("x") ~> err {
   peek(err) { BadDigit(c) => len(c), _ => 0 }
 })                                    # => 1
-nya(gag(paw() { parse("x") }))        # => Hiss! BadDigit("x")
+nya(parse("x") ~> err { to_string(err) })   # => Hiss! BadDigit("x")
 ```
+
+To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `to_string(err)` does.
 
 ### `scram([status])`
 
@@ -58,9 +62,7 @@ End the program with the given status.
 
 - **status** (int, optional): 0 to 255. Omitted means 0.
 - **Never returns** when given a status a process can report.
-- **Returns a Furball**: If `status` is not an int, or is outside 0 to 255. There
-  is nothing to end on such a status, so the program carries on and the Furball
-  can be caught like any other.
+- **A defect**: If `status` is not an int, or is outside 0 to 255. There is nothing to end on such a status, and a program that asked for one has made a mistake, so it ends with exit status 3 and a report that names the status (see [Defects](spec.md#defects)).
 
 A status is how a program tells the shell, cron job or CI step that started it
 what it found. Without one, a check that saw an endpoint go down could only say
@@ -78,44 +80,13 @@ A status outside 0 to 255 is refused rather than wrapped. Were it wrapped, a
 shell would see only the low eight bits, and `scram(256)` would arrive as 0 — a
 program asking to fail would be read as having succeeded.
 
-On a status a process can report, nothing after `scram` runs and `gag` cannot
-catch it: the program is over. A refused status is the other case — there the
-program carries on, and what `scram` gave back can be caught like anything else.
-As with `hiss`, a typed function that ends in `scram` still needs a `bring`
-after it, since the checker reads the function as having a path with no return.
-
-Inside a fully typed function a refused status is raised rather than returned —
-such a function has no way to hand a Furball back — so `gag` catches it there
-the way it catches a `hiss`.
+On a status a process can report, nothing after `scram` runs: the program is
+over. As with `hiss`, a typed function that ends in `scram` still needs a
+`bring` after it, since the checker reads the function as having a path with no
+return.
 
 In the playground there is no process to end, so the run simply stops where
 `scram` was called and keeps whatever it printed on the way.
-
-### `gag(fn)`
-
-Call a zero-argument function and catch any panic. If the function succeeds, its return value is returned. If it panics, the error is wrapped in a `Furball` and returned.
-
-```meow
-nyan result = gag(paw() { divide(10, 0) })
-# result is a Furball with message "Hiss! division by zero"
-# (here divide raises it with hiss("division by zero"); a runtime error such
-# as 10 / 0 is reported as "Division by zero, nya~")
-
-nyan ok = gag(paw() { divide(10, 2) })
-# ok is 5
-```
-
-`gag` takes errors only. A broken contract is a defect, not an error: `gag` does not catch it, and the program ends with a `Yowl!` report and exit status 3 (see [Contracts](spec.md#contracts-beg-and-vow)).
-
-### `is_furball(v)`
-
-Check if a value is a `Furball` (error). Returns `yarn` or `hairball`.
-
-```meow
-nyan result = gag(paw() { hiss("oops") })
-nya(is_furball(result))   # => true
-nya(is_furball(42))       # => false
-```
 
 ### `len(v)`
 
@@ -128,7 +99,7 @@ nya(len([1, 2, 3]))          # => 3
 nya(len({"a": 1, "b": 2}))   # => 2
 ```
 
-Anything else is a Furball.
+Anything else is a defect.
 
 ### `head(list)`
 
