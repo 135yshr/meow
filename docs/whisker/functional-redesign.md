@@ -11,7 +11,7 @@
   方言ごとに異なるのは字句解析とパーサ（`pkg/whisker/parser.go`、`pkg/parser/parser.go`）だけで、
   **AST・checker・codegen・interpreter・runtime は共有**（`docs/dialects.md`）。
 - 依頼文の `fn`・`|>`・`import go`・`.wsk` は Whisker の構文なので、本案は **Whisker 方言** を対象にする。
-  meow の扱いは §2.10 の「要決定事項」で選んでもらう。
+  meow 方言にも同じ規則を適用する（§2.10 の決定事項 1）。
 - 依頼にある「`for` を Go 由来」「ビット幅整数」は Whisker にのみ存在する（sized 整数は Whisker 専用）。
 
 ---
@@ -53,14 +53,14 @@
 | 3 | sized 数値型・ラップアラウンド廃止 | 🔴 | `types/sized.go`・`checker/sized.go`・`codegen/sized.go`・`runtime/meowrt/sized.go`、`types.ByteType`（21 参照）、`leanexport`、`codegen/prop.go`、`formatter/migrate.go`。仕様 `spec.md`「Integers」節が **ラップアラウンドを明記**（`uint8 255 + 1 == 0`）し、縮小変換は下位ビット保持。`.wsk` 5 本が使用（`integers.wsk`, `conversions.wsk` 等） |
 | 4 | `import go` の無制限呼び出し制限 | 🟡 | 制限は `pure fn` の中だけ（`checker.importPackageMember` :1539）。純粋性がオプトインなので、**既定の `fn` からは自由に呼べる**。Go 由来の値は動的（`AnyType`）でシグネチャを持たない |
 | 5 | すべてを式に | 🔴 | `if` は文のみ（`IfStmt`, ast.go:615）。`x := if c {1} else {2}` は `unexpected if`。ブロックは式ではない。暗黙 return は「本体が式 1 つ」の場合のみ。`match` は式だが、網羅しない非直和 `match` は `nil` を返す |
-| 6 | デフォルト純粋・副作用の隔離 | 🔴 | 純粋性はオプトイン（文脈語 `pure`, parser.go:268 → `FuncStmt.Pure` → checker `pureFuncs`/`checkPurity` :1396-1610）。**関数型に効果の情報がない**ため、`fn(Int) Int` 型の引数に副作用関数を渡せる（静的に追えない）。さらに「`pure fn` は失敗できない」(:1275) という規則があり、v0.42 の「失敗は値」方針と矛盾 |
+| 6 | デフォルト純粋・副作用の隔離 | 🔴 | 純粋性はオプトイン（文脈語 `pure`, parser.go:268 → `FuncStmt.Pure` → checker `pureFuncs`/`checkPurity` :1396-1610）。**関数型に効果の情報がない**ため、`fn(int) int` 型の引数に副作用関数を渡せる（静的に追えない）。さらに「`pure fn` は失敗できない」(:1275) という規則があり、v0.42 の「失敗は値」方針と矛盾 |
 | 7 | ADT 網羅性検査 | 🟡 | 直和型については実装済み（`checker/match.go`）。網羅していれば `_` は不要。**非直和の subject（int, string 等）では網羅を要求せず、漏れは実行時 `nil`** |
 | 8 | 非破壊アップデート構文 | 🔴 | なし（`{ p \| age: 2 }` は parse error を確認）。構築は位置引数 `P("a", 1)` のみ |
 | 9 | ジェネリクス | 🔴 | 型変数なし。`list`/`dict` は要素型を書けない（推論のみ）。`Option` はユーザーが毎回 `type Option struct { Some(value) None }` を定義し、フィールドは型なし（= any） |
 | 10 | `>>` 合成・標準 HOF | 🟡 | `\|>` はあり。`>>`/`<<` は字句すら無い。`map` `filter` `reduce` はあるが `fold`/`flat_map` は無い |
 | 11 | 末尾再帰最適化 | 🟡 | **自己末尾呼び出しの loop 化は既に実装済み**（checker `markTailCalls`、codegen `genTailLoop` :871、interpreter `tailCallSignal`）。ただし対象は `return f(...)` 文のみ。**`match` アームや式の末尾位置は対象外**（`count` を `match` で書くと loop 化されないことを transpile で確認）。契約付き関数も除外。相互再帰は非対応 |
-| 12 | （付随）`nil` と truthiness | 🔴 | `nil` が値として存在、`head([])` は `nil`、型不明な条件は truthiness 評価。関数型言語としては `Unit` / `Option` で置き換えるべき |
-| 13 | （付随）meow 方言との共有 | ⚠️ | AST/checker/codegen/interpreter を共有するため、ノード削除は meow（`.nyan` 126 本中 26 本がループ使用）を壊す |
+| 12 | （付随）`nil` と truthiness | 🔴 | `nil` が値として存在、`head([])` は `nil`、型不明な条件は truthiness 評価。関数型言語としては `unit` / `Option` で置き換えるべき |
+| 13 | （付随）meow 方言との共有 | ⚠️ | AST/checker/codegen/interpreter を共有するため、ノード削除は meow（`.nyan` 126 本中 26 本がループ使用）にも及ぶ。meow も同じ規則に移行する（§2.10 決定 1）。 |
 
 ### 所見
 
@@ -74,6 +74,8 @@
 
 ## 2.1 予約語
 
+以下は Whisker の綴り。meow も同じ規則に従い、対応する猫語キーワードで綴る（`effect` は `pounce`）。
+
 ```ebnf
 keyword = "fn" | "if" | "else" | "match" | "type" | "import" | "let" .
 ```
@@ -81,10 +83,11 @@ keyword = "fn" | "if" | "else" | "match" | "type" | "import" | "let" .
 | 変更 | 語 | 理由 |
 |---|---|---|
 | 削除 | `for` `break` `continue` | 反復は再帰と HOF に一本化 |
-| 削除 | `return` | 本体はブロック式。早期脱出は `if`/`match`/`?` で書く（§2.11 で段階移行） |
+| 削除（段階的） | `return` | 本体はブロック式。早期脱出は `if`/`match`/`?` で書く。Phase 1 で非推奨（lint 警告 + `fmt` 書き換え）、Phase 2 で削除（§2.10 決定 3、§2.11 P8） |
 | 維持 | `let` | 既存どおり「`x := ...` を書け」と指摘するためだけの予約 |
 
 文脈語: `struct` `interface` `catch` `requires` `ensures` `result` `go` に加え **`effect`**（`fn` の直前でのみ意味を持つ）。
+**meow 方言では `effect` を猫語キーワード `pounce` と綴る**（予約語。`pounce meow f() { ... }`）。`purr`/`bolt`/`slink` と `trill` も meow から削除する（§2.10）。
 `pure` と `in` は廃止（`pure fn` は「`effect` を外せ／不要」と案内するエラーに、`whisker fmt` で自動除去）。
 
 ## 2.2 文法（EBNF・変更点中心）
@@ -116,7 +119,7 @@ Contract   = ( "requires" | "ensures" ) Expr .
 
 (* ---- ブロック = 式 ---- *)
 Block      = "{" { BlockItem newline } [ Expr ] "}" .
-BlockItem  = Binding | FuncDecl | Expr .         (* 末尾以外の Expr は Unit 型でなければならない *)
+BlockItem  = Binding | FuncDecl | Expr .         (* 末尾以外の Expr は unit 型でなければならない *)
 Binding    = identifier [ Type ] ":=" Expr .
 
 (* ---- 式 ---- *)
@@ -136,7 +139,7 @@ FieldInit  = identifier ":" Expr .
 DictLit    = "{" [ string_lit ":" Expr { "," string_lit ":" Expr } ] "}" .
 
 (* ---- 型 ---- *)
-Type       = TypeName [ "[" Type { "," Type } "]" ] | FuncType | "(" ")" .
+Type       = TypeName [ "[" Type { "," Type } "]" ] | FuncType | "(" ")" .   (* "()" は unit の別表記 *)
 FuncType   = [ "effect" ] "fn" "(" [ Type { "," Type } ] ")" [ ResultType ] .
 ResultType = Type [ "|" "error" ] .
 ```
@@ -147,35 +150,36 @@ ResultType = Type [ "|" "error" ] .
   単独のブロック式は **本体位置**（関数・ラムダ・`if`/`else`・`match` アームの `=>` 直後）にのみ現れる。
   `match` アームで辞書リテラルを返す場合は `( {...} )` と括弧で包む。
 - 型パラメータ `[` は宣言位置（`fn name[`、`type Name[`）と型位置にしか現れないので、添字 `xs[i]` と衝突しない。
-  明示的な型適用 `f[Int](x)` は **導入しない**（呼び出し時に推論）。
+  明示的な型適用 `f[int](x)` は **導入しない**（呼び出し時に推論）。
 - `>>` は現在どの字句にも使われていないので新トークン `COMPOSE_R`/`COMPOSE_L` を追加するだけで済む（型位置にも `>` は現れない）。
 - `|` は現行どおり型位置の `T | error` と、`UpdateExpr` の区切りの 2 箇所のみ。
 
 ## 2.3 型システム
 
-### 基本型（型名を大文字に統一）
+### 基本型（型名は現行どおり小文字）
 
-| 型 | 意味 | 旧名 |
+組み込み型の名前は小文字のまま（`int` `float` `bool` `string` `error` `list` `dict`、新設の `unit`）。ジェネリックな形は `list[T]` / `dict[V]`。ユーザー宣言型と型パラメータは PascalCase（`Option[T]`、`Result[T, E]`）。
+
+| 型 | 意味 | 現行からの変更 |
 |---|---|---|
-| `Int` | 64bit 符号付き。**オーバーフローは defect**（終了コード 3）。ラップアラウンドしない | `int`（`int8`…`uint64`, `uint`, `byte`, `rune` は削除） |
-| `Float` | IEEE 754 binary64 | `float`, `float64`（`float32` は削除） |
-| `Bool` / `String` | 現行どおり | `bool` / `string` |
-| `Unit` | 値 `()` を 1 つだけ持つ。`print` などの戻り値 | （新設。`nil` を置き換える） |
-| `List[T]` / `Dict[V]` | 不変リスト / 文字列キーの不変辞書 | `list` / `dict` |
-| `Error` | 失敗値 | `error` |
-| `fn(A) B` / `effect fn(A) B` | 純粋関数型 / 効果付き関数型 | `fn(A) B` |
+| `int` | 64bit 符号付き。**オーバーフローは defect**（終了コード 3）。ラップアラウンドしない | 名前は同じ（`int8`…`uint64`, `uint`, `byte`, `rune` は削除） |
+| `float` | IEEE 754 binary64 | 名前は同じ（`float32` と `float64` は削除） |
+| `bool` / `string` | 現行どおり | なし |
+| `unit` | 値 `()` を 1 つだけ持つ。`print` などの戻り値 | （新設。`nil` を置き換える） |
+| `list[T]` / `dict[V]` | 不変リスト / 文字列キーの不変辞書 | 要素型を書けるようになる |
+| `error` | 失敗値 | なし |
+| `fn(A) B` / `effect fn(A) B` | 純粋関数型 / 効果付き関数型 | 効果の区別を追加（meow では `pounce meow`） |
 
-- 型名を大文字にするのは、型パラメータ（`T`）・コンストラクタ（`Some`）と命名規則を揃えるため。
-  小文字の `int(v)` `float(v)` `string(v)` は **変換関数として残る**（型と関数の名前空間が分離される）。
-- `Int` 演算: `+ - *` はチェック付き（`math/bits` 相当）。`/` `%` はゼロ除算・`MinInt / -1` が defect。整数リテラルは `Int` の範囲に収まらなければコンパイルエラー。
-- `Int` と `Float` は混ぜない（現行どおり）。変換は `float(n)` / `int(x)`（切り捨て）。
-- Go FFI から `Int` に収まらない値が返った場合は現行の「opaque として保持」を維持。
-- `to_bytes(s)` は `List[Int]`（0–255）を返す。`byte` 型は持たない。
+- 型名と変換関数（`int(v)` `float(v)` `string(v)`）は同じ綴りのまま共存する（現行どおり型と関数の名前空間が分離される）。
+- `int` 演算: `+ - *` はチェック付き（`math/bits` 相当）。`/` `%` はゼロ除算・`MinInt / -1` が defect。整数リテラルは `int` の範囲に収まらなければコンパイルエラー。
+- `int` と `float` は混ぜない（現行どおり）。変換は `float(n)` / `int(x)`（切り捨て）。
+- Go FFI から `int` に収まらない値が返った場合は現行の「opaque として保持」を維持。
+- `to_bytes(s)` は `list[int]`（0–255）を返す。`byte` 型は持たない。
 
 ### `nil` と truthiness の廃止
 
-- `nil` は廃止。「値がない」は `Option[T]`、「意味のある値を返さない」は `Unit`。
-- 条件式（`if`・ガード・`&&` `||` `!`）は `Bool` のみ。型不明（漸進型）の値が実行時に `Bool` でなければ defect。
+- `nil` は廃止。「値がない」は `Option[T]`、「意味のある値を返さない」は `unit`。
+- 条件式（`if`・ガード・`&&` `||` `!`）は `bool` のみ。型不明（漸進型）の値が実行時に `bool` でなければ defect。
 - `head(xs)` は `Option[T]` を返す。`match` が実行時にどのアームにも当たらないことはない（§2.5）。
 
 ### ジェネリクス（パラメトリック多相）
@@ -213,17 +217,17 @@ type Result[T, E] struct {
 }
 ```
 
-- `T | error` は **`Result[T, Error]` の糖衣構文** と定義し直す。`?` と `catch` は任意の `Result[T, E]` に使える
+- `T | error` は **`Result[T, error]` の糖衣構文** と定義し直す。`?` と `catch` は任意の `Result[T, E]` に使える
   （`?` は呼び出し元の `E` と一致する必要がある）。
 - `Ok(v)` / `Err(e)` で `match` できる。失敗は値なので **純粋関数も `T | error` を返せる**（現行の「pure fn は失敗できない」規則を撤廃）。
-- `err("msg")` は `Error` 値を作るだけの **純粋** 関数になる。
+- `err("msg")` は `error` 値を作るだけの **純粋** 関数になる。
 
 ### 効果（副作用）
 
 | 対象 | 規則 |
 |---|---|
 | `fn` | **既定で純粋**。効果付き関数・効果付き builtin・Go パッケージのメンバーを呼べない。効果付き関数を値として参照することもできない |
-| `effect fn` | 何でも呼べる |
+| `effect fn`（meow: `pounce meow`） | 何でも呼べる |
 | トップレベル文 | 暗黙の `effect` 文脈（プログラムの `main`） |
 | テスト関数（`test_` `example_` `prop_` `fuzz_`） | 暗黙に `effect`（ランナーが呼ぶ入口であるため） |
 | ラムダ | 本体から推論。効果付きの呼び出しを含めば `effect fn(...)` 型。明示的に `effect fn(x) { ... }` とも書ける |
@@ -234,11 +238,11 @@ type Result[T, E] struct {
 効果付き builtin: `print` `exit` `assert` `assert_eq` `assert_not` `assert_violates` `each`。それ以外の builtin は純粋。
 
 ```whisker
-fn greet(name String) String { "Hello, " + name }        // 純粋
-effect fn main_loop(names List[String]) Unit {
+fn greet(name string) string { "Hello, " + name }        // 純粋
+effect fn main_loop(names list[string]) unit {
   each(names, fn(n) { print(greet(n)) })                  // ラムダは推論で effect
 }
-fn bad(x Int) Int { print(x); x }                         // エラー: 純粋関数 bad は効果付きの print を呼べない
+fn bad(x int) int { print(x); x }                         // エラー: 純粋関数 bad は効果付きの print を呼べない
 ```
 
 ### Go FFI の境界
@@ -248,36 +252,36 @@ fn bad(x Int) Int { print(x); x }                         // エラー: 純粋�
 - 返り値は従来どおり動的（`Any`）。純粋なコードに渡す前に、`effect fn` の中で `int(...)` 等の変換か `match` で型を確定させる。
 - （Phase 2）型付き・純粋性を宣言する外部関数宣言を追加する：
   ```whisker
-  extern fn sqrt(x Float) Float = go "math.Sqrt"          // 純粋と宣言（利用者の責任）
-  extern effect fn now() Int  = go "time.Now().UnixNano"
+  extern fn sqrt(x float) float = go "math.Sqrt"          // 純粋と宣言（利用者の責任）
+  extern effect fn now() int  = go "time.Now().UnixNano"
   ```
   Phase 1 ではこれを入れず、「Go は常に effect」で始める。
 
 ## 2.4 式指向の意味論
 
-- **ブロック** の値は末尾の式。末尾が束縛・関数宣言で終わる、または空なら `Unit`。末尾以外の式は `Unit` 型でなければならない（値の捨て忘れを防ぐ。不要な値は `_ := e` で明示的に捨てる）。
-- **`if`**: `else` があれば両枝の型を単一化した型。`else` がない場合は then 枝が `Unit` でなければならず、式全体も `Unit`。
-  それ以外は `if without else must have type Unit; this branch is Int` のエラー。
+- **ブロック** の値は末尾の式。末尾が束縛・関数宣言で終わる、または空なら `unit`。末尾以外の式は `unit` 型でなければならない（値の捨て忘れを防ぐ。不要な値は `_ := e` で明示的に捨てる）。
+- **`if`**: `else` があれば両枝の型を単一化した型。`else` がない場合は then 枝が `unit` でなければならず、式全体も `unit`。
+  それ以外は `if without else must have type unit; this branch is int` のエラー。
 - **`T` と `T | error` の枝の混在** は `T | error` に持ち上げる（現行の `return` と同じ規則）。
-- **関数本体** はブロック式で、その値が戻り値。宣言した結果型と単一化する。結果型を省略した名前付き関数は `Unit`。
+- **関数本体** はブロック式で、その値が戻り値。宣言した結果型と単一化する。結果型を省略した名前付き関数は `unit`。
 
 ```whisker
-fn classify(n Int) String {
+fn classify(n int) string {
   if n % 15 == 0 { "FizzBuzz" }
   else if n % 3 == 0 { "Fizz" }
   else if n % 5 == 0 { "Buzz" }
   else { string(n) }
 }
 
-fn divide(a Int, b Int) Int | error {
+fn divide(a int, b int) int | error {
   if b == 0 { err("division by zero") } else { a / b }
 }
 ```
 
 ## 2.5 `match` と網羅性
 
-- **すべての `match` は網羅的でなければならない**。直和型・`Bool`（`true` と `false`）・`Option`・`Result` は列挙で網羅できる。
-  `Int` `String` など無限の型は `_` またはバインドパターンが必要。網羅しない場合はコンパイルエラー（従来の「実行時 `nil`」は廃止）。
+- **すべての `match` は網羅的でなければならない**。直和型・`bool`（`true` と `false`）・`Option`・`Result` は列挙で網羅できる。
+  `int` `string` など無限の型は `_` またはバインドパターンが必要。網羅しない場合はコンパイルエラー（従来の「実行時 `nil`」は廃止）。
 - 網羅していれば `_` は不要（現行どおり）。**網羅済みの後ろの `_` や到達不能アームは lint 警告**（`unreachable-arm`）。
 - ガード付きアームは網羅に寄与しない（現行どおり）。
 - 構造体パターンを名前付きでも書けるようにする（Phase 2）: `User(name: n, ..)`.
@@ -285,7 +289,7 @@ fn divide(a Int, b Int) Int | error {
 ## 2.6 構造体の非破壊更新
 
 ```whisker
-type User struct { name String, age Int }
+type User struct { name string, age int }
 
 u  := User("tama", 20)
 u2 := { u | age: 21 }            // u は変わらない
@@ -312,20 +316,20 @@ u3 := { u | age: u.age + 1, name: "mike" }
 
 | 区分 | 関数 | 型 |
 |---|---|---|
-| リスト | `map` | `fn[A, B](List[A], fn(A) B) List[B]` |
-| | `filter` | `fn[A](List[A], fn(A) Bool) List[A]` |
-| | `fold` | `fn[A, B](List[A], B, fn(B, A) B) B`（`reduce` は非推奨別名） |
-| | `flat_map` | `fn[A, B](List[A], fn(A) List[B]) List[B]` |
-| | `range` | `fn(Int, Int) List[Int]`（半開区間。`for i in a..b` の代替） |
+| リスト | `map` | `fn[A, B](list[A], fn(A) B) list[B]` |
+| | `filter` | `fn[A](list[A], fn(A) bool) list[A]` |
+| | `fold` | `fn[A, B](list[A], B, fn(B, A) B) B`（旧称 `reduce` はコンパイルエラーで `fold` を案内する） |
+| | `flat_map` | `fn[A, B](list[A], fn(A) list[B]) list[B]` |
+| | `range` | `fn(int, int) list[int]`（半開区間。`for i in a..b` の代替） |
 | | `len` `append` `concat` `reverse` `sort[T ordered]` `tail` | 現行の意味 |
 | | `head` / `find` | `→ Option[T]` |
-| | `any` / `all` | `fn[A](List[A], fn(A) Bool) Bool` |
-| 効果 | `each` | `effect fn[A](List[A], effect fn(A) Unit) Unit`（`for x in xs { print(x) }` の代替） |
+| | `any` / `all` | `fn[A](list[A], fn(A) bool) bool` |
+| 効果 | `each` | `effect fn[A](list[A], effect fn(A) unit) unit`（`for x in xs { print(x) }` の代替） |
 | | `print` `exit` | effect |
 | Option/Result | `Some` `None` `Ok` `Err` | プレリュードの型 |
 | | `unwrap_or` `map_option` `and_then` `map_result` | 純粋 |
 | 文字列 | `upper` `lower` `trim` `split` `join` `replace` `contains` `index_of` `slice` `pad` | 現行どおり（純粋） |
-| 変換 | `int` `float` `string` `to_bytes` `to_runes` `round` | 現行どおり（`int(String)` は `Int \| error`） |
+| 変換 | `int` `float` `string` `to_bytes` `to_runes` `round` | 現行どおり（`int(string)` は `int \| error`） |
 | テスト | `assert` `assert_eq` `assert_not` `assert_violates` | effect（テスト関数内で使う） |
 
 HOF（`map` `filter` `fold` `flat_map` `any` `all`）は **純粋な関数だけ** を受け取る。効果付きの反復は `each` を使う。
@@ -342,27 +346,28 @@ HOF（`map` `filter` `fold` `flat_map` `any` `all`）は **純粋な関数だけ
   （`ensures` が引数を参照する場合に備え、元の引数を退避する）。
 - 相互再帰は対象外（Phase 2 でトランポリン化を検討）。`whisker lint` に「末尾位置でない自己再帰」の注意ルール（`non-tail-recursion`）を追加。
 
-## 2.10 要決定事項（実装前に確認したい点）
+## 2.10 決定事項
 
-1. **meow 方言の扱い** —
-   (A) **推奨**: 新規則を方言フラグ（例 `Dialect.Functional`）で Whisker にのみ適用し、meow は現状維持。ただし共有 AST から `RangeStmt` 等は消せない（meow が使う）ので、「Whisker からは生成されない」状態にする。
-   (B) meow にも同じ規則を適用し、`.nyan` 126 本（うちループ 26 本）を移行。`purr`/`bolt`/`slink` も削除。
-   (C) meow を凍結・非推奨化。
-2. **型名の大文字化**（`Int` / `Float` …）— 推奨は大文字化 + 1 リリースの間は小文字を非推奨別名として受理し `whisker fmt` で自動移行。小文字のまま（`int`, `float`, `list[T]`）にする選択肢もある。
-3. **`return` の削除** — 推奨は Phase 1 で非推奨警告（lint + `whisker fmt` による書き換えが可能な範囲で自動移行）、Phase 2 で削除。
-4. **`Int` のオーバーフロー** — 推奨は「64bit・オーバーフローは defect」。任意精度（`math/big`）は性能と Go 生成コードの読みやすさを損なうため不採用案。
-5. **効果の書き方** — 推奨は `effect fn`（文脈語、既存の `pure fn` と同じ位置）。`IO[T]` 型はモナド的な束縛構文が必要になり、現在の漸進型・Go への素直な変換と相性が悪い。
+オーナーにより、旧「要決定事項」は次のとおり決定した。
+
+1. **meow 方言も変更する（旧案 B）** — meow にも Whisker と同じ規則を適用する。`purr`/`bolt`/`slink`（ループ）と `trill` を meow から削除し、`.nyan` 126 本（うちループ使用 26 本）を移行する。共有 AST の `RangeStmt` / `WhileStmt` 等も最終的に削除できる。
+   `effect` は meow では猫語キーワード **`pounce`**（予約語）と綴る: `pounce meow f() { ... }`。Whisker では `fn` の直前でのみ意味を持つ文脈語 `effect`。
+2. **型名は現行どおり小文字** — `int` `float` `bool` `string` `error` `list` `dict` と新設の `unit`。ジェネリックな形は `list[T]` / `dict[V]`。ユーザー宣言型と型パラメータは PascalCase のまま（`Option[T]`、`Result[T, E]`）。大文字化と非推奨別名の移行は行わない。
+3. **`return` は段階的に削除** — Phase 1: 非推奨（lint 警告 + `whisker fmt` / `meow fmt` が機械的に書き換えられる範囲を自動移行）。Phase 2: 削除。
+4. **`int` は 64bit 符号付き** — オーバーフローは defect（終了コード 3）。ラップアラウンドはしない。サイズ付き整数型は削除する。任意精度（`math/big`）は不採用。
+5. **副作用は `effect fn`（Whisker）/ `pounce meow`（meow）で書く** — `IO[T]` 型は採用しない。
 
 ## 2.11 実装フェーズ案（Step 3 の見取り図）
 
-| Phase | 内容 | 主な変更先 |
-|---|---|---|
-| 3-1a | 削除: `for`/`break`/`continue`、sized 型、`pure`/`in`。`range`/`each`/`fold`/`flat_map` を builtins に追加 | token, dialect, whisker/parser, checker/sized, codegen/sized, runtime/sized, builtins |
-| 3-1b | 式指向: `IfExpr`・`BlockExpr`・`Unit`・`UpdateExpr`・`>>`/`<<` を AST/パーサに追加 | ast, whisker/parser, lexer |
-| 3-2a | checker: 式としての `if`/ブロックの型付け、全 `match` の網羅性、`nil`/truthiness 撤廃 | checker, checker/match |
-| 3-2b | checker: 効果（`FuncType.Effect`、既定純粋、Go = effect、テスト関数 = effect） | types, checker, builtins |
-| 3-2c | ジェネリクス（`TypeVar`、型パラメータ宣言、呼び出し時単一化、`Option`/`Result` プレリュード、`T \| error` = `Result[T, Error]`） | types, checker, codegen, interpreter |
-| 3-3 | codegen/interpreter: 式→Go 文への下ろし、末尾位置の再定義と loop 化、更新構文 | codegen, interpreter |
-| 3-4 | `.wsk` 30 本・golden・ドキュメント（`spec.md`/`reference.md`/`stdlib.md`）の移行、`whisker fmt` の移行ルール、全テスト通過 | testdata, examples, docs, formatter |
+| Phase | 内容 |
+|---|---|
+| P1 | 反復 builtin（`range` `each` `flat_map`、Whisker の `reduce` を `fold` に改名） |
+| P2 | ループ削除（両方言: `for`/`break`/`continue`、`purr`/`bolt`/`slink`） |
+| P3 | sized 整数の削除 + チェック付き `int`（オーバーフローは defect） |
+| P4 | 既定で純粋 + `effect`（`pounce`）、`pure`/`in`/`trill` の削除 |
+| P5 | 式指向化（`if` 式・ブロックの値・`unit`・全箇所での網羅的 `match`） |
+| P6 | レコード更新構文 + `>>`/`<<` |
+| P7 | ジェネリクス（`Option`/`Result` プレリュード、`T \| error` = `Result[T, error]`） |
+| P8 | 式の末尾位置での TCO + `return` の非推奨 lint |
 
-各 Phase は単独で `go test ./...` が通る状態でコミットする。
+各 Phase は単独で `go test ./...` が通る状態でコミットする。`.wsk` / `.nyan`・golden・ドキュメントの移行は、各 Phase の中で該当する変更と同時に行う。
