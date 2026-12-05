@@ -1020,7 +1020,7 @@ meow test_clamp_rejects_inverted_range() {
 }
 ```
 
-A `betray` that fails is an ordinary assertion failure, like a failed `judge` or `expect`: it fails the test it is in, as a failed assertion does. Leave it unwrapped. Its message says the error it met once: `Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~`.
+A `betray` that fails is an ordinary assertion failure, like a failed `judge` or `expect`: it fails the test it is in, as a failed assertion does. Leave it unwrapped. Its message says the error it met once: `Hiss! betray expected the function to break a contract, but it failed with an error: no luck, nya~`.
 
 `betray` is a builtin like `judge` and works wherever a program is written, not only in a test file, but a program that wants to carry on after a broken contract has no other way to say so: a test is where it belongs.
 

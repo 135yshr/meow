@@ -6,7 +6,7 @@ need no `import`; Whisker has no packages of its own, and a Go package is
 imported by its path, as `import go "os"`.
 
 `nil` prints as `nil`, and an error prints its message, such as
-`error: Division by zero`.
+`error: division by zero`.
 
 ## Built-in Functions (no `import` required)
 
