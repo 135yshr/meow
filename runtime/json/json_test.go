@@ -25,7 +25,7 @@ func TestUnravelScalars(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Unravel(meowrt.NewString(tt.in))
+			got := flat(Unravel(meowrt.NewString(tt.in)))
 			if got.String() != tt.want {
 				t.Errorf("got %q, want %q", got.String(), tt.want)
 			}
@@ -36,7 +36,7 @@ func TestUnravelScalars(t *testing.T) {
 // JSON has one number type and Meow has two. A whole value has to come back as
 // an Int, or an id read from an API arrives reading 42.0.
 func TestWholeNumbersBecomeInts(t *testing.T) {
-	got := Unravel(meowrt.NewString(`{"id": 42}`))
+	got := flat(Unravel(meowrt.NewString(`{"id": 42}`)))
 	m, ok := got.(*meowrt.Map)
 	if !ok {
 		t.Fatalf("got %T, want a Map", got)
@@ -47,7 +47,7 @@ func TestWholeNumbersBecomeInts(t *testing.T) {
 }
 
 func TestFractionsStayFloats(t *testing.T) {
-	got := Unravel(meowrt.NewString(`{"ratio": 2.5}`))
+	got := flat(Unravel(meowrt.NewString(`{"ratio": 2.5}`)))
 	m := got.(*meowrt.Map)
 	if _, ok := m.Items["ratio"].(*meowrt.Float); !ok {
 		t.Errorf("ratio is %T, want *meowrt.Float", m.Items["ratio"])
@@ -68,7 +68,7 @@ func TestLargeIntegersAreExact(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Unravel(meowrt.NewString(tt.in))
+			got := flat(Unravel(meowrt.NewString(tt.in)))
 			if _, ok := got.(*meowrt.Int); !ok {
 				t.Fatalf("got %T, want *meowrt.Int", got)
 			}
@@ -83,7 +83,7 @@ func TestLargeIntegersAreExact(t *testing.T) {
 // so this reads as a Float rather than being refused — the same answer most
 // readers give, and better than rejecting a valid document.
 func TestIntegersBeyondInt64BecomeFloats(t *testing.T) {
-	got := Unravel(meowrt.NewString("99999999999999999999"))
+	got := flat(Unravel(meowrt.NewString("99999999999999999999")))
 
 	if _, ok := got.(*meowrt.Float); !ok {
 		t.Errorf("got %T, want *meowrt.Float", got)
@@ -93,13 +93,13 @@ func TestIntegersBeyondInt64BecomeFloats(t *testing.T) {
 // Decode stops at the end of the first value, so trailing text would otherwise
 // go unnoticed.
 func TestTrailingTextIsRejected(t *testing.T) {
-	if _, ok := Unravel(meowrt.NewString(`{"a":1} nonsense`)).(*meowrt.Furball); !ok {
+	if _, ok := flat(Unravel(meowrt.NewString(`{"a":1} nonsense`))).(*meowrt.Furball); !ok {
 		t.Error("expected a Furball for text after the value")
 	}
 }
 
 func TestUnravelNested(t *testing.T) {
-	got := Unravel(meowrt.NewString(`{"hits": [{"marker": "m1"}], "count": 1}`))
+	got := flat(Unravel(meowrt.NewString(`{"hits": [{"marker": "m1"}], "count": 1}`)))
 	m, ok := got.(*meowrt.Map)
 	if !ok {
 		t.Fatalf("got %T, want a Map", got)
@@ -132,7 +132,7 @@ func TestUnravelRejectsNonJSON(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := Unravel(tt.in).(*meowrt.Furball); !ok {
+			if _, ok := flat(Unravel(tt.in)).(*meowrt.Furball); !ok {
 				t.Error("expected a Furball")
 			}
 		})
@@ -154,7 +154,7 @@ func TestWind(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Wind(tt.in)
+			got := flat(Wind(tt.in))
 			if got.String() != tt.want {
 				t.Errorf("got %q, want %q", got.String(), tt.want)
 			}
@@ -164,7 +164,7 @@ func TestWind(t *testing.T) {
 
 // Saying so beats writing something that reads back as a different value.
 func TestWindRejectsShapelessValues(t *testing.T) {
-	got := Wind(&meowrt.Furball{Message: "boom"})
+	got := flat(Wind(&meowrt.Furball{Message: "boom"}))
 	if _, ok := got.(*meowrt.Furball); !ok {
 		t.Error("expected a Furball")
 	}
@@ -177,7 +177,7 @@ func TestRoundTrip(t *testing.T) {
 	original := `{"n":1,"nested":{"s":"two"},"list":[1,2]}`
 	want := `{"list":[1,2],"n":1,"nested":{"s":"two"}}`
 
-	got := Wind(Unravel(meowrt.NewString(original)))
+	got := flat(Wind(flat(Unravel(meowrt.NewString(original)))))
 	if got.String() != want {
 		t.Errorf("got %q, want %q", got.String(), want)
 	}
@@ -188,7 +188,7 @@ func TestRoundTrip(t *testing.T) {
 func TestUnravelBoundsNesting(t *testing.T) {
 	deep := strings.Repeat("[", maxDepth+50) + strings.Repeat("]", maxDepth+50)
 
-	if _, ok := Unravel(meowrt.NewString(deep)).(*meowrt.Furball); !ok {
+	if _, ok := flat(Unravel(meowrt.NewString(deep))).(*meowrt.Furball); !ok {
 		t.Error("expected a Furball for a document nested past the bound")
 	}
 }
@@ -198,10 +198,10 @@ func TestArityErrorsAreFurballs(t *testing.T) {
 		name string
 		got  meowrt.Value
 	}{
-		{"unravel with no argument", Unravel()},
-		{"unravel with two", Unravel(meowrt.NewString("1"), meowrt.NewString("2"))},
-		{"wind with no argument", Wind()},
-		{"wind with two", Wind(meowrt.NewInt(1), meowrt.NewInt(2))},
+		{"unravel with no argument", flat(Unravel())},
+		{"unravel with two", flat(Unravel(meowrt.NewString("1"), meowrt.NewString("2")))},
+		{"wind with no argument", flat(Wind())},
+		{"wind with two", flat(Wind(meowrt.NewInt(1), meowrt.NewInt(2)))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -210,4 +210,16 @@ func TestArityErrorsAreFurballs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// flat is what a call came back with: the value inside an Ok, or the error
+// inside an Err, so that a test reads either as it is.
+func flat(v meowrt.Value) meowrt.Value {
+	if meowrt.IsErr(v) {
+		return meowrt.TryError(v)
+	}
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+		return meowrt.TryValue(v)
+	}
+	return v
 }

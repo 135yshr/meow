@@ -39,11 +39,6 @@ type Dialect struct {
 	// that began a binding is then reserved and refused, so that the error can
 	// point at `:=`.
 	ShortBinding bool
-	// Catch is the contextual word that spells the catch operator, `x catch 0`
-	// and `x catch err { ... }`. Empty when the dialect writes it with the
-	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
-	// dialect that has a word refuses `~>` and points at it.
-	Catch string
 	// ErrorMethod is the name of the method that gives an error value its text:
 	// a type that has it, returning a string, may be returned from a function
 	// that may fail as the failure itself (`return Empty`), and is shown by it.

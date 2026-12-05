@@ -16,7 +16,7 @@ import (
 )
 
 // furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
-func furball(format string, args ...any) meowrt.Value {
+func furball(format string, args ...any) *meowrt.Furball {
 	return &meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)}
 }
 
@@ -28,10 +28,19 @@ const maxDepth = 200
 // Unravel reads JSON text and returns it as Meow values: an object becomes a
 // basket, an array a litter, and null ().
 //
-// Malformed text is a Furball rather than a panic, so a reply that is not JSON
-// at all — an HTML error page from a proxy, say — can be recovered from with
-// `~>` like any other failure.
-func Unravel(args ...meowrt.Value) meowrt.Value {
+// The answer is a Result: an Ok of the value, or an Err of an error for text
+// that is not JSON at all — an HTML error page from a proxy, say.
+func Unravel(args ...meowrt.Value) meowrt.Value { return result(unravel(args...)) }
+
+// result is an Ok of v, or an Err when v is an error.
+func result(v meowrt.Value) meowrt.Value {
+	if f, ok := v.(*meowrt.Furball); ok {
+		return meowrt.Err(f)
+	}
+	return meowrt.Ok(v)
+}
+
+func unravel(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
 		return furball("unravel expects 1 argument, got %d", len(args))
 	}
@@ -61,8 +70,11 @@ func Unravel(args ...meowrt.Value) meowrt.Value {
 	return toMeow(decoded, 0)
 }
 
-// Wind renders a Meow value as JSON text.
-func Wind(args ...meowrt.Value) meowrt.Value {
+// Wind renders a Meow value as JSON text: an Ok of the text, or an Err of an
+// error for a value JSON has no shape for.
+func Wind(args ...meowrt.Value) meowrt.Value { return result(wind(args...)) }
+
+func wind(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
 		return furball("wind expects 1 argument, got %d", len(args))
 	}

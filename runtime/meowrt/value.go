@@ -160,54 +160,25 @@ func (f *Func) Call(args ...Value) Value {
 	return f.Fn(args...)
 }
 
-// Furball represents an error value. Errors raised by hiss(), failed runtime
-// helpers, and propagated values all use *Furball.
-//
-// It is a value like any other: nothing passes one on by itself, `?` does.
+// Furball is an error value: what comes from Go and from meow's own packages as
+// the error of a Result[T, error], and what a runtime helper reports a failure
+// with. A program cannot make one. It is a value like any other: it fails
+// nothing by being held.
 type Furball struct {
 	Message string
-	// Raised marks a Furball the program raised itself (fail): its message is
-	// the program's own words after the runtime's "Hiss!", so only that
-	// "Hiss!" is put in the dialect's voice when it prints.
-	Raised bool
-	// Payload is the user-defined value (a variant, a struct or a collar) the
-	// program failed with: fail(BadDigit("x")). A constructor pattern in match
-	// is tried against it, so a handler can tell one kind of error from
-	// another. It is nil for an error that carries only a message, which is
-	// every error the runtime raises itself. Message is empty for such an
-	// error until Msg writes it.
-	Payload Value
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
-func (e *Furball) String() string { return e.said(e.Msg()) }
+func (e *Furball) String() string { return Say(e.Message) }
 
 // Msg is the message of e, which is what it prints and what an unhandled one
 // reports.
-//
-// A structured error has no message until one is asked for: its Message is
-// empty and the message is written from the value it carries, so an error that
-// is caught and never printed costs no formatting of a value that may be large.
-// Read Msg, not Message, wherever a message is needed.
-func (e *Furball) Msg() string {
-	if e.Message == "" && e.Payload != nil {
-		return structuredMessage(e.Payload)
-	}
-	return e.Message
-}
+func (e *Furball) Msg() string { return e.Message }
 
-// said is text, a message of e's, in the program's dialect's voice.
-func (e *Furball) said(text string) string {
-	if e.Raised {
-		return sayRaised(text)
-	}
-	return Say(text)
-}
-
-// IsTruthy is a defect: a failure is neither true nor false, so a program that
-// tests one has not handled it. Handle it with ? or ~> before it is a condition.
+// IsTruthy is a defect: an error is neither true nor false, so a program that
+// tests one has used it as something it is not.
 func (e *Furball) IsTruthy() bool {
-	Defect("Hiss! a failure cannot be used as a condition (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+	Defect("Hiss! an error cannot be used as a condition (it said: %s), nya~", e.Msg())
 	return false
 }
 
@@ -296,8 +267,8 @@ func (k *Kitty) isCollar() bool {
 }
 
 // NewKitty creates a new Kitty value, returning a Value that is either
-// the constructed Kitty or a Furball if the argument count does not match
-// the field count (or if any argument is itself a Furball).
+// the constructed Kitty; an argument count that does not match the field count
+// is a defect.
 func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
 	if len(args) != len(fieldNames) {
 		return Defect("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))

@@ -80,17 +80,6 @@ func BuildSchema(prog *ast.Program, mutants []Mutant) map[ast.Expr][]MutationEnt
 				}
 			})
 
-		case CatchRemove:
-			// After Apply, Right is nil. Record Left as the mutation result.
-			walkExprs(prog, func(expr ast.Expr) {
-				if ce, ok := expr.(*ast.CatchExpr); ok {
-					if ce.Pos() == m.Pos {
-						entry.Expr = ce.Left
-						schema[ce] = append(schema[ce], entry)
-					}
-				}
-			})
-
 		case PipeRemove:
 			// After Apply, Right is nil. Record Left as the mutation result.
 			walkExprs(prog, func(expr ast.Expr) {
@@ -251,11 +240,6 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.PipeExpr:
 		walkExprTree(e.Left, fn)
 		walkExprTree(e.Right, fn)
-	case *ast.TryExpr:
-		walkExprTree(e.X, fn)
-	case *ast.CatchExpr:
-		walkExprTree(e.Left, fn)
-		walkExprTree(e.Fallback(), fn)
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			walkExprTree(v, fn)
@@ -271,6 +255,9 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 		}
 	case *ast.MatchExpr:
 		walkExprTree(e.Subject, fn)
+		if e.Try != nil {
+			return
+		}
 		for _, arm := range e.Arms {
 			if arm.Guard != nil {
 				walkExprTree(arm.Guard, fn)

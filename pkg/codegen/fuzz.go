@@ -201,10 +201,10 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
 			strings.Join(append(fuzzRawArgs(ff.params), "__a.Message"), ", "))
 		fb.WriteString("\t\t\t\t}\n\t\t\t\tpanic(__r)\n\t\t\t}\n\t\t}()\n")
-		fmt.Fprintf(&fb, "\t\tif __f, __ok := meow.AsFurball(%s(%s)); __ok {\n", ff.name, strings.Join(argNames, ", "))
+		fmt.Fprintf(&fb, "\t\tif __f := %s(%s); meow.IsErr(__f) {\n", ff.name, strings.Join(argNames, ", "))
 		fmt.Fprintf(&fb, "\t\t\t%s.Fatalf(%q, %s)\n", tName,
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
-			strings.Join(append(fuzzRawArgs(ff.params), "__f.Msg()"), ", "))
+			strings.Join(append(fuzzRawArgs(ff.params), "meow.TryError(__f).String()"), ", "))
 		fb.WriteString("\t\t}\n")
 
 		fb.WriteString("\t})\n")

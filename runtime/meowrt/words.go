@@ -36,22 +36,6 @@ func Say(msg string) string {
 	return Revoice(msg, words)
 }
 
-// sayRaised is Say for a message the program raised itself (fail): only the
-// "Hiss!" the runtime put in front of it is the runtime's, and everything after
-// it is the program's own text, kept as it was written.
-func sayRaised(msg string) string {
-	hiss, ok := words["Hiss!"]
-	if !ok || hiss == "Hiss!" {
-		return msg
-	}
-	first, rest, more := strings.Cut(msg, "\n")
-	first = revoiceHiss(first, hiss)
-	if more {
-		return first + "\n" + rest
-	}
-	return first
-}
-
 // SayPanic is a recovered panic, r, as a message in the program's voice.
 func SayPanic(r any) string {
 	if v, ok := r.(*Violation); ok {

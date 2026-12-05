@@ -78,9 +78,6 @@ func ternary(name, goName string, fn func(a, b, c meow.Value) meow.Value, p Puri
 // by the same helper as the count, so it cannot take a different number.
 var table = index(
 	variadic("nya", "meow.Nya", meow.Nya, Impure),
-	// hiss makes an error value: a failure is a value, and making one does
-	// nothing to the world.
-	variadic("hiss", "meow.Hiss", meow.Hiss, Pure),
 	variadic("scram", "meow.Scram", meow.Scram, Impure),
 	// seed marks one entry of a fuzz corpus. `meow test -fuzz` reads the calls
 	// off the AST before a body is generated and everywhere else compiles one
@@ -117,7 +114,8 @@ var table = index(
 	// find is head with a condition: Some of the first element the function
 	// answers true for, or None.
 	binary("find", "meow.Find", meow.Find, Pure),
-	// unwrap_or takes the value out of an Option, or the default for None.
+	// unwrap_or takes the value out of an Option, or of a Result, or the default
+	// for None and for Err.
 	// get reads a basket by key as an Option: Some(value), or None when the
 	// key is absent. Indexing an absent key is a defect.
 	binary("get", "meow.Get", meow.Get, Pure),

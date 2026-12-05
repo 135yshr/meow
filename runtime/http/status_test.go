@@ -49,7 +49,7 @@ func TestVerbsReportNon2xxAsFurball(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowhttp.Pounce(meowrt.NewString(srv.URL + tt.path))
+			got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + tt.path)))
 			f, ok := got.(*meowrt.Furball)
 			if !ok {
 				t.Fatalf("expected a Furball, got %T (%s)", got, got.String())
@@ -65,7 +65,7 @@ func TestVerbsStillReturnBodyOnSuccess(t *testing.T) {
 	srv := newStatusServer()
 	defer srv.Close()
 
-	got := meowhttp.Pounce(meowrt.NewString(srv.URL + "/ok"))
+	got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/ok")))
 	if _, ok := got.(*meowrt.Furball); ok {
 		t.Fatalf("unexpected Furball: %s", got.String())
 	}
@@ -92,7 +92,7 @@ func TestChaseExposesStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL+tt.path))
+			got := flat(meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL+tt.path)))
 			m, ok := got.(*meowrt.Map)
 			if !ok {
 				t.Fatalf("expected a Map, got %T (%s)", got, got.String())
@@ -111,7 +111,7 @@ func TestChaseReturnsBodyAndHeaders(t *testing.T) {
 	srv := newStatusServer()
 	defer srv.Close()
 
-	got := meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL+"/ok"))
+	got := flat(meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL+"/ok")))
 	m, ok := got.(*meowrt.Map)
 	if !ok {
 		t.Fatalf("expected a Map, got %T", got)
@@ -144,11 +144,11 @@ func TestChaseWithBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got := meowhttp.Chase(
+	got := flat(meowhttp.Chase(
 		meowrt.NewString("POST"),
 		meowrt.NewString(srv.URL),
 		meowrt.NewMap(map[string]meowrt.Value{"marker": meowrt.NewString("abc")}),
-	)
+	))
 	if _, ok := got.(*meowrt.Furball); ok {
 		t.Fatalf("unexpected Furball: %s", got.String())
 	}
@@ -171,14 +171,14 @@ func TestChaseWithoutBodyAndWithOptions(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got := meowhttp.Chase(
+	got := flat(meowhttp.Chase(
 		meowrt.NewString("GET"),
 		meowrt.NewString(srv.URL),
 		meowrt.NewUnit(),
 		meowrt.NewMap(map[string]meowrt.Value{
 			"headers": meowrt.NewMap(map[string]meowrt.Value{"Authorization": meowrt.NewString("Bearer t0ken")}),
 		}),
-	)
+	))
 	if _, ok := got.(*meowrt.Furball); ok {
 		t.Fatalf("unexpected Furball: %s", got.String())
 	}
@@ -207,7 +207,7 @@ func TestChaseRejectsBadArguments(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// A request made wrongly is the program's mistake: a defect.
-			expectDefect(t, func() { meowhttp.Chase(tt.args...) })
+			expectDefect(t, func() { flat(meowhttp.Chase(tt.args...)) })
 		})
 	}
 }
@@ -222,7 +222,7 @@ func TestChaseKeepsRepeatedHeaders(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got := meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL))
+	got := flat(meowhttp.Chase(meowrt.NewString("GET"), meowrt.NewString(srv.URL)))
 	m, ok := got.(*meowrt.Map)
 	if !ok {
 		t.Fatalf("expected a Map, got %T", got)
@@ -244,7 +244,7 @@ func TestVerbFurballCarriesBodyExcerpt(t *testing.T) {
 	srv := newStatusServer()
 	defer srv.Close()
 
-	got := meowhttp.Pounce(meowrt.NewString(srv.URL + "/status/401"))
+	got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/status/401")))
 	f, ok := got.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected a Furball, got %T", got)
@@ -257,11 +257,11 @@ func TestVerbFurballCarriesBodyExcerpt(t *testing.T) {
 // A nil interface value must not reach Type() and panic.
 func TestChaseHandlesNilBodyValue(t *testing.T) {
 	expectDefect(t, func() {
-		meowhttp.Chase(
+		flat(meowhttp.Chase(
 			meowrt.NewString("GET"),
 			meowrt.NewString("http://example.invalid"),
 			nil,
 			meowrt.NewString("not a map"),
-		)
+		))
 	})
 }

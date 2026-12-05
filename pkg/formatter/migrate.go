@@ -1,8 +1,6 @@
 package formatter
 
 import (
-	"slices"
-
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
@@ -11,37 +9,156 @@ import (
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
-// migrateResults moves a program written for v0.41.0 over to the result-type
-// model of #253, where that can be done without changing what it means:
+// migrateResults moves a program over to the one failure mechanism, where
+// that can be done without changing what it means: a result type written
+// `T | error` (meow: `T | furball`) becomes `Result[T, error]`, and a result
+// type of `error` alone, written after the parameters of a function, becomes
+// `Result[unit, error]`.
 //
-//   - `| Kind` after a result type becomes `| error` (meow: `| furball`). The
-//     kind is not part of a type any more, so this is always safe.
-//   - A statement that fails the function, `fail(V)` in Whisker and `hiss(V)` in
-//     meow (and `err(V)`, which is the same builtin), becomes `return err(V)` /
-//     `bring hiss(V)`, in a function or lambda body at any depth of if and for.
-//     A handler's block and the top level are left alone: a failure there does
-//     not leave a function of its own.
-//   - A call of a function declared in the same file with a `| error` or `error`
-//     result, made where a failure used to pass on by itself, gets a `?`: inside
-//     a function declared the same way, or at the top level, and not under `?`,
-//     `catch`, `try` or `gag`, where the call is already handled.
-//
-// The formatter reads tokens and, for this, a tree. Whatever it cannot prove
-// is left as written, and the compiler's message for it says what to write. A
-// source that does not parse is left whole.
-func migrateResults(d *dialect.Dialect, source, filename string, toks []token.Token) []token.Token {
-	prog := parseSource(d, source, filename)
-	if prog == nil {
+// It reads tokens only, since a source that still has the old types does not
+// parse. What it cannot place with certainty is left as written, and the
+// compiler's message for it says what to write. The values of the function are
+// not touched: a body that returned its value as it was must now say `Ok(v)`,
+// and one that failed must say `Err(...)`; no rewrite can tell which `return`
+// is which.
+func migrateResults(d *dialect.Dialect, toks []token.Token) []token.Token {
+	isError := func(t token.Token) bool {
+		if d.ShortBinding {
+			return t.Type == token.IDENT && t.Literal == "error"
+		}
+		return t.Type == token.TYPE_ERROR
+	}
+	next := func(i int) int {
+		for j := i; j < len(toks); j++ {
+			if toks[j].Type != token.NEWLINE && toks[j].Type != token.COMMENT {
+				return j
+			}
+		}
+		return len(toks) - 1
+	}
+	inserts := map[int][]token.Token{}
+	replaces := map[int][]token.Token{}
+	after := map[int][]token.Token{}
+	word := func(lit string, at token.Position) token.Token {
+		return token.Token{Type: token.IDENT, Literal: lit, Pos: at}
+	}
+	mark := func(t token.TokenType, lit string, at token.Position) token.Token {
+		return token.Token{Type: t, Literal: lit, Pos: at}
+	}
+	for i, t := range toks {
+		switch {
+		case t.Type == token.BAR && i > 0 && i+1 < len(toks) && isError(toks[i+1]) &&
+			(i+2 >= len(toks) || toks[i+2].Type != token.DOT && toks[i+2].Type != token.LBRACKET):
+			start := typeStart(toks, i-1)
+			if start < 0 {
+				continue
+			}
+			inserts[start] = append(inserts[start], word("Result", t.Pos), mark(token.LBRACKET, "[", t.Pos))
+			replaces[i] = []token.Token{mark(token.COMMA, ",", t.Pos)}
+			after[i+1] = append(after[i+1], mark(token.RBRACKET, "]", t.Pos))
+		case t.Type == token.RPAREN && i+1 < len(toks):
+			// `) error {`: the result type of a function that gives no value.
+			k := next(i + 1)
+			if k == i+1 && isError(toks[k]) && toks[next(k+1)].Type == token.LBRACE && closesParameters(toks, i) {
+				inserts[k] = append(inserts[k], word("Result", t.Pos), mark(token.LBRACKET, "[", t.Pos), mark(token.TYPE_UNIT, "unit", t.Pos), mark(token.COMMA, ",", t.Pos))
+				after[k] = append(after[k], mark(token.RBRACKET, "]", t.Pos))
+			}
+		}
+	}
+	if len(inserts)+len(replaces)+len(after) == 0 {
 		return toks
 	}
-	m := &migration{d: d, toks: toks, at: map[token.Position]int{}, funcs: map[string]funcInfo{}}
+	out := make([]token.Token, 0, len(toks)+len(inserts)*2+len(after))
 	for i, t := range toks {
-		m.at[pos(t.Pos)] = i
+		out = append(out, inserts[i]...)
+		if repl, ok := replaces[i]; ok {
+			out = append(out, repl...)
+		} else {
+			out = append(out, t)
+		}
+		out = append(out, after[i]...)
 	}
-	m.survey(prog)
-	m.walkStmts(prog.Stmts, scope{canTry: true})
-	m.kinds()
-	return m.apply()
+	return out
+}
+
+// typeStart is the index where the type that ends at toks[end] begins, or -1
+// when it is not a type this pass knows how to delimit: a name, a name applied
+// to arguments, or a list type.
+func typeStart(toks []token.Token, end int) int {
+	i := end
+	if toks[i].Type == token.RBRACKET {
+		open := -1
+		depth := 0
+		for j := i; j >= 0; j-- {
+			switch toks[j].Type {
+			case token.RBRACKET:
+				depth++
+			case token.LBRACKET:
+				depth--
+				if depth == 0 {
+					open = j
+				}
+			}
+			if open >= 0 {
+				break
+			}
+		}
+		if open < 0 {
+			return -1
+		}
+		i = open
+		if i > 0 && toks[i-1].Type != token.NEWLINE && isTypeWord(toks[i-1]) {
+			i--
+		}
+		return i
+	}
+	if !isTypeWord(toks[i]) {
+		return -1
+	}
+	// A qualified name, pkg.Name.
+	for i >= 2 && toks[i-1].Type == token.DOT && toks[i-2].Type == token.IDENT {
+		i -= 2
+	}
+	return i
+}
+
+// isTypeWord reports whether t can be the name of a type.
+func isTypeWord(t token.Token) bool {
+	switch t.Type {
+	case token.IDENT, token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL, token.TYPE_ERROR, token.TYPE_LIST:
+		return true
+	}
+	return false
+}
+
+// closesParameters reports whether the `)` at toks[i] ends the parameters of a
+// function: the matching `(` follows a function's name, or the function
+// keyword.
+func closesParameters(toks []token.Token, i int) bool {
+	open := -1
+	depth := 0
+	for j := i; j >= 0; j-- {
+		switch toks[j].Type {
+		case token.RPAREN:
+			depth++
+		case token.LPAREN:
+			depth--
+		}
+		if depth == 0 {
+			open = j
+			break
+		}
+	}
+	if open < 1 {
+		return false
+	}
+	switch toks[open-1].Type {
+	case token.IDENT:
+		return open >= 2 && (toks[open-2].Type == token.FUNC || toks[open-2].Type == token.RPAREN)
+	case token.FUNC, token.LAMBDA:
+		return true
+	}
+	return false
 }
 
 // parseSource reads a source in a dialect, and is nil when it does not parse.
@@ -87,25 +204,6 @@ type funcInfo struct {
 	// count is how many times a function of the name is declared, methods
 	// aside.
 	count int
-	// fails is true when the result type is written `T | error` or `error`.
-	fails bool
-	// value is false when it is `error` alone.
-	value bool
-	// params are the declared types of the parameters, nil where unwritten.
-	params []ast.TypeExpr
-}
-
-// scope is where a piece of the program stands.
-type scope struct {
-	// canTry is true where a `?` is the same as the failure that used to pass
-	// on by itself: the top level, and a function declared to fail.
-	canTry bool
-	// stmtOK is true in the body of a function or a lambda: a failure written
-	// as a statement there may be returned.
-	stmtOK bool
-	// covered is true under `catch`, `try` and `gag`, where a call is handled
-	// by what holds it.
-	covered bool
 }
 
 // migration is the rewrite of one source.
@@ -148,18 +246,6 @@ func (m *migration) survey(prog *ast.Program) {
 			if !method {
 				info := m.funcs[n.Name]
 				info.count++
-				info.params = nil
-				for _, p := range n.Params {
-					info.params = append(info.params, p.TypeAnn)
-				}
-				switch rt := n.ReturnType.(type) {
-				case *ast.ResultType:
-					info.fails, info.value = true, true
-				case *ast.BasicType:
-					if rt.Name == "furball" {
-						info.fails, info.value = true, false
-					}
-				}
 				m.funcs[n.Name] = info
 			}
 			for _, p := range n.Params {
@@ -276,11 +362,6 @@ func children(n ast.Node) []ast.Node {
 		add(n.Left, n.Index)
 	case *ast.PipeExpr:
 		add(n.Left, n.Right)
-	case *ast.CatchExpr:
-		add(n.Left, n.Right)
-		if n.Handler != nil {
-			add(n.Handler)
-		}
 	case *ast.TryExpr:
 		add(n.X)
 	case *ast.MemberExpr:
@@ -298,294 +379,27 @@ func children(n ast.Node) []ast.Node {
 	return out
 }
 
-// walkStmts walks a list of statements in a scope.
-func (m *migration) walkStmts(list []ast.Stmt, s scope) {
-	for _, st := range list {
-		m.walk(st, s)
-	}
-}
-
-// failing reports whether a call is of a function declared in this file, once,
-// whose name nothing else in the program takes, with a `| error` or `error`
-// result; and says whether it returns a value on success.
-func (m *migration) failing(call *ast.CallExpr) (value, ok bool) {
-	id, isIdent := call.Fn.(*ast.Ident)
-	if !isIdent || m.bound[id.Name] {
-		return false, false
-	}
-	info, declared := m.funcs[id.Name]
-	if !declared || info.count != 1 || !info.fails {
-		return false, false
-	}
-	return info.value, true
-}
-
-// isFailureCall reports whether an expression is a call of the builtin that
-// makes a failure: Whisker's fail or err, meow's hiss.
-func (m *migration) isFailureCall(e ast.Expr) (*ast.CallExpr, bool) {
-	call, ok := e.(*ast.CallExpr)
-	if !ok {
-		return nil, false
-	}
-	id, ok := call.Fn.(*ast.Ident)
-	if !ok {
-		return nil, false
-	}
-	if m.d.ShortBinding {
-		// Whisker's predeclared names are not reserved: a program that binds
-		// the name has its own.
-		if (id.Name == "fail" || id.Name == "err") && !m.bound[id.Name] && !m.funcDeclared(id.Name) {
-			// fail is rewritten to err, which must be the builtin where it is
-			// written, or the rewrite would call something else.
-			if id.Name == "fail" && (m.bound["err"] || m.funcDeclared("err")) {
-				return nil, false
-			}
-			return call, true
-		}
-		return nil, false
-	}
-	return call, id.Name == "hiss"
-}
-
 func (m *migration) funcDeclared(name string) bool {
 	_, ok := m.funcs[name]
 	return ok
 }
 
-// handles reports whether a call is of a builtin that takes a failure and
-// looks at it, as try, is_error and gag did: the calls inside are its to
-// handle.
-func (m *migration) handles(call *ast.CallExpr) bool {
-	id, ok := call.Fn.(*ast.Ident)
-	if !ok || m.bound[id.Name] || m.funcDeclared(id.Name) {
-		return false
-	}
-	if m.d.ShortBinding {
-		return id.Name == "try" || id.Name == "is_error"
-	}
-	return id.Name == "gag" || id.Name == "is_furball"
-}
-
-func (m *migration) walk(n ast.Node, s scope) {
-	switch n := n.(type) {
-	case nil:
-		return
-	case *ast.FuncStmt:
-		inner := scope{stmtOK: true}
-		switch t := n.ReturnType.(type) {
-		case *ast.ResultType:
-			inner.canTry = true
-		case *ast.BasicType:
-			inner.canTry = t.Name == "furball"
-		}
-		m.walkStmts(n.Body, inner)
-	case *ast.LearnStmt:
-		for i := range n.Methods {
-			m.walk(&n.Methods[i], s)
-		}
-	case *ast.VarStmt:
-		// A binding declared to hold a result takes it as it is.
-		if call, ok := n.Value.(*ast.CallExpr); ok && m.takesResult(n.TypeAnn) {
-			m.walkCall(call, s)
-			return
-		}
-		m.walk(n.Value, s)
-	case *ast.LambdaExpr:
-		inner := scope{stmtOK: true}
-		if n.Body != nil {
-			m.walk(n.Body, inner)
-		}
-		m.walkStmts(n.Block, inner)
-	case *ast.CatchExpr:
-		covered := s
-		covered.covered = true
-		m.walk(n.Left, covered)
-		if n.Right != nil {
-			m.walk(n.Right, covered)
-		}
-		if n.Handler != nil {
-			// The block runs as part of the function around it.
-			inner := s
-			inner.stmtOK = false
-			inner.canTry = false
-			if n.Handler.Body != nil {
-				m.walk(n.Handler.Body, inner)
+// matching answers the index of the bracket closing the one at toks[open], or
+// -1.
+func matching(toks []token.Token, open int) int {
+	depth := 0
+	for j := open; j < len(toks); j++ {
+		switch toks[j].Type {
+		case token.LPAREN, token.LBRACKET, token.LBRACE:
+			depth++
+		case token.RPAREN, token.RBRACKET, token.RBRACE:
+			depth--
+			if depth == 0 {
+				return j
 			}
-			m.walkStmts(n.Handler.Block, inner)
-		}
-	case *ast.ExprStmt:
-		if call, ok := m.isFailureCall(n.Expr); ok && s.stmtOK {
-			m.returnFailure(call, true)
-			m.walkArgs(call, s)
-			return
-		}
-		if call, ok := n.Expr.(*ast.CallExpr); ok {
-			if _, fails := m.failing(call); fails && s.canTry && !s.covered {
-				m.question(call)
-			}
-			m.walkCall(call, s)
-			return
-		}
-		m.walk(n.Expr, s)
-	case *ast.ReturnStmt:
-		if n.Value == nil {
-			return
-		}
-		implicit := n.Token.Type != token.RETURN
-		if call, ok := m.isFailureCall(n.Value); ok && implicit && s.stmtOK {
-			// A body of one expression, `fn f() int | error { fail("x") }`,
-			// returns it: the name is all that moves.
-			m.returnFailure(call, false)
-			m.walkArgs(call, s)
-			return
-		}
-		if call, ok := n.Value.(*ast.CallExpr); ok {
-			if value, fails := m.failing(call); fails && value && s.canTry && !s.covered {
-				m.question(call)
-			}
-			m.walkCall(call, s)
-			return
-		}
-		m.walk(n.Value, s)
-	case *ast.CallExpr:
-		if value, fails := m.failing(n); fails && value && s.canTry && !s.covered {
-			m.question(n)
-		}
-		m.walkCall(n, s)
-	case *ast.TryExpr:
-		// Already passed on: the call is not touched, what is inside it is.
-		if call, ok := n.X.(*ast.CallExpr); ok {
-			m.walkCall(call, s)
-			return
-		}
-		m.walk(n.X, s)
-	case *ast.PipeExpr:
-		m.walk(n.Left, s)
-		// A stage is a call with the piped value, and where the `?` goes after
-		// a pipe is not this rewrite's to guess.
-		if call, ok := n.Right.(*ast.CallExpr); ok {
-			m.walkCall(call, s)
-			return
-		}
-		m.walk(n.Right, s)
-	default:
-		for _, c := range children(n) {
-			m.walk(c, s)
 		}
 	}
-}
-
-// walkCall walks what a call holds, its callee and its arguments, in a scope.
-// What try and gag were given is theirs to handle.
-func (m *migration) walkCall(call *ast.CallExpr, s scope) {
-	if m.handles(call) {
-		s.covered = true
-	}
-	m.walk(call.Fn, s)
-	m.walkArgs(call, s)
-}
-
-func (m *migration) walkArgs(call *ast.CallExpr, s scope) {
-	if m.handles(call) {
-		s.covered = true
-	}
-	var params []ast.TypeExpr
-	if id, ok := call.Fn.(*ast.Ident); ok && !m.bound[id.Name] {
-		if info := m.funcs[id.Name]; info.count == 1 {
-			params = info.params
-		}
-	}
-	for i, a := range call.Args {
-		// A parameter declared to take a result accepts one unhandled.
-		if inner, ok := a.(*ast.CallExpr); ok && i < len(params) && m.takesResult(params[i]) {
-			m.walkCall(inner, s)
-			continue
-		}
-		m.walk(a, s)
-	}
-}
-
-// takesResult reports whether a declared type accepts a result as it is:
-// `T | error`, `error`, or the prelude's `Result[T, E]` (when the program has
-// not declared a type of that name). The checker treats these as one type.
-func (m *migration) takesResult(t ast.TypeExpr) bool {
-	switch t := t.(type) {
-	case *ast.ResultType:
-		return true
-	case *ast.BasicType:
-		return t.Name == "furball"
-	case *ast.NamedType:
-		return t.Name == "Result" && len(t.Args) == 2 && !m.bound["Result"]
-	}
-	return false
-}
-
-// returnFailure turns the statement `fail(V)` into `return err(V)`: the callee
-// is renamed where the dialect no longer spells it so, and `return` goes before
-// it when the statement is not one already.
-func (m *migration) returnFailure(call *ast.CallExpr, addReturn bool) {
-	i, ok := m.at[pos(call.Fn.Pos())]
-	if !ok || m.toks[i].Type != token.IDENT && m.toks[i].Type != token.FAIL {
-		return
-	}
-	word, name := "return", "err"
-	if !m.d.ShortBinding {
-		word, name = "bring", "hiss"
-	}
-	ret := token.Token{Type: token.RETURN, Literal: word, Pos: m.toks[i].Pos}
-	switch {
-	case m.d.ShortBinding && m.toks[i].Literal == "fail":
-		repl := []token.Token{{Type: token.IDENT, Literal: name, Pos: m.toks[i].Pos}}
-		if addReturn {
-			repl = slices.Insert(repl, 0, ret)
-		}
-		m.replaces[i] = repl
-	case addReturn:
-		m.inserts[i] = append(m.inserts[i], ret)
-	}
-}
-
-// question puts a `?` after a call.
-func (m *migration) question(call *ast.CallExpr) {
-	open, ok := m.at[pos(call.Token.Pos)]
-	if !ok || m.toks[open].Type != token.LPAREN {
-		return
-	}
-	closeParen := matching(m.toks, open)
-	if closeParen < 0 {
-		return
-	}
-	m.after[closeParen] = append(m.after[closeParen], token.Token{Type: token.QUESTION, Literal: "?", Pos: m.toks[closeParen].Pos})
-}
-
-// notResultKind are the names a result type may be followed by that are not a
-// kind of error: the predeclared types.
-var notResultKind = map[string]bool{
-	"error": true, "int": true, "float": true, "string": true, "bool": true,
-	"list": true, "dict": true,
-}
-
-// kinds rewrites `| Kind` to `| error`.
-func (m *migration) kinds() {
-	for i := 0; i+1 < len(m.toks); i++ {
-		if m.toks[i].Type != token.BAR || m.toks[i+1].Type != token.IDENT || notResultKind[m.toks[i+1].Literal] {
-			continue
-		}
-		// A qualified or applied name is not a plain kind.
-		if i+2 < len(m.toks) && (m.toks[i+2].Type == token.DOT || m.toks[i+2].Type == token.LBRACKET) {
-			continue
-		}
-		// The bar of a record update, `{ u | age: 21 }`, is followed by a field
-		// and a colon; a result type never is.
-		if i+2 < len(m.toks) && m.toks[i+2].Type == token.COLON {
-			continue
-		}
-		repl := token.Token{Type: token.IDENT, Literal: "error", Pos: m.toks[i+1].Pos}
-		if !m.d.ShortBinding {
-			repl = token.Token{Type: token.TYPE_ERROR, Literal: "furball", Pos: m.toks[i+1].Pos}
-		}
-		m.replaces[i+1] = []token.Token{repl}
-	}
+	return -1
 }
 
 // apply writes the tokens out with every edit in place.

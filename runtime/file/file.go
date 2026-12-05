@@ -10,9 +10,10 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
+// furball is an Err holding the error, as a Furball with the "Hiss! ... nya~"
+// form.
 func furball(format string, args ...any) meowrt.Value {
-	return &meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)}
+	return meowrt.Err(&meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)})
 }
 
 // pathOf reads the path a call was given. A path that is not a string, or is a
@@ -23,7 +24,7 @@ func pathOf(name string, path meowrt.Value) *meowrt.String {
 	case *meowrt.String:
 		return p
 	case *meowrt.Furball:
-		meowrt.Defect("Hiss! %s was given a failure (it said: %s); handle it with ? or ~> first, nya~", name, p.Msg())
+		meowrt.Defect("Hiss! %s was given an error (it said: %s), nya~", name, p.Msg())
 	case nil:
 		meowrt.Defect("Hiss! %s expects a String path, got nothing, nya~", name)
 	}
@@ -43,7 +44,7 @@ func Snoop(path meowrt.Value) meowrt.Value {
 	if line, ok := strings.CutSuffix(text, "\n"); ok {
 		text = strings.TrimSuffix(line, "\r")
 	}
-	return meowrt.NewString(text)
+	return meowrt.Ok(meowrt.NewString(text))
 }
 
 // maxLineBytes is the longest line Stalk accepts.
@@ -76,5 +77,5 @@ func Stalk(path meowrt.Value) meowrt.Value {
 		}
 		return furball("%s", err)
 	}
-	return meowrt.NewList(lines...)
+	return meowrt.Ok(meowrt.NewList(lines...))
 }

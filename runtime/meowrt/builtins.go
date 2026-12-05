@@ -37,40 +37,12 @@ func Nya(args ...Value) Value {
 	return NewUnit()
 }
 
-// Hiss raises an error with the given message, returning a Furball value
-// that propagates through the runtime as a value (no panic).
-//
-// A single argument that is a user-defined value (a variant, a struct or a
-// collar) makes a structured error: the error carries that value, and a
-// constructor pattern in match is tried against it. Failing with an error that
-// carries a value fails again with the same value. Every other call joins its
-// arguments into a message.
-func Hiss(args ...Value) Value {
-	if len(args) == 1 {
-		switch v := args[0].(type) {
-		case *Kitty:
-			return &Furball{Raised: true, Payload: v}
-		case *Furball:
-			// Failing with an error fails again with the same error.
-			return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
-		}
-	}
-	parts := make([]string, len(args))
-	for i, v := range args {
-		parts[i] = v.String()
-	}
-	if len(parts) == 0 {
-		return &Furball{Message: "Hiss!", Raised: true}
-	}
-	return &Furball{Message: "Hiss! " + strings.Join(parts, " "), Raised: true}
-}
-
 // Call invokes a function value with the given arguments.
 // If the function has a fixed arity and fewer arguments are supplied,
 // it returns a partially applied function. Calling a failure is a defect.
 func Call(fn Value, args ...Value) Value {
 	if e, ok := fn.(*Furball); ok {
-		return Defect("Hiss! a failure is not callable (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+		return Defect("Hiss! an error is not callable (it said: %s), nya~", e.Msg())
 	}
 	f, ok := fn.(*Func)
 	if !ok {
@@ -138,9 +110,9 @@ func ToInt(v Value) Value {
 		// to get a number into a program at all.
 		n, err := strconv.ParseInt(strings.TrimSpace(v.Val), 10, 64)
 		if err != nil {
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as an Int, nya~", v.Val)}
+			return ErrOf("Hiss! Cannot read %q as an Int, nya~", v.Val)
 		}
-		return NewInt(n)
+		return Ok(NewInt(n))
 	default:
 		return Defect("Hiss! Cannot convert %s to Int, nya~", v.Type())
 	}
@@ -162,9 +134,9 @@ func ToFloat(v Value) Value {
 		// that reads such text should hear that it is not a number, rather
 		// than be handed one it cannot convert later.
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || strings.ContainsAny(text, "_xXpP") {
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as a Float, nya~", v.Val)}
+			return ErrOf("Hiss! Cannot read %q as a Float, nya~", v.Val)
 		}
-		return NewFloat(f)
+		return Ok(NewFloat(f))
 	default:
 		return Defect("Hiss! Cannot convert %s to Float, nya~", v.Type())
 	}
@@ -212,6 +184,6 @@ func ToRunes(v Value) Value {
 // failure was not handled where it arose, and a builtin cannot answer for it.
 func refuseFailure(v Value) {
 	if e, ok := v.(*Furball); ok {
-		Defect("Hiss! a failure was handed to a builtin (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+		Defect("Hiss! an error was handed to a builtin (it said: %s), nya~", e.Msg())
 	}
 }

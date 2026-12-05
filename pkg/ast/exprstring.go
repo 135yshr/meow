@@ -184,6 +184,10 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 		return exprString(e.Object, precPostfix, x) + "." + e.Member
 	case *TryExpr:
 		return exprString(e.X, precPostfix, x) + "?"
+	case *MatchExpr:
+		if e.Try != nil {
+			return exprString(e.Subject, precPostfix, x) + "?"
+		}
 	case *IndexExpr:
 		return exprString(e.Left, precPostfix, x) + "[" + exprString(e.Index, 0, x) + "]"
 	case *ListLit:

@@ -229,44 +229,6 @@ func (n *PipeExpr) Pos() token.Position { return n.Token.Pos }
 func (n *PipeExpr) nodeTag()            {}
 func (n *PipeExpr) exprTag()            {}
 
-// CatchExpr represents an error-handling expression: `expr ~> fallback` and
-// `expr ~> err { ... }` in meow, `expr catch fallback` and
-// `expr catch err { ... }` in Whisker. It is one construct in two spellings.
-//
-// It has two forms. With a default value, Right is the value: it is the result
-// as it stands, even when it is a function, and is never called. With a
-// handler, Handler is a one-parameter lambda that is called with the error and
-// whose value is the result, and Right is nil.
-type CatchExpr struct {
-	// Token is the ~> operator token, or the catch word.
-	Token token.Token
-	// Left is the expression that may fail.
-	Left Expr
-	// Right is the default value; nil when Handler is set.
-	Right Expr
-	// Handler is the handler block, a lambda whose one parameter is bound to
-	// the error; nil for the default-value form.
-	Handler *LambdaExpr
-	// Recover is set when the expression was written as Whisker's retired
-	// recover(x, fallback) or x |> recover(fallback). The parsers still read
-	// the form so that the checker can refuse it with a pointer to catch and
-	// the formatter can rewrite it.
-	Recover bool
-}
-
-// Fallback returns what stands in for a failed Left: the handler when there is
-// one, otherwise the default value (nil once a mutation has removed it).
-func (n *CatchExpr) Fallback() Expr {
-	if n.Handler != nil {
-		return n.Handler
-	}
-	return n.Right
-}
-
-func (n *CatchExpr) Pos() token.Position { return n.Token.Pos }
-func (n *CatchExpr) nodeTag()            {}
-func (n *CatchExpr) exprTag()            {}
-
 // SplitTries takes the `?` written after a pipe stage off it: `f()?` is the
 // call and one try, `f??` the name and two. A stage with none is itself.
 func SplitTries(e Expr) (Expr, []*TryExpr) {
@@ -289,9 +251,11 @@ func WrapTries(e Expr, tries []*TryExpr) Expr {
 	return e
 }
 
-// TryExpr represents the postfix `expr?`: the value of X when it succeeds, and
-// when X is a failure, the enclosing function returns that failure in its
-// place. It is spelled the same in both dialects.
+// TryExpr represents the postfix `expr?`: the value of X when X is an Ok, and
+// when X is an Err, the enclosing function returns that Err in its place. It is
+// spelled the same in both dialects. It is sugar: the parsers produce it, and
+// the desugaring pass (pkg/desugar) rewrites it to a match before anything is
+// checked, so the checker, the code generator and the interpreter never see it.
 type TryExpr struct {
 	// Token is the ? token.
 	Token token.Token
@@ -311,6 +275,8 @@ type MatchExpr struct {
 	Subject Expr
 	// Arms is the list of match arms.
 	Arms []MatchArm
+	// Try is set on a match that is the desugaring of `x?`; see TryOrigin.
+	Try *TryOrigin
 	// Tail is set when the match is the value a function returns, so that
 	// each arm's Tail statements, which return it, stand in for its Body. A
 	// match written in a function's last position is read this way, so that
@@ -321,6 +287,23 @@ type MatchExpr struct {
 func (n *MatchExpr) Pos() token.Position { return n.Token.Pos }
 func (n *MatchExpr) nodeTag()            {}
 func (n *MatchExpr) exprTag()            {}
+
+// TryOrigin marks a match as the desugaring of `x?`:
+//
+//	match x { Ok(v) => v, Err(e) => return Err(e) }
+//
+// Code generation writes such a match as the steps it is made of, since Go has
+// no way to return from the middle of an expression, and the checker words
+// what it finds wrong in terms of the `?` the program wrote.
+type TryOrigin struct {
+	// Token is the ? token.
+	Token token.Token
+	// Exit is set where there is no function to return from: the top level of
+	// a program, and a test. The Err arm then ends the program (or the test)
+	// with the error reported, by a call of a runtime helper, and not by a
+	// return.
+	Exit bool
+}
 
 // MatchArm represents a single arm in a peek expression.
 type MatchArm struct {
@@ -406,11 +389,6 @@ type ConstructorPattern struct {
 	Name string
 	// Args holds one pattern per field, in declaration order.
 	Args []Pattern
-	// Failure is set by the checker on Ok(...) and Err(...) when the value
-	// matched is a `T | error`. Such a value is its success value or a
-	// failure, not a variant: Ok matches whatever is not a failure and is
-	// that value, Err matches a failure and is the error.
-	Failure bool
 }
 
 func (n *ConstructorPattern) Pos() token.Position { return n.Token.Pos }
@@ -663,6 +641,9 @@ func (n *FuncStmt) stmtTag()            {}
 type ReturnStmt struct {
 	// Token is the bring keyword token.
 	Token token.Token
+	// Synthetic is set on a return the desugaring made (the one of `x?`): the
+	// program did not write it, so a rule about writing one does not apply.
+	Synthetic bool
 	// Value is the return value expression, or nil for bare return.
 	Value Expr
 }

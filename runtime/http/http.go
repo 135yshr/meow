@@ -47,7 +47,7 @@ func expectString(funcName string, v meowrt.Value) (string, error) {
 		meowrt.Defect("Hiss! %s expects a String, got nothing, nya~", funcName)
 	}
 	if f, ok := v.(*meowrt.Furball); ok {
-		meowrt.Defect("Hiss! %s was given a failure (it said: %s); handle it with ? or ~> first, nya~", funcName, f.Msg())
+		meowrt.Defect("Hiss! %s was given an error (it said: %s), nya~", funcName, f.Msg())
 	}
 	s, ok := v.(*meowrt.String)
 	if !ok {
@@ -68,13 +68,11 @@ func readBody(resp *http.Response, limit int64) (string, error) {
 	return string(body), nil
 }
 
-// bodyOrFurball is the result used by the verb functions, which yield the
-// response body directly.
+// bodyOrFurball is the result used by the verb functions, which answer an Ok of
+// the response body, or an Err.
 //
-// A 4xx or 5xx response is a failed request, so it produces a Furball naming
-// the status. Previously the error body was returned as an ordinary String,
-// which made a 401 indistinguishable from success without matching on the text
-// of the body — so failures passed silently through code that never asked.
+// A 4xx or 5xx response is a failed request, so it is an Err holding a
+// Furball that names the status.
 func bodyOrFurball(funcName string, resp *http.Response, limit int64) meowrt.Value {
 	body, err := readBody(resp, limit)
 	if err != nil {
@@ -83,11 +81,11 @@ func bodyOrFurball(funcName string, resp *http.Response, limit int64) meowrt.Val
 	if resp.StatusCode >= 400 {
 		// The status alone rarely explains the failure, and the body is no
 		// longer returned for these responses, so carry an excerpt of it.
-		return &meowrt.Furball{Message: fmt.Sprintf(
+		return meowrt.Err(&meowrt.Furball{Message: fmt.Sprintf(
 			"Hiss! %s got HTTP %d %s%s, nya~",
-			funcName, resp.StatusCode, http.StatusText(resp.StatusCode), bodyExcerpt(body))}
+			funcName, resp.StatusCode, http.StatusText(resp.StatusCode), bodyExcerpt(body))})
 	}
-	return meowrt.NewString(body)
+	return meowrt.Ok(meowrt.NewString(body))
 }
 
 // maxExcerptBytes bounds how much of an error body is quoted in a Furball, so
@@ -127,12 +125,12 @@ func fullResponse(resp *http.Response, limit int64) meowrt.Value {
 	for k, values := range resp.Header {
 		headers[k] = meowrt.NewString(strings.Join(values, ", "))
 	}
-	return meowrt.NewMap(map[string]meowrt.Value{
+	return meowrt.Ok(meowrt.NewMap(map[string]meowrt.Value{
 		"status":  meowrt.NewInt(int64(resp.StatusCode)),
 		"ok":      meowrt.NewBool(resp.StatusCode >= 200 && resp.StatusCode < 300),
 		"body":    meowrt.NewString(body),
 		"headers": meowrt.NewMap(headers),
-	})
+	}))
 }
 
 // extractOptions reads option fields from a Map value. An option of the wrong
@@ -197,16 +195,17 @@ func misuse(err error) meowrt.Value {
 	return meowrt.Defect("Hiss! %s, nya~", err.Error())
 }
 
-// furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
+// furball is an Err holding the error, as a Furball with the "Hiss! ... nya~"
+// form.
 func furball(err error) meowrt.Value {
-	return &meowrt.Furball{Message: "Hiss! " + err.Error() + ", nya~"}
+	return meowrt.Err(&meowrt.Furball{Message: "Hiss! " + err.Error() + ", nya~"})
 }
 
 // firstFurball returns the first Furball value among args, or nil.
 func firstFurball(args []meowrt.Value) meowrt.Value {
 	for _, a := range args {
 		if f, ok := a.(*meowrt.Furball); ok {
-			meowrt.Defect("Hiss! a request was given a failure (it said: %s); handle it with ? or ~> first, nya~", f.Msg())
+			meowrt.Defect("Hiss! a request was given an error (it said: %s), nya~", f.Msg())
 		}
 	}
 	return nil

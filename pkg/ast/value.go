@@ -16,14 +16,13 @@ package ast
 // the same way, however deeply they nest.
 //
 // A function without a result type keeps its body as it is, so a call it ends
-// with is not returned by accident. A function of `error` alone returns no
-// value, and one that declares `unit` has none to give: reaching the end of
-// either succeeds.
+// with is not returned by accident. One that declares `unit` has no value to give: reaching the end of it
+// succeeds.
 func ImplicitReturn(ret TypeExpr, body []Stmt) []Stmt {
 	if ret == nil {
 		return body
 	}
-	if bt, ok := ret.(*BasicType); ok && (bt.Name == "furball" || bt.Name == "unit") {
+	if bt, ok := ret.(*BasicType); ok && bt.Name == "unit" {
 		return body
 	}
 	return returnTail(body)

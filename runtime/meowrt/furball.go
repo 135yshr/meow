@@ -14,54 +14,24 @@ func NewFurball(format string, args ...any) *Furball {
 }
 
 // AsFurball returns the value as *Furball, along with true, when it is an error
-// value. A result is a value like any other: nothing here passes one on by
-// itself, only `?` does.
+// value.
 func AsFurball(v Value) (*Furball, bool) {
 	f, ok := v.(*Furball)
 	return f, ok
 }
 
-// Recover implements `x ~> value` (Whisker: `x catch value`) without
-// panic/recover. If left is a Furball it returns fallback exactly as given: a
-// function is a value like any other and is never called. Otherwise left is
-// returned.
-func Recover(left, fallback Value) Value {
-	if _, ok := left.(*Furball); ok {
-		return fallback
-	}
-	return left
+// exitWith prints message to stderr, in the program's voice and with the
+// position the program was at, and exits with code 1.
+func exitWith(message string) {
+	fmt.Fprintln(os.Stderr, Say(Located(message)))
+	exit(1)
 }
 
-// RecoverWith implements `x ~> err { ... }` (Whisker: `x catch err { ... }`).
-// If left is a Furball, handler (a one-parameter Func) is called with it and
-// its result is the result. Otherwise left is returned and handler is not run.
-func RecoverWith(left, handler Value) Value {
-	f, ok := left.(*Furball)
-	if !ok {
-		return left
-	}
-	fn, ok := handler.(*Func)
-	if !ok {
-		return Defect("Hiss! ~> expects a handler, got %s, nya~", handler.Type())
-	}
-	return callWithArity("~>", fn, f)
-}
-
-// ExitOnFurball prints v's message to stderr and exits with code 1 if v is
-// a Furball. Used by generated main() to surface unhandled top-level errors,
-// replacing the previous panic-based termination.
-func ExitOnFurball(v Value) {
-	if f, ok := v.(*Furball); ok {
-		fmt.Fprintln(os.Stderr, f.said(Located(f.Msg())))
-		exit(1)
-	}
-}
-
-// RunMain invokes fn (the generated __meow_main) and surfaces any failure
-// — a returned Furball OR an internal panic from typed As*/hiss paths — as
-// a clean stderr message + exit 1, without exposing Go's runtime traceback.
-// A broken contract is not a failure of that kind: its report is printed and
-// the status is 3 (see Violation).
+// RunMain invokes fn (the generated __meow_main) and surfaces anything that
+// ends the program early (a failed assertion, a `?` that met an Err at the top
+// level, an internal panic) as a clean stderr message + exit 1, without
+// exposing Go's runtime traceback. A broken contract is not a failure of that
+// kind: its report is printed and the status is 3 (see Violation).
 func RunMain(fn func() Value) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -70,12 +40,12 @@ func RunMain(fn func() Value) {
 				return
 			}
 			if a, ok := r.(AssertionFailure); ok {
-				ExitOnFurball(&Furball{Message: a.Message})
+				exitWith(a.Message)
 				return
 			}
 			fmt.Fprintln(os.Stderr, SayPanic(Located(fmt.Sprint(r))))
 			exit(1)
 		}
 	}()
-	ExitOnFurball(fn())
+	fn()
 }

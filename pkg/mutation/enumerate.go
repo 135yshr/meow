@@ -157,18 +157,6 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		)
 		e.enumExpr(ex.Left)
 		e.enumExpr(ex.Right)
-	case *ast.TryExpr:
-		e.enumExpr(ex.X)
-	case *ast.CatchExpr:
-		origRight, origHandler := ex.Right, ex.Handler
-		e.add(
-			fmt.Sprintf("remove catch at %s", ex.Pos()),
-			ex.Pos(), CatchRemove,
-			func() { ex.Right, ex.Handler = nil, nil },
-			func() { ex.Right, ex.Handler = origRight, origHandler },
-		)
-		e.enumExpr(ex.Left)
-		e.enumExpr(ex.Fallback())
 	case *ast.MapLit:
 		for _, v := range ex.Vals {
 			e.enumExpr(v)
@@ -184,6 +172,10 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		}
 	case *ast.MatchExpr:
 		e.enumExpr(ex.Subject)
+		if ex.Try != nil {
+			// The arms of a `?` are the ones the desugar pass wrote.
+			return
+		}
 		for _, arm := range ex.Arms {
 			if arm.Guard != nil {
 				e.enumExpr(arm.Guard)

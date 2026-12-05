@@ -61,7 +61,7 @@ func takesContext(t reflect.Type) bool { return t.NumIn() > 0 && t.In(0) == cont
 
 // letGoIfFailed ends a context once the call it was made for has failed.
 func letGoIfFailed(cancel context.CancelFunc, got Value) {
-	if _, failed := got.(*Furball); failed {
+	if IsErr(got) {
 		cancel()
 	}
 }
@@ -158,15 +158,29 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 	if cancel != nil {
 		letGoIfFailed(cancel, got)
 	}
-	if _, failed := got.(*Furball); failed || !givesNothingBack(m.Type()) {
+	if IsErr(got) || !givesNothingBack(m.Type()) {
 		return got
 	}
 	// The method ran on a copy when the copy is the one that can be addressed,
 	// and it is the copy that changed: the handle held still says what it did.
+	// A method that can fail answers an Ok of that.
+	var back Value
 	if readAs.CanAddr() {
-		return fromGo(readAs)
+		back = fromGo(readAs)
+	} else {
+		back = whatItWasCalledOn(recv, readAs)
 	}
-	return whatItWasCalledOn(recv, readAs)
+	if returnsError(m.Type()) {
+		return Ok(back)
+	}
+	return back
+}
+
+// returnsError reports whether a Go function's last result is an error: such a
+// call answers a Result[T, error], with the error as the Err.
+func returnsError(t reflect.Type) bool {
+	n := t.NumOut()
+	return n > 0 && t.Out(n-1).Implements(errorType)
 }
 
 // givesNothingBack reports whether a method has no answer of its own, a
@@ -223,8 +237,10 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		// method groomed on, is called the same way either way.
 		return Call(GetMember(v, name), args...)
 	case *Furball:
-		// A failure earlier in a chain is the answer to the whole chain.
-		return v
+		// An error holds a message, which is what it can be asked for.
+		if name == Word("mew") && len(args) == 0 {
+			return NewString(v.Msg())
+		}
 	}
 	// What was read out of Go is still the Go value it was read out of, so what
 	// could be called on it there can be called on it here. Reading a url.URL
@@ -317,7 +333,9 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 	return callAndRecover(what, fn, in)
 }
 
-// callAndRecover makes the call, turning a panic into a Furball.
+// callAndRecover makes the call. A function whose last result is an error
+// answers a Result: Ok of what it returned, or Err of the error. A panic is the
+// library's failure: an Err for such a function, and a defect for any other.
 //
 // What is being called is someone else's code, reached by reflection. A
 // library that panics, or an argument reflection will not take after all,
@@ -334,24 +352,34 @@ func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value)
 			case *Violation, AssertionFailure, ScramSignal:
 				panic(r)
 			}
-			v = NewFurball("Hiss! %s came apart: %v, nya~", what, r)
+			if returnsError(fn.Type()) {
+				v = ErrOf("Hiss! %s came apart: %v, nya~", what, r)
+				return
+			}
+			v = Defect("Hiss! %s came apart: %v, nya~", what, r)
 		}
 	}()
-	return resultOf(what, fn.Call(in))
+	return resultOf(what, fn.Type(), fn.Call(in))
 }
 
 // resultOf turns what a Go function returned into one Meow value.
 //
-// A trailing error is the failure itself rather than part of the answer, so it
-// becomes a Furball and the rest is dropped.
-func resultOf(what string, out []reflect.Value) Value {
-	if n := len(out); n > 0 && out[n-1].Type().Implements(errorType) {
-		last := out[n-1]
-		if !isNothing(last) {
-			return NewFurball("Hiss! %s: %s, nya~", what, last.Interface().(error))
-		}
-		out = out[:n-1]
+// A function whose last result is an error answers a Result: an Err of that
+// error when it is not nil, and otherwise an Ok of the rest (nothing at all,
+// one value, or a list of them).
+func resultOf(what string, t reflect.Type, out []reflect.Value) Value {
+	if !returnsError(t) {
+		return valuesOf(out)
 	}
+	last := out[len(out)-1]
+	if !isNothing(last) {
+		return ErrOf("Hiss! %s: %s, nya~", what, last.Interface().(error))
+	}
+	return Ok(valuesOf(out[:len(out)-1]))
+}
+
+// valuesOf is what a Go function returned, as one Meow value.
+func valuesOf(out []reflect.Value) Value {
 	switch len(out) {
 	case 0:
 		return NewUnit()
@@ -1057,10 +1085,6 @@ func snakeBefore(name string) string {
 // A member that is not there fails here rather than when the function it would
 // have been is called, so the failure names the place it was written.
 func GetMember(recv Value, name string) Value {
-	if f, failed := recv.(*Furball); failed {
-		// A failure earlier in a chain is the answer to the whole chain.
-		return f
-	}
 	if k, isKitty := recv.(*Kitty); isKitty {
 		if held, has := k.Fields[name]; has {
 			return held

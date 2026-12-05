@@ -193,5 +193,5 @@ func (c *Checker) noteCallbackEffects(e *ast.CallExpr, canon, written string) {
 // one that has no effects.
 func (c *Checker) effectNote(dst, src types.FuncType) string {
 	return fmt.Sprintf(" (the function has side effects, which %s does not allow; declare the type as %s)",
-		c.typeName(dst), c.typeName(types.FuncType{Params: dst.Params, Return: dst.Return, MayFail: dst.MayFail, NoValue: dst.NoValue, NoResult: dst.NoResult, Effect: true}))
+		c.typeName(dst), c.typeName(types.FuncType{Params: dst.Params, Return: dst.Return, Effect: true}))
 }

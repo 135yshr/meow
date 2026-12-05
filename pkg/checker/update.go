@@ -13,7 +13,6 @@ import (
 // each variant has differ.
 func (c *Checker) inferUpdate(e *ast.UpdateExpr) types.Type {
 	base := c.inferValue(e.Base)
-	c.rejectNoValue(e.Token.Pos, e.Base)
 	var kt types.KittyType
 	known := false
 	switch t := c.completeType(types.Unwrap(base)).(type) {
@@ -32,7 +31,6 @@ func (c *Checker) inferUpdate(e *ast.UpdateExpr) types.Type {
 	seen := map[string]bool{}
 	for _, f := range e.Fields {
 		valType := c.inferValue(f.Value)
-		c.rejectNoValue(f.Pos, f.Value)
 		if seen[f.Name] {
 			c.addError(f.Pos, "field %s is updated twice", f.Name)
 			continue
@@ -69,8 +67,6 @@ func (c *Checker) inferUpdate(e *ast.UpdateExpr) types.Type {
 func (c *Checker) inferCompose(e *ast.BinaryExpr) types.Type {
 	left := c.inferValue(e.Left)
 	right := c.inferValue(e.Right)
-	c.rejectNoValue(e.Token.Pos, e.Left)
-	c.rejectNoValue(e.Token.Pos, e.Right)
 	first, second := e.Left, e.Right
 	firstType, secondType := left, right
 	if e.Op == token.COMPOSE_L {
@@ -105,10 +101,6 @@ func (c *Checker) inferCompose(e *ast.BinaryExpr) types.Type {
 	if !ok {
 		return types.AnyType{}
 	}
-	if fs[0] != nil && fs[0].MayFail {
-		c.addError(e.Token.Pos, "%s may fail, so it cannot be composed with %s: handle the failure first, with ? or %s, in a function of your own",
-			ast.ExprString(first), op, c.catchWord())
-	}
 	if fs[0] != nil && fs[1] != nil {
 		mid, want := fs[0].Return, fs[1].Params[0]
 		if mid != nil && want != nil && !types.IsAny(types.Unwrap(mid)) && !types.IsAny(types.Unwrap(want)) && !c.assignable(want, mid) {
@@ -123,9 +115,6 @@ func (c *Checker) inferCompose(e *ast.BinaryExpr) types.Type {
 	}
 	if fs[1] != nil {
 		out.Return = fs[1].Return
-		out.MayFail = fs[1].MayFail
-		out.NoValue = fs[1].NoValue
-		out.NoResult = fs[1].NoResult
 		out.Effect = out.Effect || fs[1].Effect
 	}
 	return out

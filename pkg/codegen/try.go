@@ -21,16 +21,20 @@ import (
 //
 //	__spill1 := g()
 //	__try2 := f(x)
-//	if __f, __ok := meow.AsFurball(__try2); __ok { return __f }
-//	nya(__spill1, meow.Add(__try2, meow.NewInt(1)))
+//	if meow.TryIsErr(__try2) { return __try2 }
+//	__tryv3 := meow.TryValue(__try2)
+//	nya(__spill1, meow.Add(__tryv3, meow.NewInt(1)))
 //
 // A sibling that is evaluated before a `?` and could do something (a call) is
 // spilled the same way, so that it still runs first. What comes after the last
 // `?` is left where it is.
 //
-// Only a place that always runs can hold a `?` this way, so the checker
-// refuses one in an operand that may not run (the right of and/or, the default
-// of a catch, an arm of a match).
+// A `?` is a match the desugar pass made (ast.MatchExpr with Try set). Only a
+// place that always runs can hold one this way, so the checker refuses one in
+// an operand that may not run (the right of and/or, an arm of a match).
+//
+// Where there is no function to return from (the top level, a test) the Err is
+// not returned but ends the program or the test, with its error reported.
 
 // hoistTries writes the steps of the `?` in the expressions of one statement.
 func (g *Generator) hoistTries(exprs ...ast.Expr) string {
@@ -69,12 +73,18 @@ func (g *Generator) hoist(b *strings.Builder, e ast.Expr) {
 	if e == nil || !hasTry(e) {
 		return
 	}
-	if t, ok := e.(*ast.TryExpr); ok {
-		g.hoist(b, t.X)
+	if m, ok := e.(*ast.MatchExpr); ok && m.Try != nil {
+		g.hoist(b, m.Subject)
 		name := g.tempName("try")
-		fmt.Fprintf(b, "%s := %s\n", name, g.genExpr(t.X))
-		fmt.Fprintf(b, "if __f, __ok := meow.AsFurball(%s); __ok {\n\treturn __f\n}\n", name)
-		g.temps[e] = name
+		fmt.Fprintf(b, "%s := %s\n", name, g.genExpr(m.Subject))
+		if m.Try.Exit {
+			fmt.Fprintf(b, "if meow.TryIsErr(%s) {\n\tmeow.TryEnd(meow.TryError(%s))\n}\n", name, name)
+		} else {
+			fmt.Fprintf(b, "if meow.TryIsErr(%s) {\n\treturn %s\n}\n", name, name)
+		}
+		value := g.tempName("tryv")
+		fmt.Fprintf(b, "%s := meow.TryValue(%s)\n", value, name)
+		g.temps[e] = value
 		return
 	}
 	g.hoistSeq(b, subExprs(e)...)
@@ -109,10 +119,16 @@ func stable(e ast.Expr) bool {
 	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr, *ast.SelfExpr:
 		return true
 	}
-	if _, ok := e.(*ast.TryExpr); ok {
+	if isTry(e) {
 		return true
 	}
 	return false
+}
+
+// isTry reports whether e is the match a `?` was rewritten into.
+func isTry(e ast.Expr) bool {
+	m, ok := e.(*ast.MatchExpr)
+	return ok && m.Try != nil
 }
 
 // hasTry reports whether e holds a `?` of its own: one in a lambda belongs to
@@ -121,7 +137,7 @@ func hasTry(e ast.Expr) bool {
 	if e == nil {
 		return false
 	}
-	if _, ok := e.(*ast.TryExpr); ok {
+	if isTry(e) {
 		return true
 	}
 	for _, c := range subExprs(e) {
@@ -133,12 +149,10 @@ func hasTry(e ast.Expr) bool {
 }
 
 // subExprs are the parts of e that run when e does, in the order they run.
-// The parts that may not run — the default of a catch, the arms of a match —
+// The parts that may not run — the arms of a match —
 // are left out, and so is a lambda's body, which runs when it is called.
 func subExprs(e ast.Expr) []ast.Expr {
 	switch n := e.(type) {
-	case *ast.TryExpr:
-		return []ast.Expr{n.X}
 	case *ast.UnaryExpr:
 		return []ast.Expr{n.Right}
 	case *ast.BinaryExpr:
@@ -156,8 +170,6 @@ func subExprs(e ast.Expr) []ast.Expr {
 		return []ast.Expr{n.Left, n.Index}
 	case *ast.PipeExpr:
 		return []ast.Expr{n.Left, n.Right}
-	case *ast.CatchExpr:
-		return []ast.Expr{n.Left}
 	case *ast.MatchExpr:
 		return []ast.Expr{n.Subject}
 	case *ast.IfStmt:

@@ -355,34 +355,44 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 }
 
 // parseValueTypeExpr reads the type of a binding, a parameter or a field. A |
-// after it is for a function's result type, so it is said where it belongs and
-// the error type after it is read past.
+// after it is the removed `T | furball`, which is said and read past.
 func (p *Parser) parseValueTypeExpr() ast.TypeExpr {
-	t := p.parseTypeExpr()
-	if p.cur.Type == token.BAR {
-		bar := p.advance()
-		p.errs = append(p.errs, newError(bar.Pos, "| furball belongs to the result type of a function, as in meow f() int | furball; a variable, parameter or field has a type of one kind"))
-		p.parseTypeExpr()
-	}
-	return t
+	value := p.parseTypeExpr()
+	p.refuseUnion()
+	return value
 }
 
-// parseResultTypeExpr reads a result type: a type, and when a | follows, the
-// one error type that may take its place, as in `int | furball`. A second | is
-// refused here, since the right of the bar holds exactly one.
+// refuseUnion reads past a `| furball` that follows a type, saying that it is
+// gone.
+func (p *Parser) refuseUnion() {
+	if p.cur.Type != token.BAR {
+		return
+	}
+	bar := p.advance()
+	p.errs = append(p.errs, newError(bar.Pos, "T | furball is gone: write Result[T, furball] (or Result[unit, furball])"))
+	for {
+		p.parseTypeExpr()
+		if p.cur.Type != token.BAR {
+			break
+		}
+		p.advance()
+	}
+}
+
+// parseResultTypeExpr reads the type a function declares as its result. The
+// result types of v0.4x, `int | furball` and `furball` alone, are gone: both
+// are read (so that one error is said and the rest of the program is still
+// checked) and refused with the spelling that replaces them.
 func (p *Parser) parseResultTypeExpr() ast.TypeExpr {
 	value := p.parseTypeExpr()
 	if p.cur.Type != token.BAR {
+		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
+			p.errs = append(p.errs, newError(bt.Token.Pos, "a result type of furball alone is gone: write Result[unit, furball]"))
+		}
 		return value
 	}
-	bar := p.advance()
-	errType := p.parseTypeExpr()
-	for p.cur.Type == token.BAR {
-		extra := p.advance()
-		p.errs = append(p.errs, newError(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a kitty with a variant for each and write | on that"))
-		p.parseTypeExpr()
-	}
-	return &ast.ResultType{Token: bar, Value: value, Err: errType}
+	p.refuseUnion()
+	return value
 }
 
 // parseFuncTypeExpr reads a function type: paw, the parameter types in
@@ -845,29 +855,8 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 			break
 		}
 		left = p.parseInfix(left, prec)
-		if ce, ok := left.(*ast.CatchExpr); ok && ce.Handler != nil {
-			p.endsWithHandler()
-		}
 	}
 	return left
-}
-
-// endsWithHandler is called once a handler block has been read: the catch
-// expression ends there, so only another ~> may follow it (#238). Any other
-// operator, call, member or index would bind to the whole catch or to its
-// block, which the reader cannot tell at a glance, so it is an error.
-func (p *Parser) endsWithHandler() {
-	at := p.cur
-	switch {
-	case p.cur.Type == token.TILDEARROW:
-		return
-	case p.cur.Type == token.NEWLINE && p.peek.Type == token.PIPE:
-		at = p.peek
-	case p.infixPrec(p.cur.Type) > 0 || p.curIs(token.LPAREN, token.DOT, token.LBRACKET):
-	default:
-		return
-	}
-	p.errs = append(p.errs, newError(at.Pos, "a ~> handler block ends the expression; parenthesise the catch expression, (x ~> err { ... }), to go on with it"))
 }
 
 // parseNested reads an expression inside brackets, where a contract clause's
@@ -990,36 +979,19 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 		return ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 	}
 	if tok.Type == token.TILDEARROW {
-		// `x ~> err { ... }` is the handler form: a name and a block. Meow
-		// writes every header's subject in parentheses, so the brace after a
-		// name here is never the start of a body.
-		if !p.inContract && p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
-			name := p.advance()
-			stmts := ast.ValueBlock(p.parseBlock())
-			return &ast.CatchExpr{Token: tok, Left: left, Handler: HandlerLambda(tok, name, stmts)}
+		// ~> is gone. What follows it is read, so that the rest of the program
+		// is still checked.
+		p.errs = append(p.errs, newError(tok.Pos, "~> is gone: use unwrap_or(x, fallback), or peek on Ok/Err"))
+		if p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
+			p.advance()
+			p.parseBlock()
+		} else {
+			p.parseExpr(prec)
 		}
-		right := p.parseExpr(prec)
-		return &ast.CatchExpr{Token: tok, Left: left, Right: right}
+		return left
 	}
 	right := p.parseExpr(prec)
 	return &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
-}
-
-// HandlerLambda is the handler of `x ~> err { ... }`: a lambda of one
-// parameter, err, whose body is the block. A block of a single expression is
-// kept as that expression, as a lambda's is. Whisker's parser builds its
-// handlers the same way.
-func HandlerLambda(tok, name token.Token, stmts []ast.Stmt) *ast.LambdaExpr {
-	params := []ast.Param{{Name: name.Literal, Pos: name.Pos}}
-	if len(stmts) == 1 {
-		if exprStmt, ok := stmts[0].(*ast.ExprStmt); ok {
-			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr}
-		}
-	}
-	if stmts == nil {
-		stmts = []ast.Stmt{}
-	}
-	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
 }
 
 func (p *Parser) parseInt() ast.Expr {

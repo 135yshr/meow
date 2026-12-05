@@ -66,8 +66,6 @@ func New() *Linter {
 			&UnreachableArmRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
-			&CatchFunctionRule{},
-			&CatchContractRule{},
 			&NoReturnRule{},
 		},
 	}
@@ -82,10 +80,6 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 			switch r.(type) {
 			case *ShadowsBuiltinRule:
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
-			case *CatchFunctionRule:
-				l.rules[i] = &CatchFunctionRule{Dialect: d}
-			case *CatchContractRule:
-				l.rules[i] = &CatchContractRule{Dialect: d}
 			case *NoReturnRule:
 				l.rules[i] = &NoReturnRule{Dialect: d}
 			}

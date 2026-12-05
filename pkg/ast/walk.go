@@ -117,13 +117,6 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Right, yield) {
 			return false
 		}
-	case *CatchExpr:
-		if !walk(n.Left, yield) {
-			return false
-		}
-		if fallback := n.Fallback(); fallback != nil && !walk(fallback, yield) {
-			return false
-		}
 	case *TryExpr:
 		if !walk(n.X, yield) {
 			return false

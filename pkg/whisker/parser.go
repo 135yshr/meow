@@ -49,10 +49,6 @@ type Parser struct {
 	receiver *receiver
 	// declaredTypes are the names the program declares types under.
 	declaredTypes map[string]bool
-	// ownRecover is set when the program declares a function or type named
-	// recover anywhere. A function is seen by its siblings before it as well
-	// as after, and a type from the whole file, so every recover is a call.
-	ownRecover bool
 	// inEnsures is set while an ensures clause is read: `result` there is the
 	// value the function returns, and a name like any other everywhere else.
 	inEnsures bool
@@ -208,7 +204,6 @@ func (p *Parser) isReceiver(name string) bool {
 
 // Parse parses the token stream into a Program.
 func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
-	p.ownRecover = declaresRecover(p.toks)
 	prog := &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
@@ -353,8 +348,6 @@ func typeString(t ast.TypeExpr) string {
 		return t.Name + typeArgString(t.Args)
 	case *ast.NamedType:
 		return t.Name + typeArgString(t.Args)
-	case *ast.ResultType:
-		return typeString(t.Value) + " | " + typeString(t.Err)
 	case *ast.FuncTypeExpr:
 		params := make([]string, len(t.Params))
 		for i, param := range t.Params {
@@ -627,9 +620,7 @@ func (p *Parser) parseParamList() []ast.Param {
 func (p *Parser) parseValueType() ast.TypeExpr {
 	t := p.parseType()
 	if p.cur.Type == token.BAR {
-		bar := p.advance()
-		p.errorf(bar.Pos, "| error belongs to the result type of a function, as in fn f() int | error; a variable, parameter or field has a type of one kind")
-		p.parseType()
+		p.refuseUnion()
 	}
 	return t
 }
@@ -643,22 +634,34 @@ func (p *Parser) parseResultType() ast.TypeExpr {
 	return p.parseResultUnion()
 }
 
-// parseResultUnion reads a result type: a type, and when a | follows, the one
-// error type that may take its place, as in `int | error`. A second | is
-// refused here, since the right of the bar holds exactly one.
+// parseResultUnion reads the type a declaration gives as its result. The
+// result types of earlier versions, `int | error` and `error` alone, are gone:
+// both are read (so that one error is said and the rest of the program is
+// still checked) and refused with the spelling that replaces them.
 func (p *Parser) parseResultUnion() ast.TypeExpr {
 	value := p.parseType()
 	if p.cur.Type != token.BAR {
+		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
+			p.errorf(bt.Token.Pos, "a result type of error alone is gone: write Result[unit, error]")
+		}
 		return value
 	}
+	p.refuseUnion()
+	return value
+}
+
+// refuseUnion reads past a `| error` that follows a type, saying that it is
+// gone.
+func (p *Parser) refuseUnion() {
 	bar := p.advance()
-	errType := p.parseType()
-	for p.cur.Type == token.BAR {
-		extra := p.advance()
-		p.errorf(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a type with a variant for each and write | on that")
+	p.errorf(bar.Pos, "T | error is gone: write Result[T, error] (or Result[unit, error])")
+	for {
 		p.parseType()
+		if p.cur.Type != token.BAR {
+			break
+		}
+		p.advance()
 	}
-	return &ast.ResultType{Token: bar, Value: value, Err: errType}
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
@@ -1063,16 +1066,15 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if precPipe > minPrec && p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
 			p.advance()
 		}
-		// catch is a contextual keyword: after an operand it is the lowest
-		// precedence operator, and anywhere else a name like any other.
-		if p.curWord(dialect.Whisker.Catch) {
+		// catch is a contextual keyword: after an operand it was the lowest
+		// precedence operator, and anywhere else it is a name like any other.
+		// It is gone: what follows it is read, so that the rest of the
+		// program is still checked.
+		if p.curWord("catch") {
 			if precCatch <= minPrec {
 				return left
 			}
-			left = p.parseCatch(left)
-			if ce, ok := left.(*ast.CatchExpr); ok && ce.Handler != nil {
-				p.endsWithHandler()
-			}
+			p.refuseCatch()
 			continue
 		}
 		prec := infixPrec(p.cur.Type)
@@ -1083,62 +1085,32 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		right := p.parseExpr(prec)
 		switch tok.Type {
 		case token.PIPE:
-			// x |> recover(fallback) is the retired form of x catch fallback.
-			// It is still read, so that the checker can refuse it by name.
-			if fallback, ok := p.pipedRecover(right); ok {
-				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback, Recover: true}
-				continue
-			}
 			// A ? after a stage is for the whole pipe so far: `x |> f?` is
 			// `(x |> f)?`, where a value is piped in and its result is handled.
 			stage, tries := ast.SplitTries(right)
 			left = ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 		case token.TILDEARROW:
-			p.errorf(tok.Pos, "Whisker has no ~>; write x catch fallback, or x catch err { ... } to handle the error")
-			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
+			p.errorf(tok.Pos, "Whisker has no ~>, and catch is gone too: use unwrap_or(x, fallback), or match on Ok/Err")
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
 		}
 	}
 }
 
-// parseCatch reads what follows the catch word, after the operand it catches
-// for. `x catch err { ... }` is the handler form: a name and a block, whose
-// value is the result and in which err is the error. Anything else is a
-// default value, `x catch 0`, which is the result as it stands.
-//
-// In the header of an if, for or match the brace after a name starts the body,
-// so `if ok() catch fallback {` is a default value, as a Go composite literal
-// is not read there. A parenthesis brings the handler form back.
-func (p *Parser) parseCatch(left ast.Expr) ast.Expr {
+// refuseCatch says that catch is gone and reads what follows the word: a
+// handler (a name and a block) or a default value.
+func (p *Parser) refuseCatch() {
 	tok := p.advance() // catch
+	p.errorf(tok.Pos, "catch is gone: use unwrap_or(x, fallback), or match on Ok/Err")
 	if !p.inHeader && p.cur.Type == token.IDENT && p.peek().Type == token.LBRACE {
 		nameTok := p.advance()
 		p.pushScope()
 		p.bind(nameTok.Literal)
-		stmts := ast.ValueBlock(p.parseBlock())
+		p.parseBlock()
 		p.popScope()
-		return &ast.CatchExpr{Token: tok, Left: left, Handler: parser.HandlerLambda(tok, nameTok, stmts)}
-	}
-	right := p.parseExpr(precCatch)
-	return &ast.CatchExpr{Token: tok, Left: left, Right: right}
-}
-
-// endsWithHandler is called once a handler block has been read: the catch
-// expression ends there, so only another catch may follow it (#238). Any other
-// operator, call, member or index would bind to the whole catch or to its
-// block, which the reader cannot tell at a glance, so it is an error.
-func (p *Parser) endsWithHandler() {
-	if p.curWord(dialect.Whisker.Catch) {
 		return
 	}
-	at := p.cur
-	if p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
-		at = p.peek()
-	} else if infixPrec(p.cur.Type) == precNone && !p.curIs(token.LPAREN, token.DOT, token.LBRACKET) {
-		return
-	}
-	p.errorf(at.Pos, "a catch handler block ends the expression; parenthesise the catch expression, (x catch err { ... }), to go on with it")
+	p.parseExpr(precCatch)
 }
 
 // parseHeaderExpr reads the expression in the header of an if, for or match,
@@ -1388,12 +1360,6 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				p.advance()
 			}
 			p.expect(token.RPAREN)
-			// recover(x, fallback) is the retired form of x catch fallback. It
-			// is still read, so that the checker can refuse it by name.
-			if p.isRecover(left) && len(args) == 2 {
-				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1], Recover: true}
-				continue
-			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
 		case token.QUESTION:
 			left = &ast.TryExpr{Token: p.advance(), X: left}
@@ -1401,36 +1367,6 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			return left
 		}
 	}
-}
-
-// isRecover reports whether fn names the predeclared recover, which nothing
-// the program bound has taken over. recover is not a function: its value
-// argument has to be watched while it is worked out, which no call can do
-// for a typed function that fails, so it is read as a catch expression.
-func (p *Parser) isRecover(fn ast.Expr) bool {
-	ident, ok := fn.(*ast.Ident)
-	return ok && ident.Name == "recover" && !p.ownRecover && !p.boundFrom("recover", 0)
-}
-
-// declaresRecover reports whether a `fn recover` or `type recover` is in the
-// tokens, at any depth: the word after fn or type.
-func declaresRecover(toks []token.Token) bool {
-	for i, t := range toks {
-		if (t.Type == token.FUNC || t.Type == token.TYPE) && i+1 < len(toks) &&
-			toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
-			return true
-		}
-	}
-	return false
-}
-
-// pipedRecover answers the fallback of `|> recover(fallback)`.
-func (p *Parser) pipedRecover(right ast.Expr) (ast.Expr, bool) {
-	call, ok := right.(*ast.CallExpr)
-	if !ok || !p.isRecover(call.Fn) || len(call.Args) != 1 {
-		return nil, false
-	}
-	return call.Args[0], true
 }
 
 // --- match ---

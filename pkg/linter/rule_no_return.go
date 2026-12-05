@@ -28,7 +28,7 @@ func (r *NoReturnRule) Check(prog *ast.Program, report func(Diagnostic)) {
 	}
 	for node := range ast.Preorder(prog) {
 		ret, ok := node.(*ast.ReturnStmt)
-		if !ok || ret.Token.Type != token.RETURN {
+		if !ok || ret.Synthetic || ret.Token.Type != token.RETURN {
 			continue
 		}
 		report(Diagnostic{

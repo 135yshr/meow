@@ -127,9 +127,6 @@ func (g *Generator) branchesNative(e *ast.IfStmt, t types.Type) bool {
 		if bt == nil || types.IsAny(bt) || !isNativeType(bt) || !bt.Equals(t) {
 			return false
 		}
-		if g.isResultTyped(es.Expr) {
-			return false
-		}
 	}
 	return true
 }

@@ -14,18 +14,6 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// failTop ends the run with the failure f, which reached the top of the
-// program with nothing to pass it on to. RunSafe's deferred recover surfaces
-// this as the program's error result.
-func failTop(f *meowrt.Furball) {
-	panic(topFailure{f})
-}
-
-// topFailure is the panic failTop raises: the failure that ended the run.
-type topFailure struct {
-	failure *meowrt.Furball
-}
-
 // tailCallSignal carries the arguments of a call a function makes to itself
 // in tail position (see checker.TypeInfo.TailCalls). callUserFunc answers it by
 // running the body again with them, so the recursion takes no stack.
@@ -141,8 +129,6 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				switch v := r.(type) {
 				case string:
 					err = fmt.Errorf("%s", meowrt.Located(v))
-				case topFailure:
-					err = fmt.Errorf("%s", meowrt.Located(v.failure.Msg()))
 				case meowrt.AssertionFailure:
 					err = fmt.Errorf("%s", meowrt.Located(v.Message))
 				default:
@@ -224,12 +210,6 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 
 	defer func() {
 		if r := recover(); r != nil {
-			if sig, ok := r.(returnSignal); ok {
-				// A ? at the top of the program has no function to return from.
-				if f, ok := sig.Value.(*meowrt.Furball); ok {
-					failTop(f)
-				}
-			}
 			sig, ok := r.(meowrt.ScramSignal)
 			if !ok {
 				panic(r)
@@ -449,11 +429,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 				child.Define(p.Name, meowrt.NewUnit())
 			}
 		}
-		if f := interp.checkRequires(fn, child, site); f != nil {
-			// A precondition that fails ends the call before the body runs.
-			result = f
-			break
-		}
+		interp.checkRequires(fn, child, site)
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -476,17 +452,11 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		result = meowrt.NewUnit()
 	}
 	// Held to its declared type first, so a mismatch is blamed on the line that
-	// returned it; only a call that succeeded goes back to where it was called
-	// from. One that answers with a Furball has failed, and the line it failed
-	// on is the one worth reporting — the same rule the compiled path follows,
-	// where a failure raises before it can restore anything.
+	// returned it; only a call that got through goes back to where it was
+	// called from.
 	result = interp.checkTypedReturn(fn, result)
-	if _, failed := meowrt.AsFurball(result); !failed {
-		result = interp.checkEnsures(fn, closure, args, result)
-	}
-	if _, failed := meowrt.AsFurball(result); !failed {
-		meowrt.Here(caller)
-	}
+	result = interp.checkEnsures(fn, closure, args, result)
+	meowrt.Here(caller)
 	return result
 }
 
@@ -496,24 +466,19 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 const resultName = "\x00result"
 
 // checkRequires holds a call's arguments, bound in env, to the function's
-// preconditions. It answers the Furball for a clause that is itself a failure,
-// and nil when all hold; one that does not hold is a defect, reported at site,
-// the call that broke it.
-func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment, site string) *meowrt.Furball {
+// preconditions. One that does not hold is a defect, reported at site, the call
+// that broke it.
+func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment, site string) {
 	for _, e := range fn.Requires {
-		if f := interp.contractFailure(e, env, func() {
+		interp.holds(e, env, func() {
 			interp.violated(meowrt.KindBeg, fn, e, site, env)
-		}); f != nil {
-			return f
-		}
+		})
 	}
-	return nil
 }
 
 // checkEnsures holds the value a function is about to return to its
-// postconditions, with `result` bound to it. It answers the value itself when
-// all hold, and a Furball when a clause is itself a failure; one that does not
-// hold is a defect, reported at the function.
+// postconditions, with `result` bound to it. It answers the value itself; a
+// clause that does not hold is a defect, reported at the function.
 func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, args []meowrt.Value, result meowrt.Value) meowrt.Value {
 	if len(fn.Ensures) == 0 {
 		return result
@@ -526,27 +491,19 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 	}
 	env.Define(resultName, result)
 	for _, e := range fn.Ensures {
-		if f := interp.contractFailure(e, env, func() {
+		interp.holds(e, env, func() {
 			interp.violated(meowrt.KindVow, fn, e, fn.Pos().String(), env)
-		}); f != nil {
-			return f
-		}
+		})
 	}
 	return result
 }
 
-// contractFailure evaluates one clause. It is nil when the clause holds, the
-// Furball the clause itself became when evaluating it failed, and when it is
-// false it calls violated, which does not return.
-func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violated func()) *meowrt.Furball {
-	v := interp.evalExpr(e, env)
-	if f, ok := meowrt.AsFurball(v); ok {
-		return f
-	}
-	if !meowrt.Cond(v) {
+// holds evaluates one clause; when it is false it calls violated, which does
+// not return.
+func (interp *Interpreter) holds(e ast.Expr, env *Environment, violated func()) {
+	if !meowrt.Cond(interp.evalExpr(e, env)) {
 		violated()
 	}
-	return nil
 }
 
 // resultWord is how the program's dialect writes the returned value in a
@@ -583,8 +540,7 @@ func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, p
 // checkTypedReturn holds a fully native-typed function to its declared return
 // type, as the compiled program does when it unboxes the result: a `peek` with
 // no matching arm, say, answers catnap, which an `int` function cannot return.
-// A value that is not of that type is a defect, as it is there; a failure is
-// passed through untouched.
+// A value that is not of that type is a defect, as it is there.
 func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
 	if interp.typeInfo == nil {
 		return result
@@ -597,10 +553,6 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 	}
 	ft, ok := interp.typeInfo.FuncTypes[fn.Name]
 	if !ok || !nativeSig(ft) {
-		return result
-	}
-	// A failure it returns is its result, not a mismatch.
-	if _, failed := meowrt.AsFurball(result); failed {
 		return result
 	}
 	var f *meowrt.Furball
@@ -658,9 +610,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 				}
 			}
 
-			if f := interp.checkRequires(method, child, site); f != nil {
-				return f
-			}
+			interp.checkRequires(method, child, site)
 			var result meowrt.Value
 			func() {
 				defer func() {
@@ -678,7 +628,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 			if result == nil {
 				result = meowrt.NewUnit()
 			}
-			if _, failed := meowrt.AsFurball(result); failed || len(method.Ensures) == 0 {
+			if len(method.Ensures) == 0 {
 				return result
 			}
 			env := interp.globals.Child()
@@ -692,11 +642,9 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 			}
 			env.Define(resultName, result)
 			for _, e := range method.Ensures {
-				if f := interp.contractFailure(e, env, func() {
+				interp.holds(e, env, func() {
 					interp.violated(meowrt.KindVow, method, e, method.Pos().String(), env)
-				}); f != nil {
-					return f
-				}
+				})
 			}
 			return result
 		})
@@ -766,18 +714,10 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalMember(e, env)
 	case *ast.PipeExpr:
 		return interp.evalPipe(e, env)
-	case *ast.CatchExpr:
-		return interp.evalCatch(e, env)
-	case *ast.TryExpr:
-		// x? is x; a failure it holds is returned from the function that
-		// holds the ?, as bring would return it. At the top of the program
-		// that function is the run itself, which Run ends with the failure.
-		v := interp.evalExpr(e.X, env)
-		if f, ok := v.(*meowrt.Furball); ok {
-			panic(returnSignal{Value: f})
-		}
-		return v
 	case *ast.MatchExpr:
+		if e.Try != nil {
+			return interp.evalTry(e, env)
+		}
 		return interp.evalMatch(e, env)
 	case *ast.IfStmt:
 		return interp.evalIfValue(e, env)
@@ -1264,16 +1204,21 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 	return meowrt.Defect("Hiss! %s is used before it is bound, nya~", name), true
 }
 
-// --- Catch ---
+// --- Try ---
 
-func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.Value {
-	left := interp.evalExpr(e.Left, env)
-	// `x catch e { ... }` calls the handler with the error. `x catch value`
-	// yields the value as it stands: a function there is not called.
-	if e.Handler != nil {
-		return meowrt.RecoverWith(left, interp.evalExpr(e.Handler, env))
+// evalTry works out `x?`: the value inside the Ok x holds, or, when x is an
+// Err, the Err returned from the function that holds the `?`, as bring would
+// return it. Where there is no function (the top level, a test) the program or
+// the test ends with the error reported.
+func (interp *Interpreter) evalTry(e *ast.MatchExpr, env *Environment) meowrt.Value {
+	v := interp.evalExpr(e.Subject, env)
+	if !meowrt.TryIsErr(v) {
+		return meowrt.TryValue(v)
 	}
-	return meowrt.Recover(left, interp.evalExpr(e.Right, env))
+	if e.Try.Exit {
+		meowrt.TryEnd(meowrt.TryError(v))
+	}
+	panic(returnSignal{Value: v})
 }
 
 // --- Pattern Match ---
@@ -1332,18 +1277,6 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 	case *ast.RangePattern:
 		return meowrt.MatchRangeValue(subject, interp.evalExpr(p.Low, env), interp.evalExpr(p.High, env))
 	case *ast.ConstructorPattern:
-		if p.Failure {
-			// Ok(x) and Err(x) over a result: x is the value, or the error.
-			if p.Name == "Ok" && !meowrt.MatchOk(subject) || p.Name == "Err" && !meowrt.MatchErr(subject) {
-				return false
-			}
-			for _, a := range p.Args {
-				if !interp.matchPattern(subject, a, env) {
-					return false
-				}
-			}
-			return true
-		}
 		if !meowrt.MatchConstructor(subject, p.Name, len(p.Args)) {
 			return false
 		}

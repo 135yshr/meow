@@ -76,7 +76,7 @@ func TestCallGoTurnsAnErrorIntoAFurball(t *testing.T) {
 		return "", errors.New("no such file")
 	})
 
-	f, failed := meowrt.AsFurball(got)
+	f, failed := errOf(got)
 	if !failed {
 		t.Fatalf("got %s, want a furball", got.String())
 	}
@@ -90,11 +90,12 @@ func TestCallGoTurnsAnErrorIntoAFurball(t *testing.T) {
 
 func TestCallGoPassesOnWhatSucceeded(t *testing.T) {
 	got := meowrt.CallGo("read", func() (string, error) { return "hi", nil })
+	if _, failed := errOf(got); failed {
+		t.Error("a call that worked should not be an Err")
+	}
+	got = okOf(t, got)
 	if got.String() != "hi" {
 		t.Errorf("got %q, want hi", got.String())
-	}
-	if _, failed := meowrt.AsFurball(got); failed {
-		t.Error("a call that worked should not be a furball")
 	}
 }
 
@@ -111,6 +112,7 @@ func TestCallGoSuppliesAContext(t *testing.T) {
 		return n, nil
 	}, meowrt.NewInt(5))
 
+	got = okOf(t, got)
 	if got.String() != "5" {
 		t.Errorf("got %q, want 5", got.String())
 	}
@@ -178,7 +180,7 @@ func TestCallGoMethodOnAHeldClient(t *testing.T) {
 			"detail": meowrt.NewBool(true),
 		}))
 
-	m, ok := got.(*meowrt.Map)
+	m, ok := okOf(t, got).(*meowrt.Map)
 	if !ok {
 		t.Fatalf("got %s (%s), want a basket", got.String(), got.Type())
 	}
@@ -199,7 +201,7 @@ func TestCallGoMethodPassesOnAFailure(t *testing.T) {
 	got := meowrt.CallGoMethod(context.Background(), client, "Describe",
 		meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("")}))
 
-	if _, failed := meowrt.AsFurball(got); !failed {
+	if _, failed := errOf(got); !failed {
 		t.Fatalf("got %s, want a furball", got.String())
 	}
 }
@@ -302,7 +304,7 @@ func TestAClientComesBackAsSomethingToCallOn(t *testing.T) {
 			"detail": meowrt.NewBool(true),
 		}))
 
-	m, ok := got.(*meowrt.Map)
+	m, ok := okOf(t, got).(*meowrt.Map)
 	if !ok {
 		t.Fatalf("got %s (%s), want a basket", got.String(), got.Type())
 	}
@@ -428,13 +430,13 @@ func TestAVariadicFunctionTakesWhatItIsGiven(t *testing.T) {
 	})
 }
 
-// The library being called is someone else's code. One that comes apart is a
-// failure like any other, catchable with gag, rather than the end of the
-// program.
+// The library being called is someone else's code. One that comes apart, and
+// could have said it failed, is an Err like any other rather than the end of
+// the program.
 func TestAPanicIsAFailureRatherThanTheEnd(t *testing.T) {
-	got := meowrt.CallGo("boom", func() int { panic("nyaaa") })
+	got := meowrt.CallGo("boom", func() (int, error) { panic("nyaaa") })
 
-	f, failed := meowrt.AsFurball(got)
+	f, failed := errOf(got)
 	if !failed {
 		t.Fatalf("got %s, want a furball", got.String())
 	}
@@ -457,7 +459,7 @@ func TestAnErrorOfItsOwnTypeIsStillTheFailure(t *testing.T) {
 		got := meowrt.CallGo("read", func() (string, *ownError) {
 			return "", &ownError{why: "no such file"}
 		})
-		f, failed := meowrt.AsFurball(got)
+		f, failed := errOf(got)
 		if !failed {
 			t.Fatalf("got %s, want a furball", got.String())
 		}
@@ -467,7 +469,7 @@ func TestAnErrorOfItsOwnTypeIsStillTheFailure(t *testing.T) {
 	})
 
 	t.Run("nothing did", func(t *testing.T) {
-		got := meowrt.CallGo("read", func() (string, *ownError) { return "hi", nil })
+		got := okOf(t, meowrt.CallGo("read", func() (string, *ownError) { return "hi", nil }))
 		if got.String() != "hi" {
 			t.Errorf("got %q, want hi", got.String())
 		}
@@ -494,20 +496,12 @@ func TestCallMemberTellsApartWhatItLandsOn(t *testing.T) {
 		got := meowrt.CallMember(held, "describe",
 			meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("nyan")}))
 
-		m, ok := got.(*meowrt.Map)
+		m, ok := okOf(t, got).(*meowrt.Map)
 		if !ok {
 			t.Fatalf("got %s (%s), want a basket", got.String(), got.Type())
 		}
 		if m.Items["arn"].String() != "arn:nyan" {
 			t.Errorf("arn is %v, want it built by the method", m.Items["arn"])
-		}
-	})
-
-	t.Run("a failure carries on being one", func(t *testing.T) {
-		furball := meowrt.NewFurball("Hiss! earlier, nya~")
-
-		if got := meowrt.CallMember(furball, "describe"); got != meowrt.Value(furball) {
-			t.Errorf("got %s, want the failure itself", got.String())
 		}
 	})
 
@@ -560,7 +554,7 @@ func TestAnEmptyInterfaceTakesThePlainValue(t *testing.T) {
 	t.Run("a basket becomes a map", func(t *testing.T) {
 		got := meowrt.CallGo("marshal", json.Marshal,
 			meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("nyan")}))
-		if s := meowrt.ToString(got); s.String() != `{"name":"nyan"}` {
+		if s := meowrt.ToString(okOf(t, got)); s.String() != `{"name":"nyan"}` {
 			t.Errorf("got %q, want the basket written out", s.String())
 		}
 	})
@@ -568,7 +562,7 @@ func TestAnEmptyInterfaceTakesThePlainValue(t *testing.T) {
 	t.Run("a litter becomes a slice", func(t *testing.T) {
 		got := meowrt.CallGo("marshal", json.Marshal,
 			meowrt.NewList(meowrt.NewInt(1), meowrt.NewString("a")))
-		if s := meowrt.ToString(got); s.String() != `[1,"a"]` {
+		if s := meowrt.ToString(okOf(t, got)); s.String() != `[1,"a"]` {
 			t.Errorf("got %q, want the litter written out", s.String())
 		}
 	})
@@ -857,12 +851,12 @@ func TestAnEmptyInterfaceTakesWhatWasReadAsItself(t *testing.T) {
 		b, err := json.Marshal(v)
 		return string(b), err
 	}
-	if got := meowrt.CallGo("marshal", marshal, made); got.String() != `{"Region":"eu-west-1"}` {
+	if got := okOf(t, meowrt.CallGo("marshal", marshal, made)); got.String() != `{"Region":"eu-west-1"}` {
 		t.Errorf("got %s, want the record marshaled as Go does", got.String())
 	}
 
 	wrote := meowrt.NewMap(map[string]meowrt.Value{"region": meowrt.NewString("eu-west-1")})
-	if got := meowrt.CallGo("marshal", marshal, wrote); got.String() != `{"region":"eu-west-1"}` {
+	if got := okOf(t, meowrt.CallGo("marshal", marshal, wrote)); got.String() != `{"region":"eu-west-1"}` {
 		t.Errorf("got %s, want a basket written in Meow to keep its own names", got.String())
 	}
 }
@@ -896,7 +890,7 @@ func TestAMethodWithNothingToSayGivesBackWhatItWasCalledOn(t *testing.T) {
 	})
 
 	t.Run("a method that returns only a failure that did not happen", func(t *testing.T) {
-		got := meowrt.CallMember(made, "note")
+		got := okOf(t, meowrt.CallMember(made, "note"))
 
 		if got.String() != "{n: 3}" {
 			t.Errorf("got %s, want the reading taken after the call", got.String())
@@ -906,7 +900,7 @@ func TestAMethodWithNothingToSayGivesBackWhatItWasCalledOn(t *testing.T) {
 	t.Run("a method that failed", func(t *testing.T) {
 		got := meowrt.CallMember(made, "fail")
 
-		if _, failed := meowrt.AsFurball(got); !failed {
+		if _, failed := errOf(got); !failed {
 			t.Errorf("got %s, want the failure rather than the receiver", got.String())
 		}
 	})
@@ -948,7 +942,7 @@ func TestAMemberReadRatherThanCalledIsAFunction(t *testing.T) {
 			t.Fatalf("got %s (%s), want a function", got.String(), got.Type())
 		}
 		// And it is the method, waiting for its arguments.
-		out := fn.Call(meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("nyan")}))
+		out := okOf(t, fn.Call(meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("nyan")})))
 		m, isBasket := out.(*meowrt.Map)
 		if !isBasket {
 			t.Fatalf("calling it gave %s (%s), want a basket", out.String(), out.Type())
@@ -1016,12 +1010,19 @@ func TestReadingAMemberThatIsNotThere(t *testing.T) {
 	}
 }
 
-// A failure earlier in a chain is the answer to the whole chain, reading a
-// member as much as calling one.
-func TestReadingAMemberOfAFailure(t *testing.T) {
-	furball := meowrt.NewFurball("Hiss! earlier, nya~")
-
-	if got := meowrt.GetMember(furball, "describe"); got != meowrt.Value(furball) {
-		t.Errorf("got %s, want the failure itself", got.String())
+// errOf is the error inside an Err that a Go call came back with.
+func errOf(v meowrt.Value) (*meowrt.Furball, bool) {
+	if !meowrt.IsErr(v) {
+		return nil, false
 	}
+	return meowrt.AsFurball(meowrt.TryError(v))
+}
+
+// okOf is the value inside an Ok that a Go call came back with.
+func okOf(t *testing.T, v meowrt.Value) meowrt.Value {
+	t.Helper()
+	if meowrt.IsErr(v) {
+		t.Fatalf("got %s, want an Ok", v.String())
+	}
+	return meowrt.TryValue(v)
 }

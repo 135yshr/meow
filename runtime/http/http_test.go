@@ -71,7 +71,7 @@ func TestPounce(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Pounce(meowrt.NewString(srv.URL + "/get"))
+	result := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/get")))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -85,24 +85,24 @@ func TestPounceConnectionRefused(t *testing.T) {
 	srv := newTestServer()
 	url := srv.URL
 	srv.Close() // ensure connection refused
-	v := meowhttp.Pounce(meowrt.NewString(url + "/get"))
+	v := flat(meowhttp.Pounce(meowrt.NewString(url + "/get")))
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
 }
 
 func TestPounceNonString(t *testing.T) {
-	expectDefect(t, func() { meowhttp.Pounce(meowrt.NewInt(42)) })
+	expectDefect(t, func() { flat(meowhttp.Pounce(meowrt.NewInt(42))) })
 }
 
 func TestTossStringBody(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Toss(
+	result := flat(meowhttp.Toss(
 		meowrt.NewString(srv.URL+"/post"),
 		meowrt.NewString("hello"),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -117,7 +117,7 @@ func TestTossStringBodyWithHeaders(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Toss(
+	result := flat(meowhttp.Toss(
 		meowrt.NewString(srv.URL+"/post"),
 		meowrt.NewString(`{"name":"Nyantyu"}`),
 		meowrt.NewMap(map[string]meowrt.Value{
@@ -125,7 +125,7 @@ func TestTossStringBodyWithHeaders(t *testing.T) {
 				"Content-Type": meowrt.NewString("application/json"),
 			}),
 		}),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -137,10 +137,10 @@ func TestTossStringBodyWithHeaders(t *testing.T) {
 }
 
 func TestTossWrongArgCount(t *testing.T) {
-	expectDefect(t, func() { meowhttp.Toss(meowrt.NewString("http://example.com")) })
-	expectDefect(t, func() { meowhttp.Pounce() })
+	expectDefect(t, func() { flat(meowhttp.Toss(meowrt.NewString("http://example.com"))) })
+	expectDefect(t, func() { flat(meowhttp.Pounce()) })
 	expectDefect(t, func() {
-		meowhttp.Toss(meowrt.NewString("http://example.com"), meowrt.NewInt(5))
+		flat(meowhttp.Toss(meowrt.NewString("http://example.com"), meowrt.NewInt(5)))
 	})
 }
 
@@ -148,12 +148,12 @@ func TestKnead(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Knead(
+	result := flat(meowhttp.Knead(
 		meowrt.NewString(srv.URL+"/put"),
 		meowrt.NewMap(map[string]meowrt.Value{
 			"name": meowrt.NewString("Tyako"),
 		}),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -168,7 +168,7 @@ func TestSwat(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Swat(meowrt.NewString(srv.URL + "/delete"))
+	result := flat(meowhttp.Swat(meowrt.NewString(srv.URL + "/delete")))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -179,14 +179,14 @@ func TestSwat(t *testing.T) {
 }
 
 func TestSwatNonString(t *testing.T) {
-	expectDefect(t, func() { meowhttp.Swat(meowrt.NewInt(42)) })
+	expectDefect(t, func() { flat(meowhttp.Swat(meowrt.NewInt(42))) })
 }
 
 func TestProwl(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Prowl(meowrt.NewString(srv.URL + "/options"))
+	result := flat(meowhttp.Prowl(meowrt.NewString(srv.URL + "/options")))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -197,7 +197,7 @@ func TestProwl(t *testing.T) {
 }
 
 func TestProwlNonString(t *testing.T) {
-	expectDefect(t, func() { meowhttp.Prowl(meowrt.NewInt(42)) })
+	expectDefect(t, func() { flat(meowhttp.Prowl(meowrt.NewInt(42))) })
 }
 
 func TestPounceWithOptions(t *testing.T) {
@@ -207,7 +207,7 @@ func TestPounceWithOptions(t *testing.T) {
 	opts := meowrt.NewMap(map[string]meowrt.Value{
 		"maxBodyBytes": meowrt.NewInt(4096),
 	})
-	result := meowhttp.Pounce(meowrt.NewString(srv.URL+"/get"), opts)
+	result := flat(meowhttp.Pounce(meowrt.NewString(srv.URL+"/get"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -222,7 +222,7 @@ func TestNonPositiveMaxBodyBytes(t *testing.T) {
 		"maxBodyBytes": meowrt.NewInt(0),
 	})
 	expectDefectContaining(t, "maxBodyBytes must be positive", func() {
-		meowhttp.Pounce(meowrt.NewString("http://localhost/get"), opts)
+		flat(meowhttp.Pounce(meowrt.NewString("http://localhost/get"), opts))
 	})
 }
 
@@ -234,7 +234,7 @@ func TestPounceExceedsMaxBodyBytes(t *testing.T) {
 		"maxBodyBytes": meowrt.NewInt(16),
 	})
 	// /large returns 2048 bytes, limit is 16
-	v := meowhttp.Pounce(meowrt.NewString(srv.URL+"/large"), opts)
+	v := flat(meowhttp.Pounce(meowrt.NewString(srv.URL+"/large"), opts))
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -254,11 +254,11 @@ func TestTossWithOptions(t *testing.T) {
 			"Content-Type": meowrt.NewString("application/json"),
 		}),
 	})
-	result := meowhttp.Toss(
+	result := flat(meowhttp.Toss(
 		meowrt.NewString(srv.URL+"/post"),
 		meowrt.NewString(`{"name":"Nyantyu"}`),
 		opts,
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -276,7 +276,7 @@ func TestTossMapBody(t *testing.T) {
 	m := meowrt.NewMap(map[string]meowrt.Value{
 		"name": meowrt.NewString("Nyantyu"),
 	})
-	result := meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m)
+	result := flat(meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -294,7 +294,7 @@ func TestTossMapBodyWithContentTypeOverride(t *testing.T) {
 	m := meowrt.NewMap(map[string]meowrt.Value{
 		"name": meowrt.NewString("Nyantyu"),
 	})
-	result := meowhttp.Toss(
+	result := flat(meowhttp.Toss(
 		meowrt.NewString(srv.URL+"/post"),
 		m,
 		meowrt.NewMap(map[string]meowrt.Value{
@@ -302,7 +302,7 @@ func TestTossMapBodyWithContentTypeOverride(t *testing.T) {
 				"Content-Type": meowrt.NewString("text/plain"),
 			}),
 		}),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -323,7 +323,7 @@ func TestTossMapBodyWithOptions(t *testing.T) {
 	opts := meowrt.NewMap(map[string]meowrt.Value{
 		"maxBodyBytes": meowrt.NewInt(4096),
 	})
-	result := meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m, opts)
+	result := flat(meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m, opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -341,7 +341,7 @@ func TestKneadMapBody(t *testing.T) {
 	m := meowrt.NewMap(map[string]meowrt.Value{
 		"name": meowrt.NewString("Tyako"),
 	})
-	result := meowhttp.Knead(meowrt.NewString(srv.URL+"/put"), m)
+	result := flat(meowhttp.Knead(meowrt.NewString(srv.URL+"/put"), m))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -363,7 +363,7 @@ func TestTossNestedMapBody(t *testing.T) {
 		),
 		"count": meowrt.NewInt(2),
 	})
-	result := meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m)
+	result := flat(meowhttp.Toss(meowrt.NewString(srv.URL+"/post"), m))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -381,7 +381,7 @@ func TestSwatWithOptions(t *testing.T) {
 	opts := meowrt.NewMap(map[string]meowrt.Value{
 		"maxBodyBytes": meowrt.NewInt(4096),
 	})
-	result := meowhttp.Swat(meowrt.NewString(srv.URL+"/delete"), opts)
+	result := flat(meowhttp.Swat(meowrt.NewString(srv.URL+"/delete"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -403,7 +403,7 @@ func TestPounceWithHeaders(t *testing.T) {
 			"X-Custom":      meowrt.NewString("hello"),
 		}),
 	})
-	result := meowhttp.Pounce(meowrt.NewString(srv.URL+"/echo-header"), opts)
+	result := flat(meowhttp.Pounce(meowrt.NewString(srv.URL+"/echo-header"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -431,7 +431,7 @@ func TestSwatWithHeaders(t *testing.T) {
 			"Authorization": meowrt.NewString("Bearer swat-token"),
 		}),
 	})
-	result := meowhttp.Swat(meowrt.NewString(headerSrv.URL+"/"), opts)
+	result := flat(meowhttp.Swat(meowrt.NewString(headerSrv.URL+"/"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -459,7 +459,7 @@ func TestProwlWithHeaders(t *testing.T) {
 			"Authorization": meowrt.NewString("Bearer prowl-token"),
 		}),
 	})
-	result := meowhttp.Prowl(meowrt.NewString(headerSrv.URL+"/"), opts)
+	result := flat(meowhttp.Prowl(meowrt.NewString(headerSrv.URL+"/"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -492,7 +492,7 @@ func TestTossMapBodyWithHeaders(t *testing.T) {
 			"Authorization": meowrt.NewString("Bearer post-token"),
 		}),
 	})
-	result := meowhttp.Toss(meowrt.NewString(headerSrv.URL+"/"), m, opts)
+	result := flat(meowhttp.Toss(meowrt.NewString(headerSrv.URL+"/"), m, opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -507,7 +507,7 @@ func TestKneadStringBodyWithHeaders(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Knead(
+	result := flat(meowhttp.Knead(
 		meowrt.NewString(srv.URL+"/put"),
 		meowrt.NewString("raw data"),
 		meowrt.NewMap(map[string]meowrt.Value{
@@ -515,7 +515,7 @@ func TestKneadStringBodyWithHeaders(t *testing.T) {
 				"Content-Type": meowrt.NewString("text/plain"),
 			}),
 		}),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -532,7 +532,7 @@ func TestDefaultUserAgent(t *testing.T) {
 	srv := newTestServer()
 	defer srv.Close()
 
-	result := meowhttp.Pounce(meowrt.NewString(srv.URL + "/echo-ua"))
+	result := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/echo-ua")))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -551,7 +551,7 @@ func TestUserAgentOverride(t *testing.T) {
 			"User-Agent": meowrt.NewString("custom-agent/1.0"),
 		}),
 	})
-	result := meowhttp.Pounce(meowrt.NewString(srv.URL+"/echo-ua"), opts)
+	result := flat(meowhttp.Pounce(meowrt.NewString(srv.URL+"/echo-ua"), opts))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -569,10 +569,10 @@ func TestTossDefaultUserAgent(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	result := meowhttp.Toss(
+	result := flat(meowhttp.Toss(
 		meowrt.NewString(srv.URL+"/"),
 		meowrt.NewString("body"),
-	)
+	))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -592,7 +592,7 @@ func TestBadOptionsAreRefused(t *testing.T) {
 		"options must be a Map":       meowrt.NewInt(3),
 	}
 	for want, opts := range cases {
-		expectDefectContaining(t, want, func() { meowhttp.Pounce(url, opts) })
+		expectDefectContaining(t, want, func() { flat(meowhttp.Pounce(url, opts)) })
 	}
 }
 
@@ -622,4 +622,16 @@ func expectDefect(t *testing.T, fn func()) {
 	}()
 	fn()
 	t.Fatal("did not end in a defect")
+}
+
+// flat is what a call came back with: the value inside an Ok, or the error
+// inside an Err, so that a test reads either as it is.
+func flat(v meowrt.Value) meowrt.Value {
+	if meowrt.IsErr(v) {
+		return meowrt.TryError(v)
+	}
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+		return meowrt.TryValue(v)
+	}
+	return v
 }

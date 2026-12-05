@@ -58,7 +58,7 @@ func formatSource(d *dialect.Dialect, source, filename string, style bool) strin
 		source = Format(slices.Values(dropped), cfg)
 		toks = lex(source)
 	}
-	formatted := Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
+	formatted := Format(slices.Values(migrateResults(d, toks)), cfg)
 	if !style {
 		return formatted
 	}
@@ -113,7 +113,6 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 	if d.ShortBinding {
 		toks = rewriteBindings(toks)
 	}
-	toks = rewriteCatch(toks, d)
 
 	var buf strings.Builder
 	indent := 0
@@ -352,7 +351,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary) || followsCatchOperator(toks, i)) {
+		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary)) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
@@ -595,9 +594,6 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
 	if cur == token.LPAREN || cur == token.LBRACKET {
-		if followsCatchOperator(toks, idx) {
-			return true
-		}
 	}
 	if cur == token.LPAREN {
 		return isBlockKeyword(prev) || prev == token.RETURN ||

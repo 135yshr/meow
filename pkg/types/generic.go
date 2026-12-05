@@ -76,11 +76,6 @@ func mapType(t Type, f func(TypeVar) Type) Type {
 		return ListType{Elem: mapType(t.Elem, f)}
 	case MapType:
 		return MapType{Val: mapType(t.Val, f)}
-	case ResultType:
-		if t.Value == nil {
-			return t
-		}
-		return ResultType{Value: mapType(t.Value, f)}
 	case FuncType:
 		out := t
 		out.Params = make([]Type, len(t.Params))
@@ -204,10 +199,6 @@ func Bind(param, arg Type, vars map[int]bool, m map[int]Type) {
 			ret = AnyType{}
 		}
 		Bind(p.Return, ret, vars, m)
-	case ResultType:
-		if a, ok := arg.(ResultType); ok && p.Value != nil && a.Value != nil {
-			Bind(p.Value, a.Value, vars, m)
-		}
 	case SumType:
 		if a, ok := arg.(SumType); ok && a.Name == p.Name {
 			bindArgs(p.Args, a.Args, vars, m)

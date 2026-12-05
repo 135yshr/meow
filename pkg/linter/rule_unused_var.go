@@ -176,11 +176,11 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		c.checkExpr(e.Right)
 	case *ast.TryExpr:
 		c.checkExpr(e.X)
-	case *ast.CatchExpr:
-		c.checkExpr(e.Left)
-		c.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
+		if e.Try != nil {
+			break
+		}
 		for _, arm := range e.Arms {
 			// An arm's bindings are its own: a guard or body naming one does
 			// not use a variable of that name outside. They are not reported

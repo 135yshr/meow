@@ -1002,12 +1002,6 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 
 func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	t := g.getExprType(s.Value)
-	// A call that may fail gives a result, which stays boxed until `?` or `~>`
-	// consumes it: unboxing it here would turn a failure into a defect before
-	// the handler could see it.
-	if g.isResultTyped(s.Value) {
-		t = nil
-	}
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
@@ -1076,24 +1070,11 @@ func (g *Generator) genTypedIf(s *ast.IfStmt) string {
 	return b.String()
 }
 
-// isResultTyped reports whether the checker typed expr as a result (a value or
-// a failure) rather than as the value alone.
-func (g *Generator) isResultTyped(expr ast.Expr) bool {
-	if g.typeInfo == nil {
-		return false
-	}
-	_, ok := g.typeInfo.ExprTypes[expr].(types.ResultType)
-	return ok
-}
-
 func (g *Generator) getExprType(expr ast.Expr) types.Type {
 	if g.typeInfo == nil {
 		return nil
 	}
-	// A call of a function that may fail has a result type, which holds what
-	// the function returns or the failure. The runtime still raises a failure
-	// where the call is, so the code is generated for the value it holds.
-	return types.Success(g.typeInfo.ExprTypes[expr])
+	return g.typeInfo.ExprTypes[expr]
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
@@ -1474,12 +1455,6 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow.Scram(%s)", strings.Join(args, ", "))
-	case "hiss":
-		args := make([]string, len(e.Args))
-		for i, a := range e.Args {
-			args[i] = g.boxValue(a)
-		}
-		return fmt.Sprintf("meow.Hiss(%s)", strings.Join(args, ", "))
 	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)
@@ -1619,9 +1594,7 @@ func isNativeType(t types.Type) bool {
 }
 
 func isFullyTypedFuncType(ft types.FuncType) bool {
-	// A function that may fail answers with a result: the value or the
-	// failure, so it returns a meow.Value and is written boxed.
-	if ft.MayFail || !isNativeType(ft.Return) {
+	if !isNativeType(ft.Return) {
 		return false
 	}
 	for _, p := range ft.Params {
@@ -1925,18 +1898,17 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genIndex(e)
 	case *ast.PipeExpr:
 		return g.genPipe(e)
-	case *ast.CatchExpr:
-		return g.genCatch(e)
-	case *ast.TryExpr:
-		// `x?` was worked out before the statement it is in (see hoistTries),
-		// which returned the failure if there was one; what is left is the
-		// value it held.
-		return g.hoisted(e)
 	case *ast.MapLit:
 		return g.genMap(e)
 	case *ast.UpdateExpr:
 		return g.genUpdate(e)
 	case *ast.MatchExpr:
+		if e.Try != nil {
+			// `x?` was worked out before the statement it is in (see
+			// hoistTries), which returned the Err if there was one; what is left
+			// is the value the Ok held.
+			return g.hoisted(e)
+		}
 		return g.genMatch(e)
 	case *ast.IfStmt:
 		return g.genIfValue(e)
@@ -2258,7 +2230,7 @@ func (g *Generator) resolveTypeName(expr ast.Expr) string {
 	if g.typeInfo == nil {
 		return ""
 	}
-	t := types.Success(g.typeInfo.ExprTypes[expr])
+	t := g.typeInfo.ExprTypes[expr]
 	if t == nil {
 		return ""
 	}
@@ -2472,17 +2444,6 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
 }
 
-// genCatch generates `x catch d` and `x catch e { ... }`: the value of x, or,
-// when x is a failure, the default or what the handler gives. x is worked out
-// where it stands, as a value; nothing is recovered.
-func (g *Generator) genCatch(e *ast.CatchExpr) string {
-	left := g.genExpr(e.Left)
-	if e.Handler != nil {
-		return fmt.Sprintf("meow.RecoverWith(%s, %s)", left, g.genExpr(e.Handler))
-	}
-	return fmt.Sprintf("meow.Recover(%s, %s)", left, g.genExpr(e.Right))
-}
-
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.genExpr(e.Subject), g.genExpr)
@@ -2677,14 +2638,7 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 				return inner()
 			}
 			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
-			if p.Failure {
-				// Ok(x) and Err(x) over a result: x is the value, or the error.
-				field = subject
-			}
 			return g.genArmPattern(field, p.Args[i], func() string { return fields(i + 1) })
-		}
-		if p.Failure {
-			return fmt.Sprintf("if meow.Match%s(%s) {\n%s}\n", p.Name, subject, fields(0))
 		}
 		return fmt.Sprintf("if meow.MatchConstructor(%s, %q, %d) {\n%s}\n", subject, p.Name, len(p.Args), fields(0))
 	default:
@@ -2696,14 +2650,8 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	switch p := pattern.(type) {
 	case *ast.ConstructorPattern:
 		conds := []string{fmt.Sprintf("meow.MatchConstructor(%s, %q, %d)", subject, p.Name, len(p.Args))}
-		if p.Failure {
-			conds = []string{fmt.Sprintf("meow.Match%s(%s)", p.Name, subject)}
-		}
 		for i, a := range p.Args {
 			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
-			if p.Failure {
-				field = subject
-			}
 			c := g.genPatternCond(field, a)
 			if c != "true" {
 				conds = append(conds, c)

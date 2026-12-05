@@ -19,70 +19,27 @@ func MatchRange(v Value, low, high int64) bool {
 }
 
 // MatchValue checks if two values are equal.
-//
-// An error that carries a value is compared by that value, so a variant with no
-// fields (Empty) written as a pattern matches fail(Empty).
 func MatchValue(v, pattern Value) bool {
-	if f, ok := v.(*Furball); ok {
-		if f.Payload == nil {
-			// An error that is only a message is equal to another error with
-			// that message, and to nothing else.
-			g, isErr := pattern.(*Furball)
-			return isErr && f.Msg() == g.Msg()
-		}
-		v = f.Payload
-	}
 	return Equal(v, pattern).IsTruthy()
 }
 
 // MatchConstructor reports whether v was built by the named constructor with
 // the given number of fields — a variant, a kitty or a collar. It is the test a
 // constructor pattern such as Some(x) makes before its fields are looked at.
-//
-// An error that carries a value (fail(BadDigit("x"))) is matched by that value;
-// an error with only a message, and so any error the runtime raises, matches no
-// constructor.
 func MatchConstructor(v Value, name string, arity int) bool {
-	k, ok := constructed(v).(*Kitty)
+	k, ok := v.(*Kitty)
 	return ok && k.TypeName == name && len(k.FieldNames) == arity
-}
-
-// MatchOk is the test of Ok(x) over a `T | error`: the value is not a failure,
-// and is x itself.
-func MatchOk(v Value) bool {
-	_, failed := v.(*Furball)
-	return !failed
-}
-
-// MatchErr is the test of Err(e) over a `T | error`: the value is a failure,
-// and is e itself.
-func MatchErr(v Value) bool {
-	_, failed := v.(*Furball)
-	return failed
 }
 
 // ConstructorField returns the i-th field of a value MatchConstructor has
 // accepted, in declaration order.
 func ConstructorField(v Value, i int) Value {
-	k, ok := constructed(v).(*Kitty)
+	k, ok := v.(*Kitty)
 	if !ok || i < 0 || i >= len(k.FieldNames) {
 		return Defect("Hiss! no field %d to match, nya~", i)
 	}
 	return k.Fields[k.FieldNames[i]]
 }
-
-// constructed is the value a constructor pattern looks at: v itself, or the
-// value an error carries when v is an error.
-func constructed(v Value) Value {
-	if f, ok := v.(*Furball); ok {
-		return f.Payload
-	}
-	return v
-}
-
-// payloadFormats counts the payloads structuredMessage has written out, for a
-// test to see that a caught error never has its value formatted.
-var payloadFormats atomic.Int64
 
 // formatting is how many structuredMessage calls are running at once. The
 // program's own mew() runs inside one, and may fail with an error that is shown
@@ -94,7 +51,6 @@ const maxFormatting = 64
 
 // structuredMessage is the message of an error that carries v.
 func structuredMessage(v Value) string {
-	payloadFormats.Add(1)
 	if formatting.Add(1) > maxFormatting {
 		formatting.Add(-1)
 		Defect("Hiss! an error's own mew() keeps raising errors shown by itself, nya~")

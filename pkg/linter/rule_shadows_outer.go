@@ -160,11 +160,11 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		w.expr(e.Right)
 	case *ast.TryExpr:
 		w.expr(e.X)
-	case *ast.CatchExpr:
-		w.expr(e.Left)
-		w.expr(e.Fallback())
 	case *ast.MatchExpr:
 		w.expr(e.Subject)
+		if e.Try != nil {
+			break
+		}
 		for _, arm := range e.Arms {
 			var names []string
 			for _, b := range ast.PatternBindings(arm.Pattern) {

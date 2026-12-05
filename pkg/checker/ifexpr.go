@@ -27,7 +27,6 @@ func (c *Checker) ifValueForm() string {
 // checkCondition checks the condition of an if, which is a bool.
 func (c *Checker) checkCondition(s *ast.IfStmt) {
 	condType := types.Unwrap(c.inferValue(s.Condition))
-	c.rejectNoValue(s.Token.Pos, s.Condition)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
 			c.addError(s.Token.Pos, "Condition must be bool, got %s", condType)
@@ -95,7 +94,6 @@ func (c *Checker) inferBranch(stmts []ast.Stmt) types.Type {
 	for i, stmt := range stmts {
 		if es, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
 			t = c.inferExpr(es.Expr)
-			c.requireMayFailInHandler(es.Expr)
 			continue
 		}
 		c.checkStmt(stmt)
@@ -116,31 +114,7 @@ func (c *Checker) joinBranches(e *ast.IfStmt, a, b types.Type) types.Type {
 	if a.Equals(b) {
 		return a
 	}
-	av, afails := successOf(a)
-	bv, bfails := successOf(b)
-	if afails || bfails {
-		switch {
-		case av == nil:
-			return types.ResultType{Value: bv}
-		case bv == nil:
-			return types.ResultType{Value: av}
-		case av.Equals(bv):
-			return types.ResultType{Value: av}
-		}
-	}
 	c.addError(e.Token.Pos, "Branches of the %s have inconsistent types: %s vs %s",
 		c.term("sniff"), c.typeName(a), c.typeName(b))
 	return types.AnyType{}
-}
-
-// successOf splits a branch's type into the value it gives and whether it may
-// be a failure instead: an error value is a failure with no value of its own.
-func successOf(t types.Type) (value types.Type, fails bool) {
-	switch u := types.Unwrap(t).(type) {
-	case types.ResultType:
-		return u.Value, true
-	case types.FurballType:
-		return nil, true
-	}
-	return t, false
 }

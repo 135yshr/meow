@@ -17,7 +17,7 @@ func TestSnoop(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello world\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := file.Snoop(meowrt.NewString(path))
+	result := flat(file.Snoop(meowrt.NewString(path)))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -33,7 +33,7 @@ func TestSnoopCRLF(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello world\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := file.Snoop(meowrt.NewString(path))
+	result := flat(file.Snoop(meowrt.NewString(path)))
 	s, ok := result.(*meowrt.String)
 	if !ok {
 		t.Fatalf("expected String, got %T", result)
@@ -44,14 +44,14 @@ func TestSnoopCRLF(t *testing.T) {
 }
 
 func TestSnoopNotFound(t *testing.T) {
-	v := file.Snoop(meowrt.NewString("/nonexistent/path.txt"))
+	v := flat(file.Snoop(meowrt.NewString("/nonexistent/path.txt")))
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
 }
 
 func TestSnoopNonString(t *testing.T) {
-	expectDefect(t, func() { file.Snoop(meowrt.NewInt(42)) })
+	expectDefect(t, func() { flat(file.Snoop(meowrt.NewInt(42))) })
 }
 
 func TestStalk(t *testing.T) {
@@ -60,7 +60,7 @@ func TestStalk(t *testing.T) {
 	if err := os.WriteFile(path, []byte("alpha\nbeta\ngamma\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := file.Stalk(meowrt.NewString(path))
+	result := flat(file.Stalk(meowrt.NewString(path)))
 	lst, ok := result.(*meowrt.List)
 	if !ok {
 		t.Fatalf("expected List, got %T", result)
@@ -86,7 +86,7 @@ func TestStalkEmpty(t *testing.T) {
 	if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := file.Stalk(meowrt.NewString(path))
+	result := flat(file.Stalk(meowrt.NewString(path)))
 	lst, ok := result.(*meowrt.List)
 	if !ok {
 		t.Fatalf("expected List, got %T", result)
@@ -97,14 +97,14 @@ func TestStalkEmpty(t *testing.T) {
 }
 
 func TestStalkNotFound(t *testing.T) {
-	v := file.Stalk(meowrt.NewString("/nonexistent/path.txt"))
+	v := flat(file.Stalk(meowrt.NewString("/nonexistent/path.txt")))
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
 }
 
 func TestStalkNonString(t *testing.T) {
-	expectDefect(t, func() { file.Stalk(meowrt.NewInt(42)) })
+	expectDefect(t, func() { flat(file.Stalk(meowrt.NewInt(42))) })
 }
 
 func TestSnoopStripsOnlyOneTrailingNewline(t *testing.T) {
@@ -114,7 +114,7 @@ func TestSnoopStripsOnlyOneTrailingNewline(t *testing.T) {
 		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		s, ok := file.Snoop(meowrt.NewString(p)).(*meowrt.String)
+		s, ok := flat(file.Snoop(meowrt.NewString(p))).(*meowrt.String)
 		if !ok || s.Val != want {
 			t.Errorf("snoop(%q) = %v, want %q", content, s, want)
 		}
@@ -128,13 +128,13 @@ func TestStalkLineLimit(t *testing.T) {
 	if err := os.WriteFile(p, line(1<<20), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if l, ok := file.Stalk(meowrt.NewString(p)).(*meowrt.List); !ok || l.Len() != 1 {
+	if l, ok := flat(file.Stalk(meowrt.NewString(p))).(*meowrt.List); !ok || l.Len() != 1 {
 		t.Errorf("a line of exactly 1 MiB must be accepted")
 	}
 	if err := os.WriteFile(p, line(1<<20+1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, ok := file.Stalk(meowrt.NewString(p)).(*meowrt.Furball)
+	f, ok := flat(file.Stalk(meowrt.NewString(p))).(*meowrt.Furball)
 	if !ok || !strings.Contains(f.Message, p) || !strings.Contains(f.Message, "1 MiB") {
 		t.Errorf("want a Furball naming the path and limit, got %v", f)
 	}
@@ -152,4 +152,16 @@ func expectDefect(t *testing.T, fn func()) {
 	}()
 	fn()
 	t.Fatal("did not end in a defect")
+}
+
+// flat is what a call came back with: the value inside an Ok, or the error
+// inside an Err, so that a test reads either as it is.
+func flat(v meowrt.Value) meowrt.Value {
+	if meowrt.IsErr(v) {
+		return meowrt.TryError(v)
+	}
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+		return meowrt.TryValue(v)
+	}
+	return v
 }
