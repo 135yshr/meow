@@ -27,10 +27,10 @@ func TestSizedArithmeticWrapsLikeGo(t *testing.T) {
 	}
 }
 
-func TestSizedDivisionByZeroIsAFurball(t *testing.T) {
-	r := Div(NewSized(KUint, 1), NewSized(KUint, 0))
+func TestSizedDivisionByZeroIsADefect(t *testing.T) {
+	r := defectAsFurball(func() Value { return Div(NewSized(KUint, 1), NewSized(KUint, 0)) })
 	if f, ok := r.(*Furball); !ok || f.Message != "Hiss! Division by zero, nya~" {
-		t.Errorf("got %v, want the division by zero Furball", r)
+		t.Errorf("got %v, want the division by zero defect", r)
 	}
 }
 

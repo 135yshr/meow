@@ -10,13 +10,13 @@ import (
 func TestCatchHandlerAndDefaultValue(t *testing.T) {
 	for src, want := range map[string]string{
 		"nya(hiss(\"boom\") ~> 0)":                                  "0",
-		"nya(len(\"abc\") ~> 0)":                                    "3",
+		"nya(okay(3) ~> 0)":                                         "3",
 		"nya(hiss(\"boom\") ~> err { 42 })":                         "42",
-		"nya(len(\"abc\") ~> err { nya(\"never\") })":               "3",
+		"nya(okay(3) ~> err { nya(\"never\") })":                    "3",
 		"nya(hiss(\"boom\") ~> err { \"got: \" + to_string(err) })": "got: Hiss! boom",
 		"nya(hiss(\"boom\") ~> err {\n  nyan n = 4\n  n * 2\n})":    "8",
 	} {
-		if got := strings.TrimSpace(runMeow(t, src)); got != want {
+		if got := strings.TrimSpace(runMeow(t, "meow okay(n int) int | furball { bring n }\n"+src)); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}

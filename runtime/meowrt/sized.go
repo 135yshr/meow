@@ -148,11 +148,12 @@ func AsSized[T Number](v Value) T {
 	case *Float:
 		return T(v.Val)
 	case *Furball:
-		panic(v.Msg())
+		Defect("%s", v.Msg())
 	case nil:
-		panic("Hiss! expected a number but got nil, nya~")
+		Defect("Hiss! expected a number but got nil, nya~")
 	}
-	panic(fmt.Sprintf("Hiss! expected a number but got %s, nya~", v.Type()))
+	Defect("Hiss! expected a number but got %s, nya~", v.Type())
+	panic("unreachable")
 }
 
 // Convert converts a number to kind k, as a Go conversion would: an integer
@@ -176,7 +177,7 @@ func Convert(v Value, k NumKind) Value {
 	case *String:
 		return parseSized(k, v.Val)
 	}
-	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to %s, nya~", v.Type(), k)}
+	return Defect("Hiss! Cannot convert %s to %s, nya~", v.Type(), k)
 }
 
 // parseSized reads text as a number of kind k. Text that is not a number, or
@@ -293,7 +294,7 @@ func sizedArith(op byte, x, y *Sized) Value {
 			r = a * b
 		case '/':
 			if b == 0 {
-				return &Furball{Message: divisionByZero.Message}
+				return Defect("%s", divisionByZero.Message)
 			}
 			r = a / b
 		default:
@@ -302,7 +303,7 @@ func sizedArith(op byte, x, y *Sized) Value {
 		return NewSized(k, r)
 	}
 	if (op == '/' || op == '%') && y.Bits == 0 {
-		return &Furball{Message: divisionByZero.Message}
+		return Defect("%s", divisionByZero.Message)
 	}
 	if k.signed() {
 		a, b := x.int64Val(), y.int64Val()

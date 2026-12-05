@@ -112,7 +112,9 @@ func Len(v Value) Value {
 	}
 }
 
-// ToInt converts a value to an integer.
+// ToInt converts a value to an integer. Text that is not a whole number is a
+// failure the caller can handle: it came from outside the program. A value of
+// any other kind that has no integer to give is a defect.
 func ToInt(v Value) Value {
 	refuseFailure(v)
 	switch v := v.(type) {
@@ -124,7 +126,7 @@ func ToInt(v Value) Value {
 		// Converting NaN, an infinity or an out-of-range float to int64 is
 		// implementation-defined in Go; refuse instead of returning garbage.
 		if math.IsNaN(v.Val) || math.IsInf(v.Val, 0) || v.Val >= 9223372036854775808.0 || v.Val < -9223372036854775808.0 {
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to Int, nya~", v.String())}
+			return Defect("Hiss! Cannot convert %s to Int, nya~", v.String())
 		}
 		return NewInt(int64(v.Val))
 	case *Bool:
@@ -142,7 +144,7 @@ func ToInt(v Value) Value {
 		}
 		return NewInt(n)
 	default:
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to Int, nya~", v.Type())}
+		return Defect("Hiss! Cannot convert %s to Int, nya~", v.Type())
 	}
 }
 
@@ -163,7 +165,7 @@ func ToFloat(v Value) Value {
 		}
 		return NewFloat(f)
 	default:
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to Float, nya~", v.Type())}
+		return Defect("Hiss! Cannot convert %s to Float, nya~", v.Type())
 	}
 }
 
@@ -202,7 +204,7 @@ func ToBytes(v Value) Value {
 	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to bytes, nya~", v.Type())}
+		return Defect("Hiss! Cannot convert %s to bytes, nya~", v.Type())
 	}
 	bytes := []byte(s.Val)
 	elems := make([]Value, len(bytes))
@@ -217,7 +219,7 @@ func ToRunes(v Value) Value {
 	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to runes, nya~", v.Type())}
+		return Defect("Hiss! Cannot convert %s to runes, nya~", v.Type())
 	}
 	runes := []rune(s.Val)
 	elems := make([]Value, len(runes))

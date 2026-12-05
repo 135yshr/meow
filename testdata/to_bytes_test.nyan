@@ -21,9 +21,3 @@ meow test_to_bytes_utf8() {
   nyan result = to_bytes("あ")
   expect(result, [227, 129, 130])
 }
-
-# Non-string panics
-meow test_to_bytes_non_string_panics() {
-  nyan result = to_bytes(42) ~> "failed"
-  expect(result, "failed")
-}

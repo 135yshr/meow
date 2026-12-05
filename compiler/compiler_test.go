@@ -373,7 +373,7 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"meow bad(s string) float {\n  nya(\"converting\")\n  bring to_float(s)\n}\nnya(to_string(bad(\"nope\")))\n",
+			"meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
 			"prog.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~",
 		},
 	}

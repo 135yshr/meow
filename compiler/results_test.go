@@ -222,9 +222,9 @@ func TestIndexMisuseIsADefect(t *testing.T) {
 		src  string
 		want string
 	}{
-		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[5] ~> 0)\n", "out of range"},
+		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[5])\n", "out of range"},
 		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[hiss(\"k\")])\n", "k"},
-		{dialect.Whisker, "xs := [1, 2]\nprint(xs[5] catch 0)\n", "error: Index 5 out of range"},
+		{dialect.Whisker, "xs := [1, 2]\nprint(xs[5])\n", "error: Index 5 out of range"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {

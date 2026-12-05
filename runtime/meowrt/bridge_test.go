@@ -117,7 +117,9 @@ func TestCallGoSuppliesAContext(t *testing.T) {
 }
 
 func TestCallGoCountsTheArguments(t *testing.T) {
-	got := meowrt.CallGo("twice", func(n int) int { return n }, meowrt.NewInt(1), meowrt.NewInt(2))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("twice", func(n int) int { return n }, meowrt.NewInt(1), meowrt.NewInt(2))
+	})
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -200,10 +202,29 @@ func TestCallGoMethodPassesOnAFailure(t *testing.T) {
 	}
 }
 
+// defectOf runs fn and answers with the message of the defect it ended in, as
+// a furball would carry it. A bridge call made wrongly is a defect.
+func defectOf(t *testing.T, fn func() meowrt.Value) meowrt.Value {
+	t.Helper()
+	var out meowrt.Value
+	func() {
+		defer func() {
+			r := recover()
+			v, ok := meowrt.AsViolation(r)
+			if !ok || v.Kind != meowrt.KindDefect {
+				t.Fatalf("recovered %#v, want a defect", r)
+			}
+			out = &meowrt.Furball{Message: v.Message}
+		}()
+		out = fn()
+	}()
+	return out
+}
+
 func TestCallGoMethodSaysWhenThereIsNoSuchMethod(t *testing.T) {
 	client := meowrt.NewOpaque("probe.Client", &probeClient{})
 
-	got := meowrt.CallGoMethod(context.Background(), client, "Nope")
+	got := defectOf(t, func() meowrt.Value { return meowrt.CallGoMethod(context.Background(), client, "Nope") })
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -215,7 +236,9 @@ func TestCallGoMethodSaysWhenThereIsNoSuchMethod(t *testing.T) {
 }
 
 func TestCallGoMethodNeedsSomethingToCallOn(t *testing.T) {
-	got := meowrt.CallGoMethod(context.Background(), meowrt.NewString("nyan"), "Describe")
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGoMethod(context.Background(), meowrt.NewString("nyan"), "Describe")
+	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
 		t.Fatalf("got %s, want a furball", got.String())
@@ -252,8 +275,8 @@ func TestAHeldThingGoesBackInUntouched(t *testing.T) {
 }
 
 func TestCallGoNeedsAFunction(t *testing.T) {
-	if _, failed := meowrt.AsFurball(meowrt.CallGo("nope", 42)); !failed {
-		t.Error("calling a number should be a furball")
+	if _, failed := meowrt.AsFurball(defectOf(t, func() meowrt.Value { return meowrt.CallGo("nope", 42) })); !failed {
+		t.Error("calling a number should be a defect")
 	}
 }
 
@@ -368,7 +391,7 @@ func TestAVariadicFunctionTakesWhatItIsGiven(t *testing.T) {
 	})
 
 	t.Run("not even the fixed one", func(t *testing.T) {
-		got := meowrt.CallGo("total", total)
+		got := defectOf(t, func() meowrt.Value { return meowrt.CallGo("total", total) })
 		f, failed := meowrt.AsFurball(got)
 		if !failed {
 			t.Fatalf("got %s, want a furball", got.String())
@@ -463,7 +486,7 @@ func TestCallMemberTellsApartWhatItLandsOn(t *testing.T) {
 	})
 
 	t.Run("something with no members at all", func(t *testing.T) {
-		got := meowrt.CallMember(meowrt.NewInt(1), "describe")
+		got := defectOf(t, func() meowrt.Value { return meowrt.CallMember(meowrt.NewInt(1), "describe") })
 
 		f, failed := meowrt.AsFurball(got)
 		if !failed {
@@ -743,7 +766,7 @@ func TestWhatIsAllThereRemembersNothing(t *testing.T) {
 			}
 
 			// And so there is nothing to call on it.
-			got := meowrt.CallMember(tt.of, "string")
+			got := defectOf(t, func() meowrt.Value { return meowrt.CallMember(tt.of, "string") })
 			f, failed := meowrt.AsFurball(got)
 			if !failed {
 				t.Fatalf("got %s, want a furball", got.String())
@@ -760,7 +783,7 @@ func TestWhatIsAllThereRemembersNothing(t *testing.T) {
 func TestWhatWasReadSaysWhatItIsWhenThereIsNoSuchMember(t *testing.T) {
 	made := meowrt.CallGo("load", func() dial { return dial{Region: "eu-west-1"} })
 
-	got := meowrt.CallMember(made, "purr")
+	got := defectOf(t, func() meowrt.Value { return meowrt.CallMember(made, "purr") })
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -950,7 +973,7 @@ func TestReadingAMemberThatIsNotThere(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowrt.GetMember(tt.of, "purr")
+			got := defectOf(t, func() meowrt.Value { return meowrt.GetMember(tt.of, "purr") })
 
 			f, failed := meowrt.AsFurball(got)
 			if !failed {

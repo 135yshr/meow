@@ -1835,7 +1835,7 @@ nya(f())
 // program to the Go compiler and got a build failure naming `meow.Lower`
 // (#155). One count, reported in one place, is what makes the two agree.
 func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedBeforeRunning(t *testing.T) {
-	l := lexer.New(`nya(lower() ~> "x")`, "test.nyan")
+	l := lexer.New(`nya(lower())`, "test.nyan")
 	p := parser.New(l.Tokens())
 	prog, parseErrs := p.Parse()
 	if len(parseErrs) > 0 {

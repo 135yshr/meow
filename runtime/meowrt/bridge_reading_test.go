@@ -274,8 +274,8 @@ func TestAFieldOfAGoRecordIsReachedWithADot(t *testing.T) {
 	if got := meowrt.CallMember(made, "ok"); got.String() != "true" {
 		t.Errorf("ok(): got %s", got)
 	}
-	if _, failed := meowrt.AsFurball(meowrt.GetMember(made, "nope")); !failed {
-		t.Error("a name that is neither a field nor a method should fail")
+	if _, failed := meowrt.AsFurball(defectOf(t, func() meowrt.Value { return meowrt.GetMember(made, "nope") })); !failed {
+		t.Error("a name that is neither a field nor a method should be a defect")
 	}
 }
 

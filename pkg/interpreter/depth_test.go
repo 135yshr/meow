@@ -15,7 +15,7 @@ func TestRunawayRecursionIsADefect(t *testing.T) {
   bring 1 + down(n - 1)
 }
 nya(down(1000))
-nya(down(5000000) ~> "too deep")
+nya(down(5000000))
 `
 	out, err := runMeowErr(t, src)
 	if out != "1000\n" {
