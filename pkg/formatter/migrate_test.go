@@ -140,9 +140,10 @@ func TestFormatPassesOnAFailureThatPassedOnByItself(t *testing.T) {
 		"inside an if": {dialect.Whisker,
 			wsk("  if parse(s) > 0 {\n    check(2)\n  }\n  return 1\n"),
 			wsk("  if parse(s)? > 0 {\n    check(2)?\n  }\n  return 1\n")},
+		// `?` is not allowed in a handler's block, so a call there is left.
 		"in a handler block": {dialect.Whisker,
 			wsk("  return parse(s) catch e {\n    check(3)\n    0\n  }\n"),
-			wsk("  return parse(s) catch e {\n    check(3)?\n    0\n  }\n")},
+			wsk("  return parse(s) catch e {\n    check(3)\n    0\n  }\n")},
 		"a method of the type": {dialect.Whisker,
 			wskCallee + "fn (b Box) load(s string) int | error {\n  return parse(s)\n}\n",
 			wskCallee + "fn (b Box) load(s string) int | error {\n  return parse(s)?\n}\n"},
@@ -246,4 +247,16 @@ func TestFormatLeavesASourceThatDoesNotParse(t *testing.T) {
 	if want := "fn f({\n  fail(\"x\")\n}\n"; got != want {
 		t.Errorf("formatted %q, want %q", got, want)
 	}
+}
+
+// A handler's block runs under the rules of its function, where `?` is not
+// allowed yet, so nothing in it is rewritten; and `fail` is rewritten to `err`
+// only where err is the builtin (#258 review).
+func TestFormatLeavesAHandlersBlockAndATakenErrAlone(t *testing.T) {
+	runMigrate(t, map[string]migrateCase{
+		"meow handler block":    {d: dialect.Meow, in: "meow f(x int) int | furball {\n  sniff (x < 0) {\n    bring hiss(\"neg\")\n  }\n  bring x\n}\nnyan y = f(-1) ~> err {\n  nyan z = f(1)\n  z + 1\n}\nnya(y)\n"},
+		"whisker handler block": {d: dialect.Whisker, in: "fn f(x int) int | error {\n  if x < 0 {\n    return err(\"neg\")\n  }\n  return x\n}\ny := f(-1) catch e {\n  z := f(1)\n  z + 1\n}\nprint(y)\n"},
+		"err is a parameter":    {d: dialect.Whisker, in: "fn g(err string) int | error {\n  if err == \"\" {\n    fail(\"neg \" + err)\n  }\n  return 1\n}\n"},
+		"err is a variable":     {d: dialect.Whisker, in: "err := \"mine\"\nfn f(x int) int | error {\n  if x < 0 {\n    fail(\"neg\")\n  }\n  return x\n}\n"},
+	})
 }

@@ -309,6 +309,11 @@ func (m *migration) isFailureCall(e ast.Expr) (*ast.CallExpr, bool) {
 		// Whisker's predeclared names are not reserved: a program that binds
 		// the name has its own.
 		if (id.Name == "fail" || id.Name == "err") && !m.bound[id.Name] && !m.funcDeclared(id.Name) {
+			// fail is rewritten to err, which must be the builtin where it is
+			// written, or the rewrite would call something else.
+			if id.Name == "fail" && (m.bound["err"] || m.funcDeclared("err")) {
+				return nil, false
+			}
 			return call, true
 		}
 		return nil, false
@@ -369,6 +374,7 @@ func (m *migration) walk(n ast.Node, s scope) {
 			// The block runs as part of the function around it.
 			inner := s
 			inner.stmtOK = false
+			inner.canTry = false
 			if n.Handler.Body != nil {
 				m.walk(n.Handler.Body, inner)
 			}

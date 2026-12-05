@@ -3143,6 +3143,11 @@ func (c *Checker) refuseFailureStatement(e ast.Expr) {
 		text[i] = ast.ExprStringIn(a, c.dialect)
 	}
 	hiss := fmt.Sprintf("%s(%s)", c.term("hiss"), strings.Join(text, ", "))
+	if c.fn == nil {
+		c.addError(e.Pos(), "%s as a statement fails nothing: a failure is a value, and a statement discards it; at the top of the program, make it a value and handle it with %s, or end the program with %s",
+			hiss, c.catchForms(), c.term("scram"))
+		return
+	}
 	c.addError(e.Pos(), "%s as a statement fails nothing: a failure is a value, and a statement discards it; write `%s %s` to fail the function with it",
 		hiss, c.term("bring"), hiss)
 }
