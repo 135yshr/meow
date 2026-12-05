@@ -641,7 +641,8 @@ func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, p
 // checkTypedReturn holds a fully native-typed function to its declared return
 // type, as the compiled program does when it unboxes the result: a `peek` with
 // no matching arm, say, answers catnap, which an `int` function cannot return.
-// A Furball passes through untouched.
+// A value that is not of that type is a defect, as it is there; a failure is
+// passed through untouched.
 func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
 	if interp.typeInfo == nil {
 		return result
@@ -654,6 +655,10 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 	}
 	ft, ok := interp.typeInfo.FuncTypes[fn.Name]
 	if !ok || !nativeSig(ft) {
+		return result
+	}
+	// A failure it returns is its result, not a mismatch.
+	if _, failed := meowrt.AsFurball(result); failed {
 		return result
 	}
 	var f *meowrt.Furball
@@ -672,7 +677,7 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 		_, f = meowrt.TryAsBool(result)
 	}
 	if f != nil {
-		return f
+		return meowrt.Defect("%s", f.Msg())
 	}
 	return result
 }

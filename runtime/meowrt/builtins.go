@@ -51,9 +51,8 @@ func Hiss(args ...Value) Value {
 		case *Kitty:
 			return &Furball{Raised: true, Payload: v}
 		case *Furball:
-			if v.Payload != nil {
-				return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
-			}
+			// Failing with an error fails again with the same error.
+			return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
 		}
 	}
 	parts := make([]string, len(args))

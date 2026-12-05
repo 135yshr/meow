@@ -51,12 +51,6 @@ func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 			"",
 		},
 		{
-			"a runtime error matches no arm of the program's",
-			"nya(to_string(1 / 0) ~> err { peek(err) { Empty => \"e\", BadDigit(c) => c, _ => \"runtime\" } })\n",
-			"runtime\n",
-			"",
-		},
-		{
 			"printed",
 			"nya(hiss(BadDigit(\"x\")) ~> err { nya(err)\n\"done\" })\n",
 			"Hiss! BadDigit(\"x\")\ndone\n",
@@ -70,7 +64,7 @@ func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 		},
 		{
 			"not handled, from a typed function",
-			"meow f() int | furball {\n  bring hiss(ParseFailed(1, 2))\n}\nnya(f())\n",
+			"meow f() int | furball {\n  bring hiss(ParseFailed(1, 2))\n}\nnya(f()?)\n",
 			"",
 			"prog.nyan:10:3: Hiss! ParseFailed{line: 1, col: 2}",
 		},

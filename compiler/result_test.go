@@ -31,7 +31,7 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		failure string
 	}{
 		{"flows to the caller", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\n", "2\n0\n", ""},
-		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"\"))\n", "", "prog.nyan:6:7: Hiss! empty"},
+		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"\")?)\n", "", "prog.nyan:6:7: Hiss! empty"},
 		{"a typed binding with a default", "nyan n int = parse(\"\") ~> 7\nnya(n)\n", "7\n", ""},
 		{
 			"an error got from a handler is failed with when returned",
@@ -40,12 +40,12 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		},
 		{
 			"an error returned and not handled ends the program",
-			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { hiss(err) }\n  bring r\n}\nnya(f(\"\"))\nnya(\"after\")\n",
+			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { hiss(err) }\n  bring r\n}\nnya(f(\"\")?)\nnya(\"after\")\n",
 			"", "prog.nyan:6:7: Hiss! empty",
 		},
 		{
 			"on the boxed path",
-			"meow f(xs litter) int | furball {\n  nyan r = parse(\"\") ~> err { hiss(err) }\n  bring r\n}\nnya(f([1]) ~> 5)\nnya(f([1]) ~> err { 6 })\nnya(f([1]))\n",
+			"meow f(xs litter) int | furball {\n  nyan r = parse(\"\") ~> err { hiss(err) }\n  bring r\n}\nnya(f([1]) ~> 5)\nnya(f([1]) ~> err { 6 })\nnya(f([1])?)\n",
 			"5\n6\n", "prog.nyan:6:7: Hiss! empty",
 		},
 		{

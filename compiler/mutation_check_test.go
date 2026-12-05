@@ -119,10 +119,8 @@ func TestMutationKillsMutantsAroundAReturnedError(t *testing.T) {
 	out := runMutation(t, "kitty Bad {\n  Oops\n}\ngroom Bad {\n  meow mew() string {\n    bring \"oops\"\n  }\n}\n"+
 		"meow check(x int) int | furball {\n  sniff (x < 0) {\n    bring Oops\n  }\n  bring x + 1\n}\n",
 		"meow test_check() {\n  expect(check(1), 2)\n  expect(check(-5) ~> 99, 99)\n  expect(check(0), 1)\n}\n")
-	// The one that survives turns a failure into a nil that the typed function
-	// cannot unbox, which the test's own ~> catches as the failure it expects.
-	if !strings.Contains(out, "Total mutants: 7") || !strings.Contains(out, "Killed: 6") {
-		t.Errorf("want 6 of 7 mutants killed:\n%s", out)
+	if !strings.Contains(out, "Total mutants: 7") || !strings.Contains(out, "Killed: 7") {
+		t.Errorf("want 7 of 7 mutants killed:\n%s", out)
 	}
 }
 

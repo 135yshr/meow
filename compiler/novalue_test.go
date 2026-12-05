@@ -9,7 +9,7 @@ const noValuePrelude = `meow validate(x int) furball {
 
 // Every place a call of a function that returns `error` alone can stand, and a
 // binding whose value fails, behave the same compiled and interpreted (#239):
-// the failure is raised where it happens, not stored in a binding.
+// a failure is a value, handled where it is written.
 func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -37,9 +37,9 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 			"handled\n1\n",
 		},
 		{
-			"a binding whose value fails, in a typed function",
-			"meow m(x int) int | furball {\n  nyan v = [1, 2][x]\n  bring v\n}\nnya(m(0))\nnya(m(5) ~> -9)\n",
-			"1\n-9\n",
+			"a binding whose value fails, in a function that may fail",
+			"meow pos(x int) int | furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n  bring x\n}\nmeow m(x int) int | furball {\n  nyan v = pos(x) ~> err { err }\n  bring v\n}\nnya(m(4) ~> -9)\nnya(m(-5) ~> -9)\n",
+			"4\n-9\n",
 		},
 	}
 	for _, tt := range tests {

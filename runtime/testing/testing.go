@@ -127,6 +127,7 @@ func Betray(fn meowrt.Value) (result meowrt.Value) {
 	}()
 	ret := f.Call()
 	if fb, ok := meowrt.AsFurball(ret); ok {
+		meowrt.Here(here)
 		return notAViolation(name, fb.Msg())
 	}
 	return assertionFailure(fmt.Sprintf("Hiss! %s expected the function to break a contract, but it ran to the end, nya~", name))
