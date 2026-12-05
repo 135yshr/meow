@@ -155,7 +155,12 @@ func (m MapType) Equals(t Type) bool {
 
 // FuncType represents a function type.
 type FuncType struct {
-	Params []Type
+	// TypeParams are the type parameters of a generic function, the variables
+	// in Params and Return that a call instantiates. Equals does not look at
+	// them. A function type written as a type never has any: only a
+	// declaration binds them.
+	TypeParams []TypeVar
+	Params     []Type
 	// Return is the type of the value returned on success. A function that
 	// returns no value on success (`fn validate(x int) error`) has an unknown
 	// Return and NoValue.
@@ -288,12 +293,16 @@ type KittyFieldType struct {
 type KittyType struct {
 	Name   string
 	Fields []KittyFieldType
+	// Params are the type parameters of a generic kitty (or of the sum a
+	// variant belongs to); Args instantiate them. See the package comment.
+	Params []TypeVar
+	Args   []Type
 }
 
-func (k KittyType) String() string { return k.Name }
+func (k KittyType) String() string { return nameWithArgs(k.Name, k.Args) }
 func (k KittyType) Equals(t Type) bool {
 	o, ok := t.(KittyType)
-	return ok && k.Name == o.Name
+	return ok && k.Name == o.Name && argsEqual(k.Args, o.Args)
 }
 
 // VariantType is one alternative of a sum type: the constructor's name and
@@ -308,12 +317,17 @@ type VariantType struct {
 type SumType struct {
 	Name     string
 	Variants []VariantType
+	// Params are the type parameters of a generic sum (`Option[T]`), as the
+	// declaration names them; Args instantiate them (`Option[int]`). A sum with
+	// Params and no Args is the bare name, whose arguments are unknown.
+	Params []TypeVar
+	Args   []Type
 }
 
-func (s SumType) String() string { return s.Name }
+func (s SumType) String() string { return nameWithArgs(s.Name, s.Args) }
 func (s SumType) Equals(t Type) bool {
 	o, ok := Unwrap(t).(SumType)
-	return ok && s.Name == o.Name
+	return ok && s.Name == o.Name && argsEqual(s.Args, o.Args)
 }
 
 // Variant returns the variant of the given name.
@@ -343,6 +357,10 @@ func Unwrap(t Type) Type {
 type AliasType struct {
 	Name       string
 	Underlying Type
+	// Params are the type parameters of a generic alias (`Pred[T]`). Only the
+	// declaration, as it is kept in the checker's table, has them: a use of the
+	// alias is expanded, so its Underlying already holds the arguments.
+	Params []TypeVar
 }
 
 func (a AliasType) String() string { return a.Name }

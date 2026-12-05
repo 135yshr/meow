@@ -237,6 +237,9 @@ func (t *translator) translate() (*Verification, error) {
 	if fn.Effect {
 		return nil, unsup("it has side effects, so it is not a pure function")
 	}
+	if len(fn.TypeParams) > 0 {
+		return nil, unsup("it is generic, and a proof is about one type at a time")
+	}
 	ft, ok := t.info.FuncTypes[fn.Name]
 	if !ok {
 		return nil, unsup("its type is unknown")

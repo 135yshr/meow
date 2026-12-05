@@ -1520,6 +1520,12 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		if retType, ok := builtinRetTypes[ident.Name]; ok {
 			return unboxToNative(call, retType)
 		}
+		// head, curl and the like give back what the list holds or what the
+		// function folds to: the checker knows it from the arguments, and the
+		// typed code around wants it as a native value.
+		if t := g.getExprType(e); t != nil && isNativeType(t) {
+			return unboxToNative(call, t)
+		}
 		return call
 	}
 

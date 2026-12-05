@@ -629,6 +629,9 @@ type FuncStmt struct {
 	Token token.Token
 	// Name is the function name.
 	Name string
+	// TypeParams are the type parameters of a generic function, `[A, B]`;
+	// empty for an ordinary one. A method has none of its own.
+	TypeParams []TypeParam
 	// Params is the list of parameters with optional type annotations.
 	Params []Param
 	// ReturnType is the optional return type annotation (nil if absent).
@@ -713,6 +716,8 @@ type KittyStmt struct {
 	Token token.Token
 	// Name is the struct type name.
 	Name string
+	// TypeParams are the type parameters of a generic type, `Option[T]`.
+	TypeParams []TypeParam
 	// Fields is the list of fields. Empty for a sum kitty.
 	Fields []KittyField
 	// Variants is the list of alternatives of a sum kitty, nil for a struct.
@@ -743,6 +748,8 @@ type BreedStmt struct {
 	Token token.Token
 	// Name is the alias name.
 	Name string
+	// TypeParams are the type parameters of a generic alias, `Pred[T]`.
+	TypeParams []TypeParam
 	// Original is the original type.
 	Original TypeExpr
 }
@@ -794,6 +801,9 @@ type LearnStmt struct {
 	Token token.Token
 	// TypeName is the target type name (kitty/collar).
 	TypeName string
+	// TypeParams name, in this block, the parameters of a generic target type:
+	// `groom Option[T]` calls the first parameter T for its methods.
+	TypeParams []TypeParam
 	// Methods is the list of method definitions.
 	Methods []FuncStmt
 }

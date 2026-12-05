@@ -177,6 +177,19 @@ type Checker struct {
 	// first thing in its body that gave it them, for the message about where
 	// it flows.
 	lambdaEffects map[*ast.LambdaExpr]string
+	// exprTypes are the types of the expressions with their type variables,
+	// as the checker reasons with them; info.ExprTypes has them erased.
+	exprTypes map[ast.Expr]types.Type
+	// nextVar numbers the type variables created, and declVars keeps the ones
+	// of each generic declaration (by its node) so that they are made once.
+	nextVar  int
+	declVars map[any][]types.TypeVar
+	// typeScopes are the type parameters nameable where a type is written.
+	typeScopes []map[string]types.TypeVar
+	// lambdaHint is what a generic callee expects of a lambda argument.
+	lambdaHint map[*ast.LambdaExpr]types.FuncType
+	// genInst holds the generic calls as they were worked out.
+	genInst map[*ast.CallExpr]*genericCall
 }
 
 // enterBody forgets the handler and lazy parts around a function or lambda
@@ -271,6 +284,10 @@ func New() *Checker {
 		inferred:      make(map[*ast.FuncStmt]bool),
 		evidence:      make(map[*ast.FuncStmt]bool),
 		lambdaEffects: make(map[*ast.LambdaExpr]string),
+		exprTypes:     make(map[ast.Expr]types.Type),
+		declVars:      make(map[any][]types.TypeVar),
+		lambdaHint:    make(map[*ast.LambdaExpr]types.FuncType),
+		genInst:       make(map[*ast.CallExpr]*genericCall),
 	}
 	c.pushScope()
 	return c
@@ -655,20 +672,21 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			}
 		}
 		if bs, ok := stmt.(*ast.BreedStmt); ok {
-			c.info.AliasTypes[bs.Name] = types.AliasType{Name: bs.Name, Underlying: types.AnyType{}}
+			c.info.AliasTypes[bs.Name] = types.AliasType{Name: bs.Name, Underlying: types.AnyType{}, Params: c.typeVarsOf(bs, bs.TypeParams)}
 		}
 		if cs, ok := stmt.(*ast.CollarStmt); ok {
 			c.info.CollarTypes[cs.Name] = types.CollarType{Name: cs.Name, Underlying: types.AnyType{}}
 		}
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
+			tvars := c.typeVarsOf(ks, ks.TypeParams)
 			if ks.IsSum() {
-				c.info.SumTypes[ks.Name] = types.SumType{Name: ks.Name}
+				c.info.SumTypes[ks.Name] = types.SumType{Name: ks.Name, Params: tvars}
 				for _, v := range ks.Variants {
-					c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name}
+					c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name, Params: tvars}
 					c.info.VariantSum[v.Name] = ks.Name
 				}
 			} else {
-				c.info.KittyTypes[ks.Name] = types.KittyType{Name: ks.Name}
+				c.info.KittyTypes[ks.Name] = types.KittyType{Name: ks.Name, Params: tvars}
 			}
 		}
 		if ts, ok := stmt.(*ast.TrickStmt); ok {
@@ -720,7 +738,9 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	for _, stmt := range prog.Stmts {
 		if bs, ok := stmt.(*ast.BreedStmt); ok {
 			at := c.info.AliasTypes[bs.Name]
+			leave := c.withTypeVars(at.Params)
 			at.Underlying = c.resolveTypeExpr(bs.Original)
+			leave()
 			c.info.AliasTypes[bs.Name] = at
 		}
 		if cs, ok := stmt.(*ast.CollarStmt); ok {
@@ -730,6 +750,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 		if ks, ok := stmt.(*ast.KittyStmt); ok && ks.IsSum() {
 			st := c.info.SumTypes[ks.Name]
+			leave := c.withTypeVars(st.Params)
 			st.Variants = make([]types.VariantType, len(ks.Variants))
 			for i, v := range ks.Variants {
 				fields := make([]types.KittyFieldType, len(v.Fields))
@@ -737,15 +758,18 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					fields[j] = types.KittyFieldType{Name: f.Name, Type: c.resolveTypeExpr(f.TypeAnn)}
 				}
 				st.Variants[i] = types.VariantType{Name: v.Name, Fields: fields}
-				c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name, Fields: fields}
+				c.info.KittyTypes[v.Name] = types.KittyType{Name: v.Name, Fields: fields, Params: st.Params}
 			}
+			leave()
 			c.info.SumTypes[ks.Name] = st
 		} else if ks, ok := stmt.(*ast.KittyStmt); ok {
+			kt := c.info.KittyTypes[ks.Name]
+			leave := c.withTypeVars(kt.Params)
 			fields := make([]types.KittyFieldType, len(ks.Fields))
 			for i, f := range ks.Fields {
 				fields[i] = types.KittyFieldType{Name: f.Name, Type: c.resolveTypeExpr(f.TypeAnn)}
 			}
-			kt := c.info.KittyTypes[ks.Name]
+			leave()
 			kt.Fields = fields
 			c.info.KittyTypes[ks.Name] = kt
 		}
@@ -812,10 +836,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		if c.learnSigs[ls.TypeName] == nil {
 			c.learnSigs[ls.TypeName] = map[string]types.FuncType{}
 		}
+		leave := c.withTypeVars(c.groomVars(ls))
 		for i := range ls.Methods {
 			m := &ls.Methods[i]
 			c.learnSigs[ls.TypeName][m.Name] = c.methodSignature(m)
 		}
+		leave()
 	}
 
 	declaredFuncs := map[string]bool{}
@@ -873,7 +899,11 @@ func (c *Checker) refreshUnderlying(t types.Type) (types.Type, bool) {
 }
 
 func (c *Checker) funcSignatureType(fn *ast.FuncStmt) types.FuncType {
+	vars := c.typeVarsOf(fn, fn.TypeParams)
+	leave := c.withTypeVars(vars)
 	ft := c.signatureOf(fn.Params, fn.ReturnType)
+	leave()
+	ft.TypeParams = vars
 	ft.Effect = c.declEffect(fn)
 	if c.inferred[fn] {
 		// Nothing was written, but the body fails or passes a failure on.
@@ -950,6 +980,25 @@ func (c *Checker) typeNameOfExpr(te ast.TypeExpr, t types.Type) string {
 	return c.typeName(t)
 }
 
+func (c *Checker) noTypeArgs(t *ast.BasicType) {
+	if len(t.Args) > 0 {
+		c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
+	}
+}
+
+// elementArg resolves the one type argument of litter[T] or basket[T]: the
+// type of what it holds. Bare, it holds anything.
+func (c *Checker) elementArg(t *ast.BasicType) types.Type {
+	switch len(t.Args) {
+	case 0:
+		return types.AnyType{}
+	case 1:
+		return c.resolveTypeExpr(t.Args[0])
+	}
+	c.addError(t.Token.Pos, "%s takes one type argument, the type of what it holds, but %d are given", t.Name, len(t.Args))
+	return types.AnyType{}
+}
+
 func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 	if te == nil {
 		return types.AnyType{}
@@ -958,32 +1007,46 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 	case *ast.BasicType:
 		switch t.Name {
 		case "int":
+			c.noTypeArgs(t)
 			return types.IntType{}
 		case "float":
+			c.noTypeArgs(t)
 			return types.FloatType{}
 		case "string":
+			c.noTypeArgs(t)
 			return types.StringType{}
 		case "bool":
+			c.noTypeArgs(t)
 			return types.BoolType{}
 		case "unit":
+			c.noTypeArgs(t)
 			return types.UnitType{}
 		case "furball":
+			c.noTypeArgs(t)
 			return types.FurballType{}
 		case "litter":
-			return types.ListType{Elem: types.AnyType{}}
+			return types.ListType{Elem: c.elementArg(t)}
 		case "basket":
-			return types.MapType{Val: types.AnyType{}}
+			return types.MapType{Val: c.elementArg(t)}
 		default:
 			return types.AnyType{}
 		}
 	case *ast.NamedType:
+		if tv, ok := c.lookupTypeVar(t.Name); ok {
+			if len(t.Args) > 0 {
+				c.addError(t.Token.Pos, "type parameter %s takes no type arguments", t.Name)
+			}
+			return tv
+		}
 		if at, ok := c.info.AliasTypes[t.Name]; ok {
-			return at
+			return c.applyAlias(t, at)
 		}
 		if ct, ok := c.info.CollarTypes[t.Name]; ok {
+			c.argsFor(t.Name, t.Token.Pos, 0, c.resolveTypeArgs(t.Args))
 			return ct
 		}
 		if st, ok := c.info.SumTypes[t.Name]; ok {
+			st.Args = c.argsFor(t.Name, t.Token.Pos, len(st.Params), c.resolveTypeArgs(t.Args))
 			return st
 		}
 		if _, ok := c.info.VariantSum[t.Name]; ok {
@@ -991,9 +1054,11 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			return types.AnyType{}
 		}
 		if kt, ok := c.info.KittyTypes[t.Name]; ok {
+			kt.Args = c.argsFor(t.Name, t.Token.Pos, len(kt.Params), c.resolveTypeArgs(t.Args))
 			return kt
 		}
 		if tt, ok := c.info.TrickTypes[t.Name]; ok {
+			c.argsFor(t.Name, t.Token.Pos, 0, c.resolveTypeArgs(t.Args))
 			return tt
 		}
 		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
@@ -1027,7 +1092,8 @@ func (c *Checker) completeType(t types.Type) types.Type {
 	switch tt := t.(type) {
 	case types.KittyType:
 		if full, ok := c.info.KittyTypes[tt.Name]; ok {
-			return full
+			full.Args = tt.Args
+			return instantiateKitty(full)
 		}
 	case types.CollarType:
 		if full, ok := c.info.CollarTypes[tt.Name]; ok {
@@ -1035,7 +1101,8 @@ func (c *Checker) completeType(t types.Type) types.Type {
 		}
 	case types.SumType:
 		if full, ok := c.info.SumTypes[tt.Name]; ok {
-			return full
+			full.Args = tt.Args
+			return instantiateSum(full)
 		}
 	}
 	return t
@@ -1114,6 +1181,10 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		return
 	}
 
+	// The methods of a generic type see its type parameters, under the names
+	// the block gives them.
+	defer c.withTypeVars(c.groomVars(s))()
+
 	if c.info.LearnImpls[s.TypeName] == nil {
 		c.info.LearnImpls[s.TypeName] = make(map[string]types.FuncType)
 	}
@@ -1162,9 +1233,13 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		// Register self as the target type
 		switch {
 		case isSum:
-			c.define("self", c.info.SumTypes[s.TypeName])
+			st := c.info.SumTypes[s.TypeName]
+			st.Args = asArgs(st.Params)
+			c.define("self", st)
 		case isKitty:
-			c.define("self", c.info.KittyTypes[s.TypeName])
+			kt := c.info.KittyTypes[s.TypeName]
+			kt.Args = asArgs(kt.Params)
+			c.define("self", kt)
 		default:
 			c.define("self", c.info.CollarTypes[s.TypeName])
 		}
@@ -1248,6 +1323,9 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	if _, topLevel := c.info.FuncTypes[fn.Name]; !topLevel {
 		c.define(fn.Name, c.funcSignatureType(fn))
 	}
+
+	// The type parameters are nameable throughout the signature and the body.
+	defer c.withTypeVars(c.typeVarsOf(fn, fn.TypeParams))()
 
 	// Enforce type annotations on all parameters
 	for _, p := range fn.Params {
@@ -1574,7 +1652,7 @@ func (c *Checker) checkIfStmt(s *ast.IfStmt) {
 
 func (c *Checker) inferExpr(expr ast.Expr) types.Type {
 	t := c.inferExprInner(expr)
-	c.info.ExprTypes[expr] = t
+	c.setType(expr, t)
 	return t
 }
 
@@ -1613,13 +1691,16 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			// and Some is the function that builds one.
 			c.info.VariantRefs[e] = true
 			st := c.info.SumTypes[sum]
+			// A generic sum named by itself, None or Some, has arguments that
+			// nothing here fixes: they are unknown, and fit what is wanted.
+			st.Args = anyArgs(len(st.Params))
 			fields := c.info.KittyTypes[e.Name].Fields
 			if len(fields) == 0 {
 				return st
 			}
 			ps := make([]types.Type, len(fields))
 			for i, f := range fields {
-				ps[i] = f.Type
+				ps[i] = types.Erase(f.Type)
 			}
 			return types.FuncType{Params: ps, Return: st}
 		}
@@ -1751,7 +1832,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			// was reached through, so it has the method's own type.
 			if methods, ok := c.info.LearnImpls[kt.Name]; ok {
 				if ft, ok := methods[e.Member]; ok {
-					return ft
+					return inMethodOf(objType, ft)
 				}
 			}
 			c.addError(e.Token.Pos, "%s has no field or method %s", kt.Name, e.Member)
@@ -1816,6 +1897,10 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	}
 	c.rejectNoValue(e.Token.Pos, e.Left)
 	c.rejectNoValue(e.Token.Pos, e.Right)
+
+	if t, ok := c.typeVarOperand(e, left, right); ok {
+		return t
+	}
 
 	// Unwrap aliases for transparent type checking
 	uleft := types.Unwrap(left)
@@ -1904,17 +1989,27 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	builtin := c.builtinCallee(e)
-	for _, arg := range e.Args {
+	gc := c.beginGenericCall(e)
+	for i, arg := range e.Args {
+		if gc != nil {
+			c.hintLambda(gc, e, i, arg)
+		}
 		// A builtin takes values: a result is refused where it is passed, unless
 		// the builtin is one that exists to look at whatever it is given.
 		if builtin != "" && !takesResults[builtin] {
 			// Said once, here: what is checked of the argument from now on is
 			// the value it would hold.
-			c.info.ExprTypes[arg] = c.inferValue(arg)
+			c.setType(arg, c.inferValue(arg))
 		} else {
 			c.inferExpr(arg)
 		}
 		c.rejectNoValue(e.Token.Pos, arg)
+		if gc != nil {
+			c.bindArg(gc, e, i, arg)
+		}
+	}
+	if gc != nil {
+		c.finishGenericCall(e, gc)
 	}
 	args := c.callArgs(e)
 	var callbackResult types.Type
@@ -1938,6 +2033,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.noteCallbackEffects(e, c.canon(ident.Name), ident.Name)
 			if callbackResult != nil {
 				return types.ListType{Elem: callbackResult}
+			}
+			if gc != nil {
+				return gc.inst.Return
 			}
 			if c.canon(ident.Name) == "hiss" {
 				n := len(c.errors)
@@ -2016,7 +2114,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				c.addError(e.Token.Pos, "%s expects 1 argument but got %d",
 					ident.Name, len(args))
 			} else {
-				argType := c.info.ExprTypes[args[0]]
+				argType := c.typeOf(args[0])
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
 					if !c.assignable(ct.Underlying, argType) {
 						c.addError(e.Token.Pos, "%s expects %s but got %s",
@@ -2035,12 +2133,18 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			} else {
 				for i, a := range args {
 					ft := kt.Fields[i].Type
-					argType := c.info.ExprTypes[a]
+					if gc != nil {
+						ft = gc.inst.Params[i]
+					}
+					argType := c.typeOf(a)
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
 						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s%s",
 							kt.Fields[i].Name, ident.Name, ft, argType, c.poseNote(ft, argType))
 					}
 				}
+			}
+			if gc != nil {
+				return gc.inst.Return
 			}
 			if sum, ok := c.info.VariantSum[ident.Name]; ok {
 				return c.info.SumTypes[sum]
@@ -2054,12 +2158,18 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		// recorded so that codegen does not have to work it out again.
 		if ft, ok := c.info.FuncTypes[ident.Name]; ok && c.reachesTopLevelFunc(ident.Name, ft) {
 			c.info.FuncRefs[ident] = true
+			if gc != nil {
+				ft = gc.inst
+			}
 			return c.checkFuncCall(e, ft, ident.Name)
 		}
 
 		// Check function-typed variables (partials/lambdas in scope), which is
 		// also where a name a local took over from a top-level function lands.
 		if ft, ok := types.Unwrap(c.lookup(ident.Name)).(types.FuncType); ok {
+			if gc != nil {
+				ft = gc.inst
+			}
 			return c.checkFuncCall(e, ft, ident.Name)
 		}
 		// A binding whose type is known and is not a function cannot be
@@ -2100,7 +2210,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						tt.Name, m.Name, len(m.ParamTypes), len(args))
 				} else {
 					for i, arg := range args {
-						argType := c.info.ExprTypes[arg]
+						argType := c.typeOf(arg)
 						if argType != nil && !types.IsAny(argType) && !types.IsAny(m.ParamTypes[i]) && !c.assignable(m.ParamTypes[i], argType) {
 							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
 								i+1, tt.Name, m.Name, m.ParamTypes[i], argType, c.poseNote(m.ParamTypes[i], argType))
@@ -2115,6 +2225,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		if typeName != "" {
 			methods := c.info.LearnImpls[typeName]
 			ft, ok := methods[member.Member]
+			ft = inMethodOf(objType, ft)
 			if !ok {
 				// A field holding a function is called the way a method is —
 				// on a sum too, when every variant carries it.
@@ -2172,7 +2283,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return ft.Return
 			}
 			for i, arg := range args {
-				argType := c.info.ExprTypes[arg]
+				argType := c.typeOf(arg)
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
 						i+1, typeName, member.Member, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
@@ -2213,7 +2324,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 		return ft.Return
 	}
 	for i, arg := range args {
-		argType := c.info.ExprTypes[arg]
+		argType := c.typeOf(arg)
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 		}
@@ -2390,8 +2501,13 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	c.inHandler = handler
 	c.pushScope()
 	paramTypes := make([]types.Type, len(e.Params))
+	hint, hinted := c.lambdaHint[e]
 	for i, p := range e.Params {
 		pt := c.resolveTypeExpr(p.TypeAnn)
+		if hinted && p.TypeAnn == nil && i < len(hint.Params) && hint.Params[i] != nil {
+			// What the callee expects of this lambda's parameter.
+			pt = hint.Params[i]
+		}
 		if handler && p.TypeAnn == nil {
 			// The error a handler is given, so that match can take apart
 			// the value it carries.
@@ -2861,7 +2977,7 @@ func (c *Checker) checkFailureOf(pos token.Position, args []ast.Expr) {
 	if len(args) != 1 {
 		return
 	}
-	t := c.info.ExprTypes[args[0]]
+	t := c.typeOf(args[0])
 	switch types.Unwrap(t).(type) {
 	case types.IntType, types.FloatType, types.BoolType,
 		types.NilType, types.ListType, types.MapType, types.FuncType, types.ResultType:
@@ -2926,7 +3042,7 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 	if len(args) != 1 {
 		return target
 	}
-	argType := types.Unwrap(c.info.ExprTypes[args[0]])
+	argType := types.Unwrap(c.typeOf(args[0]))
 	switch argType.(type) {
 	case types.StringType:
 		c.callees[e] = c.canon(e.Fn.(*ast.Ident).Name)
@@ -2952,7 +3068,7 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 // runs.
 func (c *Checker) checkPredicate(e *ast.CallExpr) {
 	for _, arg := range e.Args {
-		ft, ok := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
+		ft, ok := types.Unwrap(c.typeOf(arg)).(types.FuncType)
 		if !ok || ft.NoValue || ft.Return == nil || types.IsAny(ft.Return) {
 			continue
 		}

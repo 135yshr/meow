@@ -12,6 +12,9 @@ type TypeExpr interface {
 type BasicType struct {
 	Token token.Token
 	Name  string // "int", "float", "string", "bool", "furball", "litter"
+	// Args are the type arguments written in brackets after the name: only
+	// litter and basket take them, `litter[int]`. Empty for a bare name.
+	Args []TypeExpr
 }
 
 func (n *BasicType) Pos() token.Position { return n.Token.Pos }
@@ -22,6 +25,9 @@ func (n *BasicType) typeExprTag()        {}
 type NamedType struct {
 	Token token.Token
 	Name  string
+	// Args are the type arguments of a generic type, `Option[int]`, or empty
+	// for a bare name (which is also how a type parameter is named).
+	Args []TypeExpr
 }
 
 func (n *NamedType) Pos() token.Position { return n.Token.Pos }
@@ -74,5 +80,16 @@ type Param struct {
 	Name    string
 	TypeAnn TypeExpr // nil = no type annotation
 	// Pos is the position of the parameter name.
+	Pos token.Position
+}
+
+// TypeParam is one type parameter of a generic declaration: the `T` in
+// `meow id[T](x T) T`, or `T ordered` with a constraint.
+type TypeParam struct {
+	Name string
+	// Constraint is "comparable", "ordered", or "" for none. Both words are
+	// contextual: they mean something only in this position.
+	Constraint string
+	// Pos is the position of the parameter's name.
 	Pos token.Position
 }

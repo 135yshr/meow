@@ -37,6 +37,7 @@ type Skipped struct {
 const (
 	reasonNotPure = "has side effects"
 	reasonMethod  = "a method"
+	reasonGeneric = "is generic"
 )
 
 // Result is a Lean file and what became of each function.
@@ -77,7 +78,9 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 		switch s := s.(type) {
 		case *ast.FuncStmt:
 			e.funcs[s.Name] = s
-			if !s.Effect {
+			if len(s.TypeParams) > 0 {
+				declared = append(declared, Skipped{s.Name, reasonGeneric})
+			} else if !s.Effect {
 				order = append(order, s)
 				declared = append(declared, Skipped{Func: s.Name})
 			} else {

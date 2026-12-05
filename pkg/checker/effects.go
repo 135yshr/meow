@@ -162,7 +162,7 @@ func (c *Checker) isEffectValue(arg ast.Expr) (reason string, ok bool) {
 	if id, isIdent := arg.(*ast.Ident); isIdent && c.info.BuiltinRefs[id] && effectBuiltin(c.canon(id.Name)) {
 		return id.Name + " has side effects", true
 	}
-	ft, isFunc := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
+	ft, isFunc := types.Unwrap(c.typeOf(arg)).(types.FuncType)
 	if !isFunc || !ft.Effect {
 		return "", false
 	}

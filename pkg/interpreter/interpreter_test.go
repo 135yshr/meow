@@ -1792,6 +1792,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		// ~> takes a default value or a handler block; a function after it is
 		// a value, not called (#238).
 		"catch_forms",
+		// Type parameters are checked and erased: nothing generic at run time.
+		"generics",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))

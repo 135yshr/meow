@@ -460,11 +460,24 @@ func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
 		return false
 	}
 	want := []token.TokenType{token.IDENT, token.IDENT, token.RPAREN, token.IDENT}
+	// A receiver of a generic type names its parameters in brackets after the
+	// type: `fn (o Option[T]) get()`.
+	depth := 0
 	for i := idx + 1; i < len(toks) && len(want) > 0; i++ {
-		switch toks[i].Type {
-		case token.COMMENT:
+		t := toks[i].Type
+		switch {
+		case t == token.COMMENT:
 			continue
-		case want[0]:
+		case depth > 0 || (t == token.LBRACKET && len(want) == 2 && want[0] == token.RPAREN):
+			switch t {
+			case token.LBRACKET:
+				depth++
+			case token.RBRACKET:
+				depth--
+			case token.NEWLINE, token.EOF:
+				return false
+			}
+		case t == want[0]:
 			want = want[1:]
 		default:
 			return false
@@ -551,8 +564,10 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
 	// tight against it — `resp["body"]`, not `resp ["body"]`. Opening a litter
 	// it is a value like any other and takes the spacing of what came before.
+	// After litter or basket it opens the type argument, `litter[int]`, which
+	// is as tight as the one after a name.
 	if cur == token.LBRACKET {
-		return !isExpressionEnd(prev)
+		return !isExpressionEnd(prev) && prev != token.TYPE_LIST && prev != token.TYPE_MAP
 	}
 	// NOT operator: no space after
 	if prev == token.NOT {

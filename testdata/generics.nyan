@@ -1,0 +1,83 @@
+# Generics: type parameters on meows, kitties and breeds. They are checked at
+# every call and erased at run time, so a generic meow behaves as one written
+# for any value.
+
+kitty Pair[A, B] { first: A, second: B }
+
+kitty Option[T] {
+  Some(value: T)
+  None
+}
+
+breed Pred[T] = paw(T) bool
+
+meow id[T](x T) T { x }
+
+meow swap[A, B](p Pair[A, B]) Pair[B, A] {
+  Pair(p.second, p.first)
+}
+
+meow map_option[A, B](o Option[A], f paw(A) B) Option[B] {
+  peek(o) {
+    Some(x) => Some(f(x)),
+    None => None
+  }
+}
+
+meow unwrap_or[T](o Option[T], default T) T {
+  peek(o) {
+    Some(x) => x,
+    None => default
+  }
+}
+
+meow max_of[T ordered](a T, b T) T {
+  sniff (a > b) { a } scratch { b }
+}
+
+meow same[T comparable](a T, b T) bool { a == b }
+
+meow keep[T](xs litter[T], ok Pred[T]) litter[T] {
+  bring picky(xs, ok)
+}
+
+# Tail recursive over a litter of anything; the tail call still loops.
+meow length[T](xs litter[T], acc int) int {
+  sniff (len(xs) == 0) { acc } scratch { length(tail(xs), acc + 1) }
+}
+
+meow total(xs litter[int]) int {
+  bring curl(xs, 0, paw(acc, x) { acc + x })
+}
+
+# Typed code calls a generic meow: the arguments and the result are converted
+# at the call.
+meow bump(x int) int { bring id(x) + max_of(x, 3) }
+meow first_plus(x int) int { bring head([x, 2]) + 1 }
+
+nya(id(42))
+nya(id("meow"))
+nya(id(3.5))
+
+nyan p = Pair(1, "one")
+nyan q = swap(p)
+nya(q.first)
+nya(q.second)
+
+nyan some = Some(20)
+nya(unwrap_or(map_option(some, paw(x) { x + 1 }), 0))
+nya(unwrap_or(map_option(None, paw(x) { x + 1 }), 7))
+nya(unwrap_or(map_option(Some("hi"), paw(s) { s + "!" }), "none"))
+
+nyan nums litter[int] = [3, 1, 4, 1, 5]
+nya(total(nums))
+nya(length(nums, 0))
+nya(length(["a", "b"], 0))
+nya(keep(nums, paw(n) { n > 2 }))
+
+nya(max_of(3, 9))
+nya(max_of(2.5, 1.5))
+nya(same(1, 1))
+nya(same("a", "b"))
+nya(bump(10))
+nya(first_plus(4))

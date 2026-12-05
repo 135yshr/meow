@@ -1,0 +1,84 @@
+// equivalent: testdata/generics.nyan
+// Generics: type parameters on functions, types and aliases. They are checked
+// at every call and erased at run time, so a generic function behaves as one
+// written for any value.
+
+type Pair[A, B] struct { first A, second B }
+
+type Option[T] struct {
+  Some(value T)
+  None
+}
+
+type Pred[T] = fn(T) bool
+
+fn id[T](x T) T { x }
+
+fn swap[A, B](p Pair[A, B]) Pair[B, A] {
+  Pair(p.second, p.first)
+}
+
+fn map_option[A, B](o Option[A], f fn(A) B) Option[B] {
+  match o {
+    Some(x) => Some(f(x)),
+    None => None,
+  }
+}
+
+fn unwrap_or[T](o Option[T], default T) T {
+  match o {
+    Some(x) => x,
+    None => default,
+  }
+}
+
+fn max_of[T ordered](a T, b T) T {
+  if a > b { a } else { b }
+}
+
+fn same[T comparable](a T, b T) bool { a == b }
+
+fn keep[T](xs list[T], ok Pred[T]) list[T] {
+  filter(xs, ok)
+}
+
+// Tail recursive over a list of anything; the tail call still loops.
+fn length[T](xs list[T], acc int) int {
+  if len(xs) == 0 { acc } else { length(tail(xs), acc + 1) }
+}
+
+fn total(xs list[int]) int {
+  fold(xs, 0, fn(acc, x) { acc + x })
+}
+
+// Typed code calls a generic function: the arguments and the result are
+// converted at the call.
+fn bump(x int) int { id(x) + max_of(x, 3) }
+fn first_plus(x int) int { head([x, 2]) + 1 }
+
+print(id(42))
+print(id("meow"))
+print(id(3.5))
+
+p := Pair(1, "one")
+q := swap(p)
+print(q.first)
+print(q.second)
+
+some := Some(20)
+print(unwrap_or(map_option(some, fn(x) { x + 1 }), 0))
+print(unwrap_or(map_option(None, fn(x) { x + 1 }), 7))
+print(unwrap_or(map_option(Some("hi"), fn(s) { s + "!" }), "none"))
+
+nums list[int] := [3, 1, 4, 1, 5]
+print(total(nums))
+print(length(nums, 0))
+print(length(["a", "b"], 0))
+print(keep(nums, fn(n) { n > 2 }))
+
+print(max_of(3, 9))
+print(max_of(2.5, 1.5))
+print(same(1, 1))
+print(same("a", "b"))
+print(bump(10))
+print(first_plus(4))

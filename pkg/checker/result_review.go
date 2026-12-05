@@ -58,7 +58,7 @@ func (c *Checker) builtinOfPipeStage(right ast.Expr) string {
 func (c *Checker) checkCallbacks(e *ast.CallExpr, builtin string) types.Type {
 	var elem types.Type
 	for _, arg := range e.Args {
-		ft, ok := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
+		ft, ok := types.Unwrap(c.typeOf(arg)).(types.FuncType)
 		if !ok || !ft.MayFail {
 			continue
 		}

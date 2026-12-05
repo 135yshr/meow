@@ -165,6 +165,7 @@ func (p *Parser) parseVarStmt() *ast.VarStmt {
 func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	tok := p.advance() // consume meow
 	name := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	p.expect(token.LPAREN)
 	params := p.parseTypedParamList()
 	p.expect(token.RPAREN)
@@ -174,8 +175,59 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	}
 	requires, ensures := p.parseContracts()
 	body := ast.ImplicitReturn(returnType, p.parseBlock())
-	return &ast.FuncStmt{Token: tok, Name: name.Literal, Params: params, ReturnType: returnType, Body: body,
+	return &ast.FuncStmt{Token: tok, Name: name.Literal, TypeParams: typeParams, Params: params, ReturnType: returnType, Body: body,
 		Requires: requires, Ensures: ensures}
+}
+
+// parseTypeParams reads the type parameters of a declaration, `[A, B]` or
+// `[T ordered]`, when a bracket follows the name; none otherwise. The words
+// comparable and ordered are constraints only here.
+func (p *Parser) parseTypeParams() []ast.TypeParam {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // consume [
+	var params []ast.TypeParam
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		name := p.expect(token.IDENT)
+		tp := ast.TypeParam{Name: name.Literal, Pos: name.Pos}
+		if p.cur.Type == token.IDENT {
+			c := p.advance()
+			if c.Literal != "comparable" && c.Literal != "ordered" {
+				p.errs = append(p.errs, newError(c.Pos, "unknown constraint %q: a type parameter can be comparable or ordered", c.Literal))
+			}
+			tp.Constraint = c.Literal
+		}
+		params = append(params, tp)
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	if len(params) == 0 {
+		p.errs = append(p.errs, newError(p.cur.Pos, "expected a type parameter between [ and ]"))
+	}
+	return params
+}
+
+// parseTypeArgs reads the type arguments after a type's name, `[int, string]`,
+// when a bracket follows it.
+func (p *Parser) parseTypeArgs() []ast.TypeExpr {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // consume [
+	var args []ast.TypeExpr
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		args = append(args, p.parseTypeExpr())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	return args
 }
 
 // parseContracts reads the contract clauses between a signature and its body:
@@ -272,29 +324,31 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		return p.parseFuncTypeExpr(true)
 	}
 	tok := p.advance()
+	var name string
 	switch tok.Type {
 	case token.TYPE_INT:
-		return &ast.BasicType{Token: tok, Name: "int"}
+		name = "int"
 	case token.TYPE_FLOAT:
-		return &ast.BasicType{Token: tok, Name: "float"}
+		name = "float"
 	case token.TYPE_STRING:
-		return &ast.BasicType{Token: tok, Name: "string"}
+		name = "string"
 	case token.TYPE_BOOL:
-		return &ast.BasicType{Token: tok, Name: "bool"}
+		name = "bool"
 	case token.TYPE_ERROR:
-		return &ast.BasicType{Token: tok, Name: "furball"}
+		name = "furball"
 	case token.TYPE_LIST:
-		return &ast.BasicType{Token: tok, Name: "litter"}
+		name = "litter"
 	case token.TYPE_MAP:
-		return &ast.BasicType{Token: tok, Name: "basket"}
+		name = "basket"
 	case token.TYPE_UNIT:
-		return &ast.BasicType{Token: tok, Name: "unit"}
+		name = "unit"
 	case token.IDENT:
-		return &ast.NamedType{Token: tok, Name: tok.Literal}
+		return &ast.NamedType{Token: tok, Name: tok.Literal, Args: p.parseTypeArgs()}
 	default:
 		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %s (%q)", tokenName(tok.Type), tok.Literal))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
+	return &ast.BasicType{Token: tok, Name: name, Args: p.parseTypeArgs()}
 }
 
 // parseValueTypeExpr reads the type of a binding, a parameter or a field. A |
@@ -381,7 +435,7 @@ func (p *Parser) isTypeToken() bool {
 		// indicates it's a type annotation (= for assignment, , for param list,
 		// ) for closing params, { for function body).
 		switch p.peek.Type {
-		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE, token.BAR:
+		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE, token.BAR, token.LBRACKET:
 			return true
 		}
 	}
@@ -540,6 +594,7 @@ func splitModuleVersion(spec string) (path, version string) {
 func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 	tok := p.advance() // consume kitty
 	name := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()
@@ -548,7 +603,7 @@ func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 	// makes the kitty a sum type.
 	if p.cur.Type == token.IDENT && p.peek.Type != token.COLON {
 		variants := p.parseKittyVariants()
-		return &ast.KittyStmt{Token: tok, Name: name.Literal, Variants: variants}
+		return &ast.KittyStmt{Token: tok, Name: name.Literal, TypeParams: typeParams, Variants: variants}
 	}
 	var fields []ast.KittyField
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
@@ -563,7 +618,7 @@ func (p *Parser) parseKittyStmt() *ast.KittyStmt {
 		}
 	}
 	p.expect(token.RBRACE)
-	return &ast.KittyStmt{Token: tok, Name: name.Literal, Fields: fields}
+	return &ast.KittyStmt{Token: tok, Name: name.Literal, TypeParams: typeParams, Fields: fields}
 }
 
 // parseKittyVariants reads the variants of a sum kitty, up to and including
@@ -616,10 +671,11 @@ func (p *Parser) parseKittyVariants() []ast.KittyVariant {
 func (p *Parser) parseBreedStmt() *ast.BreedStmt {
 	tok := p.advance() // consume breed
 	name := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	p.expect(token.ASSIGN)
 	original := p.parseTypeExpr()
 	p.consumeTerminator()
-	return &ast.BreedStmt{Token: tok, Name: name.Literal, Original: original}
+	return &ast.BreedStmt{Token: tok, Name: name.Literal, TypeParams: typeParams, Original: original}
 }
 
 func (p *Parser) parseCollarStmt() *ast.CollarStmt {
@@ -667,6 +723,7 @@ func (p *Parser) parseTrickStmt() *ast.TrickStmt {
 func (p *Parser) parseLearnStmt() *ast.LearnStmt {
 	tok := p.advance() // consume groom
 	typeName := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()
@@ -678,11 +735,14 @@ func (p *Parser) parseLearnStmt() *ast.LearnStmt {
 		}
 		fn := p.parseFuncStmt()
 		fn.Effect = effect
+		if len(fn.TypeParams) > 0 {
+			p.errs = append(p.errs, newError(fn.TypeParams[0].Pos, "a method cannot declare type parameters of its own; it sees those of %s, or write a function", typeName.Literal))
+		}
 		methods = append(methods, *fn)
 		p.skipNewlines()
 	}
 	p.expect(token.RBRACE)
-	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, Methods: methods}
+	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, TypeParams: typeParams, Methods: methods}
 }
 
 func (p *Parser) parseSelfExpr() ast.Expr {

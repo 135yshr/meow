@@ -129,7 +129,7 @@ func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
 func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.Type) {
 	var fields []types.KittyFieldType
 	if kt, ok := c.info.KittyTypes[p.Name]; ok {
-		fields = kt.Fields
+		fields = c.variantFields(kt, want)
 		c.checkVariantOf(p.Name, p.Token.Pos, want)
 	} else if ct, ok := c.info.CollarTypes[p.Name]; ok {
 		fields = []types.KittyFieldType{{Name: "value", Type: ct.Underlying}}
@@ -210,7 +210,7 @@ func (c *Checker) checkConstructorFits(name string, pos token.Position, want typ
 func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type {
 	if methods, ok := c.info.LearnImpls[st.Name]; ok {
 		if ft, ok := methods[e.Member]; ok {
-			return ft
+			return inMethodOf(st, ft)
 		}
 	}
 	var fieldType types.Type

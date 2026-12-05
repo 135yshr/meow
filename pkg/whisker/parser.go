@@ -350,9 +350,9 @@ func (p *Parser) parseLetStmt() ast.Stmt {
 func typeString(t ast.TypeExpr) string {
 	switch t := t.(type) {
 	case *ast.BasicType:
-		return t.Name
+		return t.Name + typeArgString(t.Args)
 	case *ast.NamedType:
-		return t.Name
+		return t.Name + typeArgString(t.Args)
 	case *ast.ResultType:
 		return typeString(t.Value) + " | " + typeString(t.Err)
 	case *ast.FuncTypeExpr:
@@ -370,6 +370,18 @@ func typeString(t ast.TypeExpr) string {
 		return s
 	}
 	return "T"
+}
+
+// typeArgString writes type arguments as they are written in source.
+func typeArgString(args []ast.TypeExpr) string {
+	if len(args) == 0 {
+		return ""
+	}
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = typeString(a)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // atEffectMarker reports whether the current token is `effect` used as the
@@ -403,14 +415,66 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	tok := p.advance() // fn
 	nameTok := p.expect(token.IDENT)
 	p.bind(nameTok.Literal)
+	typeParams := p.parseTypeParams()
 	p.pushScope()
 	defer p.popScope()
 	params := p.parseParamList()
 	ret := p.parseResultType()
 	requires, ensures := p.parseContracts()
 	body := ast.ImplicitReturn(ret, p.parseBlock())
-	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body,
+	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, TypeParams: typeParams, Params: params, ReturnType: ret, Body: body,
 		Requires: requires, Ensures: ensures}
+}
+
+// parseTypeParams reads the type parameters of a declaration, `[A, B]` or
+// `[T ordered]`, when a bracket follows the name; none otherwise. The words
+// comparable and ordered are constraints only here.
+func (p *Parser) parseTypeParams() []ast.TypeParam {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // [
+	var params []ast.TypeParam
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		name := p.expect(token.IDENT)
+		tp := ast.TypeParam{Name: name.Literal, Pos: name.Pos}
+		if p.cur.Type == token.IDENT {
+			c := p.advance()
+			if c.Literal != "comparable" && c.Literal != "ordered" {
+				p.errorf(c.Pos, "unknown constraint %q: a type parameter can be comparable or ordered", c.Literal)
+			}
+			tp.Constraint = c.Literal
+		}
+		params = append(params, tp)
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	if len(params) == 0 {
+		p.errorf(p.cur.Pos, "expected a type parameter between [ and ]")
+	}
+	return params
+}
+
+// parseTypeArgs reads the type arguments after a type's name, `[int, string]`,
+// when a bracket follows it.
+func (p *Parser) parseTypeArgs() []ast.TypeExpr {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // [
+	var args []ast.TypeExpr
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		args = append(args, p.parseType())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	return args
 }
 
 // isContractWord reports whether the current token is requires or ensures
@@ -458,12 +522,31 @@ func (p *Parser) atMethodDecl() bool { return p.atMethodDeclAt(0) }
 // atMethodDeclAt is atMethodDecl for an fn that is off tokens ahead, as it is
 // after the `effect` marker.
 func (p *Parser) atMethodDeclAt(off int) bool {
-	return p.peekAt(off).Type == token.FUNC &&
+	if !(p.peekAt(off).Type == token.FUNC &&
 		p.peekAt(off+1).Type == token.LPAREN &&
 		p.peekAt(off+2).Type == token.IDENT &&
-		p.peekAt(off+3).Type == token.IDENT &&
-		p.peekAt(off+4).Type == token.RPAREN &&
-		p.peekAt(off+5).Type == token.IDENT
+		p.peekAt(off+3).Type == token.IDENT) {
+		return false
+	}
+	i := off + 4
+	// A generic receiver names the parameters of its type: `(o Option[T])`.
+	if p.peekAt(i).Type == token.LBRACKET {
+		for depth := 0; ; i++ {
+			switch p.peekAt(i).Type {
+			case token.LBRACKET:
+				depth++
+			case token.RBRACKET:
+				depth--
+			case token.EOF, token.NEWLINE:
+				return false
+			}
+			if depth == 0 {
+				i++
+				break
+			}
+		}
+	}
+	return p.peekAt(i).Type == token.RPAREN && p.peekAt(i+1).Type == token.IDENT
 }
 
 // parseMethodDecl reads `fn (r T) name(params) result { body }` as a method
@@ -473,8 +556,22 @@ func (p *Parser) parseMethodDecl() ast.Stmt {
 	p.expect(token.LPAREN)
 	recvName := p.expect(token.IDENT)
 	typeName := p.expect(token.IDENT)
+	var recvParams []ast.TypeParam
+	if p.cur.Type == token.LBRACKET {
+		for _, a := range p.parseTypeArgs() {
+			if n, ok := a.(*ast.NamedType); ok && len(n.Args) == 0 {
+				recvParams = append(recvParams, ast.TypeParam{Name: n.Name, Pos: n.Token.Pos})
+			} else {
+				p.errorf(a.Pos(), "the receiver of a method on a generic type names its type parameters: write %s[T]", typeName.Literal)
+			}
+		}
+	}
 	p.expect(token.RPAREN)
 	methodName := p.expect(token.IDENT)
+	if p.cur.Type == token.LBRACKET {
+		p.errorf(p.cur.Pos, "a method cannot declare type parameters of its own; it sees those of %s, or write a function", typeName.Literal)
+		p.parseTypeParams()
+	}
 
 	prev := p.receiver
 	p.pushScope()
@@ -490,7 +587,7 @@ func (p *Parser) parseMethodDecl() ast.Stmt {
 
 	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body,
 		Requires: requires, Ensures: ensures}
-	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, Methods: []ast.FuncStmt{fn}}
+	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, TypeParams: recvParams, Methods: []ast.FuncStmt{fn}}
 }
 
 // parseParamList reads `(a int, b, c string)` and binds each name in the
@@ -717,15 +814,20 @@ func splitModuleVersion(spec string) (path, version string) {
 func (p *Parser) parseTypeDecl() ast.Stmt {
 	tok := p.advance() // type
 	nameTok := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	switch {
 	case p.cur.Type == token.ASSIGN:
 		p.advance()
 		original := p.parseType()
 		p.consumeTerminator()
-		return &ast.BreedStmt{Token: tok, Name: nameTok.Literal, Original: original}
+		return &ast.BreedStmt{Token: tok, Name: nameTok.Literal, TypeParams: typeParams, Original: original}
 	case p.curWord("struct") && p.peekPastNewlines(1) == token.LBRACE:
 		p.advance()
-		return p.parseStructBody(tok, nameTok.Literal)
+		stmt := p.parseStructBody(tok, nameTok.Literal)
+		if ks, ok := stmt.(*ast.KittyStmt); ok {
+			ks.TypeParams = typeParams
+		}
+		return stmt
 	case p.curWord("interface") && p.peekPastNewlines(1) == token.LBRACE:
 		p.advance()
 		return p.parseInterfaceBody(tok, nameTok.Literal)
@@ -873,9 +975,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
 	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
-		return &ast.BasicType{Token: tok, Name: basic}
+		return &ast.BasicType{Token: tok, Name: basic, Args: p.parseTypeArgs()}
 	}
-	return &ast.NamedType{Token: tok, Name: tok.Literal}
+	return &ast.NamedType{Token: tok, Name: tok.Literal, Args: p.parseTypeArgs()}
 }
 
 // parseFuncType reads `fn(T1, T2) R`; the result may be left out. effect is
