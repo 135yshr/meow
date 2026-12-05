@@ -48,3 +48,19 @@ func TestATryIsAllowedWhereItAlwaysRuns(t *testing.T) {
 		})
 	}
 }
+
+// A contract clause states a fact and does not leave the function, so a `?` in
+// it has nowhere to pass a failure to.
+func TestATryIsRefusedInAContractClause(t *testing.T) {
+	for name, clause := range map[string]string{
+		"beg": "beg f(n)? == yarn",
+		"vow": "vow f(n)? == yarn",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  "+clause+"\n{\n  bring f(n)?\n}\n")
+			if !strings.Contains(got, "? cannot be used in a contract clause") {
+				t.Errorf("errors %q, want ? refused in a contract clause", got)
+			}
+		})
+	}
+}
