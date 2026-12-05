@@ -55,7 +55,7 @@ func (c *Checker) builtinOfPipeStage(right ast.Expr) string {
 }
 
 // checkCallbacks looks at the functions a builtin is handed. One that may fail
-// is refused, except by lick (map), which gives a list of results: the call of
+// is refused (each and flat_map too), except by lick (map), which gives a list of results: the call of
 // the function is the builtin's, so the failure is an element of what it gives.
 // It answers the type of those elements, or nil when there is nothing to say.
 func (c *Checker) checkCallbacks(e *ast.CallExpr, builtin string) types.Type {

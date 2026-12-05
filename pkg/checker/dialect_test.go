@@ -95,3 +95,18 @@ func TestAWhiskerNumericConversionTakesAString(t *testing.T) {
 		t.Error("float(true) checked, want it refused as to_float refuses it")
 	}
 }
+
+func TestWhiskerSpellsCurlAsFoldAndPointsReduceAtIt(t *testing.T) {
+	fn, stmt := call("fold", intLit(1), intLit(2), intLit(3))
+	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
+		t.Fatalf("fold: %v", errs)
+	}
+	if fn.Name != "curl" {
+		t.Errorf("fold reached %q, want the canonical curl", fn.Name)
+	}
+	_, stmt = call("reduce", intLit(1), intLit(2), intLit(3))
+	_, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}})
+	if len(errs) == 0 || !strings.Contains(errs[0].Error(), "reduce is now fold") {
+		t.Errorf("reduce: errors %v, want a pointer at fold", errs)
+	}
+}

@@ -112,6 +112,10 @@ var table = index(
 	unary("reverse", "meow.Reverse", meow.Reverse, Pure),
 
 	binary("append", "meow.Append", meow.Append, Pure),
+	binary("range", "meow.Range", meow.Range, Pure),
+	// each exists to run effects: a call of it is never dropped or reordered.
+	binary("each", "meow.Each", meow.Each, Impure),
+	binary("flat_map", "meow.FlatMap", meow.FlatMap, Pure),
 	binary("lick", "meow.Lick", meow.Lick, Pure),
 	binary("picky", "meow.Picky", meow.Picky, Pure),
 	binary("whiff", "meow.Whiff", meow.Whiff, Pure),

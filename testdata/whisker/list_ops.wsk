@@ -7,5 +7,5 @@ print(doubled)
 evens := filter(nums, fn(x int) { x % 2 == 0 })
 print(evens)
 
-sum := reduce(nums, 0, fn(acc int, x int) { acc + x })
+sum := fold(nums, 0, fn(acc int, x int) { acc + x })
 print(sum)

@@ -106,7 +106,10 @@ called and keeps whatever it printed.
 | `append(list, value)` | A new list with `value` added at the end |
 | `map(list, fn)` | A new list of `fn` applied to each element |
 | `filter(list, fn)` | The elements for which `fn` answers true |
-| `reduce(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
+| `fold(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
+| `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
+| `each(list, fn)` | Call `fn` on every element, in order, for what it does; not pure, and gives back `nil` |
+| `flat_map(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
 | `reverse(list)` | A copy in the opposite order |
 
@@ -119,7 +122,7 @@ print(head([]), tail([]))                          // nil []
 print(append(nums, 6))                             // [1, 2, 3, 4, 5, 6]
 print(map(nums, fn(x) { x * 2 }))                  // [2, 4, 6, 8, 10]
 print(filter(nums, fn(x) { x % 2 == 0 }))          // [2, 4]
-print(reduce(nums, 0, fn(acc, x) { acc + x }))     // 15
+print(fold(nums, 0, fn(acc, x) { acc + x }))     // 15
 print(nums |> map(fn(x) { x * x }) |> reverse)     // [25, 16, 9, 4, 1]
 print(sort(["pear", "apple"]))                     // [apple, pear]
 print(len("hello"), len({"a": 1, "b": 2}))         // 5 2

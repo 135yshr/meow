@@ -165,6 +165,30 @@ nya(sum)   # => 15
 
 `fn` receives two arguments: the accumulator and the current element.
 
+### `range(start, end)`
+
+The integers from `start` up to, but not including, `end`. Empty when `end` is not above `start`; a defect when either is not an Int.
+
+```meow
+nya(range(0, 4))   # => [0, 1, 2, 3]
+```
+
+### `each(list, fn)`
+
+Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that is not pure, and it gives back `nil`.
+
+```meow
+each(range(0, 3), paw(i) { nya(i) })
+```
+
+### `flat_map(list, fn)`
+
+Map, then join: `fn` must answer a list for each element, and the lists are concatenated in order. A defect when `fn` answers anything else.
+
+```meow
+nya(flat_map([1, 2], paw(x) { [x, x * 10] }))   # => [1, 10, 2, 20]
+```
+
 ### `to_int(v)`
 
 Convert a value to an integer.

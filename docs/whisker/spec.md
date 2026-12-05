@@ -93,7 +93,7 @@ one for the rest of its scope.
 | Kind | Names |
 |------|-------|
 | Constants | `true` `false` `nil` |
-| Functions | `print` `err` `map` `filter` `reduce` and the other [built-in functions](#built-in-functions) |
+| Functions | `print` `err` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
 | Types | `int` `int8` `int16` `int32` `int64` `uint` `uint8` `uint16` `uint32` `uint64` `float` `float32` `float64` `byte` `rune` `bool` `string` `error` `list` `dict` |
 
 ```whisker
@@ -278,7 +278,7 @@ print(rs[0] catch -1, rs[1] catch -1)   // 2 -1
 
 To use it as the `int` it may hold, handle it where it is used: `x?` passes the failure on to the caller, and `x catch fallback` or `x catch err { ... }` turns it into a value (see [Try](#try) and [Catch](#catch)). Using a result as an `int` without either is a compile error: `divide(10, 2) + 1` says that `divide` may fail and names the two ways to handle it. A function of no declared type is not checked: a failure that reaches an operation there is a defect (see [Defects](#defects)).
 
-`map(xs, parse)` with a function that may fail is a list of results, one for each element, and each is handled where it is used. `filter` wants a function that gives a `bool`: a predicate that may fail is a compile error, and `reduce` is the same.
+`map(xs, parse)` with a function that may fail is a list of results, one for each element, and each is handled where it is used. `filter` wants a function that gives a `bool`: a predicate that may fail is a compile error, and `fold` is the same.
 
 A result type can be written in a function type too, where it says the same of the functions that satisfy it:
 
@@ -967,7 +967,7 @@ pure fn square(x int) int { x * x }   // the same as { return x * x }
 fn total(xs list) int {
   xs
     |> filter(fn(x) { x > 0 })
-    |> reduce(0, fn(a, x) { a + x })
+    |> fold(0, fn(a, x) { a + x })
 }
 ```
 
@@ -991,7 +991,7 @@ print(outer(5))     // 15
 
 A `pure fn` may call only other pure functions and side-effect-free builtins:
 the operators, the conversions, `len`, `head`, `tail`, `append`,
-`map`, `filter`, `reduce`, `sort`, `reverse`, `round`, and the string builtins.
+`map`, `filter`, `fold`, `sort`, `reverse`, `round`, and the string builtins.
 Calling `print`, `err`, a Go package member, or a function that is not
 pure from one is a compile error. Lambda bodies are checked too, so an impure
 lambda handed to `map` is refused, and so is naming an impure function as a
@@ -1654,7 +1654,7 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `append(list, value)` | a new list with `value` at the end |
 | `map(list, fn)` | transform each element |
 | `filter(list, fn)` | keep the elements `fn` accepts |
-| `reduce(list, init, fn)` | fold a list into one value |
+| `fold(list, init, fn)` | fold a list into one value |
 | `sort(list)`, `reverse(list)` | a sorted copy; a reversed copy |
 | `upper(s)`, `lower(s)`, `trim(s)` | change case; strip whitespace |
 | `replace(s, old, new)`, `pad(s, width)` | replace text; pad with spaces |

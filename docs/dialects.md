@@ -249,7 +249,7 @@ no counterpart.
 | `nya` | `print` | predeclared |
 | `lick` | `map` | predeclared |
 | `picky` | `filter` | predeclared |
-| `curl` | `reduce` | predeclared |
+| `curl` | `fold` | predeclared |
 | `hiss` | `err` | predeclared |
 | `catnap` | `nil` | predeclared |
 | `yarn` | `true` | predeclared |
@@ -332,7 +332,7 @@ spelled by the dialect: `int | error` and `err` in Whisker, `int | furball` and
 The builtins Whisker renames are those in its builtin table in
 `pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`err`,
 `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
-`curl`→`reduce`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
+`curl`→`fold`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
 `tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,
 `refuse`→`assert_not`, and `to_int`/`to_float`/`to_string`→`int`/`float`/`string`.
 The others keep their names.

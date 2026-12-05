@@ -27,3 +27,6 @@
 <meow sort>
 <meow reverse>
 <meow round>
+<meow range>
+<meow each>
+<meow flat_map>

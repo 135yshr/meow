@@ -128,13 +128,13 @@ func TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName(t *testing.T) {
 // as a lambda does. One expression, not one line: a pipe may span lines.
 func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 	for src, want := range map[string]string{
-		"fn double(x int) int { x * 2 }\nprint(double(4))\n": "8\n",
-		"fn total(xs list) int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> reduce(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
-		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":                "Hi, Hoge\n",
-		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                             "25\n",
-		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n": "neg\n",
-		"fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                             "once\nnil\n",
-		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":         "0 5\n",
+		"fn double(x int) int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
+		"fn total(xs list) int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
+		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
+		"pure fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                                                  "25\n",
+		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
+		"fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                                  "once\nnil\n",
+		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

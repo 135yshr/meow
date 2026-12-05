@@ -43,7 +43,7 @@ Bound before the program starts, and bindable again.
 |------|---------|
 | `true`, `false` | Booleans |
 | `nil` | No value |
-| `print`, `err`, `map`, `filter`, `reduce`, ... | [Built-in functions](stdlib.md) |
+| `print`, `err`, `map`, `filter`, `fold`, ... | [Built-in functions](stdlib.md) |
 | `int`, `uint8`, `string`, `list`, ... | [Types](#types) |
 
 ## Types
@@ -274,7 +274,7 @@ nums := [1, 2, 3, 4]
 total := nums
   |> filter(fn(x) { x % 2 == 0 })
   |> map(fn(x) { x * x })
-  |> reduce(0, fn(acc, x) { acc + x })
+  |> fold(0, fn(acc, x) { acc + x })
 print(total)   // 20
 ```
 

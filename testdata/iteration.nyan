@@ -1,0 +1,11 @@
+nyan xs = range(0, 5)
+nya(xs)
+nya(range(3, 3))
+nya(range(5, 2))
+
+nyan pairs = flat_map(range(1, 4), paw(x int) { [x, x * 10] })
+nya(pairs)
+
+each(range(0, 3), paw(i int) { nya(i * i) })
+
+nya(curl(range(1, 5), 0, paw(acc int, x int) { acc + x }))

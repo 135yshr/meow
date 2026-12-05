@@ -85,7 +85,7 @@ func TestACallbackThatMayFail(t *testing.T) {
 	for name, src := range map[string]string{
 		"filter":          rvPre + "fn k() int {\n  xs := filter([1, 2], fn(x int) { bad() })\n  return 1\n}\n",
 		"filter by name":  rvPre + "fn p(x int) bool | error { return err(\"x\") }\nfn k() int {\n  xs := filter([1, 2], p)\n  return 1\n}\n",
-		"reduce":          rvPre + "fn add(a int, b int) int | error { return a + b }\nfn k() int {\n  return reduce([1, 2], 0, add) catch 0\n}\n",
+		"fold":            rvPre + "fn add(a int, b int) int | error { return a + b }\nfn k() int {\n  return fold([1, 2], 0, add) catch 0\n}\n",
 		"filter lambda ?": rvPre + "fn k() int {\n  xs := filter([1, 2], fn(x int) { bad()? })\n  return 1\n}\n",
 	} {
 		wantErr(t, name, src, "may fail", "inside the function")

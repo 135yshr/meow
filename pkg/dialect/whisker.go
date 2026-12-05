@@ -120,7 +120,7 @@ var Whisker = newDialect(&Dialect{
 	"hiss":   "err",
 	"lick":   "map",
 	"picky":  "filter",
-	"curl":   "reduce",
+	"curl":   "fold",
 	"scram":  "exit",
 	"whiff":  "contains",
 	"track":  "index_of",

@@ -485,6 +485,8 @@ func (c *Checker) removedHint(name string) string {
 		handle = "x catch fallback, or x catch err { ... }"
 	}
 	switch {
+	case whisker && name == "reduce":
+		return "; reduce is now fold: write fold(list, init, fn)"
 	case whisker && name == "fail":
 		return "; fail is gone: write `return err(...)` to fail the function"
 	case whisker && (name == "try" || name == "is_error"),
@@ -2357,8 +2359,14 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// `purr` over their result compile to a counting loop, so say what they
 			// actually return. The element type is left open because none of them
 			// promises to preserve it — lick maps to whatever its lambda returns.
-			case "tail", "append", "lick", "picky":
+			case "tail", "append", "lick", "picky", "flat_map":
 				return types.ListType{Elem: types.AnyType{}}
+			// range counts: a half-open run of integers.
+			case "range":
+				return types.ListType{Elem: types.IntType{}}
+			// each runs a function for what it does, and has nothing to give back.
+			case "each":
+				return types.AnyType{}
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
 				return types.AnyType{}

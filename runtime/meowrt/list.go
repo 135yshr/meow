@@ -76,6 +76,69 @@ func Picky(lst, fn Value) Value {
 	return NewList(result...)
 }
 
+// FlatMap maps a function that answers a list over a list and joins the
+// answers, in order.
+func FlatMap(lst, fn Value) Value {
+	l, fb := requireList("flat_map", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("flat_map", fn)
+	if fb != nil {
+		return fb
+	}
+	result := make([]Value, 0, l.Len())
+	for v := range l.Iter() {
+		r := callWithArity("flat_map", f, v)
+		rl, ok := r.(*List)
+		if !ok {
+			return Defect("Hiss! %s needs the function to answer a List, got %s, nya~", Word("flat_map"), r.Type())
+		}
+		for x := range rl.Iter() {
+			result = append(result, x)
+		}
+	}
+	return NewList(result...)
+}
+
+// Each calls a function on every element of a list, in order, for what the
+// function does. It gives back nil.
+func Each(lst, fn Value) Value {
+	l, fb := requireList("each", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("each", fn)
+	if fb != nil {
+		return fb
+	}
+	for v := range l.Iter() {
+		callWithArity("each", f, v)
+	}
+	return NewNil()
+}
+
+// Range lists the integers from start up to, but not including, end. It is
+// empty when end is not above start.
+func Range(start, end Value) Value {
+	s, ok := start.(*Int)
+	if !ok {
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("range"), start.Type())
+	}
+	e, ok := end.(*Int)
+	if !ok {
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("range"), end.Type())
+	}
+	if e.Val <= s.Val {
+		return NewList()
+	}
+	result := make([]Value, 0, min(uint64(e.Val)-uint64(s.Val), 1<<16))
+	for i := s.Val; i < e.Val; i++ {
+		result = append(result, NewInt(i))
+	}
+	return NewList(result...)
+}
+
 // Curl reduces a list (like fold/reduce).
 func Curl(lst, init, fn Value) Value {
 	l, fb := requireList("curl", lst)
