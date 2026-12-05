@@ -126,6 +126,16 @@ nya(twice(adder(3), 1))   # => 7
 breed Pred = paw(int) bool
 ```
 
+Type arguments go in brackets: `litter[int]`, `basket[string]`, `Option[int]`,
+`litter[Option[int]]`. Written bare, `litter` and `basket` hold values of no known type:
+
+```meow
+nyan xs litter[int] = [1, 2, 3]
+meow total(xs litter[int]) int {
+  bring curl(xs, 0, paw(acc, x) { acc + x })
+}
+```
+
 Go-style grouped parameter types — parameters without a type receive the type of the next parameter with a type:
 
 ```meow
@@ -395,6 +405,39 @@ nya(name + " chan")   # => Nyantyu chan — fully compatible with string
 ```
 
 `breed` creates a transparent alias. The alias and the original type are interchangeable in all contexts including arithmetic, comparisons, and function calls. `breed` is erased at compile time — no runtime cost.
+
+### Generics
+
+Type parameters go in brackets after the name of a `meow`, a `kitty` or a `breed`.
+They are inferred at each call (`f[int](x)` is not syntax) and erased at run time.
+
+```meow
+meow id[T](x T) T { x }
+meow max_of[T ordered](a T, b T) T { sniff (a > b) { a } scratch { b } }
+meow same[T comparable](a T, b T) bool { a == b }
+
+kitty Option[T] {
+  Some(value: T)
+  None
+}
+kitty Pair[A, B] { first: A, second: B }
+breed Pred[T] = paw(T) bool
+
+meow map_option[A, B](o Option[A], f paw(A) B) Option[B] {
+  peek(o) {
+    Some(x) => Some(f(x)),
+    None => None
+  }
+}
+
+nya(map_option(Some(1), paw(x) { x + 1 }))   # => Some(2)
+```
+
+A type parameter has no operators unless it is `comparable` (`==`, `!=`) or
+`ordered` (also `<`, `>`, `<=`, `>=`; `int` and `float`). `comparable` and
+`ordered` mean this only after a type parameter's name. A method of a generic
+`kitty` names its parameters after the type, `groom Option[T] { ... }`, and cannot
+declare any of its own. See the [spec](spec.md#generics).
 
 ### Newtype (Collar)
 

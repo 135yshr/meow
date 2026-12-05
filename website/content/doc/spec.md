@@ -154,10 +154,11 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 
 | Type | Description | Syntax |
 |------|-------------|--------|
-| `litter` | Ordered collection of values | `[1, 2, 3]` |
+| `litter` | Ordered collection of values; `litter[T]` names the element type | `[1, 2, 3]` |
 | `basket` | String-keyed dictionary — keys are string literals | `{"key": value}` |
 | `kitty` | User-defined struct | `kitty Name { field: type }` |
 | sum `kitty` | One of several variants | `kitty Option { Some(value), None }` |
+| generic `kitty` | A struct or sum with type parameters | `kitty Option[T] { Some(value: T), None }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
 | `pose` | Interface (method signatures) | `pose Showable { meow show() string }` |
@@ -218,7 +219,8 @@ requirement without repeating the type — in `meow add(a, b int)`, `a` takes th
 type of the next parameter that has one.
 
 ```ebnf
-TypeExpr     = type_keyword | identifier | FuncTypeExpr .
+TypeExpr     = type_keyword [ TypeArgs ] | identifier [ TypeArgs ] | FuncTypeExpr .
+TypeArgs     = "[" TypeExpr { "," TypeExpr } "]" .
 FuncTypeExpr = [ "pounce" ] "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
 ResultType   = TypeExpr [ "|" "furball" ] .
 ```
@@ -244,6 +246,12 @@ side agrees with anything, so `paw(x) { x + 1 }` is a fine `paw(int) int`.
 Calling a value of a function type checks the arguments against its parameter
 types and has its return type, and a call with too few arguments is a partial
 application, as it is for a `meow`.
+
+A type can take type arguments in brackets: `litter[int]`, `basket[string]`,
+`Option[int]`, nested as in `litter[Option[int]]`. `litter` and `basket` take one,
+the type of what they hold; written bare they hold values of no known type. A
+`litter[int]` fits a `litter` and the other way round, but not a
+`litter[string]`. See [Generics](#generics).
 
 A value whose type is known and is not a function cannot be called: writing
 `f furball` or `f litter` for a parameter and then calling `f` is a compile
@@ -310,7 +318,7 @@ VarStmt = "nyan" identifier [ TypeExpr ] "=" Expr .
 Function with typed parameters and return type:
 
 ```ebnf
-FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
+FuncStmt = [ "pounce" ] "meow" identifier [ TypeParams ] "(" [ ParamList ] ")" [ ResultType ] Block .
 ParamList = Param { "," Param } .
 Param = identifier [ TypeExpr ] .
 ```
@@ -1505,7 +1513,7 @@ as every `nab` already is.
 ### Kitty Statement
 
 ```ebnf
-KittyStmt  = "kitty" identifier "{" { KittyField } "}" .
+KittyStmt  = "kitty" identifier [ TypeParams ] "{" { KittyField } "}" .
 KittyField = identifier ":" TypeExpr [ "," ] newline .
 ```
 
@@ -1572,10 +1580,11 @@ groomed on its own.
 ### Breed Statement
 
 ```ebnf
-BreedStmt = "breed" identifier "=" TypeExpr newline .
+BreedStmt = "breed" identifier [ TypeParams ] "=" TypeExpr newline .
 ```
 
-Declares a type alias. See [Type Alias (breed)](#type-alias-breed) above.
+Declares a type alias. See [Type Alias (breed)](#type-alias-breed) above. An alias
+may take type parameters: `breed Pred[T] = paw(T) bool`.
 
 ### Collar Statement
 
@@ -1619,7 +1628,7 @@ nya(display(Cat("tama", 2)))
 ### Groom Statement
 
 ```ebnf
-GroomStmt = "groom" identifier "{" { FuncStmt } "}" .
+GroomStmt = "groom" identifier [ "[" identifier { "," identifier } "]" ] "{" { FuncStmt } "}" .
 ```
 
 Adds methods to an existing `kitty` or `collar` type. Each method is a `meow` function that receives the instance as `self` implicitly.
@@ -1648,7 +1657,95 @@ nyan tell = c.show
 nya(tell())         # => Nyantyu (age 3)
 ```
 
+A method of a generic kitty names the type's parameters after the type,
+`groom Box[T] { ... }`, and sees them in its signatures and body. A method cannot
+declare type parameters of its own (`meow get[U]()` is an error); write a
+`meow` when one is needed.
+
 The `self` keyword refers to the instance the method is called on. For `kitty` types, `self.field` accesses fields. For `collar` types, `self.value` accesses the wrapped value.
+
+### Generics
+
+A `meow`, a `kitty` (struct or sum) and a `breed` may take *type parameters*, in
+brackets after the name. A type parameter stands for one type, chosen at each use.
+
+```ebnf
+TypeParams = "[" TypeParam { "," TypeParam } "]" .
+TypeParam  = identifier [ Constraint ] .
+Constraint = "comparable" | "ordered" .
+```
+
+```meow
+kitty Option[T] {
+  Some(value: T)
+  None
+}
+
+kitty Pair[A, B] { first: A, second: B }
+breed Pred[T] = paw(T) bool
+
+meow id[T](x T) T { x }
+
+meow map_option[A, B](o Option[A], f paw(A) B) Option[B] {
+  peek(o) {
+    Some(x) => Some(f(x)),
+    None => None
+  }
+}
+
+meow max_of[T ordered](a T, b T) T {
+  sniff (a > b) { a } scratch { b }
+}
+
+nya(map_option(Some(20), paw(x) { x + 1 }))   # => Some(21)
+```
+
+**Inference.** The type arguments of a call cannot be written: `f[int](x)` would
+be an index. They are inferred, at each call, from the arguments, first to last:
+each parameter's type is matched against the type of the argument given for it,
+and the first argument to fix a type parameter decides it. A `paw` written as an
+argument takes the types of its unannotated parameters from what is known by
+then, so in `map_option(o, paw(x) { x + 1 })` the `x` is whatever `o` holds. A
+constructor of a generic type infers its type arguments from its fields: `Some(1)`
+is an `Option[int]`, `Pair(1, "a")` a `Pair[int, string]`. A parameter nothing
+determines (`None` alone, an argument of unknown type) is left unknown, and an
+unknown type fits anything, so `None` is an `Option[int]` wherever one is wanted.
+Inference never fails, it falls back to unknown; a call whose arguments
+disagree, `f(1, "a")` for `meow f[T](a T, b T)`, is an error at the argument that
+disagrees.
+
+**Opaque type parameters.** Inside a generic `meow` a type parameter is a type
+nothing is known about. A value of type `T` can be passed, returned, stored in a
+kitty and handed on, and that is all: it has no operators. `==` and `!=` need the
+constraint `comparable`; `<`, `>`, `<=` and `>=` need `ordered`, which is
+`comparable` too. `int` and `float` are `ordered`; a function is not
+`comparable`. A call is refused when the type inferred for a constrained
+parameter does not satisfy it.
+
+```meow
+meow same[T](a T, b T) bool { a == b }
+# Hiss! cannot use == on T: a type parameter allows no operators unless it is
+# constrained; write [T comparable]
+```
+
+`comparable` and `ordered` mean this only after a type parameter's name.
+
+**Types.** Type arguments nest and combine with every other type form. A
+`litter[int]` fits a `litter` and the other way round; it does not fit a
+`litter[string]`, nor an `Option[int]` an `Option[string]`. A `peek` on an
+`Option[int]` binds the variant's fields at `int`, and must still cover every
+variant. A generic `breed` is a template: `Pred[int]` is `paw(int) bool`.
+
+**Erasure.** Type parameters exist only while the program is checked. A generic
+`meow` is generated once and takes and gives values of no known type, so it
+behaves as it would if no types were written; typed code that calls one has the
+arguments and the result converted at the call. `meow export lean` and `meow
+verify` skip a generic function, and say so.
+
+`lick`, `picky`, `curl`, `flat_map`, `tail`, `append`, `reverse` and `sort` give
+results the checker types from their arguments: `lick(xs, f)` is a `litter[B]`
+for an `f` from `A` to `B`, `curl` gives its accumulator's type, and `head` the
+element type (`catnap` for an empty litter, until it returns an `Option`).
 
 ### Self Expression
 

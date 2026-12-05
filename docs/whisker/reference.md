@@ -32,6 +32,7 @@ Ordinary names everywhere except where this table says.
 | `effect` | Before `fn`: a function that has side effects | `effect fn show(x int) { print(x) }` |
 | `catch` | After an operand: catch its failure | `parse(s) catch 0`, `parse(s) catch err { 0 }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
+| `comparable`, `ordered` | After a type parameter's name: its constraint | `fn max_of[T ordered](a T, b T) T { ... }` |
 
 ## Predeclared Names
 
@@ -54,8 +55,9 @@ Bound before the program starts, and bindable again.
 | `bool` | Boolean | `ok bool := true` |
 | `unit` | What has no value: the type of `print(...)`, of an `if` with no `else`, and of a function declared `unit` | `effect fn log(s string) unit { print(s) }` |
 | `error` | Error value; after a `\|` in a signature, "may fail" | `fn(err error) { ... }`, `fn f() int \| error` |
-| `list` | List of values | `nums list := [1, 2, 3]` |
-| `dict` | Map from string keys to values | `ages dict := {"hoge": 3}` |
+| `list`, `list[T]` | List of values, optionally of one type | `nums list[int] := [1, 2, 3]` |
+| `dict`, `dict[V]` | Map from string keys to values | `ages dict[int] := {"hoge": 3}` |
+| `Name[T, ...]` | A generic type with its type arguments | `o Option[int] := Some(1)` |
 | `fn(T, ...) R` | Function | `f fn(int) int := fn(x) { x * 2 }` |
 
 Annotations are optional on bindings and lambda parameters. A named function's
@@ -374,6 +376,36 @@ type Showable interface {
   show() string
 }
 ```
+
+### Generics
+
+```whisker
+fn id[T](x T) T { x }                           // T is inferred at each call
+fn max_of[T ordered](a T, b T) T { if a > b { a } else { b } }
+fn same[T comparable](a T, b T) bool { a == b }
+
+type Option[T] struct {                         // a generic sum type
+  Some(value T)
+  None
+}
+type Pair[A, B] struct { first A, second B }
+type Pred[T] = fn(T) bool                       // a generic alias
+
+fn map_option[A, B](o Option[A], f fn(A) B) Option[B] {
+  match o {
+    Some(x) => Some(f(x)),
+    None => None,
+  }
+}
+
+print(map_option(Some(1), fn(x) { x + 1 }))     // Some(2)
+```
+
+Type arguments are always inferred (`f[int](x)` is not syntax). A type parameter
+has no operators unless it is `comparable` (`==`, `!=`) or `ordered` (also `<`,
+`>`, `<=`, `>=`; `int` and `float`). A method of a generic type names the
+parameters in its receiver, `fn (o Option[T]) or(d T) T`, and cannot declare any
+of its own. See the [spec](spec.md#generics).
 
 ### Methods
 

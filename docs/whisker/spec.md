@@ -82,6 +82,7 @@ everywhere else:
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `go` | directly after `import` | the path names a Go package |
+| `comparable`, `ordered` | after a type parameter's name, in `[T ...]` | a [constraint](#generics) on the type parameter |
 
 `struct := 2`, `effect := 3`, `requires := 4` and `catch := 5` are valid bindings.
 
@@ -229,14 +230,20 @@ sum types and interfaces (see [Type Declarations](#type-declarations)).
 ### Type Expressions
 
 ```ebnf
-TypeExpr     = identifier | FuncTypeExpr .
+TypeExpr     = identifier [ TypeArgs ] | FuncTypeExpr .
+TypeArgs     = "[" TypeExpr { "," TypeExpr } "]" .
 FuncTypeExpr = "fn" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
 ResultType   = TypeExpr [ "|" ErrorType ] .
 ErrorType    = "error" | identifier .
 ```
 
 A type name is an identifier: a predeclared type, or one the program declared
-with `type`.
+with `type`. A generic type is written with its type arguments in brackets:
+`list[int]`, `dict[string]`, `Option[int]`, and they nest, `list[Option[int]]`.
+`list` and `dict` take one argument, the type of what they hold (a `dict` is
+keyed by strings). Written bare, `list` and `dict` hold values of no known type;
+a user-declared generic type written bare has arguments of no known type
+either. See [Generics](#generics).
 
 A function type is written the way a function's head is: `fn`, the parameter
 types in parentheses, and the result type. It can stand anywhere a type can, so
@@ -1030,7 +1037,7 @@ refused before the program runs.
 ### Function Declaration
 
 ```ebnf
-FuncStmt  = [ "effect" ] "fn" identifier "(" [ ParamList ] ")" [ ResultType ]
+FuncStmt  = [ "effect" ] "fn" identifier [ TypeParams ] "(" [ ParamList ] ")" [ ResultType ]
             { Contract } Block .
 Contract  = ( "requires" | "ensures" ) Expr .
 ParamList = Param { "," Param } .
@@ -1660,7 +1667,7 @@ Go package is also out of reach in the playground, which has no Go toolchain.
 ### Type Declarations
 
 ```ebnf
-TypeDecl      = "type" identifier ( AliasDecl | NewTypeDecl | StructDecl | InterfaceDecl ) .
+TypeDecl      = "type" identifier [ TypeParams ] ( AliasDecl | NewTypeDecl | StructDecl | InterfaceDecl ) .
 AliasDecl     = "=" TypeExpr newline .
 NewTypeDecl   = TypeExpr newline .
 StructDecl    = "struct" "{" ( { Field [ "," ] newline } | { Variant [ "," ] newline } ) "}" .
@@ -1678,6 +1685,8 @@ MethodSig     = identifier "(" [ ParamList ] ")" [ TypeExpr ] newline .
 | `type P struct { x int }` | a struct |
 | `type S struct { Circle(r float), Dot }` | a sum type |
 | `type S interface { area() float }` | an interface |
+| `type Pair[A, B] struct { first A, second B }` | a generic struct (see [Generics](#generics)) |
+| `type Pred[T] = fn(T) bool` | a generic alias |
 
 An alias is the same type as what it names, interchangeable with it everywhere,
 and leaves no trace in the generated code:
@@ -1774,7 +1783,8 @@ runs, and generates no code of its own.
 ### Methods
 
 ```ebnf
-MethodDecl = "fn" "(" identifier identifier ")" identifier "(" [ ParamList ] ")" [ TypeExpr ] Block .
+MethodDecl = "fn" "(" identifier identifier [ "[" identifier { "," identifier } "]" ] ")" identifier
+             "(" [ ParamList ] ")" [ TypeExpr ] Block .
 ```
 
 A method names its receiver before the method name. In the body, the receiver
@@ -1794,6 +1804,100 @@ fn (a Age) next() Age { Age(a.value + 1) }
 Methods may be declared for a struct, a sum type or a new type. A method read
 rather than called is bound to its receiver (see [Index and Member
 Expressions](#index-and-member-expressions)).
+
+A method of a generic type names the type's parameters in its receiver,
+`fn (o Option[T]) or(d T) T`, and sees them in its signature and body. A method
+cannot declare type parameters of its own (`fn (o Option[T]) f[U]()` is an
+error); write a function when one is needed.
+
+### Generics
+
+A function, a struct or sum type, and an alias may take *type parameters*, in
+brackets after the name. A type parameter stands for one type, chosen at each
+use.
+
+```ebnf
+TypeParams = "[" TypeParam { "," TypeParam } "]" .
+TypeParam  = identifier [ Constraint ] .
+Constraint = "comparable" | "ordered" .
+```
+
+```whisker
+type Option[T] struct {
+  Some(value T)
+  None
+}
+
+type Pair[A, B] struct { first A, second B }
+type Pred[T] = fn(T) bool
+
+fn id[T](x T) T { x }
+
+fn map_option[A, B](o Option[A], f fn(A) B) Option[B] {
+  match o {
+    Some(x) => Some(f(x)),
+    None => None,
+  }
+}
+
+fn max_of[T ordered](a T, b T) T { if a > b { a } else { b } }
+
+print(map_option(Some(20), fn(x) { x + 1 }))   // Some(21)
+```
+
+**Inference.** There is no way to write the type arguments of a call: `f[int](x)`
+would be an index. They are inferred, at each call, from the arguments, from
+the first to the last: each parameter's type is matched against the type of the
+argument given for it, and the first argument to fix a type parameter decides
+it. A lambda written as an argument takes the types of its unannotated
+parameters from what is known by then, so `map_option(o, fn(x) { x + 1 })` has
+an `x` of whatever `o` holds. A constructor of a generic type infers its type
+arguments from its fields: `Some(1)` is an `Option[int]`, `Pair(1, "a")` a
+`Pair[int, string]`. A type parameter nothing determines (`None` alone, an
+argument of unknown type) is left unknown, and the type is then as the
+gradual rules make it: an unknown type fits anything, so `None` is an
+`Option[int]` wherever one is wanted. Inference never fails, it falls back to
+unknown. A call whose arguments disagree, `f(1, "a")` for `fn f[T](a T, b T)`,
+is an error at the argument that disagrees.
+
+**Opaque type parameters.** Inside a generic function a type parameter is
+exactly that: a type nothing is known about. A value of type `T` can be passed,
+returned, stored in a struct, and handed to another function, and that is all.
+It has no operators. `==` and `!=` need the constraint `comparable`, the
+ordering operators need `ordered`, which is `comparable` as well; the numbers
+`int` and `float` are `ordered`, and a function is not `comparable`. A call is
+refused when the type inferred for a constrained parameter does not satisfy it:
+
+```whisker
+fn same[T](a T, b T) bool { a == b }
+// error: cannot use == on T: a type parameter allows no operators unless it
+// is constrained; write [T comparable]
+```
+
+`comparable` and `ordered` mean this only after a type parameter's name; they
+are ordinary names anywhere else.
+
+**Types.** Type arguments nest and combine with every other type form:
+`list[Option[T]]`, `fn(A) B`, `dict[T]`. `list[int]` fits `list` and the other
+way round, as an unknown type fits anything; `list[int]` does not fit
+`list[string]`, nor `Option[int]` an `Option[string]`. Matching on an
+`Option[int]` binds the variant's fields at `int`, and the match must still
+cover every variant. A generic alias is a template: `Pred[int]` is `fn(int) bool`.
+A type parameter stands for no effect: a function type with type parameters
+keeps its `effect` marker as written.
+
+**Erasure.** Type parameters exist only while the program is checked. A generic
+function is generated once, and takes and gives values of no known type, so
+every instantiation behaves as the same function would if no types were
+written; where typed code calls one, the arguments and the result are converted
+at the call. A generic function is not translated by `export lean` or checked
+by `verify`; both say it is skipped, and why.
+
+The list functions have generic signatures that the checker uses for their
+results: `map(xs, f)` is a `list[B]` for an `f` from `A` to `B`, `filter` and
+`tail`, `append`, `reverse` and `sort` give a `list[A]` back, `fold` gives what
+its accumulator is, and `head` gives an element of the list (`nil` for an empty
+one, until it returns an `Option`).
 
 ### Expression Statement
 
