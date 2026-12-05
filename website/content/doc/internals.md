@@ -282,7 +282,7 @@ classDiagram
 
 1. **Top-level names**: Records the name of every top-level `nyan` binding, so a function written above a binding it reads can still name it
 2. **Imports**: Records each `nab` under its effective name and reports two imports claiming the same name
-3. **Declaration registration**: Registers `breed`, `collar`, `kitty` and `pose` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow`/`trill` signature in `FuncTypes`
+3. **Declaration registration**: Registers `breed`, `collar`, `kitty` and `pose` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow` signature in `FuncTypes`
 4. **Collisions**: Reports a top-level definition that shadows an imported package
 5. **Underlying types**: Now that every name exists, resolves what each `breed`, `collar`, `kitty` and `pose` actually stands for, so a declaration may refer forward to one written below it. A fixup follows, replacing a snapshot taken before the type it wrapped had itself been resolved — `breed A = B` resolved ahead of `breed B = int` holds a stale `B`
 
@@ -532,7 +532,7 @@ In test mode (`GenerateTest`), the codegen:
 2. Collects the functions with the dialect's `Test` prefix (`test_`) and wraps them with `meow_testing.Run()`
 3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example_` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
 4. Collects the functions with the dialect's `Prop` prefix (`prop_`) and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
-5. Wraps each pure `trill` function that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
+5. Wraps each pure function (one not marked `pounce`) that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`
 
 The prefixes are `dialect.Prefixes`, set on the generator with `SetDialect`; no prefix is written into codegen, the compiler or the CLI as a string. The expected output of an `Output` function comes from its `Output:` comment block, which `codegen.ExtractOutputs` reads from the token stream with the dialect's prefix and line comment before parsing; the runtime's own names (`testing.Catwalk`) are internal and the same in every dialect.
@@ -543,7 +543,7 @@ A function may carry `beg` and `vow` clauses between its signature and its body 
 
 ### Checking (`pkg/checker/`)
 
-`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it: a function with a `vow` and a parameter of that name is refused, with a message that asks for the parameter to be renamed. A clause obeys the rules of a pure function: it may call `trill` functions and pure builtins, and not a variable, whose function nobody has checked.
+`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it: a function with a `vow` and a parameter of that name is refused, with a message that asks for the parameter to be renamed. A clause is a pure place: it may call any function without effects, and nothing that has them (the effect rules live in `pkg/checker/effects.go`).
 
 ### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
 
@@ -559,7 +559,7 @@ A `prop_` function is collected in test mode and run by `testing.Prop` on genera
 
 ### Proofs (`pkg/verify/`, `pkg/leanexport/`)
 
-`verify.Translate` turns a `trill` function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another `trill` function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
+`verify.Translate` turns a pure function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another pure function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
 
 `leanexport.Export` writes the same functions as Lean 4: a `def` for each, ordered after what it calls (functions that call each other go in a `mutual` block), and a theorem `f_ensures_N` for each `vow`, with the `beg` clauses as hypotheses and `sorry` for the proof. Where Lean and Meow differ (division by zero is `0` in Lean) the file says so at the top. Both packages read the checked AST and never run the program.
 

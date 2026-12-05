@@ -10,7 +10,7 @@ is more than a contract can say, write the function out as [Lean 4](https://lean
 and prove it there.
 
 This guide takes one function from a Meow file to a finished proof. Whisker is
-the same with `whisker` for `meow`, `pure fn` for `trill meow`, and `requires` /
+the same with `whisker` for `meow`, `effect fn` for `pounce meow`, and `requires` /
 `ensures` / `result` for `beg` / `vow` / `prey`; the Lean file it writes says
 `Whisker` where this one says `Meow`, in its first comment and its namespace.
 
@@ -18,7 +18,7 @@ the same with `whisker` for `meow`, `pure fn` for `trill meow`, and `requires` /
 
 ```meow
 # abs.nyan
-trill meow abs(x int) int
+meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
@@ -47,13 +47,13 @@ theorem abs_ensures_1 (x : Int64) (h1 : x > 0 - 9223372036854775807) : abs x >= 
 end Meow
 ```
 
-Every `trill` function becomes a `def`, each after the functions it calls. Every
+Every pure function (any function not marked `pounce`) becomes a `def`, each after the functions it calls. Every
 `vow` becomes a theorem: the `beg` clauses are its hypotheses (`h1`, `h2`, ...) and
 the `vow` is its conclusion. A function that cannot be written (a litter,
 a basket, a parameter with no type) is reported on standard error as
-`skipped: f (reason)`, and so is any function that calls it. What is not `trill`
-is left out too, and said so: a function that is not is reported as
-`skipped: f (not pure)`, and a method (a function in a `groom` block, which is
+`skipped: f (reason)`, and so is any function that calls it. A function marked `pounce`
+is left out too, and said so: it is reported as
+`skipped: f (has side effects)`, and a method (a function in a `groom` block, which is
 never pure) as `skipped: T.m (a method)`. The lines come in the order the
 declarations appear in the file; the export fails only when there is nothing to
 write at all, and then the lines are printed first.

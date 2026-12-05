@@ -406,7 +406,7 @@ Check the [`examples/`](examples/) directory:
 | [`list_ops.nyan`](examples/list_ops.nyan) | `lick`, `picky`, `curl` demo |
 | [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `?`, `~>` demo |
 | [`trick_example.nyan`](examples/trick_example.nyan) | `pose`, `groom`, `self` demo |
-| [`pure_function.nyan`](examples/pure_function.nyan) | `trill` pure functions with compile-time purity checks |
+| [`pure_function.nyan`](examples/pure_function.nyan) | pure functions by default, `pounce` for side effects, checked at compile time |
 | [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
 | [`prop_example_test.nyan`](examples/prop_example_test.nyan) | `prop_` property tests with `seed` examples |
 | [`file_io.nyan`](examples/file_io.nyan) | File I/O with `nab "file"` |

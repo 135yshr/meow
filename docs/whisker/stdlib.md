@@ -108,7 +108,7 @@ called and keeps whatever it printed.
 | `filter(list, fn)` | The elements for which `fn` answers true |
 | `fold(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
 | `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
-| `each(list, fn)` | Call `fn` on every element, in order, for what it does; not pure, and gives back `nil` |
+| `each(list, fn)` | Call `fn` on every element, in order, for what it does; it has side effects, and gives back `nil` |
 | `flat_map(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
 | `keys(dict)` | The keys of a dict, sorted; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
@@ -274,7 +274,7 @@ that takes parameters. A bare `//` line in the block is an empty line, and an
 `// Output:` with nothing under it means the function prints nothing. Like Go's
 `Example` functions, `example_*` is the only prefix that compares output.
 
-Each `pure fn` in `foo.wsk` with an `ensures` contract is also tried on
+Each pure function in `foo.wsk` with an `ensures` contract is also tried on
 generated inputs, and reported as `contract of <name>`; see
 [Contracts](spec.md#contracts).
 

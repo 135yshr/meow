@@ -171,7 +171,7 @@ nya(range(0, 4))   # => [0, 1, 2, 3]
 
 ### `each(list, fn)`
 
-Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that is not pure, and it gives back `nil`.
+Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `nil`. `lick`, `picky`, `curl` and `flat_map` take the effect of the function they are given.
 
 ```meow
 each(range(0, 3), paw(i) { nya(i) })
@@ -672,7 +672,7 @@ from one set to the empty string.
 ```meow
 nab "env"
 
-meow need_token() string | furball {
+pounce meow need_token() string | furball {
   nyan token = env.hunt("API_TOKEN")
   sniff (token == catnap) { bring hiss("API_TOKEN is not set") }
   bring token
@@ -1097,7 +1097,7 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 - Functions named `catwalk_*` are output verification tests — they capture stdout and compare it to an expected string.
 - Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
 - `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
-- A `trill` function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
+- A pure function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
 `judge`, `expect`, `refuse` and `betray` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that

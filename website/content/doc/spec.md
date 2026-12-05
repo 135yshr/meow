@@ -49,7 +49,7 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "paw"    | "nya"   | "lick"     | "picky" | "curl"
         | "peek"   | "hiss"  | "nab"      | "flaunt" | "catnap"
         | "yarn"   | "hairball" | "kitty" | "breed"
-        | "collar" | "pose"  | "groom"    | "self"  | "trill"
+        | "collar" | "pose"  | "groom"    | "self"  | "pounce"
         | "beg"    | "vow"   | "prey" .
 ```
 
@@ -57,7 +57,9 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 
 `purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: the loop forms were removed, and writing one is a syntax error that names the functions to iterate with instead. They have no other meaning.
 
-`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `requires := 1` is still a binding there.)
+`trill` is reserved for the same reason. It used to mark a function as pure; functions are pure by default now, so writing it is a syntax error that says to remove it and to mark side effects with `pounce` instead.
+
+`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan pounce = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `requires := 1` is still a binding there.)
 
 ### Type Keywords
 
@@ -209,7 +211,7 @@ type of the next parameter that has one.
 
 ```ebnf
 TypeExpr     = type_keyword | identifier | FuncTypeExpr .
-FuncTypeExpr = "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
+FuncTypeExpr = [ "pounce" ] "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
 ResultType   = TypeExpr [ "|" "furball" ] .
 ```
 
@@ -300,7 +302,7 @@ VarStmt = "nyan" identifier [ TypeExpr ] "=" Expr .
 Function with typed parameters and return type:
 
 ```ebnf
-FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
+FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
 ParamList = Param { "," Param } .
 Param = identifier [ TypeExpr ] .
 ```
@@ -432,7 +434,7 @@ itself are ordinary calls.
 ### Lambda Expression
 
 ```ebnf
-LambdaExpr = "paw" "(" [ ParamList ] ")" "{" ( Expr | { Stmt } ) "}" .
+LambdaExpr = [ "pounce" ] "paw" "(" [ ParamList ] ")" "{" ( Expr | { Stmt } ) "}" .
 ```
 
 Creates an anonymous function. The body is either a single expression, whose
@@ -744,7 +746,7 @@ variable.
 ### Function Declaration
 
 ```ebnf
-FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
+FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] Block .
 Block    = "{" { Stmt } "}" .
 ```
 
@@ -851,33 +853,85 @@ meow outer(x int) int {
 }
 ```
 
-#### Pure Functions (trill)
+#### Pure Functions and Effects (pounce)
 
-Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `upper`,
-`lower`, `trim`, `replace`, `pad`, `sort`, `reverse`, `round`, `whiff`, `track`, `shred`,
-`tangle`, `nibble`). Calling `nya`, `hiss`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
+A function is pure by default: it computes its result from its arguments and does nothing else. A pure function (or method, or lambda) may only call other pure functions and builtins that have no side effects. A function that has side effects says so with `pounce`:
 
 ```meow
-trill meow add(a int, b int) int {
+meow add(a int, b int) int {          # pure
   bring a + b
+}
+
+pounce meow show(label string, n int) {   # has side effects
+  nya(label, n)
 }
 ```
 
-A `trill` function cannot fail, so `trill meow f() int | furball` is a compile error, as is `trill meow f() furball`. State what the function needs with `beg`, or return a sum `kitty` that says what went wrong.
+What counts as an effect:
 
-Referencing a non-`trill` function as a bare value — binding it to a variable, passing it as an argument, or returning it — is also a compile error, so impurity cannot escape a pure body without being called.
+- the builtins `nya` (print), `scram` (exit), `each`, `seed`, and the assertions `judge`, `expect`, `refuse` and `betray`; every other builtin is pure, `hiss` included, since a failure is a value;
+- every member of a Go package imported with `nab go`;
+- every member of Meow's own packages that reach the world: `file`, `http`, `clock`, `random` and `env`, and the testing package. `json` is pure;
+- a call of a function, method or lambda whose type says it has effects.
+
+Where effects are allowed:
+
+- a function marked `pounce` may call anything;
+- the top level of a program is an effect context, like `main`: it may call whatever it likes;
+- a test function (a name that starts with `test_`, `prop_`, `fuzz_` or `catwalk_`) is an effect context without being marked, because the test runner calls it;
+- a contract clause (`beg`, `vow`) is always pure: it may call any function that has no effects, and nothing that has them.
+
+Calling a function with effects from a pure body is a compile error:
+
+```
+Hiss! function noisy is pure, so it cannot call nya, which has side effects; declare it as pounce meow to let it have side effects, nya~
+```
+
+A lambda is not marked: its effect is inferred from its body. A `paw` that prints is a function with effects, and the error shows up where it flows into something pure. `pounce paw(x int) { ... }` marks one explicitly.
+
+The marker is part of a function's type. A function type is written `paw(int) int` for a pure function and `pounce paw(int) int` for one with effects. A pure function fits a `pounce` type, because nothing is lost by calling it where effects are allowed, but a function with effects does not fit a pure type:
+
+```meow
+pounce meow run(f pounce paw(int) int, x int) {
+  nya(f(x))
+}
+
+meow inc(x int) int { bring x + 1 }
+run(inc, 1)                           # a pure function where an effect one is wanted: fine
+
+meow twice(f paw(int) int, x int) int { bring f(f(x)) }
+# twice(paw(x int) { nya(x) bring x }, 1)
+#   Hiss! expected paw(int) int but got pounce paw(int) (the function has side effects, ...)
+```
+
+Naming a function with effects is not calling it, so a pure function may take one as a value and hand it on; it may not call it.
+
+The builtins that call the function they are given (`lick`, `picky`, `curl` and `flat_map`) take that function's effect. With a pure function the call is pure. With a function that has side effects the call has side effects itself, so it is allowed in an effect context and an error in a pure body: `function f is pure, so it cannot call lick with a function that has side effects`. `each` is for effects and takes either.
+
+```meow
+nyan names = ["tama", "mike"]
+nya(lick(names, upper))                          # pure callback, pure call
+each(names, paw(n) { nya(n) })                   # effect callback
+nya(lick(names, paw(n) { nya(n) bring n }))      # allowed at the top level: lick has effects here
+```
+
+Calling a value whose type is not known (the gradual `any`) is not checked: nothing can be said about it, and refusing it would make every program that mixes typed and untyped code unwritable. It is the one place a pure function can reach an effect.
+
+A failure is a value, not an effect: `hiss` is pure, and a pure function may be declared to fail (`meow parse(s string) int | furball`). Defects (division by zero, overflow, a broken contract) are not effects either.
+
+The word `trill`, which used to mark a function as pure, is reserved and refused: see [Keywords](#keywords).
 
 Both rules are about the declaration a name reaches, not the name itself. A
 binding takes a name over for as long as it is in scope, so a pure body may hold
-one of its own where an impure function happens to share the name:
+one of its own where a function with effects happens to share the name:
 
 ```meow
-meow helper(x int) int {
+pounce meow helper(x int) int {
   nya("side effect")
   bring x + 1
 }
 
-trill meow adds(n int) int {
+meow adds(n int) int {
   nyan helper = paw(x) { bring x + 1 }
   bring helper(n)             # the local, and so allowed
 }
@@ -888,7 +942,7 @@ trill meow adds(n int) int {
 A named function or a method may state what it needs and what it promises, between its signature and its body:
 
 ```ebnf
-FuncStmt = [ "trill" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ]
+FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ]
            { Contract } Block .
 Contract = ( "beg" | "vow" ) Expr .
 ```
@@ -896,7 +950,7 @@ Contract = ( "beg" | "vow" ) Expr .
 `beg <expr>` is a precondition (`requires`) and `vow <expr>` a postcondition (`ensures`). Inside a `vow` clause, `prey` is the value the function returns. There may be any number of each, in any order; the parser keeps them in the order they were written, separately for `beg` and for `vow`. A clause may sit on a line of its own, or all of them on the line of the signature: the two forms are the same program. The body's `{` may be on a line of its own.
 
 ```meow
-trill meow abs(x int) int
+meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
@@ -1034,18 +1088,18 @@ A `betray` that fails is an ordinary assertion failure, like a failed `judge` or
 
 Under `meow test`, a test that ends at a broken contract fails, and is reported with the report of the violation, and the tests after it run. The run ends with status 1 as it does for any failed test; 3 is the status of a program that stopped at a defect. `-fuzz` fails a case that breaks a contract with the same report and the input that did it, and `-mutate` kills a mutant that makes a test fail in this way.
 
-A clause is checked by the checker before the program runs: it must be a `bool`; it is held to the rules of a `trill` body (it may call other `trill` functions and side-effect-free builtins, and nothing else), so a function does not have to be `trill` to carry a contract but its clauses are always pure; it may name the parameters and the top-level bindings, and not a local of the body; and `prey` is the declared return type, available only in `vow`. A function with no return type has no `prey`, and a parameter called `result` clashes with it in a function that has a `vow`.
+A clause is checked by the checker before the program runs: it must be a `bool`; it is a pure place (it may call any function that has no side effects, and nothing that has them), so a function marked `pounce` may carry a contract but its clauses are always pure; it may name the parameters and the top-level bindings, and not a local of the body; and `prey` is the declared return type, available only in `vow`. A function with no return type has no `prey`, and a parameter called `result` clashes with it in a function that has a `vow`.
 
 Two tools use the contracts:
 
-- `meow test` tries the contract of each `trill` function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow test` tries the contract of each pure function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
 - `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
 
 A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
+`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
 
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
@@ -1054,7 +1108,7 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
 | `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a litter or a basket | 0 |
 
-A file with no `trill` function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
+A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
 ### Return Statement
 
@@ -1452,7 +1506,7 @@ meow check(x int) int | furball {
   bring x
 }
 
-meow run_checks(x int) int | furball {
+pounce meow run_checks(x int) int | furball {
   check(x)?                # a failure ends run_checks here
   nya("checked")
   bring x

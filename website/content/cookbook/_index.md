@@ -311,7 +311,7 @@ Handle different error scenarios:
 ```meow
 nab "http"
 
-meow fetch_data(url string) string {
+pounce meow fetch_data(url string) string {
   bring http.pounce(url) ~> err {
     nya("Failed to fetch " + url + ":", err)
     "[]"
@@ -344,7 +344,7 @@ Chained recovery:
 ```meow
 nab "file"
 
-meow get_config() string {
+pounce meow get_config() string {
   bring file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
 }
 ```

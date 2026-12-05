@@ -29,7 +29,7 @@ Ordinary names everywhere except where this table says.
 |------|---------------|---------|
 | `struct` | After `type Name`: a struct or sum type | `type User struct { name string }` |
 | `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
-| `pure` | Before `fn`: a pure function | `pure fn square(x int) int { x * x }` |
+| `effect` | Before `fn`: a function that has side effects | `effect fn show(x int) { print(x) }` |
 | `catch` | After an operand: catch its failure | `parse(s) catch 0`, `parse(s) catch err { 0 }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
 
@@ -191,7 +191,7 @@ each(keys(d), fn(k) { print(k, d[k]) })   // key and value
 Repeating while a condition holds is a function that calls itself:
 
 ```whisker
-fn countdown(n int) {
+effect fn countdown(n int) {
   if n > 0 {
     print(n)
     countdown(n - 1)
@@ -338,7 +338,7 @@ runs. A clause that does not hold is a *defect*, not an error: `catch`
 does not take it, and the program stops with a report and exit status 3:
 
 ```whisker
-pure fn abs(x int) int
+fn abs(x int) int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -361,14 +361,14 @@ condition that depends on input from outside is not a contract: check it and mak
 looks at a violation with `assert_violates(fn() { ... })`, which passes when the
 call breaks a contract and returns the report.
 
-`whisker test` tries the contract of each `pure fn` in the file under test on
+`whisker test` tries the contract of each pure function in the file under test on
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
 writes the pure functions as Lean definitions and each `ensures` as a theorem
 with `sorry` for its proof, to be proved there (see the
 [specification](spec.md#contracts)).
-A function that is not pure is reported on standard error as
-`skipped: f (not pure)`, and a method as `skipped: T.m (a method)`, along with
-any `pure fn` that cannot be written, in the order they appear in the file; none
+A function marked `effect` is reported on standard error as
+`skipped: f (has side effects)`, and a method as `skipped: T.m (a method)`, along with
+any pure function that cannot be written, in the order they appear in the file; none
 of them changes the exit status.
 
 ### Tests
@@ -403,7 +403,7 @@ fn example_hello() {
 | `whisker test [files...]` | Run `_test.wsk` files |
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
-| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of `pure fn`s with z3 |
-| `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
+| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of pure functions with z3 |
+| `whisker export lean <file> [-o out.lean]` | Write pure functions and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |

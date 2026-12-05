@@ -33,12 +33,12 @@ A complete reference of all keywords, operators, and syntax in the Meow Programm
 | `pose` | Interface definition | `pose Showable { meow show() string }` |
 | `groom` | Add methods to a type | `groom Cat { meow show() string { ... } }` |
 | `self` | Instance reference in methods | `self.name` |
-| `trill` | Pure-function modifier (opt-in purity check) | `trill meow add(a int, b int) int { bring a + b }` |
+| `pounce` | Effect marker: the function (or lambda, or function type) has side effects | `pounce meow show(x int) { nya(x) }` |
 | `beg` | Precondition of a function (requires) | `beg x > 0` |
 | `vow` | Postcondition of a function (ensures) | `vow prey >= 0` |
 | `prey` | The returned value, inside a `vow` | `vow prey >= x` |
 
-`purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: a loop is a syntax error that names the functions to iterate with instead.
+`purr`, `bolt`, `slink` and `trill` are reserved too, but only so that the parser can refuse them: a loop is a syntax error that names the functions to iterate with instead, and `trill` (which marked a pure function) says that functions are pure by default now.
 
 ## Type Keywords
 
@@ -269,41 +269,56 @@ meow add(a int, b int) int {
 nya(add(1, 2))   # => 3
 ```
 
-### Pure Functions (Trill)
+### Pure Functions and Effects (Pounce)
 
-Prefix a function with `trill` to opt into a purity check. Inside a `trill`
-function, the body may only call:
-
-- other `trill` functions, and
-- side-effect-free builtins: arithmetic/comparison operators, `len`, `to_int`,
-  `to_float`, `to_string`, `to_bytes`, `to_runes`, `head`, `tail`,
-  `append`, `lick`, `picky`, `curl`, `whiff`, `track`, `shred`, `tangle`,
-  `nibble`.
-
-Any other call is a compile error: impure builtins (`nya`, `hiss`),
-imported-package members (e.g. `http.pounce(...)`), and non-`trill` user
-functions are all rejected. Higher-order calls are allowed, but lambda bodies
-are scanned recursively, so an impure lambda passed to `lick` is still caught.
+A function is pure by default. Its body may only call other pure functions and
+builtins with no side effects, and a call of anything else is a compile error.
+A function that has side effects is marked with `pounce`:
 
 ```meow
-trill meow add(a int, b int) int {
+meow add(a int, b int) int {
   bring a + b
+}
+
+pounce meow show(label string, n int) {
+  nya(label, n)
 }
 ```
 
-A non-`trill` function referenced as a bare value — bound to a variable, passed
-as an argument, or returned — is rejected too, so an impure function can't slip
-out of a pure body without being called.
+What counts as an effect:
 
-Both rules are about the declaration a name reaches. A pure body may hold a pure
-local of its own where an impure function happens to share the name.
+- `nya`, `scram`, `each`, `seed`, and the assertions `judge`, `expect`,
+  `refuse` and `betray`. Every other builtin is pure; `hiss` makes a value and
+  is pure too, so a pure function may be declared to fail.
+- Every member of a Go package (`nab go "..."`), and of Meow's own `file`,
+  `http`, `clock`, `random`, `env` and testing packages. `json` is pure.
+- A call of a function, method or lambda whose type has the marker.
+
+The top level of a program and the test functions (`test_`, `prop_`, `fuzz_`,
+`catwalk_`) are effect contexts: they may call whatever they like. A contract
+clause (`beg`, `vow`) is a pure place: it may call any function without effects
+and nothing else.
+
+```text
+Hiss! function noisy is pure, so it cannot call nya, which has side effects; declare it as pounce meow to let it have side effects, nya~
+```
+
+A lambda is not marked; what it does decides. A `paw` that prints has effects,
+and the error is raised where it flows into something pure. The marker is part
+of a function type (`pounce paw(int) int`): a pure function fits a type that has
+the marker, but a function with effects does not fit one that does not.
+
+`lick`, `picky`, `curl` and `flat_map` take the effect of the function they are
+given: with a pure one the call is pure, and with one that has effects the call
+has effects too, so it is an error in a pure body and fine in an effect
+context. Calling a value of unknown type is not checked.
 
 ### Contracts (Beg and Vow)
 
 A named function or method may say what it needs (`beg`) and what it promises (`vow`) between its signature and its body. Inside a `vow`, `prey` is the value returned.
 
 ```meow
-trill meow abs(x int) int
+meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
@@ -324,7 +339,7 @@ math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
 
 `Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it and make an error with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
 
-`meow test` also tries each `trill` function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
+`meow test` also tries each pure function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
 ### Struct (Kitty) Definition
 
@@ -451,7 +466,7 @@ each(keys(m), paw(k) { nya(k + to_string(m[k])) })   # a1
 Repeating while a condition holds is a function that calls itself:
 
 ```meow
-meow countdown(n int) {
+pounce meow countdown(n int) {
   sniff (n > 0) {
     nya(n)
     countdown(n - 1)
@@ -847,7 +862,7 @@ meow prop_order_is_symmetric(a int, b int) {
 }
 ```
 
-The contracts of `trill` functions in the source under test are tried on generated inputs as well, with no property to write.
+The contracts of pure functions in the source under test are tried on generated inputs as well, with no property to write.
 
 ```bash
 meow test -seed 42 -prop-count 500 my_test.nyan
@@ -857,6 +872,6 @@ meow export lean abs.nyan           # write pure functions and contracts as Lean
 meow export lean abs.nyan -o Abs.lean
 ```
 
-`meow export lean` writes each `trill` function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function that is not `trill` as `skipped: f (not pure)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
+`meow export lean` writes each pure function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function marked `pounce` as `skipped: f (has side effects)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
 See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, `betray`, and other testing functions.

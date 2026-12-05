@@ -97,7 +97,7 @@ the same Go. The interpreter installs its own dialect's table at the start of ev
 - its arity;
 - the Go function generated code calls (`meow.Nya`);
 - the same function, for the interpreter to run;
-- whether a pure (`trill`) function may call it.
+- whether it has side effects, which a pure function may not call.
 
 The checker, codegen and the interpreter all read that table, so a builtin is
 added once. A dialect may write a builtin under another name; its builtin table
@@ -225,7 +225,7 @@ no counterpart.
 | `basket` | `dict` | predeclared |
 | `kitty` | `type X struct { … }` | contextual (`struct`) |
 | `pose` | `type X interface { … }` | contextual (`interface`) |
-| `trill` | `pure fn` | contextual (`pure`) |
+| `pounce` | `effect fn` | contextual (`effect`) |
 | `beg` | `requires` | contextual (`requires`) |
 | `vow` | `ensures` | contextual (`ensures`) |
 | `prey` | `result` | contextual (`result`) |

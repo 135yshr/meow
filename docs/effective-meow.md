@@ -247,7 +247,7 @@ meow area(rect Rectangle) float {
   bring to_float(rect.width) * to_float(rect.height)
 }
 
-meow describe(rect Rectangle) {
+pounce meow describe(rect Rectangle) {
   nya(to_string(rect.width) + "x" + to_string(rect.height) + " = " + to_string(area(rect)))
 }
 
@@ -315,7 +315,7 @@ nya("Contact: " + email.value)
 When a function has a rule worth stating once, put it between the signature and the body: `beg` for what the caller must give, `vow` for what the function guarantees. Inside a `vow`, `prey` is the value returned.
 
 ```meow
-trill meow clamp(x int, lo int, hi int) int
+meow clamp(x int, lo int, hi int) int
   beg lo <= hi
   vow prey >= lo
   vow prey <= hi
@@ -333,11 +333,11 @@ Every clause is checked each time the function runs, and a violation is a defect
 | You want | Run | What it does |
 |----------|-----|--------------|
 | A check on every call | `meow run` | A clause that does not hold ends the program with a report and status 3 |
-| A check on many inputs | `meow test` | Tries the `vow` of each pure `trill` function in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
+| A check on many inputs | `meow test` | Tries the `vow` of each pure function (one not marked `pounce`) in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
 | A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
-| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped; so is one that is not `trill`, and so is a method, each reported on standard error |
+| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped; so is one marked `pounce`, and so is a method, each reported on standard error |
 
-A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
+A contract is only tried and proved on a pure function, which is any function not marked `pounce`. A clause is a pure place: it may call any function that has no side effects, and nothing that has them, whether it names the function or reaches it through a variable whose type says it has effects.
 
 ### Check outside input with an error, not a contract
 

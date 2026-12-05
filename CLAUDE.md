@@ -44,13 +44,13 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 
 - **`pkg/token`** — token types with neutral names (`LET`, `FUNC`, ...). Token names are stringer-generated (`tokentype_string.go`); run `make generate` after editing the `const` block.
 - **`pkg/dialect`** — what a surface language spells its own way: the keyword table (meow: `nyan`→`LET`), the builtin names (source name → canonical name), comment syntax, the pipe, and how errors name tokens. See `docs/dialects.md`.
-- **`pkg/builtins`** — the one builtin table: canonical name, arity, the Go function codegen calls, the same function for the interpreter, purity. Checker, codegen and interpreter all read it.
+- **`pkg/builtins`** — the one builtin table: canonical name, arity, the Go function codegen calls, the same function for the interpreter, purity (pure or has effects). Checker, codegen and interpreter all read it.
 - **`pkg/lexer`** — tokenizer exposing `iter.Seq[Token]`; reads keywords, comments and the pipe from a dialect (`lexer.New` = meow).
 - **`pkg/parser`** — Pratt parser; uses `iter.Pull` to adapt the lexer's push sequence to pull-based lookahead.
-- **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output).
+- **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output). It also enforces effects (`pkg/checker/effects.go`): functions are pure unless marked `pounce` (Whisker: `effect`).
 - **`pkg/codegen`** — AST → Go source. `genCall`/`genTypedCall` map Meow builtin names to `runtime/*` Go functions.
 - **`pkg/formatter`**, **`pkg/linter`**, **`pkg/mutation`** — back the `meow fmt`, `meow lint`, and `meow test -mutate` subcommands.
-- **`pkg/verify`**, **`pkg/leanexport`** — back `meow verify` (a `trill` function's `beg`/`vow` contract to SMT-LIB, proved by z3) and `meow export lean` (the function and a theorem per `vow`, as Lean 4). Both read the checked AST and the same contract fields (`FuncStmt.Requires`/`Ensures`) that codegen and the interpreter check at run time.
+- **`pkg/verify`**, **`pkg/leanexport`** — back `meow verify` (a pure function's `beg`/`vow` contract to SMT-LIB, proved by z3) and `meow export lean` (the function and a theorem per `vow`, as Lean 4). Both read the checked AST and the same contract fields (`FuncStmt.Requires`/`Ensures`) that codegen and the interpreter check at run time.
 - **`runtime/`** — Go support code linked into generated binaries: `meowrt` (core `Value` interface, operators, builtins), `file`, `http`, `testing` (also property tests: `prop.go`, `gen.go`, `shrink.go`), `coverage`. `nab "file"` / `nab "http"` in `.nyan` map to these.
 
 **Two execution backends.** The CLI transpiles to Go. The **WASM playground** (`cmd/playground/main_wasm.go`) instead uses **`pkg/interpreter`**, a tree-walking evaluator over the same AST — there is no Go toolchain in the browser. A language change that touches semantics generally must be reflected in **both** codegen and the interpreter.

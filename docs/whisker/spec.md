@@ -77,13 +77,13 @@ everywhere else:
 |------|--------------------------|---------|
 | `struct` | after `type Name` | a struct (or sum) type |
 | `interface` | after `type Name` | an interface type |
-| `pure` | before `fn` at the start of a declaration | a pure function |
+| `effect` | before `fn` (and in a function type, interface method or lambda) | a function with side effects |
 | `catch` | after an operand | catches a failure of what is before it, see [Catch](#catch) |
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `go` | directly after `import` | the path names a Go package |
 
-`struct := 2`, `pure := 3`, `requires := 4` and `catch := 5` are valid bindings.
+`struct := 2`, `effect := 3`, `requires := 4` and `catch := 5` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -893,7 +893,7 @@ refused before the program runs.
 ### Function Declaration
 
 ```ebnf
-FuncStmt  = [ "pure" ] "fn" identifier "(" [ ParamList ] ")" [ ResultType ]
+FuncStmt  = [ "effect" ] "fn" identifier "(" [ ParamList ] ")" [ ResultType ]
             { Contract } Block .
 Contract  = ( "requires" | "ensures" ) Expr .
 ParamList = Param { "," Param } .
@@ -919,7 +919,7 @@ fn greet(name string) string {
   return "Hello, " + name + "!"
 }
 
-pure fn square(x int) int { x * x }   // the same as { return x * x }
+fn square(x int) int { x * x }   // the same as { return x * x }
 
 fn total(xs list) int {
   xs
@@ -944,22 +944,97 @@ fn outer(x int) int {
 print(outer(5))     // 15
 ```
 
-#### Pure Functions
+#### Pure Functions and Effects
 
-A `pure fn` may call only other pure functions and side-effect-free builtins:
-the operators, the conversions, `len`, `head`, `tail`, `append`,
-`map`, `filter`, `fold`, `sort`, `reverse`, `round`, and the string builtins.
-Calling `print`, `err`, a Go package member, or a function that is not
-pure from one is a compile error. Lambda bodies are checked too, so an impure
-lambda handed to `map` is refused, and so is naming an impure function as a
-value — binding it, passing it, or returning it.
+A function is pure by default: it computes its result from its arguments and
+does nothing else. A pure function (or method, or lambda) may call only other
+pure functions and builtins that have no side effects. A function that has
+side effects says so with `effect`:
+
+```whisker
+fn add(a int, b int) int { a + b }              // pure
+
+effect fn show(label string, n int) {           // has side effects
+  print(label, n)
+}
+```
+
+What counts as an effect:
+
+- the builtins `print`, `exit`, `each`, `seed`, and the assertions `assert`,
+  `assert_eq`, `assert_not` and `assert_violates`; every other builtin is pure,
+  `err` included, since a failure is a value;
+- every member of a Go package imported with `import go`;
+- every member of the standard packages that reach the world (`file`, `http`,
+  `clock`, `random`, `env` and testing); `json` is pure;
+- a call of a function, method or lambda whose type says it has effects.
+
+Where effects are allowed:
+
+- an `effect fn` may call anything;
+- the top level of a program is an effect context, like Go's `main`;
+- a test function (a name that starts with `test_`, `prop_`, `fuzz_` or
+  `example_`) is an effect context without being marked, because the test
+  runner calls it;
+- a contract clause (`requires`, `ensures`) is always pure: it may call any
+  function that has no effects, and nothing that has them.
+
+Calling a function with effects from a pure body is a compile error:
+
+```text
+Hiss! function noisy is pure, so it cannot call print, which has side effects; declare it as effect fn to let it have side effects, nya~
+```
+
+A lambda is not marked: its effect is inferred from its body. A lambda that
+prints has effects, and the error shows up where it flows into something pure.
+`effect fn(x int) { ... }` marks one explicitly.
+
+The marker is part of a function's type: `fn(int) int` is a pure function type
+and `effect fn(int) int` one with effects. A pure function fits an `effect fn`
+type, because nothing is lost by calling it where effects are allowed; a
+function with effects does not fit a pure type.
+
+```whisker
+effect fn run(f effect fn(int) int, x int) { print(f(x)) }
+fn inc(x int) int { x + 1 }
+run(inc, 1)                    // a pure function where an effect one is wanted: fine
+
+fn twice(f fn(int) int, x int) int { f(f(x)) }
+// twice(fn(x int) { print(x) }, 1)
+//   error: expected fn(int) int but got effect fn(int) (the function has side effects, ...)
+```
+
+Naming a function with effects is not calling it, so a pure function may take
+one as a value and hand it on; it may not call it.
+
+`map`, `filter`, `fold` and `flat_map` take the effect of the function they are
+given. With a pure function the call is pure. With a function that has side
+effects the call has side effects itself, so it is allowed in an effect context
+and an error in a pure body (`function f is pure, so it cannot call map with a
+function that has side effects`). `each` is for effects and takes either.
+
+```whisker
+names := ["tama", "mike"]
+print(map(names, upper))                        // pure callback, pure call
+each(names, fn(n) { print(n) })                 // effect callback
+print(map(names, fn(n) { print(n)
+  n }))                                          // allowed at the top level
+```
+
+Calling a value whose type is not known (the gradual `any`) is not checked:
+nothing can be said about it, and refusing it would make every program that
+mixes typed and untyped code unwritable. It is the one place a pure function
+can reach an effect.
+
+A failure is a value, not an effect: `err` is pure, and a pure function may be
+declared to fail (`fn parse(s string) int | error`). A defect (division by
+zero, overflow, a broken contract) is not an effect either.
 
 The rule is about the declaration a name reaches, not the name: a pure body may
-bind a name of its own that happens to be the name of an impure function.
+bind a name of its own that happens to be the name of a function with effects.
 
-A pure function cannot fail, so `pure fn f() int | error` is a compile error,
-as is `pure fn f() error`. State what the function needs with `requires`, or
-return a sum type that says what went wrong.
+`pure fn` no longer exists. Writing it is a syntax error that says to remove
+`pure`, and to mark side effects with `effect` instead.
 
 #### Contracts
 
@@ -972,7 +1047,7 @@ of their own, and are allowed on named functions and methods, not on a lambda.
 opening brace on a line of its own.
 
 ```whisker
-pure fn abs(x int) int
+fn abs(x int) int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -1171,9 +1246,9 @@ that stopped at a defect. `-fuzz` fails a case that breaks a contract with the
 same report and the input that did it, and `-mutate` kills a mutant that makes
 a test fail in this way.
 
-A clause must be a `bool`, may call only pure functions and side-effect-free
-builtins (a function need not be pure to carry a contract, but its clauses
-always are), and sees the parameters and the top-level bindings but not the
+A clause must be a `bool` and is a pure place: it may call any function that
+has no side effects, and nothing that has them (an `effect fn` may carry a
+contract, but its clauses are always pure), and sees the parameters and the top-level bindings but not the
 locals of the body. `result` exists only in `ensures`, in a function that
 returns a value, and a parameter called `result` clashes with it. A clause with
 no expression, a contract on a lambda, and `result` outside an `ensures` are
@@ -1181,7 +1256,7 @@ syntax errors.
 
 Three tools use contracts:
 
-- `whisker test` tries the contract of each `pure fn` in the file under test
+- `whisker test` tries the contract of each pure function in the file under test
   (`foo.wsk` for `foo_test.wsk`) that has an `ensures` and whose parameters are
   all annotated with a type that can be generated (`int`, `float`, `bool`,
   `string`, `list`). It runs the function on 100 generated inputs (`-prop-count`,
@@ -1197,7 +1272,7 @@ Three tools use contracts:
 
 #### Verify
 
-`whisker verify <files...>` hands each `pure fn` that has a contract to the
+`whisker verify <files...>` hands each pure function that has a contract to the
 [z3](https://github.com/Z3Prover/z3) solver, which must be on the `PATH`, and
 asks whether some input satisfies every `requires` and still breaks an
 `ensures`. Integers are 64-bit vectors that wrap around on overflow, where the
@@ -1546,7 +1621,7 @@ fn check(x int) int | error {
   return x
 }
 
-fn run_checks(x int) int | error {
+effect fn run_checks(x int) int | error {
   check(x)?                // a failure ends run_checks here
   print("checked")
   return x

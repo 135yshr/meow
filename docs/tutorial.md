@@ -389,7 +389,7 @@ nya(nyantyu.age)     # => 3
 Use kitty types in functions:
 
 ```meow
-meow introduce(cat Cat) {
+pounce meow introduce(cat Cat) {
   nya(cat.name + " is " + to_string(cat.age) + " years old")
 }
 
