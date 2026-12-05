@@ -36,9 +36,7 @@ func TestRoll(t *testing.T) {
 // The bound is exclusive and must be positive: roll(0) has no valid answer.
 func TestRollRejectsNonPositiveBound(t *testing.T) {
 	for _, n := range []int64{0, -1} {
-		if _, ok := Roll(meowrt.NewInt(n)).(*meowrt.Furball); !ok {
-			t.Errorf("bound %d: expected a Furball", n)
-		}
+		expectDefect(t, func() { Roll(meowrt.NewInt(n)) })
 	}
 }
 
@@ -65,9 +63,7 @@ func TestPick(t *testing.T) {
 }
 
 func TestPickRejectsEmptyList(t *testing.T) {
-	if _, ok := Pick(meowrt.NewList()).(*meowrt.Furball); !ok {
-		t.Error("expected a Furball for an empty litter")
-	}
+	expectDefect(t, func() { Pick(meowrt.NewList()) })
 }
 
 func TestTuft(t *testing.T) {
@@ -96,9 +92,7 @@ func TestTuftLengthIsTwiceTheBytes(t *testing.T) {
 
 func TestTuftBounds(t *testing.T) {
 	for _, n := range []int64{0, -1, maxTuftBytes + 1} {
-		if _, ok := Tuft(meowrt.NewInt(n)).(*meowrt.Furball); !ok {
-			t.Errorf("length %d: expected a Furball", n)
-		}
+		expectDefect(t, func() { Tuft(meowrt.NewInt(n)) })
 	}
 }
 
@@ -107,34 +101,47 @@ func TestTuftReportsSourceFailure(t *testing.T) {
 	t.Cleanup(func() { randomBytes = original })
 	randomBytes = func([]byte) (int, error) { return 0, errors.New("entropy exhausted") }
 
-	got := Tuft(meowrt.NewInt(4))
-	f, ok := got.(*meowrt.Furball)
-	if !ok {
-		t.Fatalf("expected a Furball, got %T", got)
-	}
-	if !strings.Contains(f.Message, "entropy exhausted") {
-		t.Errorf("expected the cause in %q", f.Message)
-	}
+	defer func() {
+		r := recover()
+		v, ok := meowrt.AsViolation(r)
+		if !ok || v.Kind != meowrt.KindDefect || !strings.Contains(v.Msg(), "entropy exhausted") {
+			t.Errorf("recovered %#v, want a defect naming the cause", r)
+		}
+	}()
+	Tuft(meowrt.NewInt(4))
+	t.Error("did not end in a defect")
 }
 
-func TestArityAndTypeErrorsAreFurballs(t *testing.T) {
+func TestArityAndTypeErrorsAreDefects(t *testing.T) {
 	tests := []struct {
 		name string
-		got  meowrt.Value
+		got  func() meowrt.Value
 	}{
-		{"roll with no argument", Roll()},
-		{"roll with a non-int", Roll(meowrt.NewString("ten"))},
-		{"drift with an argument", Drift(meowrt.NewInt(1))},
-		{"pick with no argument", Pick()},
-		{"pick with a non-list", Pick(meowrt.NewString("abc"))},
-		{"tuft with no argument", Tuft()},
-		{"tuft with a non-int", Tuft(meowrt.NewString("eight"))},
+		{"roll with no argument", func() meowrt.Value { return Roll() }},
+		{"roll with a non-int", func() meowrt.Value { return Roll(meowrt.NewString("ten")) }},
+		{"drift with an argument", func() meowrt.Value { return Drift(meowrt.NewInt(1)) }},
+		{"pick with no argument", func() meowrt.Value { return Pick() }},
+		{"pick with a non-list", func() meowrt.Value { return Pick(meowrt.NewString("abc")) }},
+		{"tuft with no argument", func() meowrt.Value { return Tuft() }},
+		{"tuft with a non-int", func() meowrt.Value { return Tuft(meowrt.NewString("eight")) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := tt.got.(*meowrt.Furball); !ok {
-				t.Errorf("expected a Furball, got %s", tt.got.String())
-			}
+			expectDefect(t, func() { tt.got() })
 		})
 	}
+}
+
+// expectDefect fails the test unless fn ends in a defect: a call made wrongly
+// is the program's mistake, which nothing can catch.
+func expectDefect(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+			t.Fatalf("recovered %#v, want a defect", r)
+		}
+	}()
+	fn()
+	t.Fatal("did not end in a defect")
 }
