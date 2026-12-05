@@ -97,9 +97,11 @@ func TestUintptrAndArraysCanBePassed(t *testing.T) {
 	if got.String() != "127 1" {
 		t.Errorf("array: got %q", got.String())
 	}
-	got = meowrt.CallGo("addr", func(a [4]byte) string { return "" }, meowrt.NewList(meowrt.NewInt(1)))
+	got = defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("addr", func(a [4]byte) string { return "" }, meowrt.NewList(meowrt.NewInt(1)))
+	})
 	if _, failed := got.(*meowrt.Furball); !failed {
-		t.Errorf("a list of the wrong length should be a furball, got %s", got)
+		t.Errorf("a list of the wrong length should be a defect, got %s", got)
 	}
 }
 

@@ -159,8 +159,13 @@ func ToFloat(v Value) Value {
 	case *Int:
 		return NewFloat(float64(v.Val))
 	case *String:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v.Val), 64)
-		if err != nil {
+		text := strings.TrimSpace(v.Val)
+		f, err := strconv.ParseFloat(text, 64)
+		// Text spells a number in plain decimal: not nan or an infinity, not a
+		// hexadecimal float, not digits separated by underscores. A program
+		// that reads such text should hear that it is not a number, rather
+		// than be handed one it cannot convert later.
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || strings.ContainsAny(text, "_xXpP") {
 			return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as a Float, nya~", v.Val)}
 		}
 		return NewFloat(f)

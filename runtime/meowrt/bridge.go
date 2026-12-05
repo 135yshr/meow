@@ -309,7 +309,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		}
 		gv, err := toGo(arg, pt)
 		if err != nil {
-			return NewFurball("Hiss! %s argument %d: %s, nya~", what, i+1, err)
+			return Defect("Hiss! %s argument %d: %s, nya~", what, i+1, err)
 		}
 		in = append(in, gv)
 	}

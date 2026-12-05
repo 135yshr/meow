@@ -103,3 +103,38 @@ nya("not reached")
 		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
 	}
 }
+
+// Text spells a number in plain decimal: nan, an infinity, a hexadecimal float
+// or digits split by underscores are not numbers, so they are failures to
+// handle rather than values that end the program when converted later.
+func TestTextThatIsNotAPlainNumberIsAFailure(t *testing.T) {
+	src := `nya(to_float("nan") ~> -1.0)
+nya(to_float("inf") ~> -1.0)
+nya(to_float("0x1p-2") ~> -1.0)
+nya(to_float("1_0") ~> -1.0)
+nya(to_float("1e3") ~> -1.0)
+nya(to_float(" 2.5 ") ~> -1.0)
+`
+	want := "-1\n-1\n-1\n-1\n1000\n2.5\n"
+	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+		got := run(t, dialect.Meow, src)
+		if got.status != 0 || got.stdout != want {
+			t.Errorf("%s: status %d, stdout %q, want %q (stderr %q)", name, got.status, got.stdout, want, got.stderr)
+		}
+	}
+}
+
+// A call into a Go package or Meow's own `file` made with a value of the wrong
+// kind is the program's mistake: a defect, which `~>` does not swallow.
+func TestAWronglyMadeLibraryCallIsADefect(t *testing.T) {
+	for _, src := range []string{
+		"nab go \"strings\"\nnya(strings.to_upper(5) ~> \"swallowed\")\n",
+		"nab \"file\"\nnya(file.snoop(5) ~> \"swallowed\")\n",
+		"nab \"http\"\nnya(http.pounce(5) ~> \"swallowed\")\n",
+	} {
+		got := runBinary(t, dialect.Meow, src)
+		if got.status != 3 || got.stdout != "" {
+			t.Errorf("%q: status %d, stdout %q, stderr %q, want status 3", src, got.status, got.stdout, got.stderr)
+		}
+	}
+}

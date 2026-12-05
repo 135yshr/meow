@@ -92,10 +92,7 @@ func TestPounceConnectionRefused(t *testing.T) {
 }
 
 func TestPounceNonString(t *testing.T) {
-	v := meowhttp.Pounce(meowrt.NewInt(42))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { meowhttp.Pounce(meowrt.NewInt(42)) })
 }
 
 func TestTossStringBody(t *testing.T) {
@@ -181,10 +178,7 @@ func TestSwat(t *testing.T) {
 }
 
 func TestSwatNonString(t *testing.T) {
-	v := meowhttp.Swat(meowrt.NewInt(42))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { meowhttp.Swat(meowrt.NewInt(42)) })
 }
 
 func TestProwl(t *testing.T) {
@@ -202,10 +196,7 @@ func TestProwl(t *testing.T) {
 }
 
 func TestProwlNonString(t *testing.T) {
-	v := meowhttp.Prowl(meowrt.NewInt(42))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { meowhttp.Prowl(meowrt.NewInt(42)) })
 }
 
 func TestPounceWithOptions(t *testing.T) {
@@ -610,4 +601,18 @@ func TestBadOptionsAreRefused(t *testing.T) {
 			t.Errorf("want Furball containing %q, got %v", want, f)
 		}
 	}
+}
+
+// expectDefect fails the test unless fn ends in a defect: a call made wrongly
+// is the program's mistake, which nothing can catch.
+func expectDefect(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+			t.Fatalf("recovered %#v, want a defect", r)
+		}
+	}()
+	fn()
+	t.Fatal("did not end in a defect")
 }

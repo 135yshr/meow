@@ -131,7 +131,9 @@ func TestCallGoCountsTheArguments(t *testing.T) {
 }
 
 func TestCallGoSaysWhenAnArgumentIsTheWrongShape(t *testing.T) {
-	got := meowrt.CallGo("twice", func(n int) int { return n }, meowrt.NewString("nyan"))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("twice", func(n int) int { return n }, meowrt.NewString("nyan"))
+	})
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -250,8 +252,10 @@ func TestCallGoMethodNeedsSomethingToCallOn(t *testing.T) {
 func TestCallGoRefusesAnUnknownField(t *testing.T) {
 	client := meowrt.NewOpaque("probe.Client", &probeClient{})
 
-	got := meowrt.CallGoMethod(context.Background(), client, "Describe",
-		meowrt.NewMap(map[string]meowrt.Value{"nme": meowrt.NewString("nyan")}))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGoMethod(context.Background(), client, "Describe",
+			meowrt.NewMap(map[string]meowrt.Value{"nme": meowrt.NewString("nyan")}))
+	})
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -346,7 +350,9 @@ func TestBytesCrossBothWays(t *testing.T) {
 // A bool parameter takes a bool. Reading the truthiness of anything else would
 // send the string "hairball" in as true.
 func TestABoolParameterTakesOnlyABool(t *testing.T) {
-	got := meowrt.CallGo("flag", func(b bool) bool { return b }, meowrt.NewString("hairball"))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("flag", func(b bool) bool { return b }, meowrt.NewString("hairball"))
+	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
 		t.Fatalf("got %s, want a furball rather than a flag turned the wrong way", got.String())
@@ -356,7 +362,9 @@ func TestABoolParameterTakesOnlyABool(t *testing.T) {
 // A number too big for the Go type it is going into is a mistake worth saying,
 // rather than a different number arriving.
 func TestANumberThatWouldNotFitIsRefused(t *testing.T) {
-	got := meowrt.CallGo("byte", func(b uint8) uint8 { return b }, meowrt.NewInt(300))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("byte", func(b uint8) uint8 { return b }, meowrt.NewInt(300))
+	})
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
@@ -565,7 +573,9 @@ func TestAnEmptyInterfaceTakesThePlainValue(t *testing.T) {
 // An interface with methods is another matter: only something held from Go can
 // satisfy one, so a Meow value is refused rather than guessed at.
 func TestAnInterfaceWithMethodsNeedsSomethingThatHasThem(t *testing.T) {
-	got := meowrt.CallGo("write", func(w io.Writer) int { return 0 }, meowrt.NewString("nyan"))
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("write", func(w io.Writer) int { return 0 }, meowrt.NewString("nyan"))
+	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
 		t.Fatalf("got %s, want a furball", got.String())
@@ -664,7 +674,9 @@ func TestWhatItCameFromIsNotUsedForAnotherType(t *testing.T) {
 
 	// probeInput has no "region", so building one is refused rather than the
 	// settings being handed over in its place.
-	got := meowrt.CallGo("use", func(in probeInput) string { return in.Name }, made)
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("use", func(in probeInput) string { return in.Name }, made)
+	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
 		t.Fatalf("got %s, want a furball", got.String())

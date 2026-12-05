@@ -206,8 +206,20 @@ func TestChaseRejectsBadArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := meowhttp.Chase(tt.args...).(*meowrt.Furball); !ok {
-				t.Error("expected a Furball")
+			// A request made wrongly is refused: as a failure when it is the
+			// shape of the call that is wrong, as a defect when a value is
+			// of the wrong kind.
+			defer func() {
+				if r := recover(); r != nil {
+					if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+						t.Errorf("recovered %#v, want a defect", r)
+					}
+				}
+			}()
+			if v := meowhttp.Chase(tt.args...); v != nil {
+				if _, ok := v.(*meowrt.Furball); !ok {
+					t.Error("expected a Furball or a defect")
+				}
 			}
 		})
 	}

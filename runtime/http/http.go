@@ -41,15 +41,17 @@ func parseOptions(args []meowrt.Value, requiredArgs int) ([]meowrt.Value, option
 // expectString extracts a Go string from a meowrt.Value, returning an error on
 // type mismatch instead of panicking.
 func expectString(funcName string, v meowrt.Value) (string, error) {
+	// What is not a string is the program's mistake, not something the network
+	// did: it is a defect, which nothing catches.
 	if v == nil {
-		return "", fmt.Errorf("%s expects a String, got <nil>", funcName)
+		meowrt.Defect("Hiss! %s expects a String, got nothing, nya~", funcName)
 	}
 	if f, ok := v.(*meowrt.Furball); ok {
-		return "", errors.New(f.Msg())
+		meowrt.Defect("Hiss! %s was given a failure (it said: %s); handle it with ? or ~> first, nya~", funcName, f.Msg())
 	}
 	s, ok := v.(*meowrt.String)
 	if !ok {
-		return "", fmt.Errorf("%s expects a String, got %s", funcName, v.Type())
+		meowrt.Defect("Hiss! %s expects a String, got %s, nya~", funcName, v.Type())
 	}
 	return s.Val, nil
 }
@@ -196,7 +198,7 @@ func furball(err error) meowrt.Value {
 func firstFurball(args []meowrt.Value) meowrt.Value {
 	for _, a := range args {
 		if f, ok := a.(*meowrt.Furball); ok {
-			return f
+			meowrt.Defect("Hiss! a request was given a failure (it said: %s); handle it with ? or ~> first, nya~", f.Msg())
 		}
 	}
 	return nil
