@@ -38,14 +38,11 @@ func TestFormatDropsATrailingReturn(t *testing.T) {
 			"type Box struct { n int }\nfn (b Box) get() int {\n  return b.n\n}\n",
 			"type Box struct { n int }\nfn (b Box) get() int {\n  b.n\n}\n"},
 		"a failing function": {dialect.Whisker,
-			"fn f(x int) int | error {\n  return x\n}\n",
-			"fn f(x int) int | error {\n  x\n}\n"},
+			"fn f(x int) Result[int, error] {\n  return x\n}\n",
+			"fn f(x int) Result[int, error] {\n  x\n}\n"},
 		"a one line body": {dialect.Whisker,
 			"fn f(x int) int { return x }\n",
 			"fn f(x int) int { x }\n"},
-		"a catch with a handler": {dialect.Whisker,
-			"fn f(x int) int | error {\n  return g(x) catch e {\n    return 0\n  }\n}\n",
-			"fn f(x int) int | error {\n  g(x) catch e {\n    return 0\n  }\n}\n"},
 	})
 }
 
@@ -106,9 +103,6 @@ func TestFormatDropsABareReturnAtTheEnd(t *testing.T) {
 		"unit": {dialect.Whisker,
 			"effect fn f() unit {\n  print(1)\n  return\n}\n",
 			"effect fn f() unit {\n  print(1)\n}\n"},
-		"error": {dialect.Whisker,
-			"effect fn f() error {\n  print(1)\n  return\n}\n",
-			"effect fn f() error {\n  print(1)\n}\n"},
 		"no result type": {dialect.Whisker,
 			"effect fn f() {\n  print(1)\n  return\n}\n",
 			"effect fn f() {\n  print(1)\n}\n"},
@@ -150,15 +144,6 @@ func TestFormatLeavesAReturnItCannotRemove(t *testing.T) {
 			"fn f(x int) int\n  requires x > 0\n  ensures result > 0\n{\n  return x\n}\n", ""},
 		"a meow contract": {dialect.Meow,
 			"meow f(x int) int\n  beg x > 0\n  vow prey > 0\n{\n  bring x\n}\n", ""},
-	})
-}
-
-// A return in the handler of a catch is the handler's.
-func TestFormatLeavesTheReturnOfAHandler(t *testing.T) {
-	runStyle(t, map[string]migrateCase{
-		"a handler": {dialect.Whisker,
-			"fn f(x int) int | error {\n  y := g(x) catch e {\n    return 0\n  }\n  return y\n}\n",
-			"fn f(x int) int | error {\n  y := g(x) catch e {\n    return 0\n  }\n  y\n}\n"},
 	})
 }
 

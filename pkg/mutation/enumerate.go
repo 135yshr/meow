@@ -172,11 +172,12 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		}
 	case *ast.MatchExpr:
 		e.enumExpr(ex.Subject)
-		if ex.Try != nil {
-			// The arms of a `?` are the ones the desugar pass wrote.
-			return
-		}
-		for _, arm := range ex.Arms {
+		for i, arm := range ex.Arms {
+			if ex.Try != nil && i != 0 {
+				// The Err arm of a `?` is the one the desugar pass wrote; the Ok
+				// arm holds the rest of the block, which is the program's.
+				continue
+			}
 			if arm.Guard != nil {
 				e.enumExpr(arm.Guard)
 			}

@@ -153,16 +153,10 @@ func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
 	}
 }
 
-// err is Whisker's builtin for making a failure, and `catch err { ... }` is the
-// way everyone names the failure a handler is given: that is not an accident.
-func TestACatchHandlersErrIsNotReportedAsShadowingErr(t *testing.T) {
-	src := "fn f() int | error {\n  return err(\"x\")\n}\nn := f() catch err { 0 }\nprint(n)\n"
+// err is no builtin any more, so a name bound as err shadows nothing.
+func TestAnErrNameShadowsNothing(t *testing.T) {
+	src := "fn g(err int) int {\n  return err\n}\n"
 	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 0 {
 		t.Errorf("unexpected diagnostics: %v", diags)
-	}
-	// A parameter of a function that takes the name is still reported.
-	src = "fn g(err int) int {\n  return err\n}\n"
-	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 1 {
-		t.Errorf("want one diagnostic for a parameter named err, got %v", diags)
 	}
 }

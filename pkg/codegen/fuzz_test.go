@@ -69,10 +69,10 @@ func TestFuzzBodyIsAFunctionOfItsOwn(t *testing.T) {
 func TestAFuzzFailureIsRaisedOnTheTestingT(t *testing.T) {
 	_, tests := generateFuzz(t, fuzzSource)
 
-	if !strings.Contains(tests, "meow.AsFurball(fuzz_half_round_trip(x))") {
+	if !strings.Contains(tests, "meow.IsErr(__f)") {
 		t.Errorf("expected the closure to call the body and inspect its answer, got:\n%s", tests)
 	}
-	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, __f.Msg())`) {
+	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, meow.TryError(__f).String())`) {
 		t.Errorf("expected a failure naming the target, the input and the message, got:\n%s", tests)
 	}
 }
@@ -144,7 +144,7 @@ func TestAPackageUsedOnlyByAFuzzBodyIsImportedWhereTheBodyIs(t *testing.T) {
 
 meow fuzz_reads(name string) {
   seed("nope")
-  nyan text = file.snoop(name) ~> "fallback"
+  nyan text = unwrap_or(file.snoop(name), "fallback")
   judge(len(text) >= 0)
 }
 `)

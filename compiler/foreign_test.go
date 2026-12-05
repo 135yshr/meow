@@ -15,19 +15,19 @@ func TestReadingTextAsANumberIsAResult(t *testing.T) {
 		src    string
 		stdout string
 	}{
-		{dialect.Meow, `nya(to_int("forty") ~> 0)
-nya(to_int("42") ~> 0)
+		{dialect.Meow, `nya(unwrap_or(to_int("forty"), 0))
+nya(unwrap_or(to_int("42"), 0))
 nya(to_int(3.7))
 nyan rs = lick(["1", "b", "3"], to_int)
-nya(rs[0] ~> -1, rs[1] ~> -1, rs[2] ~> -1)
-nya(to_float("x") ~> err { "no: " + to_string(err) })
+nya(unwrap_or(rs[0], -1), unwrap_or(rs[1], -1), unwrap_or(rs[2], -1))
+nya(peek(to_float("x")) { Ok(v) => "yes", Err(err) => "no: " + to_string(err) })
 `, "0\n42\n3\n1 -1 3\nno: Hiss! Cannot read \"x\" as a Float, nya~\n"},
-		{dialect.Whisker, `print(int("forty") catch 0)
-print(int("42") catch 0)
+		{dialect.Whisker, `print(unwrap_or(int("forty"), 0))
+print(unwrap_or(int("42"), 0))
 print(int(3.7))
 rs := map(["1", "b", "3"], int)
-print(rs[0] catch -1, rs[1] catch -1, rs[2] catch -1)
-print(float("x") catch e { "no: " + string(e) })
+print(unwrap_or(rs[0], -1), unwrap_or(rs[1], -1), unwrap_or(rs[2], -1))
+print(match float("x") { Ok(v) => "yes", Err(e) => "no: " + string(e) })
 `, "0\n42\n3\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
 	}
 	for _, tt := range tests {
@@ -68,9 +68,9 @@ func TestBuiltinMisuseIsADefect(t *testing.T) {
 // the compiled program only.
 func TestAGoFunctionThatReturnsAnErrorGivesAResult(t *testing.T) {
 	src := `nab go "strconv"
-nya(strconv.atoi("x") ~> -1)
-nya(strconv.atoi("5") ~> -1)
-nya(strconv.atoi("y") ~> err { "failed" })
+nya(unwrap_or(strconv.atoi("x"), -1))
+nya(unwrap_or(strconv.atoi("5"), -1))
+nya(peek(strconv.atoi("y")) { Ok(n) => "fine", Err(e) => "failed" })
 `
 	got := runBinary(t, dialect.Meow, src)
 	if got.status != 0 || got.stdout != "-1\n5\nfailed\n" {
@@ -88,12 +88,13 @@ nya(strconv.atoi("y") ~> err { "failed" })
 // this is the compiled program only.
 func TestReadingAFileIsAResult(t *testing.T) {
 	src := `nab "file"
-nya(file.snoop("/no/such/file.txt") ~> "none")
-nya(len(file.stalk("/no/such/file.txt") ~> []))
-pounce meow first(path string) string | furball {
-  bring file.snoop(path)?
+nya(unwrap_or(file.snoop("/no/such/file.txt"), "none"))
+nya(len(unwrap_or(file.stalk("/no/such/file.txt"), [])))
+pounce meow first(path string) Result[string, furball] {
+  nyan text = file.snoop(path)?
+  bring Ok(text)
 }
-nya(first("/no/such/file.txt") ~> err { "handled" })
+nya(peek(first("/no/such/file.txt")) { Ok(t) => t, Err(e) => "handled" })
 nya(file.snoop("/no/such/file.txt")?)
 nya("not reached")
 `
@@ -107,12 +108,12 @@ nya("not reached")
 // or digits split by underscores are not numbers, so they are failures to
 // handle rather than values that end the program when converted later.
 func TestTextThatIsNotAPlainNumberIsAFailure(t *testing.T) {
-	src := `nya(to_float("nan") ~> -1.0)
-nya(to_float("inf") ~> -1.0)
-nya(to_float("0x1p-2") ~> -1.0)
-nya(to_float("1_0") ~> -1.0)
-nya(to_float("1e3") ~> -1.0)
-nya(to_float(" 2.5 ") ~> -1.0)
+	src := `nya(unwrap_or(to_float("nan"), -1.0))
+nya(unwrap_or(to_float("inf"), -1.0))
+nya(unwrap_or(to_float("0x1p-2"), -1.0))
+nya(unwrap_or(to_float("1_0"), -1.0))
+nya(unwrap_or(to_float("1e3"), -1.0))
+nya(unwrap_or(to_float(" 2.5 "), -1.0))
 `
 	want := "-1\n-1\n-1\n-1\n1000\n2.5\n"
 	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -124,12 +125,12 @@ nya(to_float(" 2.5 ") ~> -1.0)
 }
 
 // A call into a Go package or Meow's own `file` made with a value of the wrong
-// kind is the program's mistake: a defect, which `~>` does not swallow.
+// kind is the program's mistake: a defect, which unwrap_or does not swallow.
 func TestAWronglyMadeLibraryCallIsADefect(t *testing.T) {
 	for _, src := range []string{
-		"nab go \"strings\"\nnya(strings.to_upper(5) ~> \"swallowed\")\n",
-		"nab \"file\"\nnya(file.snoop(5) ~> \"swallowed\")\n",
-		"nab \"http\"\nnya(http.pounce(5) ~> \"swallowed\")\n",
+		"nab go \"strings\"\nnya(unwrap_or(strings.to_upper(5), \"swallowed\"))\n",
+		"nab \"file\"\nnya(unwrap_or(file.snoop(5), \"swallowed\"))\n",
+		"nab \"http\"\nnya(unwrap_or(http.pounce(5), \"swallowed\"))\n",
 	} {
 		got := runBinary(t, dialect.Meow, src)
 		if got.status != 3 || got.stdout != "" {

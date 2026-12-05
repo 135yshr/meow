@@ -139,8 +139,8 @@ func (c *Checker) listOf(e *ast.ListLit, items []types.Type) types.Type {
 	return types.ListType{Elem: elem}
 }
 
-// stdPackageResult is the type of a call to a function of Meow's own `file` or
-// `http` package. What those read comes from outside the program, so each call
+// stdPackageResult is the type of a call to a function of Meow's own `file`,
+// `http` or `json` package. What those read comes from outside the program, so each call
 // is a Result[T, error]: the value, or the error that reading it met.
 func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 	obj, ok := m.Object.(*ast.Ident)
@@ -161,6 +161,13 @@ func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 		}
 	case "http":
 		return c.resultType(types.AnyType{}, types.FurballType{}), true
+	case "json":
+		switch m.Member {
+		case "unravel":
+			return c.resultType(types.AnyType{}, types.FurballType{}), true
+		case "wind":
+			return c.resultType(types.StringType{}, types.FurballType{}), true
+		}
 	}
 	return nil, false
 }

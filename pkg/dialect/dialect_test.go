@@ -97,7 +97,7 @@ func TestWhiskerReservesElevenWords(t *testing.T) {
 
 func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 	for name, canonical := range map[string]string{
-		"print": "nya", "err": "hiss", "map": "lick", "filter": "picky",
+		"print": "nya", "map": "lick", "filter": "picky",
 		"fold": "curl", "len": "len", "assert_eq": "expect",
 	} {
 		got, ok := dialect.Whisker.Builtin(name)

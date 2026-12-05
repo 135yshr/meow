@@ -72,4 +72,3 @@ func TestValuesPrintInTheProgramsWords(t *testing.T) {
 		t.Errorf("the message changed: %q", f.Message)
 	}
 }
-

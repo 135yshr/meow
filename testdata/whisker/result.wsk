@@ -7,7 +7,8 @@ fn half(n int) Result[int, string] {
   if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
 }
 
-// e? is  match e { Ok(v) => v, Err(x) => return Err(x) }
+// e? binds the rest of the block to the Ok:
+//   match e { Ok(v) => { REST }, Err(x) => Err(x) }
 fn quarter(n int) Result[int, string] {
   h := half(n)?
   half(h)

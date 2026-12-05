@@ -641,7 +641,7 @@ func (n *FuncStmt) stmtTag()            {}
 type ReturnStmt struct {
 	// Token is the bring keyword token.
 	Token token.Token
-	// Synthetic is set on a return the desugaring made (the one of `x?`): the
+	// Synthetic is set on a return the desugaring made: the
 	// program did not write it, so a rule about writing one does not apply.
 	Synthetic bool
 	// Value is the return value expression, or nil for bare return.

@@ -163,8 +163,8 @@ func TestAnUnhandledErrorStillEndsWithStatus1(t *testing.T) {
 		src    string
 		status int
 	}{
-		{dialect.Meow, "meow f() int | furball {\n  bring hiss(\"nope\")\n}\nnya(f()?)\n", 1},
-		{dialect.Whisker, "fn f() int | error {\n  return err(\"nope\")\n}\nprint(f()?)\n", 1},
+		{dialect.Meow, "meow f() Result[int, string] {\n  bring Err(\"nope\")\n}\nnya(f()?)\n", 1},
+		{dialect.Whisker, "fn f() Result[int, string] {\n  return Err(\"nope\")\n}\nprint(f()?)\n", 1},
 		{dialect.Meow, "nya(1 / 0)\n", 3},
 		{dialect.Whisker, "print(1 / 0)\n", 3},
 	} {
@@ -175,17 +175,17 @@ func TestAnUnhandledErrorStillEndsWithStatus1(t *testing.T) {
 	}
 }
 
-// A returned error is caught; a defect and a failed assertion are not.
-func TestErrorsAreStillCaught(t *testing.T) {
+// A returned error is an ordinary value: it is read where it is used.
+func TestErrorsAreOrdinaryValues(t *testing.T) {
 	for _, tt := range []struct {
 		d    *dialect.Dialect
 		src  string
 		want string
 	}{
-		{dialect.Meow, "meow z() int | furball {\n  bring hiss(\"zero\")\n}\nnya(z() ~> \"zero\")\nnya(z() ~> err { err })\n",
-			"zero\nHiss! zero\n"},
-		{dialect.Whisker, "fn z() int | error {\n  return err(\"zero\")\n}\nprint(z() catch \"zero\")\n",
-			"zero\n"},
+		{dialect.Meow, "meow z() Result[int, string] {\n  bring Err(\"zero\")\n}\nnya(unwrap_or(z(), 7))\nnya(peek(z()) { Ok(v) => \"ok\", Err(e) => e })\n",
+			"7\nzero\n"},
+		{dialect.Whisker, "fn z() Result[int, string] {\n  return Err(\"zero\")\n}\nprint(unwrap_or(z(), 7))\n",
+			"7\n"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)
@@ -240,8 +240,6 @@ print(assert_violates(fn() { clamp(1, 5, 2) }).values["lo"])
 func TestBetrayFailsWhenNothingIsBroken(t *testing.T) {
 	const meowOK = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  bring x\n}\nbetray(paw() { clamp(5, 0, 10) })\nnya(\"unreachable\")\n"
 	const whiskerOK = "fn clamp(x int, lo int, hi int) int\n  requires lo <= hi\n{\n  return x\n}\nassert_violates(fn() { clamp(5, 0, 10) })\nprint(\"unreachable\")\n"
-	const meowErr = "meow z() int | furball {\n  bring hiss(\"Division by zero\")\n}\nbetray(paw() { z() })\nnya(\"unreachable\")\n"
-	const whiskerErr = "fn z() int | error {\n  return err(\"Division by zero\")\n}\nassert_violates(fn() { z() })\nprint(\"unreachable\")\n"
 	for _, tt := range []struct {
 		d    *dialect.Dialect
 		src  string
@@ -249,35 +247,11 @@ func TestBetrayFailsWhenNothingIsBroken(t *testing.T) {
 	}{
 		{dialect.Meow, meowOK, "betray expected the function to break a contract, but it ran to the end"},
 		{dialect.Whisker, whiskerOK, "assert_violates expected the function to break a contract, but it ran to the end"},
-		{dialect.Meow, meowErr, "betray expected the function to break a contract, but it failed with an error"},
-		{dialect.Whisker, whiskerErr, "assert_violates expected the function to break a contract, but it failed with an error"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)
 			if got.status != 1 || !strings.Contains(got.stderr, tt.want) || strings.Contains(got.stdout, "unreachable") {
 				t.Errorf("%s %s: status %d stdout %q stderr %q, want status 1 and %q", tt.d.Name, name, got.status, got.stdout, got.stderr, tt.want)
-			}
-		}
-	}
-}
-
-// What betray quotes of an error is its message without the opener and closer
-// it was said with, so the failure reads once, in the program's voice.
-func TestBetrayFailureNamesTheErrorOnce(t *testing.T) {
-	for _, tt := range []struct {
-		d    *dialect.Dialect
-		src  string
-		want string
-	}{
-		{dialect.Meow, "meow z() int | furball {\n  bring hiss(\"Division by zero\")\n}\nbetray(paw() { z() })\n",
-			"prog.nyan:4:1: Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
-		{dialect.Whisker, "fn z() int | error {\n  return err(\"Division by zero\")\n}\nassert_violates(fn() { z() })\n",
-			"prog.wsk:4:1: error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"},
-	} {
-		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
-			got := run(t, tt.d, tt.src)
-			if said := tt.d.Say(got.stderr); said != tt.want {
-				t.Errorf("%s %s: stderr %q, want %q", tt.d.Name, name, said, tt.want)
 			}
 		}
 	}

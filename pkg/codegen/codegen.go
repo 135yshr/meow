@@ -747,7 +747,7 @@ func (g *Generator) emit() string {
 		b.WriteString("\treturn meow.NewUnit()\n")
 		b.WriteString("}\n\n")
 		b.WriteString("func main() {\n")
-		// RunMain handles both Furball returns and internal As*/hiss panics
+		// RunMain handles the internal As* panics and a top-level Err
 		// (from typed paths), producing a clean stderr message + exit 1.
 		b.WriteString("\tmeow.RunMain(__meow_main)\n")
 		b.WriteString("}\n")
@@ -1139,13 +1139,12 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 		return g.genTypedCall(e)
 	default:
 		// Everything else is generated boxed — a member read, a subscript, a
-		// pipe, a catch. Where the checker knows the result is a native type,
+		// pipe. Where the checker knows the result is a native type,
 		// the caller wants that type and Go will take nothing else, so it is
 		// unboxed here, as a match expression is above.
 		//
 		// Handing the boxed value back was what made `bring c.name` off a local
-		// kitty, `bring xs[0]` off a local list, `bring 3 |=| double` and
-		// `bring s ~> "x"` fail at `go build` inside any fully typed function —
+		// kitty, `bring xs[0]` off a local list, and `bring 3 |=| double` fail at `go build` inside any fully typed function —
 		// valid Meow answered with "cannot use meow.GetMember(...) as string".
 		// #153 let a member and a call follow any operand, which made
 		// `make().name` one more way to reach it.
@@ -1704,8 +1703,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		}
 		return "return meow.Returning(__caller, meow.NewUnit())"
 	case *ast.ExprStmt:
-		// Evaluate the expression. If the result is a Furball (e.g. from
-		// hiss(...) or a failed runtime helper), short-circuit by returning it.
+		// Evaluate the expression. The result is dropped: a Result is a value, and an unhandled one is refused by the checker.
 		return "_ = " + g.genExpr(s.Expr)
 	case *ast.IfStmt:
 		return g.genIf(s)

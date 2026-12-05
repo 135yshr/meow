@@ -255,10 +255,10 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 		}
 	case *ast.MatchExpr:
 		walkExprTree(e.Subject, fn)
-		if e.Try != nil {
-			return
-		}
-		for _, arm := range e.Arms {
+		for i, arm := range e.Arms {
+			if e.Try != nil && i != 0 {
+				continue
+			}
 			if arm.Guard != nil {
 				walkExprTree(arm.Guard, fn)
 			}

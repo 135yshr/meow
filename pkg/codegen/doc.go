@@ -26,9 +26,8 @@
 //   - If/else
 //   - List literals and index access
 //   - Pipe expressions (|=|)
-//   - Error recovery expressions (~>)
 //   - Pattern matching (peek)
-//   - Error raising (hiss)
+//   - Result values (Ok, Err) and ? (see pkg/desugar)
 //
 // # Usage
 //

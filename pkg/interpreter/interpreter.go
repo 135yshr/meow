@@ -1193,7 +1193,7 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 // looking for a missing declaration rather than at the order of the lines, and
 // a call said "undefined function" where the compiled program said "undefined
 // variable" (#161). The compiled program starts every top-level binding as
-// this Furball, so it is a value here too, one `~>` can catch.
+// this Furball, so it is a value here too.
 //
 // It is asked only once the environment has nothing under the name: anything
 // bound in the meantime, at any depth, is what the name reaches.

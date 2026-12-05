@@ -364,26 +364,6 @@ nya(result)
 	}
 }
 
-func TestCatch(t *testing.T) {
-	got := runMeow(t, `
-nyan result = hiss("boom") ~> 42
-nya(result)
-`)
-	if strings.TrimSpace(got) != "42" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestCatchWithFunction(t *testing.T) {
-	got := runMeow(t, `
-nyan result = hiss("error") ~> err { "caught" }
-nya(result)
-`)
-	if strings.TrimSpace(got) != "caught" {
-		t.Errorf("got %q", got)
-	}
-}
-
 func TestMatch(t *testing.T) {
 	got := runMeow(t, `
 nyan x = 3
@@ -1065,7 +1045,7 @@ func TestScramReportsItsStatus(t *testing.T) {
 func TestScramRefusesAStatusAProcessCannotReport(t *testing.T) {
 	out, err := runMeowErr(t, `
 nya("before")
-nya(scram(300) ~> "status out of range")
+nya(scram(300))
 nya("still running")
 `)
 	if out != "before\n" {
@@ -1076,49 +1056,34 @@ nya("still running")
 	}
 }
 
-// ~> catches failures, and a program asking to end is not one — a compiled
-// program cannot catch os.Exit either.
-func TestScramIsNotCaught(t *testing.T) {
-	tests := []struct {
-		name   string
-		source string
-	}{
-		{"handler", "nya(\"before\")\nnya(scram(3) ~> err { err })\nnya(\"after\")\n"},
-		{"catch", "nya(\"before\")\nnya(scram(3) ~> \"caught\")\nnya(\"after\")\n"},
+// A program asking to end ends, whatever surrounds the call.
+func TestScramEndsTheProgram(t *testing.T) {
+	l := lexer.New("nya(\"before\")\nnya(scram(3))\nnya(\"after\")\n", "test.nyan")
+	prog, parseErrs := parser.New(l.Tokens()).Parse()
+	if len(parseErrs) > 0 {
+		t.Fatalf("parse errors: %v", parseErrs)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			l := lexer.New(tt.source, "test.nyan")
-			p := parser.New(l.Tokens())
-			prog, parseErrs := p.Parse()
-			if len(parseErrs) > 0 {
-				t.Fatalf("parse errors: %v", parseErrs)
-			}
-			var buf bytes.Buffer
-			interp := New(&buf)
-			if err := interp.RunSafe(prog); err != nil {
-				t.Fatalf("runtime error: %v", err)
-			}
-
-			if buf.String() != "before\n" {
-				t.Errorf("got %q, want %q", buf.String(), "before\n")
-			}
-			if interp.ExitCode() != 3 {
-				t.Errorf("exit code %d, want 3", interp.ExitCode())
-			}
-		})
+	var buf bytes.Buffer
+	interp := New(&buf)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if buf.String() != "before\n" {
+		t.Errorf("got %q, want %q", buf.String(), "before\n")
+	}
+	if interp.ExitCode() != 3 {
+		t.Errorf("exit code %d, want 3", interp.ExitCode())
 	}
 }
 
 // The playground reports a failure the same way a compiled program does, down
-// to the position — the same note, made in the same place, read by the same
-// runtime.
+// to the position: the statement where the top-level ? ended the program.
 func TestAFailureSaysWhereItHappened(t *testing.T) {
-	source := "meow read(s string) float | furball {\n  bring hiss(\"Cannot read \\\"\" + s + \"\\\" as a Float\")\n}\nnya(\"starting\")\nnya(to_string(read(\"not a number\")?))\n"
+	source := "meow read(s string) Result[float, string] {\n  bring Err(\"Cannot read \\\"\" + s + \"\\\" as a Float\")\n}\nnya(\"starting\")\nnya(to_string(read(\"not a number\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:2:3: Hiss! Cannot read \"not a number\" as a Float"
+	want := "test.nyan:5:1: Hiss! Cannot read \"not a number\" as a Float"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1127,7 +1092,7 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 // A failure is not something to print. Printing it would put the message in the
 // program's output and let the program run on, where a compiled one stops.
 func TestNyaDoesNotPrintAFailure(t *testing.T) {
-	source := "meow read(s string) float | furball {\n  bring hiss(s)\n}\nnya(\"before\")\nnya(read(\"not a number\")?)\nnya(\"after\")\n"
+	source := "meow read(s string) Result[float, string] {\n  bring Err(s)\n}\nnya(\"before\")\nnya(read(\"not a number\")?)\nnya(\"after\")\n"
 
 	var buf bytes.Buffer
 	prog := parseForTest(t, source)
@@ -1146,7 +1111,14 @@ func TestNyaDoesNotPrintAFailure(t *testing.T) {
 func runMeowExpectingFailure(t *testing.T, source string) error {
 	t.Helper()
 	var buf bytes.Buffer
-	err := New(&buf).RunSafe(parseForTest(t, source))
+	prog := parseForTest(t, source)
+	ti, errs := checker.New().Check(prog)
+	if len(errs) > 0 {
+		t.Fatalf("checker errors: %v", errs)
+	}
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	err := interp.RunSafe(prog)
 	if err == nil {
 		t.Fatal("expected the program to fail")
 	}
@@ -1169,11 +1141,11 @@ func parseForTest(t *testing.T, source string) *ast.Program {
 // used to leave it inside the function it returned from, so a failure later in
 // the same statement was blamed on the callee's last line — code that worked.
 func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
-	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nmeow bad(n int) int | furball {\n  bring hiss(\"bad\")\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(bad(1)?))\n"
+	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nmeow bad(n int) Result[int, string] {\n  bring Err(\"bad\")\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(bad(1)?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:6:3: Hiss! bad"
+	want := "test.nyan:9:1: Hiss! bad"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1181,11 +1153,11 @@ func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
 
 // A failure inside the call keeps the callee's line: that is where it happened.
 func TestAFailureInsideACallBlamesTheCallee(t *testing.T) {
-	source := "meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring hiss(s)\n}\nnya(to_string(bad(\"nope\")?))\n"
+	source := "pounce meow bad(s string) Result[float, string] {\n  nya(\"converting\")\n  bring Err(s)\n}\nnya(to_string(bad(\"nope\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:3:3: Hiss! nope"
+	want := "test.nyan:5:1: Hiss! nope"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1339,7 +1311,7 @@ meow caller(n int) int {
   nya("kept going")
   bring n
 }
-nya(to_string(caller(5)) ~> "recovered")
+nya(to_string(caller(5)))
 `)
 			var buf bytes.Buffer
 			interp := New(&buf)
@@ -1820,9 +1792,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"tail_match",
 		// Sum kitties taken apart by peek, with guards and nested patterns.
 		"sum_kitty",
-		// ~> takes a default value or a handler block; a function after it is
-		// a value, not called (#238).
-		"catch_forms",
+		// Result is an ordinary sum, ? binds over the rest of the block.
+		"result", "try_question", "unwrap_or_forms",
 		// Type parameters are checked and erased: nothing generic at run time.
 		"generics",
 		// Option and Result are predeclared; Ok and Err take a `T | furball` apart.
@@ -1915,13 +1886,13 @@ nya(peek(head([9])) { Some(x) => x + 1, None => 0 })
 	}
 }
 
-func TestOkAndErrTakeAFailableResultApart(t *testing.T) {
+func TestOkAndErrTakeAResultApart(t *testing.T) {
 	got := runMeow(t, `
-meow half(n int) int | furball {
+meow half(n int) Result[int, string] {
   sniff (n % 2 != 0) { bring Err("odd") }
   bring Ok(n / 2)
 }
-meow show(r Result[int, furball]) string {
+meow show(r Result[int, string]) string {
   bring peek(r) {
     Ok(v) => "ok " + to_string(v),
     Err(_) => "failed"
@@ -1929,12 +1900,39 @@ meow show(r Result[int, furball]) string {
 }
 nya(show(half(8)))
 nya(show(half(3)))
-nya(half(3) ~> -1)
-meow quarter(n int) int | furball { bring half(half(n)?)? }
+nya(unwrap_or(half(3), -1))
+meow quarter(n int) Result[int, string] {
+  nyan h = half(n)?
+  bring half(h)
+}
 nya(show(quarter(12)))
 nya(show(quarter(6)))
 `)
 	want := "ok 4\nfailed\n-1\nok 3\nfailed\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A ? that finds an Err ends a function with it and runs nothing after it; a
+// ? that finds an Ok goes on with the value, in the order the program wrote.
+func TestATryBindsTheRestOfTheBlock(t *testing.T) {
+	got := runMeow(t, `
+pounce meow half(n int) Result[int, string] {
+  nya("half " + to_string(n))
+  sniff (n % 2 != 0) { bring Err("odd") }
+  bring Ok(n / 2)
+}
+pounce meow both(a int, b int) Result[int, string] {
+  nyan s = half(a)? + half(b)?
+  nya("sum " + to_string(s))
+  bring Ok(s)
+}
+nya(both(4, 8))
+nya(both(3, 8))
+nya(both(4, 7))
+`)
+	want := "half 4\nhalf 8\nsum 6\nOk(6)\nhalf 3\nErr(odd)\nhalf 4\nhalf 7\nErr(odd)\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

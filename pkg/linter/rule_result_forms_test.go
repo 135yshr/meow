@@ -2,51 +2,45 @@ package linter
 
 import "testing"
 
-// The result-type forms (`?`, `catch`, `return err(...)`, `bring hiss(...)`)
-// and the names the language dropped (gag, is_furball; Whisker's fail, try,
-// is_error) raise none of the rules that were written around the old forms
-// (#258).
+// The result forms (`?`, Ok, Err, match on a Result) raise no shadowing
+// diagnostic, and a binding named err shadows nothing: err is not a builtin.
 func TestTheResultFormsRaiseNoFalsePositivesInMeow(t *testing.T) {
-	diags := lint(t, `meow parse(s string) int | error {
-  sniff (s == "") { bring hiss("empty") }
-  bring 1
+	diags := lint(t, `meow parse(s string) Result[int, string] {
+  sniff (s == "") { bring Err("empty") }
+  bring Ok(1)
 }
-meow twice(s string) int | error {
+meow twice(s string) Result[int, string] {
   nyan n = parse(s)?
-  bring n * 2
+  bring Ok(n * 2)
 }
 meow safe(s string) int {
-  bring parse(s) ~> 0
+  bring unwrap_or(parse(s), 0)
 }
 meow handled(s string) int {
-  bring parse(s) ~> err { 0 }
+  bring peek(parse(s)) { Ok(n) => n, Err(err) => 0 }
 }
 nya(safe("1"), handled("2"))
 `)
-	for _, rule := range []string{"catch-contract", "catch-function", "shadows-builtin"} {
-		if got := only(diags, rule); len(got) > 0 {
-			t.Errorf("%s: unexpected diagnostics %v", rule, got)
-		}
+	if got := only(diags, "shadows-builtin"); len(got) > 0 {
+		t.Errorf("unexpected diagnostics %v", got)
 	}
 }
 
 func TestTheResultFormsRaiseNoFalsePositivesInWhisker(t *testing.T) {
-	diags := lintWhisker(t, `fn parse(s string) int | error {
-  if s == "" { return err("empty") }
-  return 1
+	diags := lintWhisker(t, `fn parse(s string) Result[int, string] {
+  if s == "" { return Err("empty") }
+  return Ok(1)
 }
-fn twice(s string) int | error {
+fn twice(s string) Result[int, string] {
   n := parse(s)?
-  return n * 2
+  return Ok(n * 2)
 }
-fn safe(s string) int { return parse(s) catch 0 }
-fn handled(s string) int { return parse(s) catch e { 0 } }
+fn safe(s string) int { return unwrap_or(parse(s), 0) }
+fn handled(s string) int { return match parse(s) { Ok(n) => n, Err(err) => 0 } }
 print(safe("1"), handled("2"))
 `)
-	for _, rule := range []string{"catch-contract", "catch-function", "shadows-builtin"} {
-		if got := only(diags, rule); len(got) > 0 {
-			t.Errorf("%s: unexpected diagnostics %v", rule, got)
-		}
+	if got := only(diags, "shadows-builtin"); len(got) > 0 {
+		t.Errorf("unexpected diagnostics %v", got)
 	}
 }
 

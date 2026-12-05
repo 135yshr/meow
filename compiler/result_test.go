@@ -9,20 +9,23 @@ const resultPrelude = `kitty ParseError {
   Empty
   BadDigit(ch: string)
 }
-meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss("empty") }
-  bring 1
+meow parse(s string) Result[int, string] {
+  sniff (s == "") { bring Err("empty") }
+  bring Ok(1)
 }
-meow strict(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit("x")) }
-  bring 2
+meow strict(s string) Result[int, ParseError] {
+  sniff (s == "") { bring Err(Empty) }
+  sniff (s == "x") { bring Err(BadDigit("x")) }
+  bring Ok(2)
+}
+meow show(e ParseError) string {
+  bring peek(e) { Empty => "empty", BadDigit(c) => c }
 }
 `
 
-// A function that may fail runs the same compiled and interpreted: failure
-// flows out of it, an error it returns fails it, and one that returns no value
-// returns nothing on success (#239).
+// A function that may fail returns a Result, an ordinary value; ? hands an Err
+// on and binds the rest of the block to an Ok. All of it runs the same
+// compiled and interpreted.
 func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -30,50 +33,25 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		output  string
 		failure string
 	}{
-		{"flows to the caller", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\n", "2\n0\n", ""},
-		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"\")?)\n", "", "prog.nyan:6:7: Hiss! empty"},
-		{"a typed binding with a default", "nyan n int = parse(\"\") ~> 7\nnya(n)\n", "7\n", ""},
+		{"flows to the caller", "meow f(s string) Result[int, string] {\n  bring Ok(parse(s)? + 1)\n}\nnya(unwrap_or(f(\"a\"), 0))\nnya(unwrap_or(f(\"\"), 0))\n", "2\n0\n", ""},
+		{"flows out unhandled", "meow f(s string) Result[int, string] {\n  bring Ok(parse(s)? + 1)\n}\nnya(f(\"\")?)\n", "", "Hiss! empty"},
+		{"a typed binding with a default", "nyan n int = unwrap_or(parse(\"\"), 7)\nnya(n)\n", "7\n", ""},
 		{
-			"an error got from a handler is failed with when returned",
-			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { err }\n  bring r\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\nnya(f(\"\") ~> \"failed\")\n",
-			"1\n0\nfailed\n", "",
+			"the Result is a value until it is read",
+			"meow f(s string) Result[int, string] {\n  nyan r = parse(s)\n  bring r\n}\nnya(f(\"a\"))\nnya(f(\"\"))\n",
+			"Ok(1)\nErr(empty)\n", "",
 		},
 		{
-			"an error returned and not handled ends the program",
-			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { hiss(err) }\n  bring r\n}\nnya(f(\"\")?)\nnya(\"after\")\n",
-			"", "prog.nyan:6:7: Hiss! empty",
+			"an error of its own type",
+			"nya(peek(strict(\"\")) { Ok(n) => \"ok\", Err(e) => show(e) })\n" +
+				"nya(peek(strict(\"x\")) { Ok(n) => \"ok\", Err(e) => show(e) })\n" +
+				"nya(peek(strict(\"a\")) { Ok(n) => \"ok\", Err(e) => show(e) })\n",
+			"empty\nx\nok\n", "",
 		},
 		{
-			"on the boxed path",
-			"meow f(xs litter) int | furball {\n  nyan r = parse(\"\") ~> err { hiss(err) }\n  bring r\n}\nnya(f([1]) ~> 5)\nnya(f([1]) ~> err { 6 })\nnya(f([1])?)\n",
-			"5\n6\n", "prog.nyan:6:7: Hiss! empty",
-		},
-		{
-			"a handler's error is returned by being failed with again",
-			"meow f(s string) int | furball {\n  bring parse(s) ~> err { hiss(err) }\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 9)\n",
-			"1\n9\n", "",
-		},
-		{
-			"no value on success",
-			"meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(1) ~> err { nya(\"bad\") }\ncheck(-1) ~> err { nya(\"bad\") }\n",
-			"bad\n", "",
-		},
-		{
-			"no value, returning an error",
-			"meow check(x int) furball {\n  nyan r = hiss(\"empty\") ~> err { err }\n  bring r\n}\ncheck(1) ~> err { nya(\"bad\") }\n",
-			"bad\n", "",
-		},
-		{
-			"one kind of error",
-			"nya(strict(\"\") ~> err { peek(err) { Empty => \"empty\", BadDigit(c) => c, _ => \"other\" } })\n" +
-				"nya(strict(\"x\") ~> err { peek(err) { Empty => \"empty\", BadDigit(c) => c, _ => \"other\" } })\n" +
-				"nya(strict(\"a\"))\n",
-			"empty\nx\n2\n", "",
-		},
-		{
-			"converted to the one kind",
-			"meow conv(s string) int | furball {\n  bring parse(s) ~> err { hiss(Empty) }\n}\nnya(conv(\"\") ~> err { peek(err) { Empty => \"converted\", _ => \"other\" } })\nnya(conv(\"a\"))\n",
-			"converted\n1\n", "",
+			"the error type is kept by ?",
+			"meow g(s string) Result[int, ParseError] {\n  nyan n = strict(s)?\n  bring Ok(n + 1)\n}\nnya(peek(g(\"x\")) { Ok(n) => \"ok\", Err(e) => show(e) })\nnya(peek(g(\"a\")) { Ok(n) => to_string(n), Err(e) => show(e) })\n",
+			"x\n3\n", "",
 		},
 		{
 			"a plain value of a named type",
@@ -92,9 +70,49 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 			if out != tt.output {
 				t.Errorf("output %q, want %q", out, tt.output)
 			}
-			if (failure == "") != (tt.failure == "") || (tt.failure != "" && !strings.Contains(failure, "Hiss! empty")) {
+			if (failure == "") != (tt.failure == "") || (tt.failure != "" && !strings.Contains(failure, tt.failure)) {
 				t.Errorf("failure %q, want one like %q", failure, tt.failure)
 			}
 		})
+	}
+}
+
+// ? is a bind over the rest of the block, not a return: a self call after it is
+// still a tail call and runs in constant stack.
+func TestATailCallAfterATryStillRunsInConstantDepth(t *testing.T) {
+	src := `meow step(n int) Result[int, string] {
+  sniff (n < 0) { bring Err("negative") } scratch { bring Ok(n) }
+}
+meow count(n int, acc int) Result[int, string] {
+  nyan m = step(n)?
+  sniff (m == 0) { bring Ok(acc) } scratch { bring count(m - 1, acc + 1) }
+}
+nya(unwrap_or(count(3000000, 0), -1))
+`
+	out, failure := runCompiled(t, src)
+	if failure != "" || out != "3000000\n" {
+		t.Errorf("compiled: output %q failure %q", out, failure)
+	}
+}
+
+// Several ? in one statement run left to right, and stop at the first Err.
+func TestSeveralTriesRunLeftToRightAndStopAtTheFirstErr(t *testing.T) {
+	src := `pounce meow half(n int) Result[int, string] {
+  nya("half " + to_string(n))
+  sniff (n % 2 != 0) { bring Err("odd " + to_string(n)) }
+  bring Ok(n / 2)
+}
+pounce meow both(a int, b int) Result[int, string] {
+  bring Ok(half(a)? + half(b)?)
+}
+nya(both(4, 8))
+nya(both(3, 8))
+nya(both(4, 7))
+`
+	want := "half 4\nhalf 8\nOk(6)\nhalf 3\nErr(odd 3)\nhalf 4\nhalf 7\nErr(odd 7)\n"
+	out, failure := runCompiled(t, src)
+	iout, ifailure := runInterpreted(t, src)
+	if out != want || failure != "" || iout != want || ifailure != "" {
+		t.Errorf("compiled %q %q, interpreted %q %q, want %q", out, failure, iout, ifailure, want)
 	}
 }

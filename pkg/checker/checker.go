@@ -132,7 +132,7 @@ type Checker struct {
 	// badIfBranch is set when a bring was refused in the branch being checked.
 	badIfBranch bool
 	// lazy is above zero while a part is checked that may not run (the right of
-	// and/or, the default of a catch, an arm of a match); `?` is refused in it.
+	// and/or, an arm of a match); `?` is refused in it.
 	lazy int
 	// pipedInto holds the calls that a pipe hands its left-hand value to, and
 	// that value. It is an argument the call does not write down, so counting
@@ -371,8 +371,8 @@ func (c *Checker) noteCallResolution(ident *ast.Ident) {
 // value, so a program is told the same thing wherever the count is noticed.
 // Said here it also carries a position in the .nyan file, where the CLI used
 // to let the Go compiler answer — `not enough arguments in call to meow.Lower`
-// naming a line of generated code — and the playground answered with a Furball
-// `~>` could catch. That was the same program being a build failure on one
+// naming a line of generated code — and the playground answered with a value
+// a program could read. That was the same program being a build failure on one
 // backend and a recoverable value on the other (#155).
 func (c *Checker) checkBuiltinArity(ident *ast.Ident, got int) {
 	if !c.reachesBuiltin(ident.Name) {

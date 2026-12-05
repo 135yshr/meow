@@ -5,13 +5,12 @@ import (
 	"testing"
 )
 
-const tryPrelude = `meow bad() int | furball {
-  bring hiss("boom")
+const tryPrelude = `meow bad() Result[int, string] {
+  bring Err("boom")
 }
 `
 
-// x? raises the failure where it is, even inside a list or a basket, where the
-// check a statement makes would only see the container; compiled and
+// x? hands the Err on where it is, even inside a list or a basket; compiled and
 // interpreted programs agree (#254).
 func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 	tests := []struct {
@@ -22,13 +21,13 @@ func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 	}{
 		{
 			"a list in a function",
-			"pounce meow lst() litter | furball {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  bring xs\n}\nnya(lst() ~> err { \"caught\" })\nnya(\"after\")\n",
-			"caught\nafter\n", false,
+			"pounce meow lst() Result[litter, string] {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  bring Ok(xs)\n}\nnya(unwrap_or(lst(), [0]))\nnya(\"after\")\n",
+			"[0]\nafter\n", false,
 		},
 		{
 			"a basket in a function",
-			"pounce meow mk() basket | furball {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  bring d\n}\nnya(mk() ~> err { \"caught\" })\nnya(\"after\")\n",
-			"caught\nafter\n", false,
+			"pounce meow mk() Result[basket, string] {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  bring Ok(d)\n}\nnya(len(unwrap_or(mk(), {})))\nnya(\"after\")\n",
+			"0\nafter\n", false,
 		},
 		{
 			"a list at the top level ends the program",
@@ -41,14 +40,9 @@ func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 			"before\n", true,
 		},
 		{
-			"a ? after a pipe stage is for the pipe",
-			"meow safe(x int) int | furball {\n  sniff (x < 0) { bring hiss(\"neg\") }\n  bring x\n}\nmeow k(x int) int | furball {\n  bring x |=| safe?\n}\nnya(k(3))\nnya(k(-1) ~> 0)\n",
-			"3\n0\n", false,
-		},
-		{
 			"a list of values still works",
-			"meow ok() litter | furball {\n  bring [parse_ok()?, 2]\n}\nmeow parse_ok() int | furball {\n  bring 1\n}\nnya(ok())\n",
-			"[1, 2]\n", false,
+			"meow ok() Result[litter, string] {\n  bring Ok([parse_ok()?, 2])\n}\nmeow parse_ok() Result[int, string] {\n  bring Ok(1)\n}\nnya(ok())\n",
+			"Ok([1, 2])\n", false,
 		},
 	}
 	for _, tt := range tests {

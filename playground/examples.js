@@ -131,25 +131,33 @@ nya(describe(None))`
     },
     {
         name: "Error Handling",
-        code: `# A function that may fail says so with | furball, and hiss fails it.
-meow divide(a int, b int) int | furball {
+        code: `# A function that may fail says so with Result[T, E]: Ok holds the
+# value, Err the reason.
+meow divide(a int, b int) Result[int, string] {
     sniff (b == 0) {
-        hiss("division by zero")
+        Err("division by zero")
     } scratch {
-        a / b
+        Ok(a / b)
     }
 }
 
-# ~> with a handler block looks at the error
-nyan result = divide(10, 0) ~> err { "caught: " + to_string(err) }
+# peek takes the two apart
+nyan result = peek(divide(10, 0)) {
+    Ok(v) => "value " + to_string(v),
+    Err(e) => "caught: " + e
+}
 nya("Result:", result)
 
-# ~> operator provides a fallback
-nyan safe = divide(10, 0) ~> 42
+# unwrap_or provides a fallback
+nyan safe = unwrap_or(divide(10, 0), 42)
 nya("Safe value:", safe)
 
-# no failure: the value comes through as it is
-nya("Ok:", divide(10, 2) ~> 0)`
+# ? hands an Err on to the caller, and carries on with an Ok
+meow half_of_ratio(a int, b int) Result[int, string] {
+    nyan q = divide(a, b)?
+    Ok(q / 2)
+}
+nya("Ok:", unwrap_or(half_of_ratio(20, 2), 0))`
     },
     {
         name: "Collar (Newtype)",

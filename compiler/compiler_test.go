@@ -335,8 +335,8 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    bring hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)?))\n",
-			"prog.nyan:3:5: Hiss! cannot divide by zero",
+			"meow ratio(a int, b int) Result[float, string] {\n  sniff (b == 0) {\n    bring Err(\"cannot divide by zero\")\n  }\n  bring Ok(to_float(a) / to_float(b))\n}\nnya(to_string(ratio(1, 0)?))\n",
+			"prog.nyan:7:1: Hiss! cannot divide by zero",
 		},
 	}
 	for _, tt := range tests {
@@ -386,8 +386,8 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"pounce meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
-			"prog.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~",
+			"pounce meow bad(s string) Result[float, furball] {\n  nya(\"converting\")\n  bring Ok(to_float(s)?)\n}\nnya(bad(\"nope\")?)\n",
+			"prog.nyan:5:1: Hiss! Cannot read \"nope\" as a Float, nya~",
 		},
 	}
 	for _, tt := range tests {
@@ -528,7 +528,7 @@ func TestAPackageMeowDoesNotHaveSaysWhatThereIs(t *testing.T) {
 func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedInMeowsWords(t *testing.T) {
 	c := compiler.New(nil)
 
-	_, err := c.CompileToGo(`nya(lower() ~> "x")`, "wrong.nyan")
+	_, err := c.CompileToGo(`nya(lower())`, "wrong.nyan")
 
 	if err == nil {
 		t.Fatal("got no error, want one about the number of arguments")

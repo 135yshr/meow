@@ -61,18 +61,9 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			// called, so a failure later in the same statement is blamed on
 			// that statement and not on the lambda's last line.
 			"a failure after a lambda that succeeded",
-			"nyan g = paw() {\n  bring to_float(\"1.5\")\n}\nnya(g(), 1 / 0)\n",
+			"nyan g = paw() {\n  bring 2.5\n}\nnya(g(), 1 / 0)\n",
 			"",
 			"prog.nyan:4:1: Hiss! Division by zero, nya~",
-		},
-		{
-			// A failure the lambda caught is a value it returned, not a
-			// failure, so the program goes back to the caller as for any
-			// other result.
-			"a failure after a lambda that caught its own",
-			"meow bad() int | furball {\n  bring hiss(\"x\")\n}\nnyan g = paw() {\n  bring bad() ~> 0\n}\nnya(g())\nnya(1 / 0)\n",
-			"0\n",
-			"prog.nyan:8:1: Hiss! Division by zero, nya~",
 		},
 	}
 	for _, tt := range tests {

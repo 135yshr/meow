@@ -130,22 +130,22 @@ meow prop_example(x int) {
 	}
 }
 
-func TestPropHandledFurballIsNotAFailure(t *testing.T) {
+func TestPropHandledErrIsNotAFailure(t *testing.T) {
 	out, failed := runProps(t, `
-meow refuse_zero(x int) int | furball {
+meow refuse_zero(x int) Result[int, string] {
   sniff (x == 0) {
-    bring hiss("zero")
+    bring Err("zero")
   }
-  bring x
+  bring Ok(x)
 }
 
 meow prop_recovered(x int) {
-  nyan r = refuse_zero(0) ~> 0
+  nyan r = unwrap_or(refuse_zero(0), 0)
   judge(r == 0)
 }
 `)
 	if failed {
-		t.Errorf("a recovered Furball is not a failure:\n%s", out)
+		t.Errorf("a recovered Err is not a failure:\n%s", out)
 	}
 }
 

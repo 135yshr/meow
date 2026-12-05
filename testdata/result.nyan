@@ -6,7 +6,8 @@ meow half(n int) Result[int, string] {
   sniff (n % 2 == 0) { Ok(n / 2) } scratch { Err("odd") }
 }
 
-# e? is  peek(e) { Ok(v) => v, Err(x) => bring Err(x) }
+# e? binds the rest of the block to the Ok:
+#   peek(e) { Ok(v) => { REST }, Err(x) => Err(x) }
 meow quarter(n int) Result[int, string] {
   nyan h = half(n)?
   half(h)

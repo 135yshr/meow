@@ -6,12 +6,13 @@ import "testing"
 // function beside it from being translated (#239).
 func TestAFunctionThatMayFailBesideAPureOneDoesNotGetInTheWay(t *testing.T) {
 	for name, src := range map[string]string{
-		"whisker": `fn parse(s string) int | error {
-  if s == "" { return err("empty") }
-  return 1
+		"whisker": `fn parse(s string) Result[int, string] {
+  if s == "" { return Err("empty") }
+  return Ok(1)
 }
-fn check(x int) error {
-  if x < 0 { return err("negative") }
+fn check(x int) Result[unit, string] {
+  if x < 0 { return Err("negative") }
+  return Ok(())
 }
 fn double(x int) int
   requires x > 0
@@ -20,12 +21,13 @@ fn double(x int) int
   return x + x
 }
 `,
-		"meow": `meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss("empty") }
-  bring 1
+		"meow": `meow parse(s string) Result[int, string] {
+  sniff (s == "") { bring Err("empty") }
+  bring Ok(1)
 }
-meow check(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
+meow check(x int) Result[unit, string] {
+  sniff (x < 0) { bring Err("negative") }
+  bring Ok(())
 }
 meow double(x int) int
   beg x > 0
