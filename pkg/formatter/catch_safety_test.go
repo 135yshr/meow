@@ -38,11 +38,11 @@ func TestFormatWhiskerRecoverKeepsMeaning(t *testing.T) {
 	}
 	for name, in := range left {
 		t.Run("left/"+name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+			got := plainIn(dialect.Whisker, in, "t.wsk")
 			if strings.Contains(got, "catch") && !strings.Contains(in, "catch") {
 				t.Errorf("rewrote what it should leave:\n%s", got)
 			}
-			if again := FormatSourceIn(dialect.Whisker, got, "t.wsk"); again != got {
+			if again := plainIn(dialect.Whisker, got, "t.wsk"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})
@@ -55,11 +55,11 @@ func TestFormatWhiskerRecoverKeepsMeaning(t *testing.T) {
 		"recover then a pipe":      {"a := recover(risky(1), 5) |> twice()\n", "(risky(1) catch 5)"},
 	} {
 		t.Run("wrapped/"+name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, tc.in, "t.wsk")
+			got := plainIn(dialect.Whisker, tc.in, "t.wsk")
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("formatted\n%q\nwant it to hold %q", got, tc.want)
 			}
-			if again := FormatSourceIn(dialect.Whisker, got, "t.wsk"); again != got {
+			if again := plainIn(dialect.Whisker, got, "t.wsk"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})
@@ -73,7 +73,7 @@ func TestFormatWhiskerNeverWritesAfterAComment(t *testing.T) {
 		"a := f()\n  |> g() // c\n  |> recover(0)\n",
 		"a := recover(f(), 0) // c\n",
 	} {
-		got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+		got := plainIn(dialect.Whisker, in, "t.wsk")
 		for _, line := range strings.Split(got, "\n") {
 			if _, after, ok := strings.Cut(line, "//"); ok && strings.Contains(after, "catch") {
 				t.Errorf("%q formatted to %q: catch is inside a comment", in, got)
@@ -105,7 +105,7 @@ func TestFormatWhiskerRecoverFunctionFallbackKept(t *testing.T) {
 	}
 	for name, in := range left {
 		t.Run("left/"+name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+			got := plainIn(dialect.Whisker, in, "t.wsk")
 			if strings.Contains(got, "catch") {
 				t.Errorf("rewrote a fallback that may be a function:\n%s", got)
 			}
@@ -122,7 +122,7 @@ func TestFormatWhiskerRecoverFunctionFallbackKept(t *testing.T) {
 		"fn literal":        "a := recover(parse(\"\"), fn(err error) int { 0 })\n",
 	} {
 		t.Run("rewritten/"+name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+			got := plainIn(dialect.Whisker, in, "t.wsk")
 			if strings.Contains(got, "recover") || !strings.Contains(got, "catch") {
 				t.Errorf("not rewritten:\n%s", got)
 			}
@@ -136,16 +136,16 @@ func TestFormatWhiskerDeepRecoverIsFast(t *testing.T) {
 	const n = 5000
 	in := "a := " + strings.Repeat("recover(1, ", n) + "0" + strings.Repeat(")", n) + "\n"
 	start := time.Now()
-	got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+	got := plainIn(dialect.Whisker, in, "t.wsk")
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("formatting %d nested calls took %v", n, d)
 	}
-	if again := FormatSourceIn(dialect.Whisker, got, "t.wsk"); again != got {
+	if again := plainIn(dialect.Whisker, got, "t.wsk"); again != got {
 		t.Error("not idempotent")
 	}
 	// A modest nesting is still rewritten.
 	shallow := "a := " + strings.Repeat("recover(1, ", 5) + "0" + strings.Repeat(")", 5) + "\n"
-	if got := FormatSourceIn(dialect.Whisker, shallow, "t.wsk"); strings.Contains(got, "recover") {
+	if got := plainIn(dialect.Whisker, shallow, "t.wsk"); strings.Contains(got, "recover") {
 		t.Errorf("shallow nesting left alone: %s", got)
 	}
 }
@@ -164,11 +164,11 @@ func TestFormatMeowTailHandlerKeepsMeaning(t *testing.T) {
 	}
 	for name, in := range left {
 		t.Run("left/"+name, func(t *testing.T) {
-			got := FormatSource(in, "t.nyan")
+			got := plain(in, "t.nyan")
 			if strings.Contains(got, "~> e {") || strings.Contains(got, "~>e {") {
 				t.Errorf("rewrote what it should leave:\n%s", got)
 			}
-			if again := FormatSource(got, "t.nyan"); again != got {
+			if again := plain(got, "t.nyan"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})
@@ -181,7 +181,7 @@ func TestFormatMeowTailHandlerKeepsMeaning(t *testing.T) {
 		"in an argument":   {"nya(7 ~> paw(e) { e }, 1)\n", "nya(7 ~> e { e }, 1)\n"},
 	} {
 		t.Run("rewritten/"+name, func(t *testing.T) {
-			if got := FormatSource(tc.in, "t.nyan"); got != tc.want {
+			if got := plain(tc.in, "t.nyan"); got != tc.want {
 				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
 			}
 		})
@@ -200,11 +200,11 @@ func TestFormatKeepsNewSyntaxTokens(t *testing.T) {
 		"fn recover(a int, b int) int {\n  return a\n}\nx := recover(1, 2)\n",
 		"if (ok() catch e { false }) {\n  print(1)\n}\n",
 	} {
-		got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
+		got := plainIn(dialect.Whisker, in, "t.wsk")
 		if a, b := meaningful(dialect.Whisker, in), meaningful(dialect.Whisker, got); strings.Join(a, " ") != strings.Join(b, " ") {
 			t.Errorf("%q changed its tokens: %v became %v", in, a, b)
 		}
-		if again := FormatSourceIn(dialect.Whisker, got, "t.wsk"); again != got {
+		if again := plainIn(dialect.Whisker, got, "t.wsk"); again != got {
 			t.Errorf("%q: not idempotent: %q then %q", in, got, again)
 		}
 	}
@@ -214,7 +214,7 @@ func TestFormatKeepsNewSyntaxTokens(t *testing.T) {
 		"nyan b = (f() ~> e { e }) + 1\n",
 		"nyan b = f() ~> e { 1 } ~> 5\n",
 	} {
-		got := FormatSource(in, "t.nyan")
+		got := plain(in, "t.nyan")
 		if a, b := meaningful(dialect.Meow, in), meaningful(dialect.Meow, got); strings.Join(a, " ") != strings.Join(b, " ") {
 			t.Errorf("%q changed its tokens: %v became %v", in, a, b)
 		}

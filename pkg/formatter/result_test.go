@@ -20,11 +20,11 @@ func TestFormatWritesTheBarOfAResultTypeWithSpaces(t *testing.T) {
 		"meow a type":    {dialect.Meow, "nyan f paw(string) int|furball = parse\n", "nyan f paw(string) int | furball = parse\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := FormatSourceIn(tc.d, tc.in, "t")
+			got := plainIn(tc.d, tc.in, "t")
 			if got != tc.want {
 				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
 			}
-			if again := FormatSourceIn(tc.d, got, "t"); again != got {
+			if again := plainIn(tc.d, got, "t"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})
@@ -43,11 +43,11 @@ func TestFormatWritesQuestionAgainstItsOperand(t *testing.T) {
 		"meow minus":     {dialect.Meow, "nyan a = f()? - 1\n", "nyan a = f()? - 1\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := FormatSourceIn(tc.d, tc.in, "t")
+			got := plainIn(tc.d, tc.in, "t")
 			if got != tc.want {
 				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
 			}
-			if again := FormatSourceIn(tc.d, got, "t"); again != got {
+			if again := plainIn(tc.d, got, "t"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})

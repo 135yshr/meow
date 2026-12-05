@@ -28,11 +28,11 @@ func TestFormatWhiskerRewritesRecoverToCatch(t *testing.T) {
 		"already catch":       {"a := parse(s) catch 0\n", "a := parse(s) catch 0\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, tc.in, "t.wsk")
+			got := plainIn(dialect.Whisker, tc.in, "t.wsk")
 			if got != tc.want {
 				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
 			}
-			if again := FormatSourceIn(dialect.Whisker, got, "t.wsk"); again != got {
+			if again := plainIn(dialect.Whisker, got, "t.wsk"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})
@@ -53,8 +53,8 @@ func TestFormatWhiskerLeavesARecoverItCannotMoveAlone(t *testing.T) {
 		"a recover that is a name": "a := recover\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := FormatSourceIn(dialect.Whisker, in, "t.wsk")
-			if got != FormatSourceIn(dialect.Whisker, got, "t.wsk") {
+			got := plainIn(dialect.Whisker, in, "t.wsk")
+			if got != plainIn(dialect.Whisker, got, "t.wsk") {
 				t.Errorf("not idempotent: %q", got)
 			}
 			if contains(got, "catch") {
@@ -75,11 +75,11 @@ func TestFormatMeowRewritesTheOldHandlerForm(t *testing.T) {
 		"two params":    {"nyan b = parse(s) ~> paw(a, b) { 0 }\n", "nyan b = parse(s) ~> paw(a, b) { 0 }\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := FormatSource(tc.in, "t.nyan")
+			got := plain(tc.in, "t.nyan")
 			if got != tc.want {
 				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
 			}
-			if again := FormatSource(got, "t.nyan"); again != got {
+			if again := plain(got, "t.nyan"); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
 		})

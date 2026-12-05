@@ -31,10 +31,10 @@ fn max_of[T  ordered](a T,b T) dict[int] { {} }
 
 fn (o Option[T]) get(d T) T { d }
 `
-	if got := FormatSourceIn(dialect.Whisker, messy, "t.wsk"); got != in {
+	if got := plainIn(dialect.Whisker, messy, "t.wsk"); got != in {
 		t.Errorf("got:\n%s\nwant:\n%s", got, in)
 	}
-	if again := FormatSourceIn(dialect.Whisker, in, "t.wsk"); again != in {
+	if again := plainIn(dialect.Whisker, in, "t.wsk"); again != in {
 		t.Errorf("not stable:\n%s", again)
 	}
 }
@@ -64,10 +64,10 @@ groom Option[T] {
   meow get(d T) T { d }
 }
 `
-	if got := FormatSource(messy, "t.nyan"); got != in {
+	if got := plain(messy, "t.nyan"); got != in {
 		t.Errorf("got:\n%s\nwant:\n%s", got, in)
 	}
-	if again := FormatSource(in, "t.nyan"); again != in {
+	if again := plain(in, "t.nyan"); again != in {
 		t.Errorf("not stable:\n%s", again)
 	}
 }

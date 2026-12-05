@@ -191,9 +191,10 @@ func TestEmptyBlockRule_EmptyElseOk(t *testing.T) {
 func TestLintCleanCode(t *testing.T) {
 	diags := lint(t, `meow fib(n int) int {
   sniff (n <= 1) {
-    bring n
+    n
+  } scratch {
+    fib(n - 1) + fib(n - 2)
   }
-  bring fib(n - 1) + fib(n - 2)
 }
 
 each(range(0, 10), paw(i int) { nya(fib(i)) })`)

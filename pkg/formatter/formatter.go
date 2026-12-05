@@ -33,17 +33,59 @@ func FormatSource(source, filename string) string {
 // FormatSourceIn formats source code of the given dialect, in that dialect's
 // own syntax.
 func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
-	l := lexer.NewWithDialect(source, filename, d)
+	return formatSource(d, source, filename, true)
+}
+
+// formatSource is FormatSourceIn; style says whether the rewrites of
+// deprecated style, such as dropping a `return`, are made.
+func formatSource(d *dialect.Dialect, source, filename string, style bool) string {
 	cfg := DefaultConfig()
 	cfg.Dialect = d
-	var toks []token.Token
-	for tok := range l.Tokens() {
-		toks = append(toks, tok)
-		if tok.Type == token.EOF {
-			break
+	lex := func(src string) []token.Token {
+		var toks []token.Token
+		for tok := range lexer.NewWithDialect(src, filename, d).Tokens() {
+			toks = append(toks, tok)
+			if tok.Type == token.EOF {
+				break
+			}
+		}
+		return toks
+	}
+	toks := lex(source)
+	// A marker that no longer means anything is a parse error, so it goes
+	// before anything reads the tree.
+	if dropped, ok := dropRetiredMarkers(d, toks); ok {
+		source = Format(slices.Values(dropped), cfg)
+		toks = lex(source)
+	}
+	formatted := Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
+	if !style {
+		return formatted
+	}
+	// The rest reads the tree of what the first steps wrote.
+	toks = lex(formatted)
+	styled := migrateStyle(d, formatted, filename, toks)
+	if same(styled, toks) {
+		return formatted
+	}
+	out := Format(slices.Values(styled), cfg)
+	if parseSource(d, out, filename) == nil {
+		// A rewrite that the parser cannot read is a rewrite that is wrong.
+		return formatted
+	}
+	return out
+}
+
+func same(a, b []token.Token) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Type != b[i].Type || a[i].Literal != b[i].Literal {
+			return false
 		}
 	}
-	return Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
+	return true
 }
 
 // Format formats a token stream into normalized source.

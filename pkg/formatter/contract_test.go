@@ -58,11 +58,11 @@ func TestFormatContractClauses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := FormatSourceIn(tc.d, tc.input, "test")
+			got := plainIn(tc.d, tc.input, "test")
 			if got != tc.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tc.want)
 			}
-			if again := FormatSourceIn(tc.d, got, "test"); again != got {
+			if again := plainIn(tc.d, got, "test"); again != got {
 				t.Errorf("a second format changed it:\n%s\n---\n%s", got, again)
 			}
 		})

@@ -19,11 +19,11 @@ func runMigrate(t *testing.T, cases map[string]migrateCase) {
 			if want == "" {
 				want = tc.in
 			}
-			got := FormatSourceIn(tc.d, tc.in, "t")
+			got := plainIn(tc.d, tc.in, "t")
 			if got != want {
 				t.Errorf("formatted\n%s\nwant\n%s", got, want)
 			}
-			if again := FormatSourceIn(tc.d, got, "t"); again != got {
+			if again := plainIn(tc.d, got, "t"); again != got {
 				t.Errorf("not idempotent:\n%s\nthen\n%s", got, again)
 			}
 		})
@@ -237,7 +237,7 @@ print(load("") catch 0)
 // A source that does not parse is not touched beyond formatting.
 func TestFormatLeavesASourceThatDoesNotParse(t *testing.T) {
 	in := "fn f( {\n  fail(\"x\")\n}\n"
-	got := FormatSourceIn(dialect.Whisker, in, "t")
+	got := plainIn(dialect.Whisker, in, "t")
 	if want := "fn f({\n  fail(\"x\")\n}\n"; got != want {
 		t.Errorf("formatted %q, want %q", got, want)
 	}

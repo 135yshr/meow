@@ -30,14 +30,8 @@ import (
 // is left as written, and the compiler's message for it says what to write. A
 // source that does not parse is left whole.
 func migrateResults(d *dialect.Dialect, source, filename string, toks []token.Token) []token.Token {
-	var prog *ast.Program
-	var errs []*parser.ParseError
-	if d.ShortBinding {
-		prog, errs = whisker.Parse(source, filename)
-	} else {
-		prog, errs = parser.New(lexer.NewWithDialect(source, filename, d).Tokens()).Parse()
-	}
-	if len(errs) > 0 || prog == nil {
+	prog := parseSource(d, source, filename)
+	if prog == nil {
 		return toks
 	}
 	m := &migration{d: d, toks: toks, at: map[token.Position]int{}, funcs: map[string]funcInfo{}}
@@ -47,6 +41,39 @@ func migrateResults(d *dialect.Dialect, source, filename string, toks []token.To
 	m.survey(prog)
 	m.walkStmts(prog.Stmts, scope{canTry: true})
 	m.kinds()
+	return m.apply()
+}
+
+// parseSource reads a source in a dialect, and is nil when it does not parse.
+func parseSource(d *dialect.Dialect, source, filename string) *ast.Program {
+	var prog *ast.Program
+	var errs []*parser.ParseError
+	if d.ShortBinding {
+		prog, errs = whisker.Parse(source, filename)
+	} else {
+		prog, errs = parser.New(lexer.NewWithDialect(source, filename, d).Tokens()).Parse()
+	}
+	if len(errs) > 0 {
+		return nil
+	}
+	return prog
+}
+
+// migrateStyle rewrites what the language has moved off but still reads: the
+// `return` that can go (see dropReturns), and Whisker's reduce, now fold. A
+// source that does not parse is left whole.
+func migrateStyle(d *dialect.Dialect, source, filename string, toks []token.Token) []token.Token {
+	prog := parseSource(d, source, filename)
+	if prog == nil {
+		return toks
+	}
+	m := &migration{d: d, toks: toks, at: map[token.Position]int{}, funcs: map[string]funcInfo{}}
+	for i, t := range toks {
+		m.at[pos(t.Pos)] = i
+	}
+	m.survey(prog)
+	renameReduce(m)
+	dropReturns(m, prog)
 	return m.apply()
 }
 

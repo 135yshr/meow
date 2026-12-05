@@ -42,11 +42,11 @@ func TestFormatEffectMarker(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := FormatSourceIn(tc.d, tc.input, "x")
+			got := plainIn(tc.d, tc.input, "x")
 			if got != tc.want {
 				t.Errorf("got:\n%q\nwant:\n%q", got, tc.want)
 			}
-			if again := FormatSourceIn(tc.d, got, "x"); again != got {
+			if again := plainIn(tc.d, got, "x"); again != got {
 				t.Errorf("not idempotent:\n%q\n%q", got, again)
 			}
 		})
