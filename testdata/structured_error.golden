@@ -5,7 +5,6 @@ code 404
 other: Hiss! just words
 other: Hiss! two words
 ok abc
-runtime
 Hiss! BadDigit("x")
 unused
 x

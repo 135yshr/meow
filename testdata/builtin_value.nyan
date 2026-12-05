@@ -25,6 +25,3 @@ meow shadowed() litter {
 nya(shadowed())
 nya(lick(["a", "b"], upper))
 
-# Handed the wrong number of arguments, it says so where it was called.
-nyan g = lower
-nya(g() ~> "wrong count")

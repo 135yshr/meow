@@ -2,19 +2,16 @@ package meowrt
 
 import "strings"
 
-// requireString returns the value as a Go string, or a Furball if it is not a
-// String. A Furball argument is returned unchanged for propagation.
+// requireString returns the value as a Go string, or a defect if it is not a
+// String. A failure is not a String: it has to be handled before it is used.
 func requireString(name, what string, v Value) (string, *Furball) {
-	if f, ok := v.(*Furball); ok {
-		return "", f
-	}
 	s, ok := v.(*String)
 	if !ok {
 		typeName := Word("catnap")
 		if v != nil {
 			typeName = v.Type()
 		}
-		return "", NewFurball("Hiss! %s requires a String %s, got %s, nya~", Word(name), what, typeName)
+		return "", defectF("Hiss! %s requires a String %s, got %s, nya~", Word(name), what, typeName)
 	}
 	return s.Val, nil
 }

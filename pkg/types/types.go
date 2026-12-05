@@ -108,7 +108,7 @@ func Success(t Type) Type {
 }
 
 // AnyType is an internal fallback type for built-in operations whose types
-// cannot be statically determined (e.g. head, tail, gag). User code must
+// cannot be statically determined (e.g. head, tail). User code must
 // provide explicit type annotations; AnyType is not part of the user-facing
 // type system.
 type AnyType struct{}

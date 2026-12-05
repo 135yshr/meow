@@ -5,7 +5,6 @@ code 404
 other: error: just words
 other: error: two words
 ok abc
-runtime
 error: BadDigit("x")
 unused
 x

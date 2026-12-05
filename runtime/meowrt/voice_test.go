@@ -1,7 +1,6 @@
 package meowrt
 
 import (
-	"fmt"
 	"testing"
 )
 
@@ -93,20 +92,18 @@ func TestARaisedErrorKeepsTheProgramsWords(t *testing.T) {
 	}
 }
 
-// A raised error keeps its mark when it is handed to the program (gag,
-// recover), so it still prints the program's own words.
+// A raised error keeps its mark when it is handed to the program (catch), so it still prints the program's own words.
 func TestAHandledRaisedErrorKeepsTheProgramsWords(t *testing.T) {
 	defer UseWords(nil)
 	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
-	handled := Gag(NewFunc("f", func(args ...Value) Value { return Hiss(NewString("hello, nya~")) }))
+	handled := Hiss(NewString("hello, nya~"))
 	if got := handled.String(); got != "error: hello, nya~" {
 		t.Errorf("a handled fail prints %q", got)
 	}
 }
 
 // A message the program raised is its own text after the runtime's "Hiss!",
-// however it ends and whatever its later lines say, and it stays so when it
-// is raised out of a typed function as a panic.
+// however it ends and whatever its later lines say.
 func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
 	defer UseWords(nil)
 	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
@@ -119,24 +116,7 @@ func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
 			t.Errorf("sayRaised(%q) = %q, want %q", in, got, want)
 		}
 	}
-	panicked := func() (r any) {
-		defer func() { r = recover() }()
-		Propagate(&Furball{Message: "Hiss! hello, nya~", Raised: true})
-		return nil
-	}()
-	if got := SayPanic(panicked); got != "error: hello, nya~" {
-		t.Errorf("SayPanic(a raised panic) = %q", got)
-	}
-	if got := fmt.Sprint(panicked); got != "Hiss! hello, nya~" {
-		t.Errorf("a raised panic reads as %q, want the message as raised", got)
-	}
 	if got := SayPanic("Hiss! Division by zero, nya~"); got != "error: Division by zero" {
 		t.Errorf("SayPanic(a runtime panic) = %q", got)
-	}
-	caught := Gag(NewFunc("f", func(...Value) Value {
-		return Propagate(&Furball{Message: "Hiss! hello, nya~", Raised: true})
-	}))
-	if got := caught.String(); got != "error: hello, nya~" {
-		t.Errorf("a raised error caught by gag says %q", got)
 	}
 }

@@ -15,6 +15,3 @@ print(divide(10, 0) catch e { "caught: " + string(e) })
 print("42" |> int() catch 0, "cat" |> int() catch 0)
 print((divide(1, 0) catch divide(2, 0)) catch -1)
 
-// A failure deep inside a typed function is caught too.
-fn whole(x float) int { int(x) }
-print(whole(99999999999999999999.0) catch -2)

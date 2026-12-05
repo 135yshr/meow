@@ -132,8 +132,15 @@ meow prop_example(x int) {
 
 func TestPropHandledFurballIsNotAFailure(t *testing.T) {
 	out, failed := runProps(t, `
+meow refuse_zero(x int) int | furball {
+  sniff (x == 0) {
+    bring hiss("zero")
+  }
+  bring x
+}
+
 meow prop_recovered(x int) {
-  nyan r = (x / 0) ~> 0
+  nyan r = refuse_zero(0) ~> 0
   judge(r == 0)
 }
 `)

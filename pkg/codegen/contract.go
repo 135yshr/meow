@@ -185,7 +185,7 @@ func (g *Generator) typedCondition(e ast.Expr) string {
 	if t := g.getExprType(e); t != nil && !types.IsAny(t) {
 		return g.genTypedExpr(e)
 	}
-	return fmt.Sprintf("meow.Propagate(%s).IsTruthy()", g.genExpr(e))
+	return fmt.Sprintf("meow.Holds(%s)", g.genExpr(e))
 }
 
 // boxedRequires writes the precondition checks of a function whose values are

@@ -76,13 +76,3 @@ meow in_a_loop(xs litter) int {
   bring len(xs)
 }
 nya(to_string(in_a_loop([1, 2])))
-
-# Calling one before its declaration has run is a failure, not a call of
-# something half-built: the declaration starts out as the Furball a caller
-# deserves, which is the answer the interpreter gives too.
-meow too_early() int {
-  nyan x = later()
-  meow later() int { bring 1 }
-  bring x
-}
-nya(to_string(too_early()) ~> "called before it was declared")

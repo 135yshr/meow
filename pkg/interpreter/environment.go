@@ -1,8 +1,6 @@
 package interpreter
 
 import (
-	"fmt"
-
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
@@ -35,7 +33,7 @@ func (e *Environment) Get(name string) meowrt.Value {
 			return v
 		}
 	}
-	panic(fmt.Sprintf("Hiss! undefined variable %s, nya~", name))
+	panic(meowrt.Defect("Hiss! undefined variable %s, nya~", name))
 }
 
 // Has returns true if name is defined in this scope chain.

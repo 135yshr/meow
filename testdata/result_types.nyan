@@ -33,9 +33,11 @@ meow lookup(s string) string | furball {
   bring s
 }
 
-# Another failure is converted on the way: the handler fails with this one.
+# Another failure is converted on the way: the handler gives a stand-in and the
+# function fails with its own.
 meow parse_key(s string) int | furball {
-  nyan key = lookup(s) ~> e { hiss(Empty) }
+  nyan key = lookup(s) ~> e { "" }
+  sniff (key == "") { bring hiss(Empty) }
   bring parse(key)?
 }
 

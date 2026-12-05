@@ -34,9 +34,11 @@ fn lookup(s string) string | error {
   return s
 }
 
-// Another failure is converted on the way: the handler fails with this one.
+// Another failure is converted on the way: the handler gives a stand-in and the
+// function fails with its own.
 fn parse_key(s string) int | error {
-  key := lookup(s) catch e { err(Empty) }
+  key := lookup(s) catch e { "" }
+  if key == "" { return err(Empty) }
   return parse(key)?
 }
 

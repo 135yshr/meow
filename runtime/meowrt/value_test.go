@@ -106,16 +106,15 @@ func TestTryAsIntFurball(t *testing.T) {
 }
 
 func TestAsIntMismatchPanics(t *testing.T) {
-	// AsInt panics on type mismatch (including Furball input) so failures
-	// don't silently turn into zero values — Gag's recover converts the
-	// panic back into a Furball at the typed-path boundary.
+	// AsInt is a defect on a type mismatch (including Furball input) so failures
+	// don't silently turn into zero values.
 	defer func() {
 		r := recover()
 		if r == nil {
 			t.Fatal("expected panic on type mismatch")
 		}
-		msg, ok := r.(string)
-		if !ok || !strings.Contains(msg, "expected int") {
+		v, ok := meowrt.AsViolation(r)
+		if !ok || !strings.Contains(v.Message, "expected int") {
 			t.Errorf("unexpected panic value: %v", r)
 		}
 	}()
@@ -128,8 +127,8 @@ func TestAsIntFurballPanics(t *testing.T) {
 		if r == nil {
 			t.Fatal("expected panic on Furball input")
 		}
-		msg, ok := r.(string)
-		if !ok || !strings.Contains(msg, "boom") {
+		v, ok := meowrt.AsViolation(r)
+		if !ok || !strings.Contains(v.Message, "boom") {
 			t.Errorf("expected Furball message in panic, got %v", r)
 		}
 	}()

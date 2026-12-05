@@ -2,7 +2,6 @@ package meowrt
 
 import (
 	"math"
-	"strings"
 	"testing"
 )
 
@@ -36,7 +35,7 @@ func TestSizedDivisionByZeroIsAFurball(t *testing.T) {
 }
 
 func TestDifferentSizedKindsDoNotMeet(t *testing.T) {
-	if _, ok := Add(NewSized(KInt8, 1), NewSized(KInt16, 1)).(*Furball); !ok {
+	if _, ok := defectAsFurball(func() Value { return Add(NewSized(KInt8, 1), NewSized(KInt16, 1)) }).(*Furball); !ok {
 		t.Error("int8 + int16 did not fail")
 	}
 }
@@ -75,19 +74,5 @@ func TestAConversionReadsANumberFromText(t *testing.T) {
 		if c.got.String() != c.want {
 			t.Errorf("case %d: got %s, want %s", i, c.got, c.want)
 		}
-	}
-}
-
-func TestAConversionRefusesACaughtErrorValue(t *testing.T) {
-	caught := &Furball{Message: "Hiss! boom", Handled: true}
-	for i, got := range []Value{ConvertInt(caught), ConvertFloat(caught), Convert(caught, KUint8)} {
-		f, ok := got.(*Furball)
-		if !ok || f == caught || !strings.Contains(f.Message, "Cannot convert") {
-			t.Errorf("case %d: got %v, want a conversion error", i, got)
-		}
-	}
-	live := &Furball{Message: "Hiss! boom"}
-	if got := ConvertInt(live); got != live {
-		t.Errorf("an uncaught Furball became %v, want it passed through", got)
 	}
 }

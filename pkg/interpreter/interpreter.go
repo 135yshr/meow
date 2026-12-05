@@ -14,17 +14,16 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// propagateFurball panics with the Furball's message if v is an unhandled
-// Furball, mirroring the codegen short-circuit. RunSafe's deferred recover
-// surfaces this as the program's error result.
-func propagateFurball(v meowrt.Value) {
-	if f, ok := v.(*meowrt.Furball); ok && !f.Handled {
-		if f.Payload != nil {
-			// An error that carries a value keeps it, for a handler to match.
-			panic(f.AsRaised())
-		}
-		panic(f.Message)
-	}
+// failTop ends the run with the failure f, which reached the top of the
+// program with nothing to pass it on to. RunSafe's deferred recover surfaces
+// this as the program's error result.
+func failTop(f *meowrt.Furball) {
+	panic(topFailure{f})
+}
+
+// topFailure is the panic failTop raises: the failure that ended the run.
+type topFailure struct {
+	failure *meowrt.Furball
 }
 
 // tailCallSignal carries the arguments of a call a function makes to itself
@@ -149,8 +148,10 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				switch v := r.(type) {
 				case string:
 					err = fmt.Errorf("%s", meowrt.Located(v))
-				case meowrt.Raised:
-					err = fmt.Errorf("%s", meowrt.Located(v.Msg()))
+				case topFailure:
+					err = fmt.Errorf("%s", meowrt.Located(v.failure.Msg()))
+				case meowrt.AssertionFailure:
+					err = fmt.Errorf("%s", meowrt.Located(v.Message))
 				default:
 					err = fmt.Errorf("internal error: %v", r)
 				}
@@ -230,6 +231,12 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 
 	defer func() {
 		if r := recover(); r != nil {
+			if sig, ok := r.(returnSignal); ok {
+				// A ? at the top of the program has no function to return from.
+				if f, ok := sig.Value.(*meowrt.Furball); ok {
+					failTop(f)
+				}
+			}
 			sig, ok := r.(meowrt.ScramSignal)
 			if !ok {
 				panic(r)
@@ -297,11 +304,9 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	interp.checkStep()
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
-		val := interp.evalExpr(s.Value, env)
-		propagateFurball(val)
-		env.Define(s.Name, val)
+		env.Define(s.Name, interp.evalExpr(s.Value, env))
 	case *ast.ExprStmt:
-		propagateFurball(interp.evalExpr(s.Expr, env))
+		interp.evalExpr(s.Expr, env)
 	case *ast.ReturnStmt:
 		if interp.typeInfo != nil && interp.typeInfo.TailCalls[s] {
 			// Every argument is worked out first, in this call's environment,
@@ -316,11 +321,6 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
-			if interp.typeInfo != nil && interp.typeInfo.FailReturns[s] {
-				// Returning an error from a function that may fail fails
-				// with it, as the compiled program does.
-				val = meowrt.Reraise(val)
-			}
 		} else {
 			val = meowrt.NewNil()
 		}
@@ -347,7 +347,7 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 			// it — an import said back without it is a different import.
 			spec += "@" + s.Version
 		}
-		panic(fmt.Sprintf("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
+		panic(meowrt.Defect("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
 	default:
 		// KittyStmt, CollarStmt, etc. already handled in Pass 1
 	}
@@ -482,7 +482,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	}
 
 	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
-		return meowrt.NewFurball("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
+		return meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
 	}
 	interp.depth++
 	defer func() { interp.depth-- }()
@@ -641,7 +641,8 @@ func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, p
 // checkTypedReturn holds a fully native-typed function to its declared return
 // type, as the compiled program does when it unboxes the result: a `peek` with
 // no matching arm, say, answers catnap, which an `int` function cannot return.
-// A Furball passes through untouched.
+// A value that is not of that type is a defect, as it is there; a failure is
+// passed through untouched.
 func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
 	if interp.typeInfo == nil {
 		return result
@@ -654,6 +655,10 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 	}
 	ft, ok := interp.typeInfo.FuncTypes[fn.Name]
 	if !ok || !nativeSig(ft) {
+		return result
+	}
+	// A failure it returns is its result, not a mismatch.
+	if _, failed := meowrt.AsFurball(result); failed {
 		return result
 	}
 	var f *meowrt.Furball
@@ -672,7 +677,7 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 		_, f = meowrt.TryAsBool(result)
 	}
 	if f != nil {
-		return f
+		return meowrt.Defect("%s", f.Msg())
 	}
 	return result
 }
@@ -830,16 +835,18 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.CatchExpr:
 		return interp.evalCatch(e, env)
 	case *ast.TryExpr:
-		// x? is x, and a failure it holds is raised where it is, not where
-		// the statement around it ends: in a list or a basket the statement
-		// would only ever see the container.
+		// x? is x; a failure it holds is returned from the function that
+		// holds the ?, as bring would return it. At the top of the program
+		// that function is the run itself, which Run ends with the failure.
 		v := interp.evalExpr(e.X, env)
-		propagateFurball(v)
+		if f, ok := v.(*meowrt.Furball); ok {
+			panic(returnSignal{Value: f})
+		}
 		return v
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported expression: %T, nya~", expr))
+		panic(meowrt.Defect("Hiss! unsupported expression: %T, nya~", expr))
 	}
 }
 
@@ -851,7 +858,7 @@ func (interp *Interpreter) evalUnary(e *ast.UnaryExpr, env *Environment) meowrt.
 	case token.NOT:
 		return meowrt.Not(right)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported unary operator: %v, nya~", e.Op))
+		panic(meowrt.Defect("Hiss! unsupported unary operator: %v, nya~", e.Op))
 	}
 }
 
@@ -899,7 +906,7 @@ func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowr
 	case token.GTE:
 		return meowrt.GreaterEqual(left, right)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported binary operator: %v, nya~", e.Op))
+		panic(meowrt.Defect("Hiss! unsupported binary operator: %v, nya~", e.Op))
 	}
 }
 
@@ -924,7 +931,7 @@ func (interp *Interpreter) builtinValue(name string) (*meowrt.Func, bool) {
 
 func requireArgs(name string, args []meowrt.Value, count int) {
 	if len(args) != count {
-		panic(fmt.Sprintf("Hiss! %s requires %d argument(s), got %d, nya~", name, count, len(args)))
+		failArity(name, count, len(args))
 	}
 }
 
@@ -1027,7 +1034,7 @@ func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Va
 	if fn, ok := fnVal.(*meowrt.Func); ok {
 		return meowrt.Call(fn, args...)
 	}
-	panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+	return failNotCallable(fnVal)
 }
 
 // noteSite tells a function with a precondition where it is called from, now
@@ -1044,12 +1051,13 @@ func (interp *Interpreter) noteSite(ident *ast.Ident, nargs int) {
 }
 
 func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr, env *Environment) meowrt.Value {
+	// The receiver is worked out before the arguments, as the compiled program
+	// does.
+	obj := interp.evalExpr(member.Object, env)
 	args := make([]meowrt.Value, len(rawArgs))
 	for i, a := range rawArgs {
 		args[i] = interp.evalExpr(a, env)
 	}
-
-	obj := interp.evalExpr(member.Object, env)
 
 	// Method dispatch via registry
 	if k, ok := obj.(*meowrt.Kitty); ok {
@@ -1061,10 +1069,10 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		if fn, ok := field.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic(fmt.Sprintf("Hiss! %s.%s is not callable, nya~", k.TypeName, member.Member))
+		return failMemberNotCallable(k.TypeName, member.Member)
 	}
 
-	panic(fmt.Sprintf("Hiss! cannot call method %s on %s, nya~", member.Member, obj.Type()))
+	return failNoMethod(member.Member, obj)
 }
 
 // --- Lambda ---
@@ -1082,7 +1090,7 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 			}
 		}
 		if e.Block == nil {
-			return interp.evalExpr(e.Body, child)
+			return interp.evalLambdaExpr(e.Body, child)
 		}
 		return interp.evalLambdaBlock(e.Block, child)
 	}
@@ -1097,6 +1105,21 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 		}
 		return evalWithArgs(args)
 	})
+}
+
+// evalLambdaExpr runs a lambda whose body is one expression. A `?` in it
+// returns from the lambda.
+func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (result meowrt.Value) {
+	defer func() {
+		if r := recover(); r != nil {
+			sig, ok := r.(returnSignal)
+			if !ok {
+				panic(r)
+			}
+			result = sig.Value
+		}
+	}()
+	return interp.evalExpr(body, env)
 }
 
 // evalLambdaBlock runs a block-bodied lambda. A trailing expression statement
@@ -1212,7 +1235,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 		if fn, ok := fnVal.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic("Hiss! pipe target is not callable, nya~")
+		panic(meowrt.Defect("Hiss! pipe target is not callable, nya~"))
 	}
 
 	// x |=| f → f(x).
@@ -1236,7 +1259,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if fn, ok := fnVal.(*meowrt.Func); ok {
 		return meowrt.Call(fn, left)
 	}
-	panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+	return failNotCallable(fnVal)
 }
 
 func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value, env *Environment) meowrt.Value {
@@ -1268,14 +1291,14 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 		if fn, ok := fnVal.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+		return failNotCallable(fnVal)
 	}
 
 	if f, ok := interp.notYetBound(name); ok {
 		return f
 	}
 
-	panic(fmt.Sprintf("Hiss! undefined function %s, nya~", name))
+	return failUndefinedFunc(name)
 }
 
 // notYetBound answers a name that a top-level `nyan` binds but that has not
@@ -1294,22 +1317,19 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 	if !interp.topLevelBindings[name] {
 		return nil, false
 	}
-	return meowrt.NewFurball("Hiss! %s is used before it is bound, nya~", name), true
+	return meowrt.Defect("Hiss! %s is used before it is bound, nya~", name), true
 }
 
 // --- Catch ---
 
 func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.Value {
-	// Wrap left side in a thunk
-	thunk := meowrt.NewFunc("~>", func(args ...meowrt.Value) meowrt.Value {
-		return interp.evalExpr(e.Left, env)
-	})
-	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
-	// the value as it stands: a function there is not called.
+	left := interp.evalExpr(e.Left, env)
+	// `x catch e { ... }` calls the handler with the error. `x catch value`
+	// yields the value as it stands: a function there is not called.
 	if e.Handler != nil {
-		return meowrt.GagWith(thunk, interp.evalExpr(e.Handler, env))
+		return meowrt.RecoverWith(left, interp.evalExpr(e.Handler, env))
 	}
-	return meowrt.GagOr(thunk, interp.evalExpr(e.Right, env))
+	return meowrt.Recover(left, interp.evalExpr(e.Right, env))
 }
 
 // --- Pattern Match ---
@@ -1392,14 +1412,6 @@ func (interp *Interpreter) variantValue(name string) (meowrt.Value, bool) {
 // --- Builtin nya (output capture) ---
 
 func (interp *Interpreter) builtinNya(args []meowrt.Value) meowrt.Value {
-	// A failure is not something to print. Printing it would put the message in
-	// the program's output and let the program run on, where a compiled one
-	// stops — meow.Nya hands the Furball back for exactly that reason.
-	for _, a := range args {
-		if f, ok := meowrt.AsFurball(a); ok {
-			return f
-		}
-	}
 	parts := make([]string, len(args))
 	for i, v := range args {
 		parts[i] = v.String()
@@ -1423,7 +1435,6 @@ func (interp *Interpreter) execWhile(s *ast.WhileStmt, env *Environment) {
 	for {
 		interp.checkStep()
 		cond := interp.evalExpr(s.Cond, env)
-		propagateFurball(cond)
 		if !cond.IsTruthy() {
 			return
 		}
@@ -1477,4 +1488,33 @@ func (interp *Interpreter) importAsWritten(s *ast.FetchStmt, spec string) string
 		what += fmt.Sprintf(" tag %s", s.Alias)
 	}
 	return what
+}
+
+// The failures below are kept out of the callers on purpose: a call frame that
+// carries the arguments of a message is larger for every call made, and the
+// depth limit counts on frames being small.
+
+//go:noinline
+func failNotCallable(v meowrt.Value) meowrt.Value {
+	return meowrt.Defect("Hiss! %s is not callable, nya~", v.Type())
+}
+
+//go:noinline
+func failMemberNotCallable(typeName, member string) meowrt.Value {
+	return meowrt.Defect("Hiss! %s.%s is not callable, nya~", typeName, member)
+}
+
+//go:noinline
+func failNoMethod(member string, obj meowrt.Value) meowrt.Value {
+	return meowrt.Defect("Hiss! cannot call method %s on %s, nya~", member, obj.Type())
+}
+
+//go:noinline
+func failUndefinedFunc(name string) meowrt.Value {
+	return meowrt.Defect("Hiss! undefined function %s, nya~", name)
+}
+
+//go:noinline
+func failArity(name string, want, got int) {
+	meowrt.Defect("Hiss! %s requires %d argument(s), got %d, nya~", name, want, got)
 }

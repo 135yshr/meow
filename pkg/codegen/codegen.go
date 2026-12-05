@@ -17,6 +17,11 @@ import (
 
 // Generator produces Go source code from a Meow AST.
 type Generator struct {
+	// temps names the Go variable that holds an expression already worked out
+	// ahead of its statement, for a `?` and the siblings before it; see
+	// hoistTries. tempCount makes the names unique.
+	temps     map[ast.Expr]string
+	tempCount int
 	funcs     []string
 	topLevel  []string
 	imports   map[string]string // meow pkg name → Go import path
@@ -121,7 +126,7 @@ func (g *Generator) hoistNestedFuncs(body []ast.Stmt) string {
 		// "undefined function" there, where a nil meow.Value would be a bare Go
 		// nil dereference. _ = name because Go rejects a variable that is only
 		// ever assigned, and a nested function nothing calls is still valid.
-		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewFurball(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
+		fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewUnbound(\"Hiss! undefined function %s, nya~\")\n\t_ = %s\n",
 			goIdent(fn.Name), fn.Name, goIdent(fn.Name))
 	}
 	return b.String()
@@ -686,7 +691,7 @@ func (g *Generator) genGlobalDecls() string {
 		// undefined: the name is defined, further down, and a real undefined
 		// name never gets this far — the checker refuses it (#161).
 		fmt.Fprintf(&b,
-			"var %s meow.Value = meow.NewFurball(\"Hiss! %s is used before it is bound, nya~\")\n",
+			"var %s meow.Value = meow.NewUnbound(\"Hiss! %s is used before it is bound, nya~\")\n",
 			goIdent(name), name)
 	}
 	b.WriteString("\n")
@@ -874,13 +879,6 @@ func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	return b.String()
 }
 
-// failsOnReturn reports whether a return statement is in a function that may
-// fail and returns something that may be an error, which then fails the
-// function.
-func (g *Generator) failsOnReturn(s *ast.ReturnStmt) bool {
-	return g.typeInfo != nil && g.typeInfo.FailReturns[s]
-}
-
 // isTailCall reports whether a return statement is a tail call of the function
 // being generated as a loop.
 func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
@@ -985,7 +983,7 @@ func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
 	switch stmt.(type) {
 	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt, *ast.RangeStmt, *ast.WhileStmt:
 		// Anything else goes through genStmt, which records its own coverage.
-		return g.coverHit(stmt) + g.located(stmt, g.genTypedStmtInner(stmt))
+		return g.coverHit(stmt) + g.located(stmt, g.hoistTries(headerExprs(stmt)...)+g.genTypedStmtInner(stmt))
 	}
 	return g.located(stmt, g.genTypedStmtInner(stmt))
 }
@@ -1011,23 +1009,23 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 
 func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	t := g.getExprType(s.Value)
+	// A call that may fail gives a result, which stays boxed until `?` or `~>`
+	// consumes it: unboxing it here would turn a failure into a defect before
+	// the handler could see it.
+	if g.isResultTyped(s.Value) {
+		t = nil
+	}
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
 		value := g.genTypedExpr(s.Value)
-		if goTypeString(t) == "meow.Value" {
-			// Boxed, so it may be a Furball: see below.
-			value = fmt.Sprintf("meow.Propagate(%s)", value)
-		}
-		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), value)
+		code := fmt.Sprintf("var %s %s = %s\n_ = %s", goIdent(s.Name), goTypeString(t), value, goIdent(s.Name))
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
-	// A boxed value may be a Furball. The untyped path returns it right after
-	// binding; this function returns a native type and cannot, so it is raised
-	// here, as a statement's value is. A handled one (what try or a handler
-	// gave) passes through as a value.
-	code := fmt.Sprintf("var %s meow.Value = meow.Propagate(%s)", goIdent(s.Name), g.genExpr(s.Value))
+	// A boxed value may be a result. It is a value like any other: only `?`
+	// passes a failure on.
+	code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }
@@ -1038,16 +1036,6 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
-	}
-	if g.failsOnReturn(s) {
-		// The value may be an error, and returning an error fails with it. The
-		// function returns a native type and has no way to hand an error back,
-		// so it is raised, as a failure in a typed body always is.
-		boxed := fmt.Sprintf("meow.Propagate(meow.Reraise(%s))", g.genTypedExpr(s.Value))
-		if g.currentReturnType != nil && !types.IsAny(g.currentReturnType) {
-			boxed = unboxToNative(boxed, g.currentReturnType)
-		}
-		return fmt.Sprintf("return meow.Returning(__caller, %s)", boxed)
 	}
 	t := g.getExprType(s.Value)
 	if t != nil && !types.IsAny(t) {
@@ -1065,30 +1053,14 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 func (g *Generator) genTypedExprStmt(s *ast.ExprStmt) string {
 	if call, ok := s.Expr.(*ast.CallExpr); ok {
 		code := g.genTypedCall(call)
-		// A statement's value is discarded, so a call that answers with a
-		// Furball would fail in silence — the function would carry on and
-		// report success. Where the result is a native Go type there is nothing
-		// to check: the unboxing, or the callee itself, already raised it.
-		//
-		// hiss is left alone because it raises rather than answering: the typed
-		// path emits it as a Go panic, which is a statement and has no value to
-		// pass through anything.
-		if t := g.getExprType(call); (t == nil || !isNativeType(t)) && !isCallTo(call, "hiss") {
-			return fmt.Sprintf("meow.Propagate(%s)", code)
+		if t := g.getExprType(call); t == nil || !isNativeType(t) {
+			return "_ = " + code
 		}
 		return code
 	}
-	// A statement that is not a call answers with a value just the same, and
-	// that value is discarded just the same: a `|=|` pipe, an index, a piece of
-	// arithmetic. The untyped path checks every statement's value, not only a
-	// call's, so leaving these bare let a Furball vanish here while the
-	// playground raised it.
-	//
-	// Generating them boxed is what the untyped path does, so Propagate always
-	// has a meow.Value to look at; it hands back anything that is not an
-	// unhandled Furball, which also makes a statement out of an expression Go
-	// would otherwise refuse as unused.
-	return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(s.Expr))
+	// A statement that is not a call has a value too, and discards it; Go
+	// would refuse an expression that is not a call as unused.
+	return "_ = " + g.genExpr(s.Expr)
 }
 
 func (g *Generator) genTypedIf(s *ast.IfStmt) string {
@@ -1152,6 +1124,16 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 	return b.String()
 }
 
+// isResultTyped reports whether the checker typed expr as a result (a value or
+// a failure) rather than as the value alone.
+func (g *Generator) isResultTyped(expr ast.Expr) bool {
+	if g.typeInfo == nil {
+		return false
+	}
+	_, ok := g.typeInfo.ExprTypes[expr].(types.ResultType)
+	return ok
+}
+
 func (g *Generator) getExprType(expr ast.Expr) types.Type {
 	if g.typeInfo == nil {
 		return nil
@@ -1163,8 +1145,8 @@ func (g *Generator) getExprType(expr ast.Expr) types.Type {
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
-	if te, ok := expr.(*ast.TryExpr); ok {
-		return g.genTypedTry(te)
+	if name, ok := g.hoistedName(expr); ok {
+		return unboxIfNative(name, g.getExprType(expr))
 	}
 	if _, ok := expr.(*ast.ResultExpr); ok {
 		if _, native := g.nativeVars[resultVar]; native {
@@ -1497,27 +1479,19 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow.Nya(%s)", strings.Join(args, ", "))
-	// A status a process can report never comes back, but a refused one is a
-	// Furball — and a typed function returns a native Go type, so it has no way
-	// to pass one on. ScramOrHiss raises it instead, the same bridge hiss uses
-	// here; emitting a bare call would drop it and carry on as if the program
-	// had asked for nothing.
+	// A status a process cannot report is a defect, raised by Scram itself.
 	case "scram":
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		return fmt.Sprintf("meow.ScramOrHiss(%s)", strings.Join(args, ", "))
+		return fmt.Sprintf("meow.Scram(%s)", strings.Join(args, ", "))
 	case "hiss":
-		// In typed contexts a function returns a native Go type (int64, etc.)
-		// and cannot return a Furball value. Panic so that `gag`'s deferred
-		// recover converts the failure into a Furball at the boundary —
-		// this is the typed-path bridge to the value-propagation model.
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		return fmt.Sprintf("panic(meow.Raise(%s))", strings.Join(args, ", "))
+		return fmt.Sprintf("meow.Hiss(%s)", strings.Join(args, ", "))
 	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)
@@ -1655,7 +1629,9 @@ func isNativeType(t types.Type) bool {
 }
 
 func isFullyTypedFuncType(ft types.FuncType) bool {
-	if !isNativeType(ft.Return) {
+	// A function that may fail answers with a result: the value or the
+	// failure, so it returns a meow.Value and is written boxed.
+	if ft.MayFail || !isNativeType(ft.Return) {
 		return false
 	}
 	for _, p := range ft.Params {
@@ -1730,7 +1706,8 @@ func (g *Generator) blockAlwaysReturns(stmts []ast.Stmt) bool {
 }
 
 func (g *Generator) genStmt(stmt ast.Stmt) string {
-	return g.coverHit(stmt) + g.located(stmt, g.genStmtInner(stmt))
+	pre := g.hoistTries(headerExprs(stmt)...)
+	return g.coverHit(stmt) + g.located(stmt, pre+g.genStmtInner(stmt))
 }
 
 // coverHit registers stmt as a coverage block and returns the statement that
@@ -1760,13 +1737,10 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		// A top-level binding is declared at package level instead, so that
 		// functions can read it; only the assignment stays here, keeping both
 		// the source order of the program and this Furball check.
-		bind := "var %s meow.Value = %s"
+		code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		if s == g.hoistedVar {
-			bind = "%s = %s"
+			code = fmt.Sprintf("%s = %s", goIdent(s.Name), g.genExpr(s.Value))
 		}
-		code := fmt.Sprintf(
-			bind+"\n\tif __f, __ok := meow.AsFurball(%s); __ok { return __f }",
-			goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		g.bindNativeVar(s.Name, nil)
 		return code
 	case *ast.ReturnStmt:
@@ -1774,18 +1748,13 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 			return g.genTailCall(s, g.genExpr)
 		}
 		if s.Value != nil {
-			if g.failsOnReturn(s) {
-				return fmt.Sprintf("return meow.Returning(__caller, meow.Reraise(%s))", g.genExpr(s.Value))
-			}
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
 		return "return meow.Returning(__caller, meow.NewNil())"
 	case *ast.ExprStmt:
 		// Evaluate the expression. If the result is a Furball (e.g. from
 		// hiss(...) or a failed runtime helper), short-circuit by returning it.
-		return fmt.Sprintf(
-			"if __f, __ok := meow.AsFurball(%s); __ok { return __f }",
-			g.genExpr(s.Expr))
+		return "_ = " + g.genExpr(s.Expr)
 	case *ast.IfStmt:
 		return g.genIf(s)
 	case *ast.RangeStmt:
@@ -2001,11 +1970,8 @@ func (g *Generator) genElementRange(s *ast.RangeStmt) string {
 // genTypedElementRange is genElementRange inside a fully-typed function.
 //
 // It exists because the body must be generated by the typed statement
-// generator. The untyped one ends each statement with the Furball
-// short-circuit `return __f`, and a typed function returns a native Go type —
-// int64, string — so that return does not compile. Typed bodies report failure
-// by panicking instead, which gag's deferred recover turns back into a Furball
-// at the boundary.
+// generator: a typed function returns native Go types — int64, string — and its
+// statements are written for them.
 func (g *Generator) genTypedElementRange(s *ast.RangeStmt) string {
 	return g.genElementRangeWith(s, g.boxValue(s.End), g.genTypedStmt)
 }
@@ -2056,6 +2022,9 @@ func (g *Generator) genElementRangeWith(
 }
 
 func (g *Generator) genExpr(expr ast.Expr) string {
+	if name, ok := g.temps[expr]; ok {
+		return name
+	}
 	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
 		return g.genMutatedExpr(expr, entries)
 	}
@@ -2095,10 +2064,10 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	case *ast.CatchExpr:
 		return g.genCatch(e)
 	case *ast.TryExpr:
-		// x? is x, and a failure it holds is raised where it is, not where the
-		// statement around it ends: in a list or a basket the check every
-		// statement of untyped code makes would only ever see the container.
-		return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(e.X))
+		// `x?` was worked out before the statement it is in (see hoistTries),
+		// which returned the failure if there was one; what is left is the
+		// value it held.
+		return g.hoisted(e)
 	case *ast.MapLit:
 		return g.genMap(e)
 	case *ast.MatchExpr:
@@ -2241,13 +2210,13 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 }
 
 // shortCircuit builds a boxed && / || that evaluates the right operand only
-// when the left one does not already decide the result. A Furball on the left
-// always propagates, as meow.And / meow.Or do.
+// when the left one does not already decide the result. A failure on the left
+// is not true or false, so testing it is a defect, as it is in meow.And / meow.Or.
 func shortCircuit(l, r, stop string) string {
 	// The operands are arguments, not part of the body: the left is evaluated
 	// first, the right only when asked for, and neither is written inside a
 	// scope where a temporary of ours could shadow a name of the program's.
-	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if _, __f := meow.AsFurball(__l); __f || %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
+	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
@@ -2539,7 +2508,8 @@ func (g *Generator) genLambda(e *ast.LambdaExpr) string {
 // the ordinary statement generator.
 func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 	if e.Block == nil {
-		return fmt.Sprintf("\treturn %s\n", g.genExpr(e.Body))
+		pre := g.hoistTries(e.Body)
+		return fmt.Sprintf("%s\treturn %s\n", pre, g.genExpr(e.Body))
 	}
 	var b strings.Builder
 	b.WriteString(g.hoistNestedFuncs(e.Block))
@@ -2548,7 +2518,8 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		// A trailing expression statement is the lambda's result, mirroring the
 		// single-expression form; genStmt would otherwise discard its value.
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
-			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, "return "+g.genExpr(exprStmt.Expr)))
+			pre := g.hoistTries(exprStmt.Expr)
+			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, pre+"return "+g.genExpr(exprStmt.Expr)))
 			return b.String()
 		}
 		b.WriteString(g.genStmt(stmt))
@@ -2619,33 +2590,15 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
 }
 
-// genTypedTry generates `x?` in typed code, which returns a native type and
-// has no way to hand a failure back: what x holds is unboxed where the checker
-// knows it is a native type, and raised otherwise, as a statement's value is.
-func (g *Generator) genTypedTry(e *ast.TryExpr) string {
-	t := g.getExprType(e)
-	if t != nil && !types.IsAny(t) && isNativeType(t) {
-		return g.genTypedExpr(e.X)
-	}
-	return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(e.X))
-}
-
+// genCatch generates `x catch d` and `x catch e { ... }`: the value of x, or,
+// when x is a failure, the default or what the handler gives. x is worked out
+// where it stands, as a value; nothing is recovered.
 func (g *Generator) genCatch(e *ast.CatchExpr) string {
-	// Left side is wrapped in a thunk so GagOr/GagWith can both (a) propagate
-	// Furball values from the untyped path, and (b) recover from panics raised
-	// by typed function bodies — without this, evaluating a typed expression
-	// inline would bypass ~>'s recovery.
 	left := g.genExpr(e.Left)
-	thunk := fmt.Sprintf(
-		"meow.NewFunc(\"~>\", func(args ...meow.Value) meow.Value {\n"+
-			"\treturn %s\n"+
-			"})", left)
-	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
-	// the value as it stands: a function there is not called.
 	if e.Handler != nil {
-		return fmt.Sprintf("meow.GagWith(%s, %s)", thunk, g.genExpr(e.Handler))
+		return fmt.Sprintf("meow.RecoverWith(%s, %s)", left, g.genExpr(e.Handler))
 	}
-	return fmt.Sprintf("meow.GagOr(%s, %s)", thunk, g.genExpr(e.Right))
+	return fmt.Sprintf("meow.Recover(%s, %s)", left, g.genExpr(e.Right))
 }
 
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
@@ -2874,12 +2827,6 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	}
 }
 
-// isCallTo reports whether e calls the named builtin directly.
-func isCallTo(e *ast.CallExpr, name string) bool {
-	ident, ok := e.Fn.(*ast.Ident)
-	return ok && ident.Name == name
-}
-
 // genBlockStmts emits the statements of a block, declaring any `meow` written
 // in it first.
 //
@@ -2933,14 +2880,12 @@ func (g *Generator) callerPrologue() string {
 // genWhile emits the conditional purr.
 //
 // The condition is tested inside the loop rather than in the for clause so that
-// a failure while working it out is propagated. Read as a plain truthiness test
-// a Furball is false, which would end the loop quietly and let the program carry
-// on as though the condition had simply stopped holding.
+// a `?` in it is hoisted to run on every pass. A failure used as the condition
+// itself is a defect (see Furball.IsTruthy), not a false that ends the loop.
 func (g *Generator) genWhile(s *ast.WhileStmt) string {
 	var b strings.Builder
 	b.WriteString("for {\n")
 	fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
-	b.WriteString("\tif __f, __ok := meow.AsFurball(__cond); __ok {\n\t\treturn __f\n\t}\n")
 	b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
 	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
 	b.WriteString("}")
@@ -2948,19 +2893,17 @@ func (g *Generator) genWhile(s *ast.WhileStmt) string {
 }
 
 // genTypedWhile emits the conditional purr inside a fully typed function, where
-// a condition the checker knows to be a bool needs no truthiness test — and
-// where a failure working it out raises rather than answering.
+// a condition the checker knows to be a bool needs no truthiness test.
 //
-// A condition the checker could not pin down stays boxed, and a failure in it
-// is raised rather than read as false. Reading it as false would end the loop
-// quietly and look exactly like the condition had stopped holding.
+// A condition the checker could not pin down stays boxed, and a failure used as
+// it is a defect rather than a false that ends the loop quietly.
 func (g *Generator) genTypedWhile(s *ast.WhileStmt) string {
 	var b strings.Builder
 	if condType := g.getExprType(s.Cond); condType != nil && !types.IsAny(condType) {
 		fmt.Fprintf(&b, "for %s {\n", g.genTypedExpr(s.Cond))
 	} else {
 		b.WriteString("for {\n")
-		fmt.Fprintf(&b, "\t__cond := meow.Propagate(%s)\n", g.genExpr(s.Cond))
+		fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
 		b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
 	}
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))

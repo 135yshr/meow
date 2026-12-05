@@ -18,12 +18,12 @@ import (
 // means a function was called wrongly (beg) or answered wrongly (vow), and
 // there is no correct program in which that happens. Handling it would turn a
 // bug into a default value, so nothing in the language handles it: it is not a
-// Furball, `~>` and `gag` let it past, is_furball never sees it, and the run
-// ends with the report and exit status 3.
+// Furball, `~>` lets it past, and the run ends with the report and exit
+// status 3.
 //
 // It travels as a panic carrying a *Violation, in boxed and typed code alike,
 // because a panic is the one way out that no Furball-shaped check stops. The
-// places that recover a panic — Gag, the reflection bridge — pass it on, and
+// places that recover a panic — Recover, the reflection bridge — pass it on, and
 // RunMain, the test runner and the playground are the places that end at it.
 
 // Violation kinds, in meow's words: a beg is a precondition and a vow a
@@ -32,6 +32,11 @@ import (
 const (
 	KindBeg = "beg"
 	KindVow = "vow"
+	// KindDefect is a defect that is not a contract: an operation that cannot
+	// be done (a division by zero, an index out of range) or a builtin that was
+	// misused. It is reported and ends the program the way a broken contract
+	// does, with status 3, and nothing catches it.
+	KindDefect = "defect"
 )
 
 // ExitContract is the status a program that broke a contract ends with. 1 is an
@@ -59,6 +64,8 @@ type Violation struct {
 	// Position is who is answerable: where the function was called from for a
 	// beg, where the function is for a vow.
 	Position string
+	// Message is the whole message of a KindDefect, which has no clause.
+	Message string
 }
 
 func (v *Violation) Error() string { return v.Report() }
@@ -132,6 +139,9 @@ func (v *Violation) KindWord() string { return Word(v.Kind) }
 // beg that was ignored is the caller's, a vow that was broken the function's.
 // A dialect with a plain voice (it renames Yowl!) names the clause instead.
 func (v *Violation) Msg() string {
+	if v.Kind == KindDefect {
+		return Say(v.Message)
+	}
 	if plain, ok := words["Yowl!"]; ok && plain != "Yowl!" {
 		return fmt.Sprintf("%s %s %s %s", plain, v.Function, v.KindWord(), v.Clause)
 	}
@@ -359,4 +369,30 @@ func AsViolation(r any) (*Violation, bool) {
 func reportAndExit(v *Violation) {
 	fmt.Fprintln(os.Stderr, v.Report())
 	exit(ExitContract)
+}
+
+// Defect ends the program with a report: an operation that cannot be done, or a
+// builtin used wrongly, is a defect in the program, not an error it can
+// handle. It panics with a *Violation of kind KindDefect, so everything that
+// lets a broken contract through lets this through, and RunMain, the test
+// runner and the playground end at it with status 3. It has a Value result so
+// that a helper can write `return Defect(...)` where it used to return a
+// Furball.
+func Defect(format string, args ...any) Value {
+	panic(&Violation{Kind: KindDefect, Message: fmt.Sprintf(format, args...), Position: Where()})
+}
+
+// defectF is Defect for a helper whose result is a *Furball it hands on.
+func defectF(format string, args ...any) *Furball {
+	Defect(format, args...)
+	return nil
+}
+
+// Holds reads a contract clause that is not a plain Go bool as true or false.
+// A clause that is a failure cannot be read as either, which is a defect.
+func Holds(v Value) bool {
+	if f, ok := v.(*Furball); ok {
+		Defect("Hiss! a contract clause could not be worked out: %s", f.Msg())
+	}
+	return v.IsTruthy()
 }

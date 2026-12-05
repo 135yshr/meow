@@ -57,7 +57,7 @@ func Replace(s, search, replacement Value) Value {
 	// An empty search string would have strings.ReplaceAll insert the
 	// replacement between every character, which is never what was meant.
 	if from == "" {
-		return NewFurball("Hiss! replace needs something to search for, nya~")
+		return Defect("Hiss! replace needs something to search for, nya~")
 	}
 	return NewString(strings.ReplaceAll(str, from, to))
 }
@@ -86,7 +86,7 @@ func Pad(s, width Value) Value {
 	// leaves it negative, so a width of -9223372036854775808 would otherwise
 	// slip past this check and be asked for.
 	if n < -maxPad || n > maxPad {
-		return NewFurball("Hiss! pad expects a width of at most %d, got %d, nya~", maxPad, n)
+		return Defect("Hiss! pad expects a width of at most %d, got %d, nya~", maxPad, n)
 	}
 	right := n >= 0
 	if n < 0 {
@@ -107,12 +107,9 @@ func Pad(s, width Value) Value {
 
 // Reverse returns a litter with its elements in the opposite order.
 func Reverse(v Value) Value {
-	if f, ok := v.(*Furball); ok {
-		return f
-	}
 	list, ok := v.(*List)
 	if !ok {
-		return NewFurball("Hiss! reverse requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
+		return Defect("Hiss! reverse requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
 	}
 	items := make([]Value, len(list.Items))
 	for i, item := range list.Items {
@@ -127,12 +124,9 @@ func Reverse(v Value) Value {
 // arbitrary order: there is no answer to "is 1 before "a"", and inventing one
 // would put a program's output at the mercy of which happened to come first.
 func Sort(v Value) Value {
-	if f, ok := v.(*Furball); ok {
-		return f
-	}
 	list, ok := v.(*List)
 	if !ok {
-		return NewFurball("Hiss! sort requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
+		return Defect("Hiss! sort requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
 	}
 	items := make([]Value, len(list.Items))
 	copy(items, list.Items)
@@ -167,14 +161,14 @@ func sortableKind(items []Value) (string, *Furball) {
 		case *Int, *Float, *Byte:
 			this = "number"
 		default:
-			return "", NewFurball("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
+			return "", defectF("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
 		}
 		if kind == "" {
 			kind = this
 			continue
 		}
 		if kind != this {
-			return "", NewFurball("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
+			return "", defectF("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
 		}
 	}
 	return kind, nil
@@ -231,15 +225,12 @@ const maxRoundPlaces = 15
 // Rounding is half away from zero, the arithmetic convention, rather than
 // Go's half-to-even: a program printing 2.5 as 3 is what a reader expects.
 func Round(x, places Value) Value {
-	if f, ok := x.(*Furball); ok {
-		return f
-	}
 	n, fb := TryAsInt(places)
 	if fb != nil {
 		return fb
 	}
 	if n < 0 || n > maxRoundPlaces {
-		return NewFurball("Hiss! round expects 0 to %d decimal places, got %d, nya~", maxRoundPlaces, n)
+		return Defect("Hiss! round expects 0 to %d decimal places, got %d, nya~", maxRoundPlaces, n)
 	}
 	var val float64
 	switch x := x.(type) {
@@ -252,7 +243,7 @@ func Round(x, places Value) Value {
 	case *Byte:
 		return NewInt(int64(x.Val))
 	default:
-		return NewFurball("Hiss! round requires a number, got %s, nya~", typeNameOf(x))
+		return Defect("Hiss! round requires a number, got %s, nya~", typeNameOf(x))
 	}
 	if math.IsNaN(val) || math.IsInf(val, 0) {
 		return NewFloat(val)

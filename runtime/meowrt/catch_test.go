@@ -37,11 +37,3 @@ func TestRecoverWithRunsTheHandlerOnlyOnFailure(t *testing.T) {
 		t.Errorf("success: got %v after %d runs", v, ran)
 	}
 }
-
-func TestGagWithCatchesAPanicAndHandsItToTheHandler(t *testing.T) {
-	thunk := NewFunc("~>", func(args ...Value) Value { panic("boom") })
-	handler := NewFuncWithArity("handler", 1, func(args ...Value) Value { return NewString("caught") })
-	if v := GagWith(thunk, handler); v.String() != "caught" {
-		t.Errorf("got %v", v)
-	}
-}

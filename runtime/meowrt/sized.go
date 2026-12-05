@@ -158,11 +158,6 @@ func AsSized[T Number](v Value) T {
 // Convert converts a number to kind k, as a Go conversion would: an integer
 // keeps its low bits, a float is truncated toward zero.
 func Convert(v Value, k NumKind) Value {
-	// A Furball on its way up passes through; one a program caught and holds
-	// as a value is an error value, which is not a number.
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
 	case *Sized:
 		if v.Kind == KFloat32 {
@@ -262,7 +257,7 @@ func sizedOperands(verb string, a, b Value) (x, y *Sized, fb *Furball, ok bool) 
 		sb, bok = adoptKind(b, sa.Kind)
 	}
 	if !aok || !bok || sa.Kind != sb.Kind {
-		return nil, nil, &Furball{Message: fmt.Sprintf("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type())}, true
+		return nil, nil, defectF("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type()), true
 	}
 	return sa, sb, nil, true
 }
@@ -302,7 +297,7 @@ func sizedArith(op byte, x, y *Sized) Value {
 			}
 			r = a / b
 		default:
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot modulo %s and %s, nya~", k, k)}
+			return Defect("Hiss! Cannot modulo %s and %s, nya~", k, k)
 		}
 		return NewSized(k, r)
 	}

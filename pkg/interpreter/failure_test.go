@@ -67,9 +67,9 @@ func TestADefectHasAHeadingInTheDialectsVoice(t *testing.T) {
 	if want := "--- contract violated: the program stopped (status 3) ---"; wsk.Heading != want {
 		t.Errorf("whisker heading = %q, want %q", wsk.Heading, want)
 	}
-	// An ordinary error is voiced as before and has no defect heading.
+	// An operation that cannot be done is a defect too, voiced the same way.
 	oops := failureOf(t, dialect.Whisker, "print(1 / 0)\n")
-	if oops.Defect || oops.Heading != "" || !strings.Contains(oops.Message, "error: Division by zero") {
-		t.Errorf("an error is described as %+v", oops)
+	if !oops.Defect || oops.Heading != wsk.Heading || !strings.Contains(oops.Message, "Division by zero") {
+		t.Errorf("a division by zero is described as %+v", oops)
 	}
 }

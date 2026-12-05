@@ -1,11 +1,14 @@
 package interpreter
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
-// A recursion deeper than the limit is a Furball the program can catch, not
+// A recursion deeper than the limit is a defect the program cannot catch, not
 // Go's fatal stack overflow, which takes the whole process (2-D10).
-func TestRunawayRecursionIsACatchableFailure(t *testing.T) {
-	got := runMeow(t, `meow down(n int) int {
+func TestRunawayRecursionIsADefect(t *testing.T) {
+	src := `meow down(n int) int {
   sniff (n == 0) {
     bring 0
   }
@@ -13,8 +16,12 @@ func TestRunawayRecursionIsACatchableFailure(t *testing.T) {
 }
 nya(down(1000))
 nya(down(5000000) ~> "too deep")
-`)
-	if got != "1000\ntoo deep\n" {
-		t.Errorf("got %q", got)
+`
+	out, err := runMeowErr(t, src)
+	if out != "1000\n" {
+		t.Errorf("printed %q", out)
+	}
+	if err == nil || !strings.Contains(err.Error(), "recursion depth exceeded") {
+		t.Errorf("err = %v, want the defect", err)
 	}
 }

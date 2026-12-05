@@ -16,27 +16,13 @@ import (
 // Codegen used to answer a seed call with the catnap alone and splice the
 // argument expressions into nothing, so a side effect written in one never
 // happened, while the playground's interpreter ran it (#151).
-//
-// An unhandled Furball among them is passed on rather than swallowed, as Nya
-// does, so a seed whose argument failed says so.
 func Seed(args ...Value) Value {
-	for _, a := range args {
-		if f, ok := a.(*Furball); ok && !f.Handled {
-			return f
-		}
-	}
 	return NewNil()
 }
 
-// Nya prints a value (the Meow print function). If any argument is an
-// unhandled Furball, Nya returns it without printing so the error
-// propagates instead of being stringified and silently swallowed.
+// Nya prints its arguments (the Meow print function). An error value prints as
+// its message, like any other value.
 func Nya(args ...Value) Value {
-	for _, a := range args {
-		if f, ok := a.(*Furball); ok && !f.Handled {
-			return f
-		}
-	}
 	parts := make([]string, len(args))
 	for i, v := range args {
 		parts[i] = v.String()
@@ -65,9 +51,8 @@ func Hiss(args ...Value) Value {
 		case *Kitty:
 			return &Furball{Raised: true, Payload: v}
 		case *Furball:
-			if v.Payload != nil {
-				return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
-			}
+			// Failing with an error fails again with the same error.
+			return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
 		}
 	}
 	parts := make([]string, len(args))
@@ -82,26 +67,21 @@ func Hiss(args ...Value) Value {
 
 // Call invokes a function value with the given arguments.
 // If the function has a fixed arity and fewer arguments are supplied,
-// it returns a partially applied function. Errors propagate as Furball.
+// it returns a partially applied function. Calling a failure is a defect.
 func Call(fn Value, args ...Value) Value {
-	if f, ok := fn.(*Furball); ok {
-		return f
-	}
-	for _, a := range args {
-		if f, ok := a.(*Furball); ok {
-			return f
-		}
+	if e, ok := fn.(*Furball); ok {
+		return Defect("Hiss! a failure is not callable (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
 	}
 	f, ok := fn.(*Func)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s is not callable, nya~", fn.Type())}
+		return Defect("Hiss! %s is not callable, nya~", fn.Type())
 	}
 	if f.Arity > 0 {
 		if len(args) < f.Arity {
 			return PartialApply(f, args...)
 		}
 		if len(args) > f.Arity {
-			return &Furball{Message: fmt.Sprintf("Hiss! %s expects %d arguments but got %d, nya~", f.Name, f.Arity, len(args))}
+			return Defect("Hiss! %s expects %d arguments but got %d, nya~", f.Name, f.Arity, len(args))
 		}
 	}
 	// A call that comes back leaves the program where the call was made, not
@@ -120,9 +100,6 @@ func Call(fn Value, args ...Value) Value {
 
 // Len returns the length of a string or list.
 func Len(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
 	case *String:
 		return NewInt(int64(len(v.Val)))
@@ -131,15 +108,13 @@ func Len(v Value) Value {
 	case *Map:
 		return NewInt(int64(len(v.Items)))
 	default:
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot get length of %s, nya~", v.Type())}
+		return Defect("Hiss! Cannot get length of %s, nya~", v.Type())
 	}
 }
 
 // ToInt converts a value to an integer.
 func ToInt(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
+	refuseFailure(v)
 	switch v := v.(type) {
 	case *Int:
 		return v
@@ -173,9 +148,7 @@ func ToInt(v Value) Value {
 
 // ToFloat converts a value to a float.
 func ToFloat(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
+	refuseFailure(v)
 	switch v := v.(type) {
 	case *Float:
 		return v
@@ -196,9 +169,6 @@ func ToFloat(v Value) Value {
 
 // ToString converts a value to a string.
 func ToString(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	// A list of Byte values is what to_bytes produces, and Byte is not produced
 	// by anything else, so reassembling it here is unambiguous and makes
 	// to_string the inverse of to_bytes. Any other list keeps its display form.
@@ -229,9 +199,7 @@ func bytesToString(l *List) (string, bool) {
 
 // ToBytes converts a string value to a list of Byte values.
 func ToBytes(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
+	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
 		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to bytes, nya~", v.Type())}
@@ -246,9 +214,7 @@ func ToBytes(v Value) Value {
 
 // ToRunes converts a string value to a list of single-character strings.
 func ToRunes(v Value) Value {
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
+	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
 		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to runes, nya~", v.Type())}
@@ -261,100 +227,10 @@ func ToRunes(v Value) Value {
 	return NewList(elems...)
 }
 
-// Gag calls fn (a zero-argument Func) and returns its result. It is what the
-// catch operator (`~>`) is built on, and no longer a builtin of its own.
-// Errors are converted into a Handled Furball — handled marks the value as
-// already surfaced, so generated code's automatic short-circuit does not
-// re-propagate it.
-//
-// Two error sources are unified: untyped runtime helpers return raw Furball
-// values (which Gag re-flags as handled), and typed function bodies may
-// panic internally — a deferred recover catches those and wraps them.
-func Gag(fn Value) (result Value) {
-	if f, ok := fn.(*Furball); ok {
-		return markHandled(f)
+// refuseFailure ends the program when a builtin is handed a failure: the
+// failure was not handled where it arose, and a builtin cannot answer for it.
+func refuseFailure(v Value) {
+	if e, ok := v.(*Furball); ok {
+		Defect("Hiss! a failure was handed to a builtin (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
 	}
-	f, ok := fn.(*Func)
-	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s expects a function, got %s, nya~", Word("gag"), fn.Type()), Handled: true}
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			// A program asking to end is not a failure to be caught. Letting
-			// this past keeps the playground in step with a compiled program,
-			// where gag cannot catch os.Exit either.
-			if sig, ok := r.(ScramSignal); ok {
-				panic(sig)
-			}
-			// A broken contract is a defect, not an error: nothing here
-			// catches it.
-			if v, ok := r.(*Violation); ok {
-				panic(v)
-			}
-			raised, isRaised := r.(Raised)
-			if isRaised {
-				result = &Furball{Message: raised.Message, Handled: true, Raised: true, Payload: raised.Payload}
-			} else {
-				result = &Furball{Message: fmt.Sprintf("%v", r), Handled: true}
-			}
-		}
-		if fb, ok := result.(*Furball); ok {
-			result = markHandled(fb)
-		}
-	}()
-	return f.Call()
-}
-
-// Propagate returns v, raising it instead if it is a Furball.
-//
-// It is what a call written as a statement inside a fully typed function goes
-// through. Such a function returns a native Go type and cannot pass a Furball
-// on, and a statement's value is discarded — so without this a failing call
-// would leave no trace at all and the function would report success. Raising it
-// is the same bridge hiss uses there: gag's deferred recover turns it back into
-// a Furball at the boundary.
-func Propagate(v Value) Value {
-	if f, ok := v.(*Furball); ok && !f.Handled {
-		if f.Raised {
-			panic(f.AsRaised())
-		}
-		panic(f.Message)
-	}
-	return v
-}
-
-// Reraise returns v, as an error that fails again if it is an error value.
-//
-// A function that declares it may fail (`int | error`, or `error`) fails with
-// an error it returns, as a Go function does: an error got from a handler or
-// from try is a value to the code that holds it, and returning it is what
-// makes it a failure again. Any other value is returned as it is.
-func Reraise(v Value) Value {
-	if f, ok := v.(*Furball); ok && f.Handled {
-		return &Furball{Message: f.Message, Raised: f.Raised, Payload: f.Payload}
-	}
-	return v
-}
-
-// markHandled returns a new Furball with the same message marked as handled,
-// preserving the original for any code path that still references it.
-func markHandled(f *Furball) *Furball {
-	if f.Handled {
-		return f
-	}
-	return &Furball{Message: f.Message, Handled: true, Raised: f.Raised, Payload: f.Payload}
-}
-
-// GagOr calls fn (a zero-argument Func) and returns its result.
-// If the result is a Furball, the fallback is returned as it is, even when it
-// is a Func: it is a default value, never a handler.
-func GagOr(fn, fallback Value) Value {
-	return Recover(Gag(fn), fallback)
-}
-
-// GagWith calls fn (a zero-argument Func) and returns its result. If the
-// result is a Furball, handler (a one-parameter Func) is called with it and
-// its result is returned instead.
-func GagWith(fn, handler Value) Value {
-	return RecoverWith(Gag(fn), handler)
 }

@@ -14,13 +14,11 @@ print(string([1, 2]))
 // The names are function values that take what a call takes.
 print(int(true), map([true, false], int))
 print(map(to_bytes("AB"), int), map(to_bytes("A"), float))
-// A conversion takes a piped value, and a float out of int's range is refused.
+// A conversion takes a piped value.
 big := 300
 print("42" |> int(), 7 |> string(), "2.5" |> float(), big |> uint8())
-print(int(99999999999999999999.0) catch "too big")
 print(string(to_bytes("cat")))
-// A typed function's float, and a float32, are refused out of range too.
 fn whole(x float) int { int(x) }
-print(whole(3.9), whole(99999999999999999999.0) catch "too big")
+print(whole(3.9))
 tiny float32 := 1.5
-print(int(tiny), int(float32(99999999999999999999.0)) catch "too big")
+print(int(tiny))

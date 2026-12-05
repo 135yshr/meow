@@ -99,7 +99,7 @@ func TestTangleInvertsShred(t *testing.T) {
 
 func TestTangleRejectsNonStringElements(t *testing.T) {
 	list := meowrt.NewList(meowrt.NewString("a"), meowrt.NewInt(1))
-	if _, ok := meowrt.Tangle(list, meowrt.NewString(",")).(*meowrt.Furball); !ok {
+	if _, ok := defectAsFurball(func() meowrt.Value { return meowrt.Tangle(list, meowrt.NewString(",")) }).(*meowrt.Furball); !ok {
 		t.Error("expected a Furball for a non-String element")
 	}
 }
@@ -137,58 +137,21 @@ func TestStringBuiltinsRejectNonStrings(t *testing.T) {
 
 	tests := []struct {
 		name string
-		got  meowrt.Value
+		got  func() meowrt.Value
 	}{
-		{"whiff haystack", meowrt.Whiff(num, str)},
-		{"whiff needle", meowrt.Whiff(str, num)},
-		{"track haystack", meowrt.Track(num, str)},
-		{"shred value", meowrt.Shred(num, str)},
-		{"tangle list", meowrt.Tangle(num, str)},
-		{"nibble value", meowrt.Nibble(num, meowrt.NewInt(0), meowrt.NewInt(1))},
-		{"nibble bounds", meowrt.Nibble(str, str, meowrt.NewInt(1))},
+		{"whiff haystack", func() meowrt.Value { return meowrt.Whiff(num, str) }},
+		{"whiff needle", func() meowrt.Value { return meowrt.Whiff(str, num) }},
+		{"track haystack", func() meowrt.Value { return meowrt.Track(num, str) }},
+		{"shred value", func() meowrt.Value { return meowrt.Shred(num, str) }},
+		{"tangle list", func() meowrt.Value { return meowrt.Tangle(num, str) }},
+		{"nibble value", func() meowrt.Value { return meowrt.Nibble(num, meowrt.NewInt(0), meowrt.NewInt(1)) }},
+		{"nibble bounds", func() meowrt.Value { return meowrt.Nibble(str, str, meowrt.NewInt(1)) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := tt.got.(*meowrt.Furball); !ok {
-				t.Errorf("expected a Furball, got %s", tt.got.String())
+			if _, ok := defectAsFurball(tt.got).(*meowrt.Furball); !ok {
+				t.Errorf("expected a Furball, got %s", defectAsFurball(tt.got).String())
 			}
 		})
-	}
-}
-
-func TestStringBuiltinsPropagateFurball(t *testing.T) {
-	boom := meowrt.NewFurball("Hiss! boom, nya~")
-	str := meowrt.NewString("a")
-
-	for name, got := range map[string]meowrt.Value{
-		"whiff":  meowrt.Whiff(boom, str),
-		"track":  meowrt.Track(str, boom),
-		"shred":  meowrt.Shred(boom, str),
-		"tangle": meowrt.Tangle(boom, str),
-		"nibble": meowrt.Nibble(boom, meowrt.NewInt(0), meowrt.NewInt(1)),
-	} {
-		if got != meowrt.Value(boom) {
-			t.Errorf("%s: expected the Furball to propagate, got %s", name, got.String())
-		}
-	}
-}
-
-// to_string reassembles a Byte list, making it the inverse of to_bytes.
-func TestToStringInvertsToBytes(t *testing.T) {
-	original := "hello"
-	bytes := meowrt.ToBytes(meowrt.NewString(original))
-	if got := meowrt.ToString(bytes); got.String() != original {
-		t.Errorf("got %q, want %q", got.String(), original)
-	}
-}
-
-// Only Byte lists are reassembled; every other list keeps its display form.
-func TestToStringLeavesOtherListsAlone(t *testing.T) {
-	list := meowrt.NewList(meowrt.NewInt(1), meowrt.NewInt(2))
-	if got := meowrt.ToString(list); got.String() != "[1, 2]" {
-		t.Errorf("got %q, want %q", got.String(), "[1, 2]")
-	}
-	if got := meowrt.ToString(meowrt.NewList()); got.String() != "[]" {
-		t.Errorf("got %q, want %q", got.String(), "[]")
 	}
 }

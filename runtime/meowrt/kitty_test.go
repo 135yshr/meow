@@ -28,7 +28,7 @@ func TestNewKitty(t *testing.T) {
 }
 
 func TestNewKittyArgCountMismatch(t *testing.T) {
-	v := NewKitty("Cat", []string{"name", "age"}, NewString("Nyantyu"))
+	v := defectAsFurball(func() Value { return NewKitty("Cat", []string{"name", "age"}, NewString("Nyantyu")) })
 	f, ok := v.(*Furball)
 	if !ok {
 		t.Fatalf("expected *Furball, got %T", v)
@@ -72,7 +72,7 @@ func TestKittyGetField(t *testing.T) {
 
 func TestKittyGetFieldMissingReturnsFurball(t *testing.T) {
 	k := mustKitty(t, NewKitty("Cat", []string{"name"}, NewString("Nyantyu")))
-	v := k.GetField("unknown")
+	v := defectAsFurball(func() Value { return k.GetField("unknown") })
 	f, ok := v.(*Furball)
 	if !ok {
 		t.Fatalf("expected *Furball, got %T", v)

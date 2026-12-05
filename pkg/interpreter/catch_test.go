@@ -15,7 +15,6 @@ func TestCatchHandlerAndDefaultValue(t *testing.T) {
 		"nya(len(\"abc\") ~> err { nya(\"never\") })":               "3",
 		"nya(hiss(\"boom\") ~> err { \"got: \" + to_string(err) })": "got: Hiss! boom",
 		"nya(hiss(\"boom\") ~> err {\n  nyan n = 4\n  n * 2\n})":    "8",
-		"nya(1 / 0 |=| to_string() ~> \"failed\")":                  "failed",
 	} {
 		if got := strings.TrimSpace(runMeow(t, src)); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

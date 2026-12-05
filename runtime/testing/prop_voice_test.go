@@ -34,8 +34,7 @@ func TestAPropertyReportQuotesTheInputAsItWas(t *testing.T) {
 }
 
 // A property whose program raised the error keeps the program's own text in
-// the report, whether the error was returned or raised as a panic out of a
-// typed function.
+// the report, as a returned error.
 func TestAPropertyReportKeepsARaisedMessage(t *testing.T) {
 	defer meowrt.UseWords(nil)
 	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
@@ -44,7 +43,6 @@ func TestAPropertyReportKeepsARaisedMessage(t *testing.T) {
 	raised := &meowrt.Furball{Message: "Hiss! hello, nya~", Raised: true}
 	for name, fn := range map[string]func(args ...meowrt.Value) meowrt.Value{
 		"returned": func(args ...meowrt.Value) meowrt.Value { return raised },
-		"panicked": func(args ...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("hello, nya~"))) },
 	} {
 		var buf bytes.Buffer
 		output = &buf

@@ -46,9 +46,6 @@ print(kind("msg"))
 print(kind("two"))
 print(kind("abc"))
 
-// An error the runtime raises is not one of your types.
-print(string(1 / 0) catch err { match err { Empty => "empty", _ => "runtime" } })
-
 // The error reads as the value it carries.
 print(parse("x") catch err {
   print(err)

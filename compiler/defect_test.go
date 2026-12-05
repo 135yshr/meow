@@ -161,34 +161,37 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
 	}
 }
 
-// Status 1 stays the status of an error nothing handled.
+// Status 1 stays the status of a failure `?` passed to the top of the program;
+// an operation that cannot be done is a defect, and ends with status 3.
 func TestAnUnhandledErrorStillEndsWithStatus1(t *testing.T) {
 	for _, tt := range []struct {
-		d   *dialect.Dialect
-		src string
+		d      *dialect.Dialect
+		src    string
+		status int
 	}{
-		{dialect.Meow, "nya(1 / 0)\n"},
-		{dialect.Whisker, "print(1 / 0)\n"},
+		{dialect.Meow, "meow f() int | furball {\n  bring hiss(\"nope\")\n}\nnya(f()?)\n", 1},
+		{dialect.Whisker, "fn f() int | error {\n  return err(\"nope\")\n}\nprint(f()?)\n", 1},
+		{dialect.Meow, "nya(1 / 0)\n", 3},
+		{dialect.Whisker, "print(1 / 0)\n", 3},
 	} {
 		got := runBinary(t, tt.d, tt.src)
-		if got.status != 1 {
-			t.Errorf("%s: status %d, want 1 (stderr %q)", tt.d.Name, got.status, got.stderr)
+		if got.status != tt.status {
+			t.Errorf("%s %q: status %d, want %d (stderr %q)", tt.d.Name, tt.src, got.status, tt.status, got.stderr)
 		}
 	}
 }
 
-// What is an error stays an error: catch takes it, and a contract's refusal is
-// not among them.
+// A returned error is caught; a defect and a failed assertion are not.
 func TestErrorsAreStillCaught(t *testing.T) {
 	for _, tt := range []struct {
 		d    *dialect.Dialect
 		src  string
 		want string
 	}{
-		{dialect.Meow, "nya(1 / 0 ~> \"zero\")\nnya([1][5] ~> \"range\")\nnya(judge(1 == 2) ~> err { err })\n",
-			"zero\nrange\nassertion failed: expected truthy value\n"},
-		{dialect.Whisker, "print(1 / 0 catch \"zero\")\nprint([1][5] catch \"range\")\n",
-			"zero\nrange\n"},
+		{dialect.Meow, "meow z() int | furball {\n  bring hiss(\"zero\")\n}\nnya(z() ~> \"zero\")\nnya(z() ~> err { err })\n",
+			"zero\nHiss! zero\n"},
+		{dialect.Whisker, "fn z() int | error {\n  return err(\"zero\")\n}\nprint(z() catch \"zero\")\n",
+			"zero\n"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)
@@ -243,8 +246,8 @@ print(assert_violates(fn() { clamp(1, 5, 2) }).values["lo"])
 func TestBetrayFailsWhenNothingIsBroken(t *testing.T) {
 	const meowOK = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  bring x\n}\nbetray(paw() { clamp(5, 0, 10) })\nnya(\"unreachable\")\n"
 	const whiskerOK = "fn clamp(x int, lo int, hi int) int\n  requires lo <= hi\n{\n  return x\n}\nassert_violates(fn() { clamp(5, 0, 10) })\nprint(\"unreachable\")\n"
-	const meowErr = "betray(paw() { 1 / 0 })\nnya(\"unreachable\")\n"
-	const whiskerErr = "assert_violates(fn() { 1 / 0 })\nprint(\"unreachable\")\n"
+	const meowErr = "meow z() int | furball {\n  bring hiss(\"Division by zero\")\n}\nbetray(paw() { z() })\nnya(\"unreachable\")\n"
+	const whiskerErr = "fn z() int | error {\n  return err(\"Division by zero\")\n}\nassert_violates(fn() { z() })\nprint(\"unreachable\")\n"
 	for _, tt := range []struct {
 		d    *dialect.Dialect
 		src  string
@@ -272,10 +275,10 @@ func TestBetrayFailureNamesTheErrorOnce(t *testing.T) {
 		src  string
 		want string
 	}{
-		{dialect.Meow, "betray(paw() { 1 / 0 })\n",
-			"prog.nyan:1:1: Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
-		{dialect.Whisker, "assert_violates(fn() { 1 / 0 })\n",
-			"prog.wsk:1:1: error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"},
+		{dialect.Meow, "meow z() int | furball {\n  bring hiss(\"Division by zero\")\n}\nbetray(paw() { z() })\n",
+			"prog.nyan:4:1: Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~"},
+		{dialect.Whisker, "fn z() int | error {\n  return err(\"Division by zero\")\n}\nassert_violates(fn() { z() })\n",
+			"prog.wsk:4:1: error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)
