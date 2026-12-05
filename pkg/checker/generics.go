@@ -403,20 +403,23 @@ var genericBuiltins = func() map[string]types.FuncType {
 	b := types.TypeVar{Name: "B", ID: -2}
 	listA := types.ListType{Elem: a}
 	listB := types.ListType{Elem: b}
+	opt := types.SumType{Name: "Option", Args: []types.Type{a}}
 	fn := func(ret types.Type, ps ...types.Type) types.Type { return types.FuncType{Params: ps, Return: ret} }
 	sig := func(ret types.Type, ps ...types.Type) types.FuncType {
 		return types.FuncType{TypeParams: []types.TypeVar{a, b}, Params: ps, Return: ret}
 	}
 	return map[string]types.FuncType{
-		"lick":     sig(listB, listA, fn(b, a)),
-		"picky":    sig(listA, listA, fn(types.BoolType{}, a)),
-		"curl":     sig(b, listA, b, fn(b, b, a)),
-		"flat_map": sig(listB, listA, fn(listB, a)),
-		"head":     sig(a, listA),
-		"tail":     sig(listA, listA),
-		"append":   sig(listA, listA, a),
-		"reverse":  sig(listA, listA),
-		"sort":     sig(listA, listA),
+		"lick":      sig(listB, listA, fn(b, a)),
+		"picky":     sig(listA, listA, fn(types.BoolType{}, a)),
+		"curl":      sig(b, listA, b, fn(b, b, a)),
+		"flat_map":  sig(listB, listA, fn(listB, a)),
+		"head":      sig(opt, listA),
+		"find":      sig(opt, listA, fn(types.BoolType{}, a)),
+		"unwrap_or": sig(a, opt, a),
+		"tail":      sig(listA, listA),
+		"append":    sig(listA, listA, a),
+		"reverse":   sig(listA, listA),
+		"sort":      sig(listA, listA),
 	}
 }()
 

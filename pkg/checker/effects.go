@@ -47,7 +47,7 @@ func effectBuiltin(canon string) bool {
 }
 
 // callbackBuiltins call the function they are given, and have its effect.
-var callbackBuiltins = map[string]bool{"lick": true, "picky": true, "curl": true, "flat_map": true}
+var callbackBuiltins = map[string]bool{"lick": true, "picky": true, "curl": true, "flat_map": true, "find": true}
 
 // effectWord is the dialect's word for the marker: pounce, or effect.
 func (c *Checker) effectWord() string { return c.term("pounce") }

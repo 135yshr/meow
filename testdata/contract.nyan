@@ -17,7 +17,7 @@ meow first(xs litter) int
   beg len(xs) < 3
   vow prey > 0
 {
-  bring head(xs)
+  bring unwrap_or(head(xs), 0)
 }
 
 # A recursive call is checked too.

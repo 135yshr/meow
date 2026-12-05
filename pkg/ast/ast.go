@@ -406,6 +406,11 @@ type ConstructorPattern struct {
 	Name string
 	// Args holds one pattern per field, in declaration order.
 	Args []Pattern
+	// Failure is set by the checker on Ok(...) and Err(...) when the value
+	// matched is a `T | error`. Such a value is its success value or a
+	// failure, not a variant: Ok matches whatever is not a failure and is
+	// that value, Err matches a failure and is the error.
+	Failure bool
 }
 
 func (n *ConstructorPattern) Pos() token.Position { return n.Token.Pos }
@@ -722,6 +727,10 @@ type KittyStmt struct {
 	Fields []KittyField
 	// Variants is the list of alternatives of a sum kitty, nil for a struct.
 	Variants []KittyVariant
+	// Prelude is set on the declarations the language predeclares (Option and
+	// Result, see pkg/prelude): the checker puts them before the program, and
+	// no one reads them back from source.
+	Prelude bool
 }
 
 // IsSum reports whether the kitty is a sum type, one of several variants.

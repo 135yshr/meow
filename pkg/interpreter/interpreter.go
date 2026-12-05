@@ -1332,6 +1332,18 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 	case *ast.RangePattern:
 		return meowrt.MatchRangeValue(subject, interp.evalExpr(p.Low, env), interp.evalExpr(p.High, env))
 	case *ast.ConstructorPattern:
+		if p.Failure {
+			// Ok(x) and Err(x) over a result: x is the value, or the error.
+			if p.Name == "Ok" && !meowrt.MatchOk(subject) || p.Name == "Err" && !meowrt.MatchErr(subject) {
+				return false
+			}
+			for _, a := range p.Args {
+				if !interp.matchPattern(subject, a, env) {
+					return false
+				}
+			}
+			return true
+		}
 		if !meowrt.MatchConstructor(subject, p.Name, len(p.Args)) {
 			return false
 		}

@@ -36,7 +36,7 @@ meow first(xs litter) int
   beg len(xs) < 3
   vow prey > 0
 {
-  bring head(xs)
+  bring unwrap_or(head(xs), 0)
 }
 
 meow fact(n int) int
@@ -135,7 +135,7 @@ nya(betray(paw() { outer(0) }).function)
 func TestAContractThatFailsItselfIsADefect(t *testing.T) {
 	src := `
 meow f(xs litter) int
-  beg head(xs) > 0
+  beg 1 / len(xs) > 0
 {
   bring 1
 }

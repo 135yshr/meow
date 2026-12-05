@@ -16,7 +16,13 @@ import (
 // else. When the arms take apart a sum kitty, the peek must cover every
 // variant of it.
 func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
-	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
+	var subjectType types.Type
+	if c.namesFailurePattern(e) {
+		// Ok(...) and Err(...) take a result apart, so the subject may be one.
+		subjectType = c.completeType(types.Unwrap(c.inferExpr(e.Subject)))
+	} else {
+		subjectType = c.completeType(types.Unwrap(c.inferValue(e.Subject)))
+	}
 	var armType types.Type
 	for _, arm := range e.Arms {
 		c.pushScope()
@@ -58,7 +64,8 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 		}
 	}
 	_, subjectIsError := subjectType.(types.FurballType)
-	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError {
+	_, subjectIsResult := subjectType.(types.ResultType)
+	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError && !subjectIsResult {
 		// Nothing says what the subject is, so the first variant an arm names
 		// does: every other arm has to take apart the same sum.
 		var first types.Type
@@ -127,6 +134,17 @@ func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
 }
 
 func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.Type) {
+	if r, ok := resultSubject(want); ok {
+		if !c.isFailurePatternName(p.Name) {
+			c.addError(p.Token.Pos, "%s can never match a value of type %s; a result is taken apart with Ok(...) and Err(...)", p.Name, c.typeName(want))
+			for _, a := range p.Args {
+				c.checkPattern(a, types.AnyType{})
+			}
+			return
+		}
+		c.checkFailurePattern(p, r)
+		return
+	}
 	var fields []types.KittyFieldType
 	if kt, ok := c.info.KittyTypes[p.Name]; ok {
 		fields = c.variantFields(kt, want)
@@ -305,6 +323,9 @@ const (
 type constructor struct {
 	name  string
 	arity int
+	// fields are the types of the fields, when the constructor's own
+	// declaration does not say: Ok of a result holds what it succeeds with.
+	fields []types.Type
 }
 
 // columnConstructors answers every constructor that could build a value in
@@ -318,6 +339,8 @@ type constructor struct {
 // does not, since a field of unknown type may hold something else entirely.
 func (c *Checker) columnConstructors(rows [][]ast.Pattern, t types.Type) []constructor {
 	switch tt := c.completeType(types.Unwrap(t)).(type) {
+	case types.ResultType:
+		return resultConstructors(tt)
 	case types.SumType:
 		return sumConstructors(tt)
 	case types.BoolType:
@@ -359,6 +382,10 @@ func (c *Checker) fieldTypes(k constructor) []types.Type {
 	out := make([]types.Type, k.arity)
 	for i := range out {
 		out[i] = types.AnyType{}
+	}
+	if k.fields != nil {
+		copy(out, k.fields)
+		return out
 	}
 	if kt, ok := c.info.KittyTypes[k.name]; ok {
 		for i, f := range kt.Fields {

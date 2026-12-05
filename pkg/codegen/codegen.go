@@ -1489,7 +1489,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
 	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
-		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map",
+		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map", "find", "unwrap_or",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "keys", "round":
 		// Known return types for builtins that produce typed results
@@ -2677,7 +2677,14 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 				return inner()
 			}
 			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
+			if p.Failure {
+				// Ok(x) and Err(x) over a result: x is the value, or the error.
+				field = subject
+			}
 			return g.genArmPattern(field, p.Args[i], func() string { return fields(i + 1) })
+		}
+		if p.Failure {
+			return fmt.Sprintf("if meow.Match%s(%s) {\n%s}\n", p.Name, subject, fields(0))
 		}
 		return fmt.Sprintf("if meow.MatchConstructor(%s, %q, %d) {\n%s}\n", subject, p.Name, len(p.Args), fields(0))
 	default:
@@ -2689,8 +2696,15 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	switch p := pattern.(type) {
 	case *ast.ConstructorPattern:
 		conds := []string{fmt.Sprintf("meow.MatchConstructor(%s, %q, %d)", subject, p.Name, len(p.Args))}
+		if p.Failure {
+			conds = []string{fmt.Sprintf("meow.Match%s(%s)", p.Name, subject)}
+		}
 		for i, a := range p.Args {
-			c := g.genPatternCond(fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i), a)
+			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
+			if p.Failure {
+				field = subject
+			}
+			c := g.genPatternCond(field, a)
 			if c != "true" {
 				conds = append(conds, c)
 			}

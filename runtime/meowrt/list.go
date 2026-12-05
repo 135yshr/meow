@@ -198,16 +198,40 @@ func Append(lst, v Value) Value {
 	return NewList(items...)
 }
 
-// Head returns the first element of a list.
+// Head returns the first element of a list as an Option: Some(first), or None
+// for an empty list.
 func Head(lst Value) Value {
 	l, fb := requireList("head", lst)
 	if fb != nil {
 		return fb
 	}
 	if l.Len() == 0 {
-		return NewNil()
+		return None()
 	}
-	return l.Items[0]
+	return Some(l.Items[0])
+}
+
+// Find returns the first element of a list the function answers true for, as
+// an Option: Some(element), or None when there is none.
+func Find(lst, fn Value) Value {
+	l, fb := requireList("find", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("find", fn)
+	if fb != nil {
+		return fb
+	}
+	for v := range l.Iter() {
+		r := callWithArity("find", f, v)
+		if rf, ok := r.(*Furball); ok {
+			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("find"), rf.Msg())
+		}
+		if Cond(r) {
+			return Some(v)
+		}
+	}
+	return None()
 }
 
 // Tail returns all elements except the first.

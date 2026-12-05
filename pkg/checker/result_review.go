@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/types"
 )
 
@@ -110,6 +111,9 @@ func (c *Checker) argHint(argType types.Type) string {
 // for real with that known.
 func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	if !c.probe {
+		// Option and Result are declared before the program, as if it began
+		// with them; a program that declares those names itself keeps its own.
+		prelude.Inject(prog)
 		for {
 			p := New()
 			p.dialect = c.dialect

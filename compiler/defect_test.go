@@ -133,7 +133,7 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
 		{"whisker clause builtins", dialect.Whisker, "fn f(xs list) int\n  requires len(filter(xs, fn(x) { x > 0 })) > 1\n{\n  return 1\n}\nprint(f([1]))\n",
 			"",
 			"prog.wsk:6:7: contract violated: f requires len(filter(xs, …)) > 1\n  xs = [1]"},
-		{"a boxed function", dialect.Meow, "meow first(xs litter) int\n  beg len(xs) > 0\n{\n  bring head(xs)\n}\nnya(first([]))\n",
+		{"a boxed function", dialect.Meow, "meow first(xs litter) int\n  beg len(xs) > 0\n{\n  bring unwrap_or(head(xs), 0)\n}\nnya(first([]))\n",
 			"",
 			"prog.nyan:6:5: Yowl! first's beg was ignored: len(xs) > 0, nya~\n  xs = []"},
 	}

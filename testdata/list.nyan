@@ -4,10 +4,10 @@ meow find_max(nums litter) int | furball {
   sniff (len(nums) == 0) {
     bring hiss("find_max: empty litter")
   }
+  nyan first = unwrap_or(head(nums), 0)
   sniff (len(nums) == 1) {
-    bring head(nums)
+    bring first
   }
-  nyan first = head(nums)
   nyan rest_max = find_max(tail(nums))?
   sniff (first > rest_max) {
     bring first

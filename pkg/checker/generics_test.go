@@ -50,8 +50,8 @@ nyan o = Some(Some(1))
 	want := map[string]string{
 		"a": "int", "b": "string", "c": "Option[int]", "d": "Pair[int, string]",
 		"e": "Option[int]", "f": "Option[string]", "g": "float",
-		"h": "list[int]", "i": "list[string]", "j": "float", "k": "string",
-		"l": "list[int]", "m": "Option[any]", "n": "any", "o": "Option[Option[int]]",
+		"h": "list[int]", "i": "list[string]", "j": "float", "k": "Option[string]",
+		"l": "list[int]", "m": "Option[any]", "n": "Option[any]", "o": "Option[Option[int]]",
 	}
 	for name, w := range want {
 		if got := info.VarTypes[name].String(); got != w {

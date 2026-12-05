@@ -18,7 +18,7 @@ fn first(xs list) int
   requires len(xs) < 3
   ensures result > 0
 {
-  return head(xs)
+  return unwrap_or(head(xs), 0)
 }
 
 // A recursive call is checked too.

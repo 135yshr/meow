@@ -16,16 +16,11 @@ fn area(s Shape) float {
   }
 }
 
-// Option: a value that may be missing, without nil.
-type Option struct {
-  Some(value)
-  None
-}
-
+// Option is predeclared: a value that may be missing, without nil. It is the
+// sum type `type Option[T] struct { Some(value T), None }`, and find and head
+// answer with one.
 fn find_even(xs list) Option {
-  evens := filter(xs, fn(x) { x % 2 == 0 })
-  if len(evens) > 0 { return Some(head(evens)) }
-  return None
+  return find(xs, fn(x) { x % 2 == 0 })
 }
 
 // A guard (if) is tested once its pattern matches.

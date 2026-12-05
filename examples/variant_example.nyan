@@ -16,16 +16,11 @@ meow area(s Shape) float {
   }
 }
 
-# Option: a value that may be missing, without catnap.
-kitty Option {
-  Some(value)
-  None
-}
-
+# Option is predeclared: a value that may be missing, without catnap. It is the
+# sum kitty `kitty Option[T] { Some(value: T), None }`, and find and head answer
+# with one.
 meow find_even(xs litter) Option {
-  nyan evens = picky(xs, paw(x) { x % 2 == 0 })
-  sniff (len(evens) > 0) { bring Some(head(evens)) }
-  bring None
+  bring find(xs, paw(x) { x % 2 == 0 })
 }
 
 # A guard (sniff) is tested once its pattern matches.

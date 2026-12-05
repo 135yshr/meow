@@ -47,6 +47,20 @@ func MatchConstructor(v Value, name string, arity int) bool {
 	return ok && k.TypeName == name && len(k.FieldNames) == arity
 }
 
+// MatchOk is the test of Ok(x) over a `T | error`: the value is not a failure,
+// and is x itself.
+func MatchOk(v Value) bool {
+	_, failed := v.(*Furball)
+	return !failed
+}
+
+// MatchErr is the test of Err(e) over a `T | error`: the value is a failure,
+// and is e itself.
+func MatchErr(v Value) bool {
+	_, failed := v.(*Furball)
+	return failed
+}
+
 // ConstructorField returns the i-th field of a value MatchConstructor has
 // accepted, in declaration order.
 func ConstructorField(v Value, i int) Value {

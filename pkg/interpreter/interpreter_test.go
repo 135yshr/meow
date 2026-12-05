@@ -310,7 +310,7 @@ nya(sum)
 func TestHeadTail(t *testing.T) {
 	got := runMeow(t, `
 nyan xs = [10, 20, 30]
-nya(head(xs))
+nya(unwrap_or(head(xs), 0))
 nya(tail(xs))
 `)
 	expected := "10\n[20, 30]\n"
@@ -1794,6 +1794,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"catch_forms",
 		// Type parameters are checked and erased: nothing generic at run time.
 		"generics",
+		// Option and Result are predeclared; Ok and Err take a `T | furball` apart.
+		"prelude",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))
@@ -1863,5 +1865,60 @@ nya(count(1000000, 0))
 	}
 	if got := buf.String(); got != "1000000\n" {
 		t.Errorf("printed %q", got)
+	}
+}
+
+func TestPreludeOptionFromHeadAndFind(t *testing.T) {
+	got := runMeow(t, `
+nya(head([5, 6]))
+nya(head([]))
+nya(find([1, 2, 3], paw(x) { x > 1 }))
+nya(find([1, 2, 3], paw(x) { x > 5 }))
+nya(unwrap_or(head([]), "none"))
+nya(unwrap_or(find([1, 2, 3], paw(x) { x > 1 }), 0))
+nya(peek(head([9])) { Some(x) => x + 1, None => 0 })
+`)
+	want := "Some(5)\nNone\nSome(2)\nNone\nnone\n2\n10\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestOkAndErrTakeAFailableResultApart(t *testing.T) {
+	got := runMeow(t, `
+meow half(n int) int | furball {
+  sniff (n % 2 != 0) { bring Err("odd") }
+  bring Ok(n / 2)
+}
+meow show(r Result[int, furball]) string {
+  bring peek(r) {
+    Ok(v) => "ok " + to_string(v),
+    Err(_) => "failed"
+  }
+}
+nya(show(half(8)))
+nya(show(half(3)))
+nya(half(3) ~> -1)
+meow quarter(n int) int | furball { bring half(half(n)?)? }
+nya(show(quarter(12)))
+nya(show(quarter(6)))
+`)
+	want := "ok 4\nfailed\n-1\nok 3\nfailed\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAProgramMayDeclareItsOwnOptionAndResult(t *testing.T) {
+	got := runMeow(t, `
+kitty Option { Some(value), None }
+kitty Result { Ok(value), Err(why) }
+meow f(o Option) int { bring peek(o) { Some(x) => x, None => 0 } }
+nya(f(Some(3)))
+nya(f(head([4])))
+nya(peek(Ok(1)) { Ok(x) => x, Err(w) => 0 })
+`)
+	if want := "3\n4\n1\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

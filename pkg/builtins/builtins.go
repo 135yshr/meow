@@ -114,6 +114,11 @@ var table = index(
 	unary("keys", "meow.Keys", meow.Keys, Pure),
 
 	binary("append", "meow.Append", meow.Append, Pure),
+	// find is head with a condition: Some of the first element the function
+	// answers true for, or None.
+	binary("find", "meow.Find", meow.Find, Pure),
+	// unwrap_or takes the value out of an Option, or the default for None.
+	binary("unwrap_or", "meow.UnwrapOr", meow.UnwrapOr, Pure),
 	binary("range", "meow.Range", meow.Range, Pure),
 	// each exists to run effects: a call of it is never dropped or reordered.
 	binary("each", "meow.Each", meow.Each, Impure),

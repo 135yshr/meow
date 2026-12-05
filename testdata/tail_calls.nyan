@@ -19,7 +19,7 @@ nya(drain([1, 2, 3], 300000))
 # a list walked head to tail
 meow sum_list(xs litter, acc int) int {
   sniff (len(xs) == 0) { bring acc }
-  bring sum_list(tail(xs), acc + head(xs))
+  bring sum_list(tail(xs), acc + unwrap_or(head(xs), 0))
 }
 nya(sum_list([1, 2, 3, 4, 5], 0))
 

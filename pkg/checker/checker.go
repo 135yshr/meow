@@ -190,6 +190,9 @@ type Checker struct {
 	lambdaHint map[*ast.LambdaExpr]types.FuncType
 	// genInst holds the generic calls as they were worked out.
 	genInst map[*ast.CallExpr]*genericCall
+	// predeclared are the names of the predeclared types and variants (Option,
+	// Result, Some, None, Ok, Err) that this program did not declare itself.
+	predeclared map[string]bool
 }
 
 // enterBody forgets the handler and lazy parts around a function or lambda
@@ -288,6 +291,7 @@ func New() *Checker {
 		declVars:      make(map[any][]types.TypeVar),
 		lambdaHint:    make(map[*ast.LambdaExpr]types.FuncType),
 		genInst:       make(map[*ast.CallExpr]*genericCall),
+		predeclared:   make(map[string]bool),
 	}
 	c.pushScope()
 	return c
@@ -679,6 +683,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
 			tvars := c.typeVarsOf(ks, ks.TypeParams)
+			if ks.Prelude {
+				c.predeclared[ks.Name] = true
+				for _, v := range ks.Variants {
+					c.predeclared[v.Name] = true
+				}
+			}
 			if ks.IsSum() {
 				c.info.SumTypes[ks.Name] = types.SumType{Name: ks.Name, Params: tvars}
 				for _, v := range ks.Variants {
@@ -941,6 +951,11 @@ func (c *Checker) resolveResult(te ast.TypeExpr) (ret types.Type, mayFail bool) 
 		if t.Name == "furball" {
 			return types.AnyType{}, true
 		}
+	case *ast.NamedType:
+		// Result[T, error] is T | error written the other way.
+		if r, ok := c.failureResult(t); ok {
+			return r.Value, true
+		}
 	}
 	return c.resolveTypeExpr(te), false
 }
@@ -1044,6 +1059,9 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if ct, ok := c.info.CollarTypes[t.Name]; ok {
 			c.argsFor(t.Name, t.Token.Pos, 0, c.resolveTypeArgs(t.Args))
 			return ct
+		}
+		if r, ok := c.failureResult(t); ok {
+			return r
 		}
 		if st, ok := c.info.SumTypes[t.Name]; ok {
 			st.Args = c.argsFor(t.Name, t.Token.Pos, len(st.Params), c.resolveTypeArgs(t.Args))
@@ -1492,6 +1510,9 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		c.noteMayFail()
 	}
 	ctx := c.fn
+	if ctx != nil && ctx.mayFail && !ctx.lambda && c.returnFailureForm(s, ctx) {
+		return
+	}
 	if c.isFailingCall(s.Value) {
 		c.requireMayFail(s.Value.Pos())
 		// A lambda that returns a failure may fail, as one that passes a
@@ -2015,7 +2036,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	var callbackResult types.Type
 	if builtin != "" && !takesResults[builtin] {
 		callbackResult = c.checkCallbacks(e, builtin)
-		if builtin == "picky" {
+		if builtin == "picky" || builtin == "find" {
 			c.checkPredicate(e)
 		}
 	}
@@ -2035,7 +2056,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.ListType{Elem: callbackResult}
 			}
 			if gc != nil {
-				return gc.inst.Return
+				return c.builtinResult(c.canon(ident.Name), gc.inst.Return)
 			}
 			if c.canon(ident.Name) == "hiss" {
 				n := len(c.errors)
@@ -2849,7 +2870,10 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	if !ok {
 		// An unknown type may be a result: that is left to the running
 		// program. One that is known and is not, cannot fail.
-		if !types.IsAny(types.Unwrap(t)) {
+		if st, isSum := types.Unwrap(t).(types.SumType); isSum && st.Name == "Result" && c.isPredeclared("Result") {
+			c.addError(e.Token.Pos, "? passes on a failure of type %s, and %s is a Result with an error type of its own, which ? does not take apart: use %s with Ok(v) and Err(e) arms",
+				c.typeName(types.FurballType{}), c.typeName(t), c.term("peek"))
+		} else if !types.IsAny(types.Unwrap(t)) {
 			c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to pass on; remove the ?", ast.ExprString(e.X))
 		}
 		return t
@@ -3074,6 +3098,9 @@ func (c *Checker) checkPredicate(e *ast.CallExpr) {
 		}
 		if _, isBool := types.Unwrap(ft.Return).(types.BoolType); !isBool {
 			name := "picky"
+			if c.builtinCallee(e) == "find" {
+				name = "find"
+			}
 			if id, ok := e.Fn.(*ast.Ident); ok {
 				name = id.Name
 			}
