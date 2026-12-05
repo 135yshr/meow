@@ -1028,14 +1028,15 @@ trill meow boom(a int) int {
 	}
 }
 
-func TestPureFuncCallsGag(t *testing.T) {
+func TestPureFuncCallsNyaAsAnExpressionStatement(t *testing.T) {
 	_, errs := check(t, `
-trill meow recover(a int) int {
-  bring gag(a)
+trill meow loud(a int) int {
+  nya(a)
+  bring a
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling gag, got: %v", errs)
+		t.Fatalf("expected purity error for trill function calling nya, got: %v", errs)
 	}
 }
 

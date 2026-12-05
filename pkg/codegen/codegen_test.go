@@ -500,20 +500,23 @@ nya(caller(5))`)
 	}
 }
 
-// hiss raises rather than answering, so in a typed function it is emitted as a
-// Go panic — a statement with no value to pass through anything.
-func TestTypedHissStatementStaysAPanic(t *testing.T) {
+// A typed function returns a native Go type, so the failure it brings is
+// raised, and what catches it turns it back into a value. hiss is a value to
+// bring, never a statement (#258), so there is no bare panic to emit for it.
+func TestTypedBringHissIsRaised(t *testing.T) {
 	code := generateTyped(t, `meow caller(n int) int | furball {
-  hiss("bad")
+  sniff (n > 3) {
+    bring hiss("bad")
+  }
   bring n
 }
 
-nya(caller(5))`)
-	if !strings.Contains(code, "panic(meow.Raise(") {
-		t.Errorf("expected hiss to panic, got:\n%s", code)
+nya(caller(5) ~> 0)`)
+	if !strings.Contains(code, "meow.Propagate(meow.Reraise(meow.Hiss(") {
+		t.Errorf("expected the failure to be raised through Propagate, got:\n%s", code)
 	}
-	if strings.Contains(code, "meow.Propagate(panic(") {
-		t.Error("hiss must not be wrapped: a panic is not an expression")
+	if strings.Contains(code, "panic(meow.Raise(") {
+		t.Error("hiss is a value to bring, not a statement that panics")
 	}
 }
 

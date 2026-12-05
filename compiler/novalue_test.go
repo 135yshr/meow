@@ -3,7 +3,7 @@ package compiler_test
 import "testing"
 
 const noValuePrelude = `meow validate(x int) furball {
-  sniff (x < 0) { hiss("negative") }
+  sniff (x < 0) { bring hiss("negative") }
 }
 `
 

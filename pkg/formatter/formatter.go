@@ -1,6 +1,7 @@
 package formatter
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/dialect"
@@ -35,7 +36,14 @@ func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
 	l := lexer.NewWithDialect(source, filename, d)
 	cfg := DefaultConfig()
 	cfg.Dialect = d
-	return Format(l.Tokens(), cfg)
+	var toks []token.Token
+	for tok := range l.Tokens() {
+		toks = append(toks, tok)
+		if tok.Type == token.EOF {
+			break
+		}
+	}
+	return Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
 }
 
 // Format formats a token stream into normalized source.

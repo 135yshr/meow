@@ -1,21 +1,18 @@
-# Error handling test (hiss, gag, is_furball, ~>)
+# Error handling test (hiss, ~>)
 
-meow test_gag_catches_error() {
-  nyan result = gag(paw() { divide(10, 0) })
-  judge(is_furball(result))
+meow test_handler_catches_error() {
+  nyan result = divide(10, 0) ~> err { "caught" }
+  expect(result, "caught")
 }
 
-meow test_gag_returns_value() {
-  nyan result = gag(paw() { divide(10, 2) })
-  refuse(is_furball(result))
+meow test_handler_returns_value_when_no_error() {
+  nyan result = divide(10, 2) ~> err { "caught" }
   expect(result, 5)
 }
 
-meow test_is_furball_on_normal_values() {
-  refuse(is_furball(42))
-  refuse(is_furball("hello"))
-  refuse(is_furball(yarn))
-  refuse(is_furball([1, 2, 3]))
+meow test_handler_is_given_the_error() {
+  nyan result = divide(10, 0) ~> err { to_string(err) }
+  expect(result, "Hiss! division by zero")
 }
 
 meow test_error_recovery_with_literal() {
@@ -62,26 +59,22 @@ meow test_risky_chain_positive_values() {
   expect(risky_chain(10), 20)
 }
 
-meow test_divide_error_is_furball() {
-  nyan result = gag(paw() { divide(10, 0) })
-  judge(is_furball(result))
-  nyan result2 = gag(paw() { divide(5, 0) })
-  judge(is_furball(result2))
+meow test_divide_error_is_caught() {
+  expect(divide(10, 0) ~> "caught", "caught")
+  expect(divide(5, 0) ~> "caught", "caught")
 }
 
-meow test_risky_chain_negative_is_furball() {
-  nyan result = gag(paw() { risky_chain(-1) })
-  judge(is_furball(result))
-  nyan result2 = gag(paw() { risky_chain(-100) })
-  judge(is_furball(result2))
+meow test_risky_chain_negative_is_caught() {
+  expect(risky_chain(-1) ~> "caught", "caught")
+  expect(risky_chain(-100) ~> "caught", "caught")
 }
 
 meow test_divide_error_message() {
-  nyan err = gag(paw() { divide(10, 0) })
-  expect(to_string(err), "Hiss! division by zero")
+  nyan caught = divide(10, 0) ~> err { to_string(err) }
+  expect(caught, "Hiss! division by zero")
 }
 
 meow test_risky_chain_error_message() {
-  nyan err = gag(paw() { risky_chain(-1) })
-  expect(to_string(err), "Hiss! negative input")
+  nyan caught = risky_chain(-1) ~> err { to_string(err) }
+  expect(caught, "Hiss! negative input")
 }

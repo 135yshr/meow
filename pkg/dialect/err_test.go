@@ -7,7 +7,7 @@ import (
 )
 
 // err makes a failure value in Whisker as hiss does in meow, and both are the
-// one builtin. fail is still read, for the programs written before err (#254).
+// one builtin. fail, which err replaced, is not read any more (#258).
 func TestErrIsWhiskersHiss(t *testing.T) {
 	if got, ok := dialect.Whisker.BuiltinName("hiss"); !ok || got != "err" {
 		t.Errorf("Whisker writes hiss as %q, %v; want err", got, ok)
@@ -18,10 +18,11 @@ func TestErrIsWhiskersHiss(t *testing.T) {
 	if _, ok := dialect.Meow.Builtin("err"); ok {
 		t.Error("err reaches a builtin in meow, want it left to the program")
 	}
-	for _, name := range []string{"err", "fail"} {
-		if got, ok := dialect.Whisker.Builtin(name); !ok || got != "hiss" {
-			t.Errorf("Whisker.Builtin(%q) = %q, %v; want hiss", name, got, ok)
-		}
+	if got, ok := dialect.Whisker.Builtin("err"); !ok || got != "hiss" {
+		t.Errorf("Whisker.Builtin(\"err\") = %q, %v; want hiss", got, ok)
+	}
+	if _, ok := dialect.Whisker.Builtin("fail"); ok {
+		t.Error("fail reaches a builtin in Whisker, want it left to the program")
 	}
 }
 

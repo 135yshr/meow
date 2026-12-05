@@ -78,11 +78,10 @@ meow in_a_loop(n int) int {
 }
 nya(to_string(in_a_loop(5)) ~> "the loop was stopped")
 
-# A failure already caught is not raised again: gag hands back a Furball marked
+# A failure already caught is not raised again: ~> hands back a Furball marked
 # as handled, and a statement holding one carries on.
 meow already_caught(n int) int {
-  nyan caught = gag(paw() { bring doubled(["oops"]) })
-  caught
+  doubled(["oops"]) ~> err { err }
   nya("this line is reached")
   bring n
 }

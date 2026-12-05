@@ -6,9 +6,8 @@ print(reduce(d["a"], 0, fn(a, v) { a }) catch e { e })
 print(contains(d["a"], "x") catch e { e })
 f := fn(x) { x }
 print(f)
-e := try(fn() { fail("boom") })
-print(int(e) catch x { x })
+held := [1, err("boom") catch x { x }]
+print(int(held[1]) catch x { x })
 print(reverse(d["a"]) catch e { e })
 print(sort(d["a"]) catch e { e })
-print(try(d["a"]) catch e { e })
 print(exit(300) catch e { e })

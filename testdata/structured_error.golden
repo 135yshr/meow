@@ -8,6 +8,5 @@ ok abc
 runtime
 Hiss! BadDigit("x")
 unused
-true
 x
 21

@@ -322,7 +322,7 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)?))\n",
+			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    bring hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)?))\n",
 			"prog.nyan:3:5: Hiss! cannot divide by zero",
 		},
 	}

@@ -14,7 +14,6 @@ import (
 var takesResults = map[string]bool{
 	"nya":    true,
 	"hiss":   true, // its argument is checked as a message of a failure
-	"gag":    true,
 	"seed":   true,
 	"scram":  true,
 	"judge":  true,
@@ -22,8 +21,7 @@ var takesResults = map[string]bool{
 	"refuse": true,
 	// A test that a function breaks its contract runs a function and looks at
 	// what happens.
-	"betray":     true,
-	"is_furball": true,
+	"betray": true,
 }
 
 // builtinCallee names the builtin a call reaches, by its canonical name, or

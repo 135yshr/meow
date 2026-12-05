@@ -1,6 +1,6 @@
-  PASS: test_gag_catches_error
-  PASS: test_gag_returns_value
-  PASS: test_is_furball_on_normal_values
+  PASS: test_handler_catches_error
+  PASS: test_handler_returns_value_when_no_error
+  PASS: test_handler_is_given_the_error
   PASS: test_error_recovery_with_literal
   PASS: test_error_recovery_no_error
   PASS: test_error_recovery_with_handler
@@ -9,8 +9,8 @@
   PASS: test_divide_by_one
   PASS: test_risky_chain_zero
   PASS: test_risky_chain_positive_values
-  PASS: test_divide_error_is_furball
-  PASS: test_risky_chain_negative_is_furball
+  PASS: test_divide_error_is_caught
+  PASS: test_risky_chain_negative_is_caught
   PASS: test_divide_error_message
   PASS: test_risky_chain_error_message
 

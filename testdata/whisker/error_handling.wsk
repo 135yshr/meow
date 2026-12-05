@@ -1,30 +1,22 @@
 // equivalent: examples/error_handling.nyan
-// Demonstrates fail, try, is_error, and catch
+// Demonstrates err, the ? postfix, and catch
 
 fn divide(a int, b int) int | error {
   if b == 0 {
-    fail("division by zero")
+    return err("division by zero")
   }
   return a / b
 }
 
-// --- fail: raise an error ---
-// print(divide(10, 0))   // would crash with: Hiss! division by zero
+// --- return err: fail with an error ---
+// print(divide(10, 0)?)   // would end the program with: Hiss! division by zero
 
-// --- try / is_error: verbose error recovery ---
-result := try(fn() { divide(10, 0) })
-if is_error(result) {
-  print("caught:", result)
-} else {
-  print("ok:", result)
-}
+// --- catch with a handler: look at the error ---
+result := divide(10, 0) catch err { "caught: " + string(err) }
+print(result)
 
-ok := try(fn() { divide(10, 2) })
-if is_error(ok) {
-  print("error:", ok)
-} else {
-  print("ok:", ok)
-}
+ok := divide(10, 2) catch err { "error: " + string(err) }
+print("ok:", ok)
 
 // --- catch: concise error recovery ---
 

@@ -9,7 +9,7 @@ meow divf(a float, b float) float {
   bring a / b
 }
 nya(divt(7, 2), modt(7, 2), divf(1.0, 4.0))
-nya(gag(paw() { divt(1, 0) }))
-nya(gag(paw() { modt(1, 0) }))
-nya(gag(paw() { divf(1.0, 0.0) }))
+nya(divt(1, 0) ~> err { err })
+nya(modt(1, 0) ~> err { err })
+nya(divf(1.0, 0.0) ~> err { err })
 nya(divt(1, 0) ~> "caught")

@@ -1,30 +1,22 @@
 # Error Handling in Meow
-# Demonstrates hiss, gag, is_furball, and the ~> operator
+# Demonstrates hiss, the ? postfix, and the ~> operator
 
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    hiss("division by zero")
+    bring hiss("division by zero")
   }
   bring a / b
 }
 
-# --- hiss: raise an error ---
-# nya(divide(10, 0))   # would crash with: Hiss! division by zero
+# --- bring hiss: fail with an error ---
+# nya(divide(10, 0)?)   # would end the program with: Hiss! division by zero
 
-# --- gag / is_furball: verbose error recovery ---
-nyan result = gag(paw() { divide(10, 0) })
-sniff (is_furball(result)) {
-  nya("caught:", result)
-} scratch {
-  nya("ok:", result)
-}
+# --- ~> with a handler: look at the error ---
+nyan result = divide(10, 0) ~> err { "caught: " + to_string(err) }
+nya(result)
 
-nyan ok = gag(paw() { divide(10, 2) })
-sniff (is_furball(ok)) {
-  nya("error:", ok)
-} scratch {
-  nya("ok:", ok)
-}
+nyan ok = divide(10, 2) ~> err { "error: " + to_string(err) }
+nya("ok:", ok)
 
 # --- ~> operator: concise error recovery ---
 

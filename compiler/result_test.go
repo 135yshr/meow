@@ -10,12 +10,12 @@ const resultPrelude = `kitty ParseError {
   BadDigit(ch: string)
 }
 meow parse(s string) int | furball {
-  sniff (s == "") { hiss("empty") }
+  sniff (s == "") { bring hiss("empty") }
   bring 1
 }
 meow strict(s string) int | furball {
-  sniff (s == "") { hiss(Empty) }
-  sniff (s == "x") { hiss(BadDigit("x")) }
+  sniff (s == "") { bring hiss(Empty) }
+  sniff (s == "x") { bring hiss(BadDigit("x")) }
   bring 2
 }
 `
@@ -34,18 +34,18 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"\"))\n", "", "prog.nyan:6:7: Hiss! empty"},
 		{"a typed binding with a default", "nyan n int = parse(\"\") ~> 7\nnya(n)\n", "7\n", ""},
 		{
-			"an error got from gag is failed with when returned",
-			"meow f(s string) int | furball {\n  nyan r = gag(paw() { parse(s) })\n  bring r\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\nnya(is_furball(gag(paw() { f(\"\") })))\n",
-			"1\n0\ntrue\n", "",
+			"an error got from a handler is failed with when returned",
+			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { err }\n  bring r\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\nnya(f(\"\") ~> \"failed\")\n",
+			"1\n0\nfailed\n", "",
 		},
 		{
 			"an error returned and not handled ends the program",
-			"meow f(s string) int | furball {\n  nyan r = gag(paw() { parse(s) })\n  bring r\n}\nnya(f(\"\"))\nnya(\"after\")\n",
+			"meow f(s string) int | furball {\n  nyan r = parse(s) ~> err { hiss(err) }\n  bring r\n}\nnya(f(\"\"))\nnya(\"after\")\n",
 			"", "prog.nyan:6:7: Hiss! empty",
 		},
 		{
 			"on the boxed path",
-			"meow f(xs litter) int | furball {\n  nyan r = gag(paw() { parse(\"\") })\n  bring r\n}\nnya(f([1]) ~> 5)\nnya(f([1]) ~> err { 6 })\nnya(f([1]))\n",
+			"meow f(xs litter) int | furball {\n  nyan r = parse(\"\") ~> err { hiss(err) }\n  bring r\n}\nnya(f([1]) ~> 5)\nnya(f([1]) ~> err { 6 })\nnya(f([1]))\n",
 			"5\n6\n", "prog.nyan:6:7: Hiss! empty",
 		},
 		{
@@ -55,12 +55,12 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		},
 		{
 			"no value on success",
-			"meow check(x int) furball {\n  sniff (x < 0) { hiss(\"negative\") }\n}\ncheck(1) ~> err { nya(\"bad\") }\ncheck(-1) ~> err { nya(\"bad\") }\nnya(is_furball(gag(paw() { check(-1) })))\n",
-			"bad\ntrue\n", "",
+			"meow check(x int) furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n}\ncheck(1) ~> err { nya(\"bad\") }\ncheck(-1) ~> err { nya(\"bad\") }\n",
+			"bad\n", "",
 		},
 		{
 			"no value, returning an error",
-			"meow check(x int) furball {\n  nyan r = gag(paw() { parse(\"\") })\n  bring r\n}\ncheck(1) ~> err { nya(\"bad\") }\n",
+			"meow check(x int) furball {\n  nyan r = hiss(\"empty\") ~> err { err }\n  bring r\n}\ncheck(1) ~> err { nya(\"bad\") }\n",
 			"bad\n", "",
 		},
 		{

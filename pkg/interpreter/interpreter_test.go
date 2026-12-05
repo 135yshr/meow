@@ -429,16 +429,6 @@ nya(result)
 	}
 }
 
-func TestIsFurball(t *testing.T) {
-	got := runMeow(t, `
-nyan result = gag(paw() { hiss("oops") })
-nya(is_furball(result))
-`)
-	if strings.TrimSpace(got) != "true" {
-		t.Errorf("got %q", got)
-	}
-}
-
 func TestMatch(t *testing.T) {
 	got := runMeow(t, `
 nyan x = 3
@@ -1146,15 +1136,14 @@ nya("still running")
 	}
 }
 
-// gag catches failures, and a program asking to end is not one — a compiled
-// program cannot catch os.Exit either. The catch expression goes through the
-// same recovery, so both are checked here.
+// ~> catches failures, and a program asking to end is not one — a compiled
+// program cannot catch os.Exit either.
 func TestScramIsNotCaught(t *testing.T) {
 	tests := []struct {
 		name   string
 		source string
 	}{
-		{"gag", "nya(\"before\")\nnya(gag(paw() { scram(3) }))\nnya(\"after\")\n"},
+		{"handler", "nya(\"before\")\nnya(scram(3) ~> err { err })\nnya(\"after\")\n"},
 		{"catch", "nya(\"before\")\nnya(scram(3) ~> \"caught\")\nnya(\"after\")\n"},
 	}
 	for _, tt := range tests {
@@ -1420,14 +1409,13 @@ nya(to_string(caller(5)) ~> "recovered")
 	}
 }
 
-// A failure already caught is not raised a second time: gag marks it handled,
+// A failure already caught is not raised a second time: ~> marks it handled,
 // so a statement holding it carries on.
 func TestATypedStatementKeepsGoingOnACaughtFailure(t *testing.T) {
 	got := runMeow(t, `
 meow boom(xs litter) string { bring xs[0] + 1 }
 meow caller(n int) int {
-  nyan caught = gag(paw() { bring boom(["oops"]) })
-  caught
+  boom(["oops"]) ~> err { err }
   nya("kept going")
   bring n
 }
@@ -1520,14 +1508,13 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 }
 
 // A failed assertion is an ordinary Furball, so everything that already handles
-// one handles this: gag catches it, and is_furball knows it for one.
+// one handles this: ~> catches it.
 func TestAFailedAssertionIsAFurball(t *testing.T) {
 	got := runMeow(t, `
-nyan caught = gag(paw() { bring judge(hairball, "nope") })
-nya(is_furball(caught))
+nya(judge(hairball, "nope") ~> "caught")
 nya(judge(yarn) ~> "unreachable")
 `)
-	want := "true\ncatnap\n"
+	want := "caught\ncatnap\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

@@ -433,6 +433,9 @@ func (c *Checker) bound(name string) bool {
 // a meow builtin written in another dialect, such as to_string in Whisker,
 // which writes string(v). Empty for any other name.
 func (c *Checker) spelledHint(name string) string {
+	if hint := c.removedHint(name); hint != "" {
+		return hint
+	}
 	if c.dialect == nil {
 		return ""
 	}
@@ -445,6 +448,28 @@ func (c *Checker) spelledHint(name string) string {
 	}
 	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {
 		return fmt.Sprintf("; use %s", spelled)
+	}
+	return ""
+}
+
+// removedHint answers, for a name that stood for a builtin until #253 and is
+// now nothing, what to write instead, in the dialect's own words: Whisker's
+// fail, try and is_error, meow's gag and is_furball. Each is the name of
+// nothing now, so a program that defines its own is unaffected; the hint is
+// only for the one that did not. Empty for any other name, and for a word
+// that never was a builtin of the dialect (meow never had try).
+func (c *Checker) removedHint(name string) string {
+	whisker := c.catchWord() == "catch"
+	handle := "x ~> fallback, or x ~> err { ... }"
+	if whisker {
+		handle = "x catch fallback, or x catch err { ... }"
+	}
+	switch {
+	case whisker && name == "fail":
+		return "; fail is gone: write `return err(...)` to fail the function"
+	case whisker && (name == "try" || name == "is_error"),
+		!whisker && (name == "gag" || name == "is_furball"):
+		return fmt.Sprintf("; %s is gone: a call that may fail is a result already, so handle it where it is called with %s", name, handle)
 	}
 	return ""
 }
@@ -1008,7 +1033,7 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	case *ast.ExprStmt:
 		c.rejectDiscarded(s.Expr, c.inferExpr(s.Expr))
 		if c.isFailingCall(s.Expr) {
-			c.requireMayFail(s.Expr.Pos())
+			c.refuseFailureStatement(s.Expr)
 		}
 	case *ast.FetchStmt:
 		c.checkFetchStmt(s)
@@ -1500,7 +1525,7 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 		switch {
 		case c.info.FuncRefs[fn]:
 			// A name reaching a top-level function is that function's to
-			// answer for, whatever else is named that. A `meow gag` takes the
+			// answer for, whatever else is named that. A `meow len` takes the
 			// builtin's name now (#154), so asking the builtin's purity about
 			// this call would be asking about a declaration the call does not
 			// reach — and exempting it as "taken by a binding" would ask
@@ -1640,6 +1665,11 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 	ctx := c.fn
 	if c.isFailingCall(s.Value) {
 		c.requireMayFail(s.Value.Pos())
+		// A lambda that returns a failure may fail, as one that passes a
+		// failure on with ? does.
+		if ctx != nil && ctx.lambda {
+			ctx.tried = true
+		}
 	}
 	if ctx != nil && !ctx.noValue {
 		c.rejectNoValue(s.Token.Pos, s.Value)
@@ -2261,8 +2291,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.ListType{Elem: types.ByteType{}}
 			case "to_runes":
 				return types.ListType{Elem: types.StringType{}}
-			case "is_furball":
-				return types.BoolType{}
 			case "len":
 				return types.IntType{}
 			case "whiff":
@@ -2284,7 +2312,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// got Int".
 			case "round":
 				return types.AnyType{}
-			case "nya", "hiss", "gag":
+			case "nya", "hiss":
 				return types.AnyType{}
 			// scram does not come back, so it has no result worth a type. It still
 			// answers with a Furball when the status it was given is not one a
@@ -3093,6 +3121,30 @@ func (c *Checker) requireMayFail(pos token.Position) {
 	}
 	c.addError(pos, "Function %s declares return type %s but calls %s, so it may fail; declare it may fail by writing %s",
 		f.name, c.typeName(f.ret), c.term("hiss"), c.mayFailWrite(f))
+}
+
+// refuseFailureStatement refuses hiss (Whisker: err) written as a statement.
+// A failure is a value now, and a statement throws its value away; the function
+// is left with one by returning it (#253). The advice carries the argument
+// that was written.
+func (c *Checker) refuseFailureStatement(e ast.Expr) {
+	var args []ast.Expr
+	switch e := e.(type) {
+	case *ast.CallExpr:
+		args = c.callArgs(e)
+	case *ast.PipeExpr:
+		args = []ast.Expr{e.Left}
+		if call, ok := e.Right.(*ast.CallExpr); ok {
+			args = append(args, call.Args...)
+		}
+	}
+	text := make([]string, len(args))
+	for i, a := range args {
+		text[i] = ast.ExprStringIn(a, c.dialect)
+	}
+	hiss := fmt.Sprintf("%s(%s)", c.term("hiss"), strings.Join(text, ", "))
+	c.addError(e.Pos(), "%s as a statement fails nothing: a failure is a value, and a statement discards it; write `%s %s` to fail the function with it",
+		hiss, c.term("bring"), hiss)
 }
 
 // isFailingCall reports whether an expression is a call of hiss (Whisker: err),

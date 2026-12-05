@@ -23,9 +23,9 @@ meow checked(x int) int | furball {
   bring x
 }
 
-nya(double("abc"))
+nya(double("abc")?)
 nya(double("") ~> 0)
-nya(total("ab", "cde"))
+nya(total("ab", "cde")?)
 nya(total("ab", "") ~> -1)
-nya(checked(3))
+nya(checked(3)?)
 nya(checked(-3) ~> err { to_string(err) })

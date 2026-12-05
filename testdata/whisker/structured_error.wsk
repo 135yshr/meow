@@ -17,12 +17,12 @@ type ParseFailed struct {
 type Code int
 
 fn parse(s string) string | error {
-  if s == "" { fail(Empty) }
-  if s == "x" { fail(BadDigit("x")) }
-  if s == "at" { fail(ParseFailed(3, 7)) }
-  if s == "code" { fail(Code(404)) }
-  if s == "msg" { fail("just words") }
-  if s == "two" { fail("two", "words") }
+  if s == "" { return err(Empty) }
+  if s == "x" { return err(BadDigit("x")) }
+  if s == "at" { return err(ParseFailed(3, 7)) }
+  if s == "code" { return err(Code(404)) }
+  if s == "msg" { return err("just words") }
+  if s == "two" { return err("two", "words") }
   return "ok " + s
 }
 
@@ -55,13 +55,11 @@ print(parse("x") catch err {
   "unused"
 })
 
-// is_error and try work as before, and what try returns still matches.
-caught := try(fn() { parse("x") })
-print(is_error(caught))
-print(match caught { BadDigit(c) => c, _ => "no" })
+// What a handler is given still matches, whichever way it is written.
+print(parse("x") catch err { match err { BadDigit(c) => c, _ => "no" } })
 
 // Failing with the error again keeps what it carries.
 fn again(s string) string | error {
-  return parse(s) catch err { fail(err) }
+  return parse(s) catch e { err(e) }
 }
 print(again("at") catch err { match err { ParseFailed(l, c) => string(l * c), _ => "0" } })
