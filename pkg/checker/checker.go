@@ -3075,7 +3075,7 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	n := len(c.errors)
 	t := c.inferExpr(e.X)
 	switch {
-	case c.inContractClause:
+	case c.inContractClause && (c.fn == nil || !c.fn.lambda):
 		c.addError(e.Token.Pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
 	case c.lazy > 0:
 		c.addError(e.Token.Pos, "? cannot be used in a part that may not run or that runs again each turn (the right side of a logical operator, the default of a catch, an arm of a match, a loop's condition): work it out on a line of its own first, and use that")

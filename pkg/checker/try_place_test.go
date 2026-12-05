@@ -64,3 +64,12 @@ func TestATryIsRefusedInAContractClause(t *testing.T) {
 		})
 	}
 }
+
+// A lambda inside a clause is a function of its own: a `?` in it returns from
+// the lambda, so it is not the clause's `?`.
+func TestATryInALambdaInAContractClauseIsAllowed(t *testing.T) {
+	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() { f(n)? })() ~> yarn\n{\n  bring yarn\n}\n")
+	if strings.Contains(got, "contract clause") {
+		t.Errorf("errors %q, want ? allowed in a lambda of a clause", got)
+	}
+}
