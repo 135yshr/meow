@@ -76,7 +76,7 @@ meow typed_index() int {
 }
 meow double(n int) int { bring n * 2 }
 meow typed_pipe() int { bring 3 |=| double }
-meow typed_catch() string { bring to_string(1) ~> "fallback" }
+meow typed_catch() string { bring to_string(to_int("1") ~> 0) }
 meow typed_lambda_call() int { bring paw(x int) { x * 2 }(5) }
 meow typed_index_call() int { bring handlers[0](3) }
 meow typed_call_of_call() int { bring adder(1)(2) }

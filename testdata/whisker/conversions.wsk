@@ -2,10 +2,10 @@
 // types. A numeric type reads a number from text.
 lives := 9
 print(string(lives) + " lives")
-print(int("42") + 1)
-print(float(" 3.5 ") * 2.0)
+print((int("42") catch 0) + 1)
+print((float(" 3.5 ") catch 0.0) * 2.0)
 print(int(3.9), float(2))
-print(uint8("200"), int8("-128"))
+print(uint8("200") catch 0, int8("-128") catch 0)
 print(uint8("300") catch 0)
 print(int("forty") catch e { e })
 print(map([1, 2, 3], string))
@@ -16,7 +16,7 @@ print(int(true), map([true, false], int))
 print(map(to_bytes("AB"), int), map(to_bytes("A"), float))
 // A conversion takes a piped value.
 big := 300
-print("42" |> int(), 7 |> string(), "2.5" |> float(), big |> uint8())
+print("42" |> int() catch 0, 7 |> string(), "2.5" |> float() catch 0.0, big |> uint8())
 print(string(to_bytes("cat")))
 fn whole(x float) int { int(x) }
 print(whole(3.9))

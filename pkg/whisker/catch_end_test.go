@@ -87,4 +87,4 @@ func TestCatchInAContractClauseReadsADefaultValue(t *testing.T) {
 }
 
 // boomPrelude gives a source a call that fails, to handle.
-const boomPrelude = "fn boom() int | error { return err(\"Division by zero\") }\nfn flaky() bool | error { return err(\"flaky\") }\n"
+const boomPrelude = "fn boom() int | error { return err(\"Division by zero\") }\nfn flaky() bool | error { return err(\"flaky\") }\nfn fine() int | error { return 5 }\nfn fineList() list | error { return [1, 2] }\n"

@@ -132,6 +132,9 @@ type Checker struct {
 	// They are nameable from a function written above them, because the binding
 	// still runs before the call does.
 	topLevelNames map[string]bool
+	// goImports are the names of the packages written as `nab go`, which are
+	// not Meow's own whatever their path says.
+	goImports map[string]bool
 	// loopDepth counts the purr loops enclosing the statement being checked, so
 	// that bolt and slink can be refused where there is no loop to leave. It is
 	// saved and cleared when a function or lambda body is entered, because a
@@ -595,6 +598,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					"import name '%s' already used for package %q", effectiveName, prevPath)
 			} else {
 				c.info.ImportNames[effectiveName] = fs.Path
+				if fs.Go {
+					if c.goImports == nil {
+						c.goImports = make(map[string]bool)
+					}
+					c.goImports[effectiveName] = true
+				}
 			}
 		}
 	}
@@ -2300,9 +2309,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			}
 			switch c.canon(ident.Name) {
 			case "to_int":
-				return types.IntType{}
+				return c.convertedFrom(e, args, types.IntType{})
 			case "to_float":
-				return types.FloatType{}
+				return c.convertedFrom(e, args, types.FloatType{})
 			case "to_string":
 				return types.StringType{}
 			case "to_bytes":
@@ -2520,6 +2529,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			}
 			return c.callResult(e, ft, typeName+"."+member.Member)
 		}
+		if res, ok := c.stdPackageResult(member); ok {
+			c.callees[e] = member.Object.(*ast.Ident).Name + "." + member.Member
+			return res
+		}
 		return types.AnyType{}
 	}
 
@@ -2630,7 +2643,7 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 		}
 	}
 	leftType := c.inferExpr(e.Left)
-	c.rejectCatchOfNonFailing(e)
+	c.rejectCatchOfNonFailing(e, leftType)
 	// What `catch` hands on is what its left side holds when it succeeds. A
 	// result that holds nothing then leaves no value to hand on.
 	success := types.Success(leftType)
@@ -2672,13 +2685,23 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 	return rightType
 }
 
-// rejectCatchOfNonFailing refuses a catch whose left side is a literal: a
-// number, a string or a list written out cannot fail, so there is nothing to
-// catch and the fallback could never be used.
-func (c *Checker) rejectCatchOfNonFailing(e *ast.CatchExpr) {
+// rejectCatchOfNonFailing refuses a catch whose left side cannot fail: a
+// literal, or anything else the checker knows is not a result, such as a number
+// read from a typed variable. There is nothing to catch, so the fallback could
+// never be used and would only hide a mistake. What is not known is left alone:
+// it may be a result when it runs.
+func (c *Checker) rejectCatchOfNonFailing(e *ast.CatchExpr, leftType types.Type) {
 	switch e.Left.(type) {
 	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.ListLit, *ast.MapLit:
 		c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to catch; remove the %s", ast.ExprString(e.Left), c.catchWord())
+		return
+	}
+	t := types.Unwrap(leftType)
+	if t == nil || types.IsAny(t) {
+		return
+	}
+	if _, isResult := t.(types.ResultType); !isResult {
+		c.addError(e.Token.Pos, "%s cannot fail (it is %s), so there is nothing to catch; remove the %s", ast.ExprString(e.Left), t, c.catchWord())
 	}
 }
 
@@ -3226,4 +3249,51 @@ func (c *Checker) rejectNoValue(pos token.Position, e ast.Expr) {
 	}
 	c.addError(pos, "%s returns no value on success, so what is left once it is handled is not a value; write it as a statement",
 		callee)
+}
+
+// stdPackageResult is the type of a call to a function of Meow's own `file` or
+// `http` package. What those read comes from outside the program, so each call
+// is a result: the value, or the failure that reading it met. They are named
+// for what they hand back, where it is known.
+func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
+	obj, ok := m.Object.(*ast.Ident)
+	if !ok || c.bound(obj.Name) {
+		return nil, false
+	}
+	path, ok := c.info.ImportNames[obj.Name]
+	if !ok || c.goImports[obj.Name] {
+		return nil, false
+	}
+	switch path {
+	case "file":
+		switch m.Member {
+		case "snoop":
+			return types.ResultType{Value: types.StringType{}}, true
+		case "stalk":
+			return types.ResultType{Value: types.ListType{Elem: types.StringType{}}}, true
+		}
+	case "http":
+		return types.ResultType{Value: types.AnyType{}}, true
+	}
+	return nil, false
+}
+
+// convertedFrom is the type of to_int or to_float given args: text may not be a
+// number, so converting it gives a result; a number or a bool always converts,
+// so it gives the number. What is not known to be either is left unknown,
+// which neither promises a number nor refuses `?` and `catch`.
+func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
+	if len(args) != 1 {
+		return target
+	}
+	switch at := types.Unwrap(c.info.ExprTypes[args[0]]).(type) {
+	case types.StringType:
+		c.callees[e] = c.canon(e.Fn.(*ast.Ident).Name)
+		return types.ResultType{Value: target}
+	case types.AnyType, nil:
+		return types.AnyType{}
+	default:
+		_ = at
+		return target
+	}
 }

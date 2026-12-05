@@ -1,7 +1,12 @@
 nab "file"
 
+# Reading a file can fail, so what file.snoop gives is a result: ? passes the
+# failure on, and at the top of a program that ends it with the failure said.
+
 # Read entire file as a single string
-file.snoop("examples/data.txt") |=| nya
+nyan text = file.snoop("examples/data.txt")?
+nya(text)
 
 # Read file line by line and print with prefix
-file.stalk("examples/data.txt") |=| lick(paw(line string) { "=> " + line }) |=| nya
+nyan lines = file.stalk("examples/data.txt")?
+lines |=| lick(paw(line string) { "=> " + line }) |=| nya

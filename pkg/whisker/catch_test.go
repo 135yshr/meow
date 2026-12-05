@@ -94,7 +94,7 @@ func TestCatchInAHeaderReadsADefaultValue(t *testing.T) {
 		"fallback := true\nif flaky() catch fallback {\n  print(\"yes\")\n}\n":                 "yes\n",
 		"if (flaky() catch err { false }) {\n  print(\"yes\")\n} else {\n  print(\"no\")\n}\n": "no\n",
 		"for flaky() catch false {\n  print(\"loop\")\n}\nprint(\"done\")\n":                   "done\n",
-		"xs := [1, 2]\nfor x in xs catch [] {\n  print(x)\n}\n":                                "1\n2\n",
+		"for x in fineList() catch [] {\n  print(x)\n}\n":                                      "1\n2\n",
 		"match boom() catch 7 {\n  7 => print(\"seven\")\n  _ => print(\"other\")\n}\n":        "seven\n",
 		// Inside brackets the rule no longer applies.
 		"if [boom() catch err { 3 }][0] == 3 {\n  print(\"yes\")\n}\n":   "yes\n",
@@ -109,10 +109,10 @@ func TestCatchInAHeaderReadsADefaultValue(t *testing.T) {
 func TestCatchRunsOnTheInterpreter(t *testing.T) {
 	for src, want := range map[string]string{
 		"print(boom() catch 0)\n":                                  "0\n",
-		"print(10 / 5 catch 0)\n":                                  "2\n",
+		"print(fine() catch 0)\n":                                  "5\n",
 		"print(boom() catch err { 42 })\n":                         "42\n",
 		"print(boom() catch err { \"caught: \" + string(err) })\n": "caught: error: Division by zero\n",
-		"print(10 / 5 catch err { print(\"never\") })\n":           "2\n",
+		"print(fine() catch err { print(\"never\") })\n":           "5\n",
 		"print(boom() catch boom() catch 9)\n":                     "9\n",
 		"print(boom() catch err {\n  n := 4\n  n * 2\n})\n":        "8\n",
 		// A function after catch is the result, and is not called.

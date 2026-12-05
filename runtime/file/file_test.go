@@ -51,10 +51,7 @@ func TestSnoopNotFound(t *testing.T) {
 }
 
 func TestSnoopNonString(t *testing.T) {
-	v := file.Snoop(meowrt.NewInt(42))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { file.Snoop(meowrt.NewInt(42)) })
 }
 
 func TestStalk(t *testing.T) {
@@ -107,10 +104,7 @@ func TestStalkNotFound(t *testing.T) {
 }
 
 func TestStalkNonString(t *testing.T) {
-	v := file.Stalk(meowrt.NewInt(42))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { file.Stalk(meowrt.NewInt(42)) })
 }
 
 func TestSnoopStripsOnlyOneTrailingNewline(t *testing.T) {
@@ -144,4 +138,18 @@ func TestStalkLineLimit(t *testing.T) {
 	if !ok || !strings.Contains(f.Message, p) || !strings.Contains(f.Message, "1 MiB") {
 		t.Errorf("want a Furball naming the path and limit, got %v", f)
 	}
+}
+
+// expectDefect fails the test unless fn ends in a defect: a call made wrongly
+// is the program's mistake, which nothing can catch.
+func expectDefect(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+			t.Fatalf("recovered %#v, want a defect", r)
+		}
+	}()
+	fn()
+	t.Fatal("did not end in a defect")
 }

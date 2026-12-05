@@ -41,15 +41,17 @@ func parseOptions(args []meowrt.Value, requiredArgs int) ([]meowrt.Value, option
 // expectString extracts a Go string from a meowrt.Value, returning an error on
 // type mismatch instead of panicking.
 func expectString(funcName string, v meowrt.Value) (string, error) {
+	// What is not a string is the program's mistake, not something the network
+	// did: it is a defect, which nothing catches.
 	if v == nil {
-		return "", fmt.Errorf("%s expects a String, got <nil>", funcName)
+		meowrt.Defect("Hiss! %s expects a String, got nothing, nya~", funcName)
 	}
 	if f, ok := v.(*meowrt.Furball); ok {
-		return "", errors.New(f.Msg())
+		meowrt.Defect("Hiss! %s was given a failure (it said: %s); handle it with ? or ~> first, nya~", funcName, f.Msg())
 	}
 	s, ok := v.(*meowrt.String)
 	if !ok {
-		return "", fmt.Errorf("%s expects a String, got %s", funcName, v.Type())
+		meowrt.Defect("Hiss! %s expects a String, got %s, nya~", funcName, v.Type())
 	}
 	return s.Val, nil
 }
@@ -187,6 +189,14 @@ func applyHeaders(req *http.Request, opts options) {
 	}
 }
 
+// misuse ends the program at a call made wrongly: a wrong number of arguments,
+// or an argument of the wrong kind. That is the program's own mistake, not
+// something the network did, so it is a defect that nothing catches, where a
+// refused connection or a bad status stays a failure to handle.
+func misuse(err error) meowrt.Value {
+	return meowrt.Defect("Hiss! %s, nya~", err.Error())
+}
+
 // furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
 func furball(err error) meowrt.Value {
 	return &meowrt.Furball{Message: "Hiss! " + err.Error() + ", nya~"}
@@ -196,7 +206,7 @@ func furball(err error) meowrt.Value {
 func firstFurball(args []meowrt.Value) meowrt.Value {
 	for _, a := range args {
 		if f, ok := a.(*meowrt.Furball); ok {
-			return f
+			meowrt.Defect("Hiss! a request was given a failure (it said: %s); handle it with ? or ~> first, nya~", f.Msg())
 		}
 	}
 	return nil
@@ -214,12 +224,12 @@ func doWithBody(funcName, method string, args []meowrt.Value) meowrt.Value {
 		return f
 	}
 	if len(args) < 2 || len(args) > 3 {
-		return furball(fmt.Errorf("%s expects 2-3 arguments, got %d", funcName, len(args)))
+		return misuse(fmt.Errorf("%s expects 2-3 arguments, got %d", funcName, len(args)))
 	}
 
 	u, err := expectString(funcName, args[0])
 	if err != nil {
-		return furball(err)
+		return misuse(err)
 	}
 
 	var body string
@@ -233,17 +243,17 @@ func doWithBody(funcName, method string, args []meowrt.Value) meowrt.Value {
 	case *meowrt.String:
 		body = b.Val
 	default:
-		return furball(fmt.Errorf("%s: body must be String or Map, got %s", funcName, args[1].Type()))
+		return misuse(fmt.Errorf("%s: body must be String or Map, got %s", funcName, args[1].Type()))
 	}
 
 	if len(args) == 3 {
 		optsMap, ok := args[2].(*meowrt.Map)
 		if !ok {
-			return furball(fmt.Errorf("%s: 3rd argument must be Map, got %s", funcName, args[2].Type()))
+			return misuse(fmt.Errorf("%s: 3rd argument must be Map, got %s", funcName, args[2].Type()))
 		}
 		o, oerr := extractOptions(optsMap)
 		if oerr != nil {
-			return furball(oerr)
+			return misuse(oerr)
 		}
 		opts = o
 	}
@@ -273,14 +283,14 @@ func doSimple(funcName, method string, args []meowrt.Value) meowrt.Value {
 	}
 	posArgs, opts, err := parseOptions(args, 1)
 	if err != nil {
-		return furball(err)
+		return misuse(err)
 	}
 	if len(posArgs) != 1 {
-		return furball(fmt.Errorf("%s expects 1 argument (url), got %d", funcName, len(posArgs)))
+		return misuse(fmt.Errorf("%s expects 1 argument (url), got %d", funcName, len(posArgs)))
 	}
 	u, err := expectString(funcName, posArgs[0])
 	if err != nil {
-		return furball(err)
+		return misuse(err)
 	}
 	req, err := newRequest(method, u, nil)
 	if err != nil {
@@ -342,20 +352,20 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 		return f
 	}
 	if len(args) < 2 || len(args) > 4 {
-		return furball(fmt.Errorf("chase expects 2-4 arguments (method, url [, body [, options]]), got %d", len(args)))
+		return misuse(fmt.Errorf("chase expects 2-4 arguments (method, url [, body [, options]]), got %d", len(args)))
 	}
 
 	method, err := expectString("chase", args[0])
 	if err != nil {
-		return furball(err)
+		return misuse(err)
 	}
 	method = strings.ToUpper(strings.TrimSpace(method))
 	if method == "" {
-		return furball(errors.New("chase expects a non-empty method"))
+		return misuse(errors.New("chase expects a non-empty method"))
 	}
 	u, err := expectString("chase", args[1])
 	if err != nil {
-		return furball(err)
+		return misuse(err)
 	}
 
 	var body io.Reader
@@ -370,7 +380,7 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 		case *meowrt.String:
 			body = strings.NewReader(b.Val)
 		default:
-			return furball(fmt.Errorf("chase: body must be String, Map or catnap, got %s", b.Type()))
+			return misuse(fmt.Errorf("chase: body must be String, Map or catnap, got %s", b.Type()))
 		}
 	}
 
@@ -378,11 +388,11 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 	if len(args) == 4 {
 		optsMap, ok := args[3].(*meowrt.Map)
 		if !ok {
-			return furball(fmt.Errorf("chase: 4th argument must be Map, got %s", args[3].Type()))
+			return misuse(fmt.Errorf("chase: 4th argument must be Map, got %s", args[3].Type()))
 		}
 		o, oerr := extractOptions(optsMap)
 		if oerr != nil {
-			return furball(oerr)
+			return misuse(oerr)
 		}
 		opts = o
 	}

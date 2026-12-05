@@ -61,10 +61,12 @@ func TestHigherOrderBuiltinsCheckLambdaArity(t *testing.T) {
 	}
 }
 
+// A float that has no integer to give is a defect: the argument's type said it
+// would convert.
 func TestToIntRefusesUnrepresentableFloats(t *testing.T) {
 	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e30, -1e30} {
-		if _, ok := ToInt(NewFloat(v)).(*Furball); !ok {
-			t.Errorf("ToInt(%v) must be a Furball", v)
+		if viol := violation(t, func() { ToInt(NewFloat(v)) }); viol.Kind != KindDefect {
+			t.Errorf("ToInt(%v) must be a defect, got %v", v, viol.Kind)
 		}
 	}
 	if n, ok := ToInt(NewFloat(-3.9)).(*Int); !ok || n.Val != -3 {

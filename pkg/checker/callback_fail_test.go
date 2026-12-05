@@ -34,10 +34,10 @@ func TestAFunctionThatMayFailGivenToABuiltinIsJustAValue(t *testing.T) {
 		"function value": wskParse + "fn h() int {\n  xs := map([\"a\", \"\"], parse)\n  return len(xs)\n}\n",
 		"lambda":         wskParse + "fn h() int {\n  xs := map([\"a\", \"\"], fn(s) { parse(s) })\n  return len(xs)\n}\n",
 		"passed on":      wskParse + "fn h() int | error {\n  xs := map([\"a\", \"\"], fn(s) { parse(s)? })\n  return len(xs)\n}\n",
-		"caught":         wskParse + "fn h() int {\n  xs := map([\"a\", \"\"], parse) catch []\n  return len(xs)\n}\n",
+		"caught":         wskParse + "fn h() int {\n  xs := map([\"a\", \"\"], parse)\n  return len(xs)\n}\n",
 		"handled inside": wskParse + "fn h() int {\n  xs := map([\"a\", \"\"], fn(s) { parse(s) catch 0 })\n  return len(xs)\n}\n",
 		"piped":          wskParse + "fn h() int {\n  xs := [\"a\"] |> map(parse)\n  return len(xs)\n}\n",
-		"top level":      wskParse + "print(map([\"a\", \"\"], parse) catch [])\n",
+		"top level":      wskParse + "print(map([\"a\", \"\"], parse))\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
