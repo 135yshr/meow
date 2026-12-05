@@ -45,15 +45,19 @@ func allNyanErrors(src string) string {
 
 func TestTheOldFailureFormsAreCompileErrors(t *testing.T) {
 	for _, tt := range []struct {
-		name, wsk, nyan, want string
+		name, wsk, nyan, want, wantWsk string
 	}{
-		{"T | error", "fn f() int | error {\n  return 1\n}\n", "meow f() int | furball {\n  bring 1\n}\n", "write Result[T, "},
-		{"error alone", "fn f() error {\n  print(1)\n}\n", "meow f() furball {\n  nya(1)\n}\n", "write Result[unit, "},
-		{"catch", "x := 1 catch 0\n", "nyan x = 1 ~> 0\n", "is gone: use unwrap_or(x, fallback)"},
-		{"err", "x := err(\"a\")\n", "nyan x = hiss(\"a\")\n", "is gone: write Err(\"...\") with Result[T, string]"},
+		{"T | error", "fn f() Int | Error {\n  return 1\n}\n", "meow f() int | furball {\n  bring 1\n}\n", "write Result[T, ", ""},
+		{"error alone", "fn f() Error {\n  print(1)\n}\n", "meow f() furball {\n  nya(1)\n}\n", "write Result[unit, ", "write Result[Unit, "},
+		{"catch", "x := 1 catch 0\n", "nyan x = 1 ~> 0\n", "is gone: use unwrap_or(x, fallback)", "is gone: use unwrapOr(x, fallback)"},
+		{"err", "x := err(\"a\")\n", "nyan x = hiss(\"a\")\n", "is gone: write Err(\"...\") with Result[T, string]", "is gone: write Err(\"...\") with Result[T, String]"},
 	} {
-		if got := allWskErrors(tt.wsk); !strings.Contains(got, tt.want) {
-			t.Errorf("%s (whisker): errors = %q, want %q", tt.name, got, tt.want)
+		wantWsk := tt.wantWsk
+		if wantWsk == "" {
+			wantWsk = tt.want
+		}
+		if got := allWskErrors(tt.wsk); !strings.Contains(got, wantWsk) {
+			t.Errorf("%s (whisker): errors = %q, want %q", tt.name, got, wantWsk)
 		}
 		if got := allNyanErrors(tt.nyan); !strings.Contains(got, tt.want) {
 			t.Errorf("%s (meow): errors = %q, want %q", tt.name, got, tt.want)
@@ -62,7 +66,7 @@ func TestTheOldFailureFormsAreCompileErrors(t *testing.T) {
 }
 
 func TestAProgramMayDefineItsOwnFailAndTry(t *testing.T) {
-	src := "effect fn fail(msg string) string {\n  return \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
+	src := "effect fn fail(msg String) String {\n  return \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
 	if got := allWskErrors(src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}

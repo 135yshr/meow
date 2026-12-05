@@ -100,6 +100,12 @@ var table = index(
 	unary("to_int", "meow.ToInt", meow.ToInt, Pure),
 	unary("to_float", "meow.ToFloat", meow.ToFloat, Pure),
 	unary("to_string", "meow.ToString", meow.ToString, Pure),
+	// The three below are the rest of Whisker's five conversions (parseInt,
+	// parseFloat, toString, toFloat, truncate). meow has no spelling for them
+	// yet and leaves them out (see dialect.Meow).
+	unary("parse_int", "meow.ParseInt", meow.ParseInt, Pure),
+	unary("parse_float", "meow.ParseFloat", meow.ParseFloat, Pure),
+	unary("truncate", "meow.Truncate", meow.Truncate, Pure),
 	unary("to_bytes", "meow.ToBytes", meow.ToBytes, Pure),
 	unary("to_runes", "meow.ToRunes", meow.ToRunes, Pure),
 	unary("upper", "meow.Upper", meow.Upper, Pure),

@@ -3,10 +3,10 @@
 
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
-fn parse(s string) Result[int, ParseError] {
+fn parse(s String) Result[Int, ParseError] {
   if s == "" { Err(Empty) } else {
     if s == "x" { Err(BadDigit(s)) } else {
       Ok(len(s))
@@ -14,16 +14,16 @@ fn parse(s string) Result[int, ParseError] {
   }
 }
 
-fn parse_twice(s string) Result[int, ParseError] {
+fn parseTwice(s String) Result[Int, ParseError] {
   Ok(parse(s)? * 2)
 }
 
-fn describe(e ParseError) string {
+fn describe(e ParseError) String {
   match e { Empty => "empty", BadDigit(c) => c }
 }
 
-print(unwrap_or(parse("abc"), -1))
+print(unwrapOr(parse("abc"), -1))
 print(match parse("") { Ok(n) => "ok", Err(e) => describe(e) })
 print(match parse("x") { Ok(n) => "ok", Err(e) => describe(e) })
-print(unwrap_or(parse_twice("ab"), -1))
-print(unwrap_or(parse_twice(""), -1))
+print(unwrapOr(parseTwice("ab"), -1))
+print(unwrapOr(parseTwice(""), -1))

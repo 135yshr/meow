@@ -45,7 +45,7 @@ func ExtractOutputs(tokens iter.Seq[token.Token], prefix, marker string) Catwalk
 			continue
 		}
 		name := toks[j].Literal
-		if !strings.HasPrefix(name, prefix) {
+		if !dialect.HasPrefix(name, prefix) {
 			continue
 		}
 

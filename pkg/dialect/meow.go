@@ -12,6 +12,9 @@ var Meow = newDialect(&Dialect{
 	Pipe:        "|=|",
 	ErrorMethod: "mew",
 	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
+	// Whisker's parseInt, parseFloat and truncate have no cat name yet; meow
+	// keeps to_int and to_float, which do their work and more.
+	without: map[string]string{"parse_int": "", "parse_float": "", "truncate": ""},
 	keywords: map[string]token.TokenType{
 		"nyan":     token.LET,
 		"meow":     token.FUNC,

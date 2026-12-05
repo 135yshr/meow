@@ -1,5 +1,5 @@
 // equivalent: examples/fizzbuzz.nyan
-fn fizzbuzz(n int) string {
+fn fizzbuzz(n Int) String {
   if n % 15 == 0 {
     "FizzBuzz"
   } else if n % 3 == 0 {
@@ -7,7 +7,7 @@ fn fizzbuzz(n int) string {
   } else if n % 5 == 0 {
     "Buzz"
   } else {
-    string(n)
+    toString(n)
   }
 }
 

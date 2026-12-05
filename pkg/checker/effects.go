@@ -2,7 +2,6 @@ package checker
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -65,7 +64,7 @@ func (c *Checker) isEffectName(name string) bool {
 		d = c.dialect
 	}
 	for _, prefix := range []string{d.Prefixes.Test, d.Prefixes.Prop, d.Prefixes.Fuzz, d.Prefixes.Output} {
-		if prefix != "" && strings.HasPrefix(name, prefix) {
+		if prefix != "" && dialect.HasPrefix(name, prefix) {
 			return true
 		}
 	}

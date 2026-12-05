@@ -26,13 +26,13 @@ func TestUnitLiteral(t *testing.T) {
 // nil is gone: writing it says what to write, and a program that binds the
 // name keeps its own.
 func TestNilIsRetired(t *testing.T) {
-	for _, src := range []string{"x := nil\n", "print(nil)\n", "fn f() error {\n  return nil\n}\n"} {
+	for _, src := range []string{"x := nil\n", "print(nil)\n", "fn f() Error {\n  return nil\n}\n"} {
 		got := parseErrors(src)
 		if !strings.Contains(got, "nil is gone: use None (an Option) for a missing value, or () for unit") {
 			t.Errorf("%q: got %q", src, got)
 		}
 	}
-	for _, src := range []string{"nil := 1\nprint(nil)\n", "fn f(nil int) int { nil }\n"} {
+	for _, src := range []string{"nil := 1\nprint(nil)\n", "fn f(nil Int) Int { nil }\n"} {
 		if got := parseErrors(src); got != "" {
 			t.Errorf("%q: unexpected errors %q", src, got)
 		}

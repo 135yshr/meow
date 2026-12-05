@@ -11,11 +11,11 @@ import (
 func TestFormatWhiskerRewritesTheRetiredBindings(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want string }{
 		"let":              {"let x = 1\n", "x := 1\n"},
-		"let with a type":  {"let x int = 1\n", "x int := 1\n"},
-		"let fn type":      {"let f fn(int) int = fn(x) { x * 2 }\n", "f fn(int) int := fn(x) { x * 2 }\n"},
+		"let with a type":  {"let x int = 1\n", "x Int := 1\n"},
+		"let fn type":      {"let f fn(Int) Int = fn(x) { x * 2 }\n", "f fn(Int) Int := fn(x) { x * 2 }\n"},
 		"bare binding":     {"x = 1\n", "x := 1\n"},
 		"bare typed":       {"x uint8 = 255\n", "x uint8 := 255\n"},
-		"nested let":       {"fn f() int {\n  let y = 2\n  return y\n}\n", "fn f() int {\n  y := 2\n  return y\n}\n"},
+		"nested let":       {"fn f() Int {\n  let y = 2\n  return y\n}\n", "fn f() Int {\n  y := 2\n  return y\n}\n"},
 		"already new":      {"x := 1\nsize uint8 := 255\n", "x := 1\nsize uint8 := 255\n"},
 		"tight":            {"x:=1\n", "x := 1\n"},
 		"let after a note": {"// n\nlet x = 1 // c\n", "// n\nx := 1 // c\n"},
@@ -36,7 +36,7 @@ func TestFormatWhiskerRewritesTheRetiredBindings(t *testing.T) {
 // An assignment to a name that is bound is not a binding: rewriting it would
 // hide the name rather than refuse the program.
 func TestFormatWhiskerLeavesAReassignmentAlone(t *testing.T) {
-	in := "xs := [1, 2]\ntotal := 0\nfor i in xs {\n  total = total + i\n}\nfn f(n int) int {\n  n = 3\n  return n\n}\n"
+	in := "xs := [1, 2]\ntotal := 0\nfor i in xs {\n  total = total + i\n}\nfn f(n Int) Int {\n  n = 3\n  return n\n}\n"
 	if got := plainIn(dialect.Whisker, in, "t.wsk"); got != in {
 		t.Errorf("formatted\n%s\nwant it unchanged", got)
 	}
@@ -64,7 +64,7 @@ func TestFormatMeowKeepsNyan(t *testing.T) {
 // reassignment the checker refuses, and is left as written (#242).
 func TestFormatWhiskerLeavesAssignmentToMatchAndImportNamesAlone(t *testing.T) {
 	for name, in := range map[string]string{
-		"match arm": "fn f(o Opt) int {\n  return match o {\n    Some(n) => fn() {\n      n = 5\n      n\n    }(),\n    None => 0\n  }\n}\n",
+		"match arm": "fn f(o Opt) Int {\n  return match o {\n    Some(n) => fn() {\n      n = 5\n      n\n    }(),\n    None => 0\n  }\n}\n",
 		"import":    "import go \"strings\"\nfn f() {\n  strings = 1\n}\n",
 		"alias":     "import go s \"strings\"\nfn f() {\n  s = 1\n}\n",
 	} {

@@ -7,10 +7,10 @@ import (
 
 func TestAnIfWithAnElseIsTheTypeOfItsBranches(t *testing.T) {
 	for name, src := range map[string]string{
-		"a binding":              "x int := if true { 1 } else { 2 }\nprint(x + 1)\n",
+		"a binding":              "x Int := if true { 1 } else { 2 }\nprint(x + 1)\n",
 		"else if chain":          "x := if true { 1 } else if false { 2 } else { 3 }\nprint(x + 1)\n",
 		"an argument":            "print(if true { \"a\" } else { \"b\" } + \"c\")\n",
-		"a lambda body":          "f := fn(c bool) { if c { 1 } else { 2 } }\nprint(f(true) + 1)\n",
+		"a lambda body":          "f := fn(c Bool) { if c { 1 } else { 2 } }\nprint(f(true) + 1)\n",
 		"a branch of statements": "x := if true {\n  y := 1\n  y + 1\n} else {\n  0\n}\nprint(x)\n",
 		"a match arm":            "print(match 1 { 1 => if true { 1 } else { 2 }, _ => 3 })\n",
 		"unit branches":          "if true { print(1) } else { print(2) }\n",
@@ -25,17 +25,17 @@ func TestAnIfWithAnElseIsTheTypeOfItsBranches(t *testing.T) {
 
 func TestBranchesOfDifferentTypesAreRefused(t *testing.T) {
 	got := wskErrs(t, "x := if true { 1 } else { \"a\" }\nprint(x)\n")
-	if !strings.Contains(got, "Branches of the if have inconsistent types: int vs string") {
+	if !strings.Contains(got, "Branches of the if have inconsistent types: Int vs String") {
 		t.Errorf("errors %q, want the branches' types named", got)
 	}
 }
 
 func TestABranchThatMayFailMakesAResult(t *testing.T) {
-	src := `fn parse(s string) Result[int, string] { return Ok(1) }
-fn pick(c bool) Result[int, string] {
+	src := `fn parse(s String) Result[Int, String] { return Ok(1) }
+fn pick(c Bool) Result[Int, String] {
   if c { parse("1") } else { Ok(2) }
 }
-fn viaBinding(c bool) Result[int, string] {
+fn viaBinding(c Bool) Result[Int, String] {
   r := if c { parse("1") } else { Ok(2) }
   return r
 }
@@ -44,8 +44,8 @@ fn viaBinding(c bool) Result[int, string] {
 		t.Errorf("errors %q, want none", got)
 	}
 	// The value is a result, so it is not an int until it is handled.
-	got := wskErrs(t, "fn parse(s string) Result[int, string] { return Ok(1) }\nx int := if true { parse(\"1\") } else { Ok(2) }\nprint(x)\n")
-	if !strings.Contains(got, "declared as int") {
+	got := wskErrs(t, "fn parse(s String) Result[Int, String] { return Ok(1) }\nx Int := if true { parse(\"1\") } else { Ok(2) }\nprint(x)\n")
+	if !strings.Contains(got, "declared as Int") {
 		t.Errorf("errors %q, want the result refused as an int", got)
 	}
 }
@@ -54,7 +54,7 @@ func TestAnIfWithNoElseHasNoValue(t *testing.T) {
 	for name, src := range map[string]string{
 		"a binding":      "x := if true { 1 }\nprint(x)\n",
 		"an argument":    "print(if true { \"a\" })\n",
-		"a function end": "fn f(c bool) int {\n  if c { 1 }\n}\n",
+		"a function end": "fn f(c Bool) Int {\n  if c { 1 }\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := wskErrs(t, src)
@@ -77,35 +77,35 @@ func TestAnIfWithNoElseSaysSniffInMeow(t *testing.T) {
 }
 
 func TestBringIsRefusedInAnIfThatIsAValue(t *testing.T) {
-	got := wskErrs(t, "fn f(c bool) int {\n  x := if c { return 1 } else { 2 }\n  x\n}\n")
+	got := wskErrs(t, "fn f(c Bool) Int {\n  x := if c { return 1 } else { 2 }\n  x\n}\n")
 	if !strings.Contains(got, "return is not allowed inside an if that is a value") {
 		t.Errorf("errors %q, want return refused", got)
 	}
 }
 
 func TestATryIsRefusedInABranchOfAnIfValue(t *testing.T) {
-	src := "fn parse(s string) Result[int, string] { return Ok(1) }\nfn f(c bool) Result[int, string] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
+	src := "fn parse(s String) Result[Int, String] { return Ok(1) }\nfn f(c Bool) Result[Int, String] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
 	if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used here") {
 		t.Errorf("errors %q, want ? refused in a branch", got)
 	}
 }
 
 func TestTheLastExpressionOfALongerBodyIsItsResult(t *testing.T) {
-	src := "effect fn f(x int) int {\n  print(x)\n  x\n}\neffect fn g(c bool) int {\n  print(1)\n  if c { 1 } else { 2 }\n}\nprint(f(1) + g(true))\n"
+	src := "effect fn f(x Int) Int {\n  print(x)\n  x\n}\neffect fn g(c Bool) Int {\n  print(1)\n  if c { 1 } else { 2 }\n}\nprint(f(1) + g(true))\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
 }
 
 func TestABodyMayMixReturnAndAValue(t *testing.T) {
-	src := "fn f(n int) int {\n  if n < 0 { return 0 }\n  if n > 10 { 10 } else { n }\n}\n"
+	src := "fn f(n Int) Int {\n  if n < 0 { return 0 }\n  if n > 10 { 10 } else { n }\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
 }
 
 func TestABodyThatEndsInAStatementWithAResultTypeIsRefused(t *testing.T) {
-	got := wskErrs(t, "fn f(x int) int {\n  y := x\n}\n")
+	got := wskErrs(t, "fn f(x Int) Int {\n  y := x\n}\n")
 	if !strings.Contains(got, "does not return on all paths") {
 		t.Errorf("errors %q, want the missing return named", got)
 	}
@@ -113,9 +113,9 @@ func TestABodyThatEndsInAStatementWithAResultTypeIsRefused(t *testing.T) {
 
 func TestUnitIsAType(t *testing.T) {
 	for name, src := range map[string]string{
-		"declared":        "effect fn f(x int) unit {\n  print(x)\n}\nf(1)\n",
-		"a function type": "effect fn f(g effect fn(int) unit, x int) {\n  g(x)\n}\n",
-		"print is unit":   "x unit := print(1)\n",
+		"declared":        "effect fn f(x Int) Unit {\n  print(x)\n}\nf(1)\n",
+		"a function type": "effect fn f(g effect fn(Int) Unit, x Int) {\n  g(x)\n}\n",
+		"print is unit":   "x Unit := print(1)\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := wskErrs(t, src); got != "" {
@@ -123,11 +123,11 @@ func TestUnitIsAType(t *testing.T) {
 			}
 		})
 	}
-	if got := wskErrs(t, "fn f() unit { return 1 }\n"); !strings.Contains(got, "unit") {
-		t.Errorf("errors %q, want a mismatch naming unit", got)
+	if got := wskErrs(t, "fn f() Unit { return 1 }\n"); !strings.Contains(got, "Unit") {
+		t.Errorf("errors %q, want a mismatch naming Unit", got)
 	}
-	if got := wskErrs(t, "x int := print(1)\n"); !strings.Contains(got, "unit") {
-		t.Errorf("errors %q, want a mismatch naming unit", got)
+	if got := wskErrs(t, "x Int := print(1)\n"); !strings.Contains(got, "Unit") {
+		t.Errorf("errors %q, want a mismatch naming Unit", got)
 	}
 }
 

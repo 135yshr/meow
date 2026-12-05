@@ -1,23 +1,22 @@
-// A conversion is the target type's name: int, float, string. A numeric type
-// reads a number from text.
+// The core has five conversions. parseInt and parseFloat read text and give a
+// Result, toString writes any value as text, toFloat widens an Int, and
+// truncate drops the fraction of a Float.
 lives := 9
-print(string(lives) + " lives")
-print(unwrap_or(int("42"), 0) + 1)
-print(unwrap_or(float(" 3.5 "), 0.0) * 2.0)
-print(int(3.9), float(2))
-print(unwrap_or(int("200"), 0), unwrap_or(int("-128"), 0))
-print(unwrap_or(int("9223372036854775808"), 0))
-print(int("forty"))
-print(map([1, 2, 3], string))
-print(map(["4", "5"], int))
-print(string([1, 2]))
+print(toString(lives) + " lives")
+print(unwrapOr(parseInt("42"), 0) + 1)
+print(unwrapOr(parseFloat(" 3.5 "), 0.0) * 2.0)
+print(truncate(3.9), toFloat(2))
+print(unwrapOr(parseInt("200"), 0), unwrapOr(parseInt("-128"), 0))
+print(unwrapOr(parseInt("9223372036854775808"), 0))
+print(parseInt("forty"))
+print(map([1, 2, 3], toString))
+print(map(["4", "5"], parseInt))
+print(toString([1, 2]))
 // The names are function values that take what a call takes.
-print(int(true), map([true, false], int))
-print(map(to_bytes("AB"), int), map(to_bytes("A"), float))
+print(map([1, 2], toFloat), map([1.5, -1.5], truncate))
 // A conversion takes a piped value.
-print(unwrap_or("42" |> int(), 0), 7 |> string(), unwrap_or("2.5" |> float(), 0.0))
-print(string(to_bytes("cat")))
-fn whole(x float) int { int(x) }
+print(unwrapOr("42" |> parseInt(), 0), 7 |> toString(), unwrapOr("2.5" |> parseFloat(), 0.0))
+fn whole(x Float) Int { truncate(x) }
 print(whole(3.9))
-tiny float := 1.5
-print(int(tiny))
+tiny Float := 1.5
+print(truncate(tiny))

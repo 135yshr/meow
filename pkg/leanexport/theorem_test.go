@@ -10,7 +10,7 @@ import (
 var withTheorems = leanexport.Options{Theorems: true}
 
 func TestContractBecomesATheorem(t *testing.T) {
-	r := export(t, `fn f(x int) int
+	r := export(t, `fn f(x Int) Int
   requires x > 0
   ensures result >= x
 {
@@ -25,7 +25,7 @@ func TestContractBecomesATheorem(t *testing.T) {
 }
 
 func TestOneTheoremPerEnsuresAndOneHypothesisPerRequires(t *testing.T) {
-	r := export(t, `fn g(a int, b int) int
+	r := export(t, `fn g(a Int, b Int) Int
   requires a > 0
   requires b > 0
   ensures result > a
@@ -45,12 +45,12 @@ func TestOneTheoremPerEnsuresAndOneHypothesisPerRequires(t *testing.T) {
 }
 
 func TestACalleeOfAContractIsDefinedBeforeTheTheorem(t *testing.T) {
-	r := export(t, `fn f(x int) int
+	r := export(t, `fn f(x Int) Int
   ensures positive(result)
 {
   x
 }
-fn positive(n int) bool { n > 0 }
+fn positive(n Int) Bool { n > 0 }
 `, withTheorems)
 	def, thm := strings.Index(r.Source, "def positive"), strings.Index(r.Source, "theorem f_ensures_1")
 	if def < 0 || thm < 0 || def > thm {
@@ -59,17 +59,17 @@ fn positive(n int) bool { n > 0 }
 }
 
 func TestNoEnsuresNoTheorem(t *testing.T) {
-	r := export(t, "fn f(x int) int\n  requires x > 0\n{\n  x\n}\n", withTheorems)
+	r := export(t, "fn f(x Int) Int\n  requires x > 0\n{\n  x\n}\n", withTheorems)
 	if strings.Contains(r.Source, "theorem") {
 		t.Errorf("only requires, so no theorem:\n%s", r.Source)
 	}
 }
 
 func TestAFunctionThatWasSkippedHasNoTheorem(t *testing.T) {
-	r := export(t, `fn f(n int) int
+	r := export(t, `fn f(n Int) Int
   ensures result >= 0
 {
-  t := string(n)
+  t := toString(n)
   return n
 }
 `, withTheorems)
@@ -79,7 +79,7 @@ func TestAFunctionThatWasSkippedHasNoTheorem(t *testing.T) {
 }
 
 func TestTheoremsAreOffUnlessAsked(t *testing.T) {
-	r := export(t, "fn f(x int) int\n  ensures result >= x\n{\n  x\n}\n", leanexport.Options{})
+	r := export(t, "fn f(x Int) Int\n  ensures result >= x\n{\n  x\n}\n", leanexport.Options{})
 	if strings.Contains(r.Source, "theorem") {
 		t.Errorf("no theorems without the option:\n%s", r.Source)
 	}
@@ -87,7 +87,7 @@ func TestTheoremsAreOffUnlessAsked(t *testing.T) {
 
 func TestMeowAndWhiskerGiveTheSameLean(t *testing.T) {
 	m := export(t, "meow f(x int) int\n  beg x > 0\n  vow prey >= x\n{\n  bring x + 1\n}\n", withTheorems)
-	w := export(t, "fn f(x int) int\n  requires x > 0\n  ensures result >= x\n{\n  return x + 1\n}\n", withTheorems)
+	w := export(t, "fn f(x Int) Int\n  requires x > 0\n  ensures result >= x\n{\n  return x + 1\n}\n", withTheorems)
 	if m.Source != w.Source {
 		t.Errorf("meow:\n%s\nwhisker:\n%s", m.Source, w.Source)
 	}

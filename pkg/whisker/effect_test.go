@@ -18,7 +18,7 @@ func parseWsk(t *testing.T, src string) *ast.Program {
 }
 
 func TestEffectMarksAFunction(t *testing.T) {
-	prog := parseWsk(t, "effect fn show(x int) {\n  print(x)\n}\nfn plain(x int) int { return x }\n")
+	prog := parseWsk(t, "effect fn show(x Int) {\n  print(x)\n}\nfn plain(x Int) Int { return x }\n")
 	if fn := prog.Stmts[0].(*ast.FuncStmt); !fn.Effect || fn.Name != "show" {
 		t.Errorf("show: Effect = %v, want true", fn.Effect)
 	}
@@ -29,13 +29,13 @@ func TestEffectMarksAFunction(t *testing.T) {
 
 func TestEffectMarksAMethodAndAnInterfaceMethod(t *testing.T) {
 	prog := parseWsk(t, `type Logger interface {
-  effect log(msg string)
-  name() string
-  effect(x int)
+  effect log(msg String)
+  name() String
+  effect(x Int)
 }
-type Cat struct { n int }
+type Cat struct { n Int }
 effect fn (c Cat) show() { print(c.n) }
-fn (c Cat) get() int { return c.n }
+fn (c Cat) get() Int { return c.n }
 `)
 	iface := prog.Stmts[0].(*ast.TrickStmt)
 	if !iface.Methods[0].Effect || iface.Methods[1].Effect {
@@ -52,7 +52,7 @@ fn (c Cat) get() int { return c.n }
 }
 
 func TestEffectMarksALambdaAndAFunctionType(t *testing.T) {
-	prog := parseWsk(t, "f effect fn(int) int := effect fn(x int) { x }\ng fn(int) int := fn(x int) { x }\neffect fn(x int) { print(x) }(1)\n")
+	prog := parseWsk(t, "f effect fn(Int) Int := effect fn(x Int) { x }\ng fn(Int) Int := fn(x Int) { x }\neffect fn(x Int) { print(x) }(1)\n")
 	f := prog.Stmts[0].(*ast.VarStmt)
 	if ft, ok := f.TypeAnn.(*ast.FuncTypeExpr); !ok || !ft.Effect || ft.Return == nil {
 		t.Errorf("f's type = %#v, want an effect function type with a result", f.TypeAnn)
@@ -74,7 +74,7 @@ func TestEffectMarksALambdaAndAFunctionType(t *testing.T) {
 }
 
 func TestEffectInParameterAndResultTypes(t *testing.T) {
-	prog := parseWsk(t, "fn run(f effect fn(int), n int) effect fn() {\n  return f\n}\n")
+	prog := parseWsk(t, "fn run(f effect fn(Int), n Int) effect fn() {\n  return f\n}\n")
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if ft, ok := fn.Params[0].TypeAnn.(*ast.FuncTypeExpr); !ok || !ft.Effect {
 		t.Errorf("f: %#v", fn.Params[0].TypeAnn)
@@ -86,7 +86,7 @@ func TestEffectInParameterAndResultTypes(t *testing.T) {
 
 // effect is a contextual word: a name anywhere but directly before fn.
 func TestEffectIsAnOrdinaryName(t *testing.T) {
-	prog := parseWsk(t, "effect := 1\nprint(effect + 1)\nfn f(effect int) int { return effect }\n")
+	prog := parseWsk(t, "effect := 1\nprint(effect + 1)\nfn f(effect Int) Int { return effect }\n")
 	if v := prog.Stmts[0].(*ast.VarStmt); v.Name != "effect" {
 		t.Errorf("binding = %q", v.Name)
 	}
@@ -95,7 +95,7 @@ func TestEffectIsAnOrdinaryName(t *testing.T) {
 // `pure fn` is gone: functions are pure by default, so the word is refused with
 // the way forward, and it is one message and no more.
 func TestPureFnIsRefusedWithAMessage(t *testing.T) {
-	_, errs := whisker.Parse("pure fn f(x int) int { return x }\nf(1)\n", "p.wsk")
+	_, errs := whisker.Parse("pure fn f(x Int) Int { return x }\nf(1)\n", "p.wsk")
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "functions are pure by default; remove pure (mark side effects with effect instead)") {
 		t.Fatalf("errors = %v", errs)
 	}

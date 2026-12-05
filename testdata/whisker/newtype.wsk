@@ -2,8 +2,8 @@
 // type A T wraps an existing type into a distinct new type.
 // Use .value to unwrap the inner value.
 
-type UserId int
-type Email string
+type UserId Int
+type Email String
 
 id := UserId(42)
 email := Email("nyantyu@meow.cat")
@@ -12,11 +12,11 @@ print(id)
 print(email)
 
 // Access the wrapped value with .value
-print("User " + string(id.value) + ": " + email.value)
+print("User " + toString(id.value) + ": " + email.value)
 
 // Different new types with the same underlying type are NOT equal
-type Temperature int
-type Humidity int
+type Temperature Int
+type Humidity Int
 
 temp := Temperature(72)
 humid := Humidity(72)

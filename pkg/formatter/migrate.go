@@ -24,7 +24,7 @@ import (
 func migrateResults(d *dialect.Dialect, toks []token.Token) []token.Token {
 	isError := func(t token.Token) bool {
 		if d.ShortBinding {
-			return t.Type == token.IDENT && t.Literal == "error"
+			return t.Type == token.IDENT && (t.Literal == "error" || t.Literal == "Error")
 		}
 		return t.Type == token.TYPE_ERROR
 	}
@@ -60,7 +60,11 @@ func migrateResults(d *dialect.Dialect, toks []token.Token) []token.Token {
 			// `) error {`: the result type of a function that gives no value.
 			k := next(i + 1)
 			if k == i+1 && isError(toks[k]) && toks[next(k+1)].Type == token.LBRACE && closesParameters(toks, i) {
-				inserts[k] = append(inserts[k], word("Result", t.Pos), mark(token.LBRACKET, "[", t.Pos), mark(token.TYPE_UNIT, "unit", t.Pos), mark(token.COMMA, ",", t.Pos))
+				unitType := mark(token.TYPE_UNIT, "unit", t.Pos)
+				if d.ShortBinding {
+					unitType = word("unit", t.Pos)
+				}
+				inserts[k] = append(inserts[k], word("Result", t.Pos), mark(token.LBRACKET, "[", t.Pos), unitType, mark(token.COMMA, ",", t.Pos))
 				after[k] = append(after[k], mark(token.RBRACKET, "]", t.Pos))
 			}
 		}

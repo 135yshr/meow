@@ -6,14 +6,14 @@
 
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
 type LookupError struct {
   NotFound
 }
 
-fn divide(a int, b int) Result[int, string] {
+fn divide(a Int, b Int) Result[Int, String] {
   if b == 0 { Err("division by zero") } else {
     Ok(a / b)
   }
@@ -21,11 +21,11 @@ fn divide(a int, b int) Result[int, string] {
 
 // An Err the call does not handle is passed on with ?, to a caller that says it
 // may fail.
-fn half_of_ratio(a int, b int) Result[int, string] {
+fn halfOfRatio(a Int, b Int) Result[Int, String] {
   Ok(divide(a, b)? / 2)
 }
 
-fn parse(s string) Result[int, ParseError] {
+fn parse(s String) Result[Int, ParseError] {
   if s == "" { Err(Empty) } else {
     if s == "x" { Err(BadDigit(s)) } else {
       Ok(len(s))
@@ -33,7 +33,7 @@ fn parse(s string) Result[int, ParseError] {
   }
 }
 
-fn lookup(s string) Result[string, LookupError] {
+fn lookup(s String) Result[String, LookupError] {
   if s == "" { Err(NotFound) } else {
     Ok(s)
   }
@@ -41,20 +41,20 @@ fn lookup(s string) Result[string, LookupError] {
 
 // Another failure is converted on the way: the function takes the Err apart and
 // fails with its own.
-fn parse_key(s string) Result[int, ParseError] {
-  key := unwrap_or(lookup(s), "")
+fn parseKey(s String) Result[Int, ParseError] {
+  key := unwrapOr(lookup(s), "")
   if key == "" { Err(Empty) } else {
     parse(key)
   }
 }
 
 // No value on success.
-fn validate(x int) Result[unit, string] {
+fn validate(x Int) Result[Unit, String] {
   if x < 0 { Err("negative") } else { Ok(()) }
 }
 
 // An Err comes back as it is, with no change of type.
-fn settle(a int, b int) Result[int, string] {
+fn settle(a Int, b Int) Result[Int, String] {
   r := divide(a, b)
   r
 }
@@ -64,27 +64,27 @@ fn make() ParseError {
   Empty
 }
 
-fn show(e ParseError) string {
+fn show(e ParseError) String {
   match e { Empty => "empty", BadDigit(c) => c }
 }
 
-fn said(r Result[int, ParseError]) string {
-  match r { Ok(n) => string(n), Err(e) => show(e) }
+fn said(r Result[Int, ParseError]) String {
+  match r { Ok(n) => toString(n), Err(e) => show(e) }
 }
 
 print(divide(10, 2)?)
-print(unwrap_or(divide(10, 0), 0))
-print(half_of_ratio(10, 2)?)
-print(match half_of_ratio(10, 0) { Ok(n) => "ok", Err(e) => e })
+print(unwrapOr(divide(10, 0), 0))
+print(halfOfRatio(10, 2)?)
+print(match halfOfRatio(10, 0) { Ok(n) => "ok", Err(e) => e })
 print(parse("abc")?)
 print(said(parse("")))
 print(said(parse("x")))
-print(said(parse_key("")))
-print(parse_key("hello")?)
+print(said(parseKey("")))
+print(parseKey("hello")?)
 print(match validate(1) { Ok(u) => "fine", Err(e) => "failed" })
 print(match validate(-1) { Ok(u) => "fine", Err(e) => "failed" })
 print(settle(8, 2)?)
-print(unwrap_or(settle(8, 0), -1))
+print(unwrapOr(settle(8, 0), -1))
 print(match make() { Empty => "plain value", _ => "other" })
-n int := unwrap_or(divide(1, 0), -1)
+n Int := unwrapOr(divide(1, 0), -1)
 print(n)

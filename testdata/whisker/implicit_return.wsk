@@ -1,18 +1,18 @@
 // equivalent: testdata/whisker/implicit_return.nyan
 // A body of one expression is the function's result (#200).
-fn double(x int) int { x * 2 }
+fn double(x Int) Int { x * 2 }
 
-fn total(xs list) int {
+fn total(xs List) Int {
   xs
     |> filter(fn(x) { x > 0 })
     |> fold(0, fn(a, x) { a + x })
 }
 
 type User struct {
-  name string
+  name String
 }
 
-fn (u User) greet() string { "Hi, " + u.name }
+fn (u User) greet() String { "Hi, " + u.name }
 
 print(double(4))
 print(total([1, -2, 3]))

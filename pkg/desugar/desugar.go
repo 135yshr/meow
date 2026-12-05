@@ -43,7 +43,6 @@ package desugar
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
@@ -86,7 +85,7 @@ type rewriter struct {
 
 func (r *rewriter) isTest(name string) bool {
 	p := r.dialect.Prefixes
-	return strings.HasPrefix(name, p.Test) || strings.HasPrefix(name, p.Output)
+	return dialect.HasPrefix(name, p.Test) || dialect.HasPrefix(name, p.Output)
 }
 
 func (r *rewriter) fresh(prefix string) string {

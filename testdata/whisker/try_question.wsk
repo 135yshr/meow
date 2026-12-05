@@ -1,33 +1,33 @@
 // equivalent: testdata/try_question.nyan
 // x? passes an Err on and gives the value of an Ok.
 
-fn parse(s string) Result[int, string] {
+fn parse(s String) Result[Int, String] {
   if s == "" { Err("empty") } else {
     Ok(len(s))
   }
 }
 
-fn double(s string) Result[int, string] {
+fn double(s String) Result[Int, String] {
   n := parse(s)?
   Ok(n * 2)
 }
 
-fn total(a string, b string) Result[int, string] {
+fn total(a String, b String) Result[Int, String] {
   Ok(parse(a)? + parse(b)?)
 }
 
-fn check(x int) Result[unit, string] {
+fn check(x Int) Result[Unit, String] {
   if x < 0 { Err("negative") } else { Ok(()) }
 }
 
-fn checked(x int) Result[int, string] {
+fn checked(x Int) Result[Int, String] {
   check(x)?
   Ok(x)
 }
 
 print(double("abc")?)
-print(unwrap_or(double(""), 0))
+print(unwrapOr(double(""), 0))
 print(total("ab", "cde")?)
-print(unwrap_or(total("ab", ""), -1))
+print(unwrapOr(total("ab", ""), -1))
 print(checked(3)?)
 print(match checked(-3) { Ok(n) => "ok", Err(e) => e })

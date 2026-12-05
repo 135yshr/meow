@@ -434,7 +434,7 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			if err := g.refuseRetiredPrefix(fn.Name); err != nil {
 				return "", err
 			}
-			if strings.HasPrefix(fn.Name, prefixes.Prop) {
+			if dialect.HasPrefix(fn.Name, prefixes.Prop) {
 				if err := g.addPropFunc(fn); err != nil {
 					return "", err
 				}
@@ -442,12 +442,12 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
 			g.addContractProp(fn)
-			if strings.HasPrefix(fn.Name, prefixes.Test) {
+			if dialect.HasPrefix(fn.Name, prefixes.Test) {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
 				}
 				g.testFuncs = append(g.testFuncs, fn.Name)
-			} else if strings.HasPrefix(fn.Name, prefixes.Output) {
+			} else if dialect.HasPrefix(fn.Name, prefixes.Output) {
 				kind := strings.TrimSuffix(prefixes.Output, "_")
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("%s function %s must not take parameters", kind, fn.Name)
@@ -1457,7 +1457,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
+	case "to_string", "to_int", "to_float", "parse_int", "parse_float", "truncate", "to_bytes", "to_runes", "len",
 		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map", "find", "get", "unwrap_or",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "keys", "round":
@@ -1466,6 +1466,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			"to_string": types.StringType{},
 			"to_int":    types.IntType{},
 			"to_float":  types.FloatType{},
+			"truncate":  types.IntType{},
 			"len":       types.IntType{},
 			"whiff":     types.BoolType{},
 			"track":     types.IntType{},

@@ -19,10 +19,20 @@ var Whisker = newDialect(&Dialect{
 	ErrorMethod: "message",
 	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
 	ShortBinding: true,
-	Prefixes:     Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
-	// catwalk_ was meow's word for the output-comparing test; Whisker took
-	// example_ instead and keeps no migration period.
-	RetiredPrefixes: map[string]string{"catwalk_": "example_"},
+	// A test function is testXxx: the prefix is followed by a capital.
+	Prefixes: Prefixes{Test: "test", Prop: "prop", Fuzz: "fuzz", Output: "example"},
+	// catwalk_ was meow's word for the output-comparing test, and test_,
+	// prop_, fuzz_ and example_ were Whisker's own: a function still written
+	// with one is refused with the name to write instead.
+	RetiredPrefixes: map[string]string{"catwalk_": "example", "test_": "test", "prop_": "prop", "fuzz_": "fuzz", "example_": "example"},
+	// meow's to_int, to_bytes, to_runes and round are not in the core: the core has
+	// exactly five conversions, and finer ones go through Go packages.
+	without: map[string]string{
+		"to_int":   "parseInt(s) reads text, truncate(x) drops the fraction of a Float",
+		"to_bytes": "a conversion that fine is Go's: import go \"unicode/utf8\", or write it with split",
+		"to_runes": "a conversion that fine is Go's: import go \"unicode/utf8\", or write it with split",
+		"round":    "rounding is Go's: import go \"math\" and write math.round(x)",
+	},
 	// Whisker reaches Go's packages directly, so meow's own are not part of it.
 	GoInstead: map[string]string{
 		"file":    `import go "os"`,
@@ -31,7 +41,7 @@ var Whisker = newDialect(&Dialect{
 		"clock":   `import go "time"`,
 		"random":  `import go "math/rand/v2"`,
 		"json":    `import go "encoding/json"`,
-		"testing": "assert, assert_eq and assert_not, which need no import",
+		"testing": "assert, assertEq and assertNot, which need no import",
 	},
 	keywords: map[string]token.TokenType{
 		"let":    token.LET,
@@ -64,9 +74,16 @@ var Whisker = newDialect(&Dialect{
 		"collar":  "new type",
 		"pose":    "interface",
 		"groom":   "method",
-		"litter":  "list",
-		"basket":  "dict",
-		"furball": "error",
+		"litter":  "List",
+		"basket":  "Dict",
+		"furball": "Error",
+		// The built-in types are PascalCase.
+		"list":   "List",
+		"int":    "Int",
+		"float":  "Float",
+		"string": "String",
+		"bool":   "Bool",
+		"unit":   "Unit",
 		// Words only the runtime uses: how a function value prints, and the
 		// name of an error value's type.
 		"meow":    "fn",
@@ -111,24 +128,26 @@ var Whisker = newDialect(&Dialect{
 		token.DOT:      ".",
 	},
 }, map[string]string{
-	"nya":    "print",
-	"lick":   "map",
-	"picky":  "filter",
-	"curl":   "fold",
-	"scram":  "exit",
-	"whiff":  "contains",
-	"track":  "index_of",
-	"shred":  "split",
-	"tangle": "join",
-	"nibble": "slice",
-	"judge":  "assert",
-	"expect": "assert_eq",
-	"refuse": "assert_not",
-	"betray": "assert_violates",
-	// A conversion is the target type's name, as in Go: int(v), float(v),
-	// string(v). These renames make the bare names reach the builtins, called
-	// or passed as values, and leave no to_* spelling.
-	"to_int":    "int",
-	"to_float":  "float",
-	"to_string": "string",
+	"nya":       "print",
+	"lick":      "map",
+	"picky":     "filter",
+	"curl":      "fold",
+	"scram":     "exit",
+	"whiff":     "contains",
+	"track":     "indexOf",
+	"shred":     "split",
+	"tangle":    "join",
+	"nibble":    "slice",
+	"judge":     "assert",
+	"expect":    "assertEq",
+	"refuse":    "assertNot",
+	"betray":    "assertViolates",
+	"unwrap_or": "unwrapOr",
+	"flat_map":  "flatMap",
+	// The core has exactly five conversions, and each is a camelCase word.
+	"parse_int":   "parseInt",
+	"parse_float": "parseFloat",
+	"to_string":   "toString",
+	"to_float":    "toFloat",
+	"truncate":    "truncate",
 })

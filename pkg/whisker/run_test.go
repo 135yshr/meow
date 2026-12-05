@@ -46,6 +46,8 @@ func interpretIn(t *testing.T, d, heard *dialect.Dialect, source string) string 
 	return buf.String()
 }
 
+var fnNames = regexp.MustCompile(`<fn ([A-Za-z0-9_]+)>`)
+
 func parse(d *dialect.Dialect, source string) (prog *ast.Program, errs []*parser.ParseError) {
 	if d == dialect.Whisker {
 		return whisker.Parse(source, "prog.wsk")
@@ -84,6 +86,11 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			// its nil, its errors and the names in them are Whisker's.
 			got := interpret(t, dialect.Whisker, string(src))
 			want := interpretIn(t, dialect.Meow, dialect.Whisker, string(meowSrc))
+			// A function prints under its name, and Whisker spells a name in
+			// camelCase where meow writes it snake_case.
+			want = fnNames.ReplaceAllStringFunc(want, func(m string) string {
+				return "<fn " + dialect.Camel(fnNames.FindStringSubmatch(m)[1]) + ">"
+			})
 			if got != want {
 				t.Errorf("Whisker printed\n%s\nmeow printed\n%s", got, want)
 			}
@@ -95,7 +102,7 @@ func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
 		"print(true, false)\n":                                    "true false\n",
 		"true := 5\nprint(true)\n":                                "5\n",
-		"effect fn show(nil int) { print(nil) }\nshow(3)\n":       "3\n",
+		"effect fn show(nil Int) { print(nil) }\nshow(3)\n":       "3\n",
 		"print := fn(x) { x }\ny := print(2)\n":                   "",
 		"nyan := \"cat\"\nprint(nyan)\n":                          "cat\n",
 		"xs := [1, 2, 3]\nxs |> map(fn(x) { x * 10 }) |> print\n": "[10, 20, 30]\n",
@@ -128,13 +135,13 @@ func TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName(t *testing.T) {
 // as a lambda does. One expression, not one line: a pipe may span lines.
 func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 	for src, want := range map[string]string{
-		"fn double(x int) int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
-		"fn total(xs list) int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
-		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
-		"fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
-		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
-		"effect fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\n()\n",
-		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
+		"fn double(x Int) Int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
+		"fn total(xs List) Int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
+		"type User struct { name String }\nfn (u User) greet() String { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
+		"fn sq(x Int) Int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
+		"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
+		"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\n()\n",
+		"fn early(n Int) Int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
@@ -145,7 +152,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 // TestALongerBodyYieldsItsLastExpression: the value of a body is its last
 // expression, however many statements come before it.
 func TestALongerBodyYieldsItsLastExpression(t *testing.T) {
-	src := "fn f(x int) int {\n  y := x + 1\n  y\n}\nprint(f(1))\n"
+	src := "fn f(x Int) Int {\n  y := x + 1\n  y\n}\nprint(f(1))\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
@@ -158,7 +165,7 @@ func TestALongerBodyYieldsItsLastExpression(t *testing.T) {
 // TestABodyThatEndsInABindingStillNeedsReturn: a body whose last statement is
 // not an expression has no value to give.
 func TestABodyThatEndsInABindingStillNeedsReturn(t *testing.T) {
-	src := "fn f(x int) int {\n  y := x + 1\n}\nprint(f(1))\n"
+	src := "fn f(x Int) Int {\n  y := x + 1\n}\nprint(f(1))\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
@@ -174,14 +181,14 @@ func TestABodyThatEndsInABindingStillNeedsReturn(t *testing.T) {
 func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
 	for src, want := range map[string]string{
-		"fn f(x int) {\n  return x\n}\n":         "Function f has return statements but no return type annotation",
+		"fn f(x Int) {\n  return x\n}\n":         "Function f has return statements but no return type annotation",
 		"return 1\n":                             "return used outside function",
-		"d := {\"a\": 1}\nn int := d\n":          "assigned dict[any]",
-		"f := fn(x int) { x }\nn int := f\n":     "assigned fn(int) int",
-		"type T = int\nfn (t T) m() int { 1 }\n": "method receiver T is not a known struct or new type",
+		"d := {\"a\": 1}\nn Int := d\n":          "assigned Dict[any]",
+		"f := fn(x Int) { x }\nn Int := f\n":     "assigned fn(Int) Int",
+		"type T = Int\nfn (t T) m() Int { 1 }\n": "method receiver T is not a known struct or new type",
 		"import \"file\"\nfile := 1\n":           "use an alias to rename the import (e.g., import f \"file\")",
 		"n := 0\nif true {\n  n = n + 1\n}\n":    "use n := ... to declare a new one",
-		"type S struct {\n  A\n  B\n}\nfn f(s S) int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
+		"type S struct {\n  A\n  B\n}\nfn f(s S) Int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) > 0 {
@@ -207,8 +214,8 @@ func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 // when its name is one of meow's words.
 func TestAUserTypeKeepsItsNameInErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"type furball struct { n int }\nx int := furball(1)\n":                "assigned furball",
-		"type basket struct { n int }\nf := fn(b basket) { b }\nx int := f\n": "assigned fn(basket) basket",
+		"type furball struct { n Int }\nx Int := furball(1)\n":                "assigned furball",
+		"type basket struct { n Int }\nf := fn(b basket) { b }\nx Int := f\n": "assigned fn(basket) basket",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) > 0 {
@@ -369,8 +376,8 @@ func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
 		"x := 1 /*\n*/ y := 2\nprint(x + y)\n": "3\n",
 		"true := 1\nprint(true)\n":             "1\n",
-		"type Box struct { n int }\nfn (true Box) get() int { return true.n }\nprint(Box(3).get())\n": "3\n",
-		"type int = string\nx int := \"cat\"\nprint(x)\n":                                             "cat\n",
+		"type Box struct { n Int }\nfn (true Box) get() Int { return true.n }\nprint(Box(3).get())\n": "3\n",
+		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                             "cat\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

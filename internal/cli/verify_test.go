@@ -85,7 +85,7 @@ func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 
 func TestVerifyWhiskerSaysWhatMeowSays(t *testing.T) {
 	needZ3(t)
-	wsk := "fn abs(x int) int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
+	wsk := "fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
 	w, wcode := verifyFile(t, dialect.Whisker, wsk)
 	m, mcode := verifyFile(t, dialect.Meow, absOverflowMeow)
 	if w != m || wcode != mcode {

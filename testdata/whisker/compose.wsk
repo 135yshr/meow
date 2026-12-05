@@ -1,25 +1,25 @@
 // equivalent: testdata/compose.nyan
 // f >> g is fn(x) { g(f(x)) }; f << g is fn(x) { f(g(x)) }.
-fn inc(x int) int { x + 1 }
-fn dbl(x int) int { x * 2 }
-fn show(x int) string { string(x) }
+fn inc(x Int) Int { x + 1 }
+fn dbl(x Int) Int { x * 2 }
+fn show(x Int) String { toString(x) }
 
 incThenDbl := inc >> dbl
 dblThenInc := inc << dbl
 print(incThenDbl(3), dblThenInc(3))
 
 // chains read left to right, and mix with lambdas and the pipe
-label := inc >> dbl >> show >> fn(s string) { s + "!" }
+label := inc >> dbl >> show >> fn(s String) { s + "!" }
 print(label(4))
 print(map([1, 2, 3], inc >> dbl))
 print(5 |> (dbl >> inc))
 
 // composition is a value: it can be returned and passed on
-fn twice(f fn(int) int) fn(int) int { f >> f }
+fn twice(f fn(Int) Int) fn(Int) Int { f >> f }
 print(twice(dbl)(5))
 
 // effect functions compose into effect functions
-effect fn shout(x int) int {
+effect fn shout(x Int) Int {
   print("shout", x)
   x
 }

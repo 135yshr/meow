@@ -9,25 +9,25 @@ import (
 func TestFormatGenericsWhisker(t *testing.T) {
 	in := `type Pair[A, B] struct { first A, second B }
 
-type Pred[T] = fn(T) bool
+type Pred[T] = fn(T) Bool
 
 fn id[T](x T) T { x }
 
-fn map_option[A, B](o Option[A], f fn(A) B) list[Option[B]] { [] }
+fn mapOption[A, B](o Option[A], f fn(A) B) List[Option[B]] { [] }
 
-fn max_of[T ordered](a T, b T) dict[int] { {} }
+fn maxOf[T ordered](a T, b T) Dict[Int] { {} }
 
 fn (o Option[T]) get(d T) T { d }
 `
 	messy := `type Pair[A,B] struct { first A, second B }
 
-type Pred[T]=fn(T) bool
+type Pred[T]=fn(T) Bool
 
 fn  id[T](x T)T { x }
 
-fn map_option[A,B](o Option[A],f fn(A)B) list[Option[B]] { [] }
+fn mapOption[A,B](o Option[A],f fn(A)B) List[Option[B]] { [] }
 
-fn max_of[T  ordered](a T,b T) dict[int] { {} }
+fn maxOf[T  ordered](a T,b T) Dict[Int] { {} }
 
 fn (o Option[T]) get(d T) T { d }
 `

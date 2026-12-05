@@ -39,7 +39,7 @@ func TestRecordUpdateAcrossLinesAndWithATrailingComma(t *testing.T) {
 }
 
 func TestRecordUpdateDoesNotDisturbDictsOrResultTypes(t *testing.T) {
-	prog := parseWsk(t, "a := {}\nb := { \"k\": 1 }\nfn f(x int) Result[int, error] { Ok(x) }\n")
+	prog := parseWsk(t, "a := {}\nb := { \"k\": 1 }\nfn f(x Int) Result[Int, Error] { Ok(x) }\n")
 	if firstUpdate(prog) != nil {
 		t.Fatal("something was read as an update")
 	}

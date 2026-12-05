@@ -24,7 +24,7 @@ func TestWhiskerHasNoneOfMeowsPackages(t *testing.T) {
 		"clock":   `use import go "time"`,
 		"random":  `use import go "math/rand/v2"`,
 		"json":    `use import go "encoding/json"`,
-		"testing": "use assert, assert_eq and assert_not",
+		"testing": "use assert, assertEq and assertNot",
 		"nope":    `a Go package is imported by its path`,
 	} {
 		_, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{fetch(path, false)}})

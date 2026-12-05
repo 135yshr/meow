@@ -27,16 +27,16 @@ nya(safe("1"), handled("2"))
 }
 
 func TestTheResultFormsRaiseNoFalsePositivesInWhisker(t *testing.T) {
-	diags := lintWhisker(t, `fn parse(s string) Result[int, string] {
+	diags := lintWhisker(t, `fn parse(s String) Result[Int, String] {
   if s == "" { return Err("empty") }
   return Ok(1)
 }
-fn twice(s string) Result[int, string] {
+fn twice(s String) Result[Int, String] {
   n := parse(s)?
   return Ok(n * 2)
 }
-fn safe(s string) int { return unwrap_or(parse(s), 0) }
-fn handled(s string) int { return match parse(s) { Ok(n) => n, Err(err) => 0 } }
+fn safe(s String) Int { return unwrapOr(parse(s), 0) }
+fn handled(s String) Int { return match parse(s) { Ok(n) => n, Err(err) => 0 } }
 print(safe("1"), handled("2"))
 `)
 	if got := only(diags, "shadows-builtin"); len(got) > 0 {

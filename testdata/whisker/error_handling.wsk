@@ -1,7 +1,7 @@
 // equivalent: examples/error_handling.nyan
 // Demonstrates Result, Err, the ? postfix, and unwrap_or
 
-fn divide(a int, b int) Result[int, string] {
+fn divide(a Int, b Int) Result[Int, String] {
   if b == 0 {
     Err("division by zero")
   } else {
@@ -16,17 +16,17 @@ fn divide(a int, b int) Result[int, string] {
 result := match divide(10, 0) { Ok(v) => "ok", Err(e) => "caught: " + e }
 print(result)
 
-ok := match divide(10, 2) { Ok(v) => "ok: " + string(v), Err(e) => "error: " + e }
+ok := match divide(10, 2) { Ok(v) => "ok: " + toString(v), Err(e) => "error: " + e }
 print("ok:", ok)
 
 // --- unwrap_or: concise error recovery ---
 
 // fallback to a default value
-safe := unwrap_or(divide(10, 0), 0)
+safe := unwrapOr(divide(10, 0), 0)
 print("safe:", safe)
 
 // no error — original result is returned
-normal := unwrap_or(divide(10, 2), 0)
+normal := unwrapOr(divide(10, 2), 0)
 print("normal:", normal)
 
 // a computed value from the error branch

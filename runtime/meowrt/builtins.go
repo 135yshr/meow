@@ -142,6 +142,41 @@ func ToFloat(v Value) Value {
 	}
 }
 
+// ParseInt reads text as an integer: Ok(n), or an error that says what was not
+// a number. Text is the one thing it takes, since text is what arrives from
+// outside the program; handing it anything else is a defect.
+func ParseInt(v Value) Value {
+	refuseFailure(v)
+	s, ok := v.(*String)
+	if !ok {
+		return Defect("Hiss! Cannot parse %s as an Int, nya~", v.Type())
+	}
+	return ToInt(s)
+}
+
+// ParseFloat reads text as a float: Ok(x), or an error that says what was not
+// a number. It takes text and nothing else.
+func ParseFloat(v Value) Value {
+	refuseFailure(v)
+	s, ok := v.(*String)
+	if !ok {
+		return Defect("Hiss! Cannot parse %s as a Float, nya~", v.Type())
+	}
+	return ToFloat(s)
+}
+
+// Truncate drops the fraction of a float: the integer nearest zero. A float
+// with no integer to give (NaN, an infinity, or one that does not fit) is a
+// defect.
+func Truncate(v Value) Value {
+	refuseFailure(v)
+	f, ok := v.(*Float)
+	if !ok {
+		return Defect("Hiss! Cannot truncate %s, only a Float, nya~", v.Type())
+	}
+	return ToInt(f)
+}
+
 // ToString converts a value to a string.
 func ToString(v Value) Value {
 	// A list made by to_bytes, or read from a Go []byte, is the bytes of some

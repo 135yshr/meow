@@ -79,13 +79,13 @@ pounce meow last(x int) int { bring x }
 }
 
 func TestWhiskerSaysTheSameWords(t *testing.T) {
-	r := export(t, `type Cat struct { name string }
-fn (c Cat) show() string { return c.name }
-effect fn impure(x int) int {
+	r := export(t, `type Cat struct { name String }
+fn (c Cat) show() String { return c.name }
+effect fn impure(x Int) Int {
   print(x)
   return x
 }
-fn id(x int) int { return x }
+fn id(x Int) Int { return x }
 `, leanexport.Options{})
 	want := []string{"Cat.show (a method)", "impure (has side effects)"}
 	if got := lines(r); !slices.Equal(got, want) {

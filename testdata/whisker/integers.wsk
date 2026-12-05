@@ -9,18 +9,18 @@ print(max / 2, min / 2, max % 10, min % 10)
 print(max == max, min < max, max / -1)
 
 // Typed and untyped code give the same answers
-fn add(a int, b int) int { a + b }
+fn add(a Int, b Int) Int { a + b }
 twice := fn(x) { x * 2 }
 print(add(max - 1, 1), twice(4611686018427387903))
 
 // An alias of int is int
-type Count = int
+type Count = Int
 c Count := max
 print(c)
 
 // A conversion of a float truncates toward zero
-print(int(3.9), int(-3.9), float(max) > 9000000000000000000.0)
+print(truncate(3.9), truncate(-3.9), toFloat(max) > 9000000000000000000.0)
 
 // float is 64 bits
-f float := 1.5
+f Float := 1.5
 print(f * 2.0, 0.1 + 0.2)

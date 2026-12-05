@@ -4,7 +4,7 @@
 
 print(())
 print(() == ())
-print(string(()))
+print(toString(()))
 
 // print answers with unit, and so does a function that declares no result.
 fn quiet() {
@@ -27,4 +27,4 @@ print([(), 1])
 m := {"a": "A"}
 print(get(m, "a"))
 print(get(m, "b"))
-print(unwrap_or(get(m, "b"), "none"))
+print(unwrapOr(get(m, "b"), "none"))

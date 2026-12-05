@@ -68,13 +68,13 @@ func TestWhiskerGoldenFiles(t *testing.T) {
 // error says which name to write.
 func TestRemovedNumericTypesAreCompileErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"b uint8 := 3\n":                   "Unknown type uint8; uint8 is gone: every integer is an int",
-		"fn f(a int32) int { return a }\n": "Unknown type int32; int32 is gone",
+		"b uint8 := 3\n":                   "Unknown type uint8; uint8 is gone: every integer is an Int",
+		"fn f(a int32) Int { return a }\n": "Unknown type int32; int32 is gone",
 		"r rune := 65\n":                   "Unknown type rune; rune is gone",
 		"x byte := 1\n":                    "Unknown type byte; byte is gone",
-		"f float32 := 1.5\n":               "Unknown type float32; float32 is gone: every floating-point number is a float",
-		"f float64 := 1.5\n":               "Unknown type float64; float64 is gone: every floating-point number is a float",
-		"print(uint8(3))\n":                "undefined variable uint8; uint8 is gone: every integer is an int",
+		"f float32 := 1.5\n":               "Unknown type float32; float32 is gone: every floating-point number is a Float",
+		"f float64 := 1.5\n":               "Unknown type float64; float64 is gone: every floating-point number is a Float",
+		"print(uint8(3))\n":                "undefined variable uint8; uint8 is gone: every integer is an Int",
 		"print(int64(3))\n":                "undefined variable int64; int64 is gone",
 		"print(float64(3))\n":              "undefined variable float64; float64 is gone",
 		"print([1] |> map(uint16))\n":      "undefined variable uint16; uint16 is gone",
@@ -113,8 +113,8 @@ func TestAnIntegerLiteralPastInt64IsACompileError(t *testing.T) {
 // program names uint8 to being that, not the predeclared numeric type.
 func TestADeclaredTypeTakesANumericTypesName(t *testing.T) {
 	for _, src := range []string{
-		"type uint8 struct { v int }\nx := uint8(1)\nprint(x.v)\n",
-		"type uint8 string\nx := uint8(\"a\")\nprint(x.value)\n",
+		"type uint8 struct { v Int }\nx := uint8(1)\nprint(x.v)\n",
+		"type uint8 String\nx := uint8(\"a\")\nprint(x.value)\n",
 	} {
 		if err := compileWhisker(src); err != nil {
 			t.Errorf("%q: %v", src, err)

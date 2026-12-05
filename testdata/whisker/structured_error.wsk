@@ -4,26 +4,26 @@
 
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
 // A struct of one kind works the same way.
 type ParseFailed struct {
-  line int
-  col int
+  line Int
+  col Int
 }
 
-type Code int
+type Code Int
 
 // Several kinds of error in one sum.
 type Problem struct {
   Syntax(why ParseError)
   Located(where ParseFailed)
   Status(code Code)
-  Words(text string)
+  Words(text String)
 }
 
-fn parse(s string) Result[string, Problem] {
+fn parse(s String) Result[String, Problem] {
   if s == "" { Err(Syntax(Empty)) } else {
     if s == "x" { Err(Syntax(BadDigit("x"))) } else {
       if s == "at" { Err(Located(ParseFailed(3, 7))) } else {
@@ -37,13 +37,13 @@ fn parse(s string) Result[string, Problem] {
   }
 }
 
-fn kind(s string) string {
+fn kind(s String) String {
   match parse(s) {
     Ok(v) => v,
     Err(Syntax(BadDigit(c))) => "bad digit " + c,
     Err(Syntax(Empty)) => "empty",
-    Err(Located(ParseFailed(l, c))) => "failed at " + string(l) + ":" + string(c),
-    Err(Status(Code(n))) => "code " + string(n),
+    Err(Located(ParseFailed(l, c))) => "failed at " + toString(l) + ":" + toString(c),
+    Err(Status(Code(n))) => "code " + toString(n),
     Err(Words(t)) => "other: " + t,
     Err(_) => "unknown"
   }
@@ -57,10 +57,10 @@ print(kind("msg"))
 print(kind("abc"))
 
 // The error reads as the value it carries.
-print(match parse("x") { Ok(v) => "fine", Err(e) => string(e) })
+print(match parse("x") { Ok(v) => "fine", Err(e) => toString(e) })
 
 // An error is passed on whole, and keeps what it carries.
-fn again(s string) Result[string, Problem] {
+fn again(s String) Result[String, Problem] {
   Ok(parse(s)? + "!")
 }
-print(match again("at") { Err(Located(ParseFailed(l, c))) => string(l * c), _ => "0" })
+print(match again("at") { Err(Located(ParseFailed(l, c))) => toString(l * c), _ => "0" })

@@ -29,7 +29,7 @@ func runWhisker(t *testing.T, src string) (string, error) {
 
 func TestRecordUpdateCopiesAndLeavesTheOriginal(t *testing.T) {
 	const want = "20 21 21 mike tama\n"
-	got, err := runWhisker(t, `type User struct { name string, age int }
+	got, err := runWhisker(t, `type User struct { name String, age Int }
 u := User("tama", 20)
 u2 := { u | age: 21 }
 u3 := { u | age: u.age + 1, name: "mike" }
@@ -49,7 +49,7 @@ nya(u.age, u2.age, u3.age, u3.name, u2.name)
 }
 
 func TestRecordUpdateOfAnUnknownTypeIsCheckedWhenItRuns(t *testing.T) {
-	const decl = "type User struct { name string, age int }\nbump := fn(x) { { x | %s: 1 } }\nprint(bump(User(\"a\", 1)).age)\n"
+	const decl = "type User struct { name String, age Int }\nbump := fn(x) { { x | %s: 1 } }\nprint(bump(User(\"a\", 1)).age)\n"
 	if got, err := runWhisker(t, strings.Replace(decl, "%s", "age", 1)); err != nil || got != "1\n" {
 		t.Errorf("got %q, %v; want 1", got, err)
 	}
@@ -64,8 +64,8 @@ func TestRecordUpdateOfAnUnknownTypeIsCheckedWhenItRuns(t *testing.T) {
 }
 
 func TestComposeBuildsAClosure(t *testing.T) {
-	got, err := runWhisker(t, `fn inc(x int) int { x + 1 }
-fn dbl(x int) int { x * 2 }
+	got, err := runWhisker(t, `fn inc(x Int) Int { x + 1 }
+fn dbl(x Int) Int { x * 2 }
 h := inc >> dbl
 k := inc << dbl
 print(h(3), k(3), (inc >> dbl >> inc)(1))

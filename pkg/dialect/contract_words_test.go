@@ -16,7 +16,7 @@ func TestContractWords(t *testing.T) {
 		"prey":  "result",
 		"Yowl!": "contract violated:",
 		// betray is spelled as a builtin, so the runtime says it the same way.
-		"betray": "assert_violates",
+		"betray": "assertViolates",
 	} {
 		if got := words[word]; got != want {
 			t.Errorf("whisker word for %q = %q, want %q", word, got, want)

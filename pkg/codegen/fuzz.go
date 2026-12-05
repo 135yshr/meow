@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -37,7 +38,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			continue
 		}
-		if strings.HasPrefix(fn.Name, g.prefixes().Fuzz) {
+		if dialect.HasPrefix(fn.Name, g.prefixes().Fuzz) {
 			seeds := extractSeeds(fn)
 			funcs = append(funcs, fuzzFunc{
 				name:   fn.Name,

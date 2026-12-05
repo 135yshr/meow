@@ -1,6 +1,6 @@
 name := "Nyantyu"
 
-fn greet(who string) string {
+fn greet(who String) String {
   "Hello, " + who + "!"
 }
 

@@ -176,27 +176,61 @@ func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 // number, so converting it gives a Result[number, error]; a number or a bool
 // always converts, so it gives the number. What is not known to be either is
 // left unknown.
+//
+// Whisker's toFloat is the narrow one: it takes an Int and gives the Float,
+// and reading text is parseFloat's job.
 func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
 	if len(args) != 1 {
 		return target
 	}
 	argType := types.Unwrap(c.typeOf(args[0]))
+	if c.dialect != nil && c.dialect.ShortBinding {
+		switch argType.(type) {
+		case types.IntType, types.AnyType, nil:
+		default:
+			hint := ""
+			if _, isText := argType.(types.StringType); isText {
+				hint = ": to read text, write parseFloat"
+			}
+			c.addError(args[0].Pos(), "toFloat takes an Int, but this is %s%s", c.typeName(argType), hint)
+		}
+		return target
+	}
 	switch argType.(type) {
 	case types.StringType:
 		return c.resultType(target, types.FurballType{})
 	case types.AnyType, nil:
 		return types.AnyType{}
 	default:
-		// Whisker converts by a type's name, as Go does, and a value of a type
-		// that is no number has none to give. int takes a bool, as to_int does.
-		if c.dialect != nil && !types.IsNumeric(argType) {
-			_, isBool := argType.(types.BoolType)
-			if !isBool || !target.Equals(types.IntType{}) {
-				c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, target)
-			}
-		}
 		return target
 	}
+}
+
+// parsedFrom is the type of parse_int or parse_float: they read text, and
+// text is the only thing they take. What they give is a Result of the number,
+// since text from outside the program may not be one.
+func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
+	name := ast.ExprStringIn(e.Fn, c.dialect)
+	if len(args) == 1 {
+		switch t := types.Unwrap(c.typeOf(args[0])).(type) {
+		case types.StringType, types.AnyType, nil:
+		default:
+			c.addError(args[0].Pos(), "%s takes a String, but this is %s", name, c.typeName(t))
+		}
+	}
+	return c.resultType(target, types.FurballType{})
+}
+
+// truncatedFrom is the type of truncate: a Float in, the Int nearest zero out.
+func (c *Checker) truncatedFrom(e *ast.CallExpr, args []ast.Expr) types.Type {
+	if len(args) == 1 {
+		switch t := types.Unwrap(c.typeOf(args[0])).(type) {
+		case types.FloatType, types.AnyType, nil:
+		default:
+			c.addError(args[0].Pos(), "truncate takes a Float, but this is %s", c.typeName(t))
+		}
+	}
+	return types.IntType{}
 }
 
 // checkPredicate refuses a function handed to picky that is known to answer
@@ -270,7 +304,7 @@ func (c *Checker) unwrapOrResult(e *ast.CallExpr, args []ast.Expr) (types.Type, 
 	}
 	if v, _, ok := c.resultOf(t); ok {
 		if d := c.typeOf(args[1]); d != nil && !types.IsAny(v) && !types.IsAny(d) && !c.assignable(v, d) {
-			c.addError(e.Token.Pos, "unwrap_or: the default is %s, but the Result holds %s", c.typeName(d), c.typeName(v))
+			c.addError(e.Token.Pos, "%s: the default is %s, but the Result holds %s", ast.ExprStringIn(e.Fn, c.dialect), c.typeName(d), c.typeName(v))
 		}
 		return v, true
 	}

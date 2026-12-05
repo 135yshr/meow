@@ -36,9 +36,9 @@ type LookupError struct {
 
 func TestResultTypesAreAccepted(t *testing.T) {
 	for name, src := range map[string]string{
-		"error":           "fn f(b int) Result[int, error] {\n  return Ok(b)\n}\n",
-		"a function type": "fn parse(s string) Result[int, string] {\n  return Ok(1)\n}\nf fn(string) Result[int, string] := parse\nprint(unwrap_or(f(\"a\"), 0))\n",
-		"a method result": "type Box struct { n int }\nfn (b Box) get() Result[int, string] {\n  if b.n == 0 { return Err(\"empty\") }\n  return Ok(b.n)\n}\nfn use(b Box) Result[int, string] {\n  return Ok(b.get()? + 1)\n}\n",
+		"error":           "fn f(b Int) Result[Int, Error] {\n  return Ok(b)\n}\n",
+		"a function type": "fn parse(s String) Result[Int, String] {\n  return Ok(1)\n}\nf fn(String) Result[Int, String] := parse\nprint(unwrapOr(f(\"a\"), 0))\n",
+		"a method result": "type Box struct { n Int }\nfn (b Box) get() Result[Int, String] {\n  if b.n == 0 { return Err(\"empty\") }\n  return Ok(b.n)\n}\nfn use(b Box) Result[Int, String] {\n  return Ok(b.get()? + 1)\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -47,18 +47,18 @@ func TestResultTypesAreAccepted(t *testing.T) {
 }
 
 func TestAResultIsNeverLifted(t *testing.T) {
-	got := wskErrs(t, "fn f() Result[int, string] {\n  return 1\n}\n")
+	got := wskErrs(t, "fn f() Result[Int, String] {\n  return 1\n}\n")
 	if !strings.Contains(got, "Return type mismatch") {
 		t.Errorf("errors = %q, want a plain int refused where a Result is declared", got)
 	}
 }
 
 func TestTryNeedsAResultOfAMatchingErrorInAResultFunction(t *testing.T) {
-	pre := "fn parse(s string) Result[int, string] {\n  return Ok(1)\n}\n"
+	pre := "fn parse(s String) Result[Int, String] {\n  return Ok(1)\n}\n"
 	for name, tt := range map[string]struct{ src, want string }{
-		"another error type": {pre + "fn g() Result[int, int] {\n  return Ok(parse(\"a\")? + 1)\n}\n", "has to be assignable to the error type"},
-		"not a result":       {"fn g() Result[int, string] {\n  x := 1\n  return Ok(x?)\n}\n", "? takes a Result"},
-		"outside a result":   {pre + "fn g() int {\n  return parse(\"a\")?\n}\n", "declare its result type as Result[T, E]"},
+		"another error type": {pre + "fn g() Result[Int, Int] {\n  return Ok(parse(\"a\")? + 1)\n}\n", "has to be assignable to the error type"},
+		"not a result":       {"fn g() Result[Int, String] {\n  x := 1\n  return Ok(x?)\n}\n", "? takes a Result"},
+		"outside a result":   {pre + "fn g() Int {\n  return parse(\"a\")?\n}\n", "declare its result type as Result[T, E]"},
 	} {
 		got := wskErrs(t, tt.src)
 		if !strings.Contains(got, tt.want) {
@@ -68,7 +68,7 @@ func TestTryNeedsAResultOfAMatchingErrorInAResultFunction(t *testing.T) {
 }
 
 func TestAResultStatementMustBeHandled(t *testing.T) {
-	got := wskErrs(t, "fn parse(s string) Result[int, string] {\n  return Ok(1)\n}\nfn g() int {\n  parse(\"a\")\n  return 1\n}\n")
+	got := wskErrs(t, "fn parse(s String) Result[Int, String] {\n  return Ok(1)\n}\nfn g() Int {\n  parse(\"a\")\n  return 1\n}\n")
 	if got == "" {
 		t.Error("an unhandled Result statement was accepted")
 	}
@@ -103,10 +103,10 @@ func TestGetGivesAnOptionOfTheBasket(t *testing.T) {
 }
 
 func TestATryWhereOrderCannotBeKeptIsRefused(t *testing.T) {
-	pre := "fn ok(b bool) Result[bool, string] {\n  return Ok(b)\n}\n"
+	pre := "fn ok(b Bool) Result[Bool, String] {\n  return Ok(b)\n}\n"
 	for name, src := range map[string]string{
-		"right of &&": pre + "fn g(a bool) Result[bool, string] {\n  return Ok(a && ok(true)?)\n}\n",
-		"right of ||": pre + "fn g(a bool) Result[bool, string] {\n  return Ok(a || ok(true)?)\n}\n",
+		"right of &&": pre + "fn g(a Bool) Result[Bool, String] {\n  return Ok(a && ok(true)?)\n}\n",
+		"right of ||": pre + "fn g(a Bool) Result[Bool, String] {\n  return Ok(a || ok(true)?)\n}\n",
 	} {
 		if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used here") {
 			t.Errorf("%s: errors = %q", name, got)

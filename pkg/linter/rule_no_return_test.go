@@ -23,7 +23,7 @@ func TestNoReturnIgnoresAnImplicitReturn(t *testing.T) {
 }
 
 func TestNoReturnInWhiskerAndLambda(t *testing.T) {
-	src := "fn f(n int) int {\n  g := fn(x) { return x }\n  return g(n)\n}\nprint(f(1))\n"
+	src := "fn f(n Int) Int {\n  g := fn(x) { return x }\n  return g(n)\n}\nprint(f(1))\n"
 	got := findByRule(lintWhisker(t, src), "no-return")
 	if len(got) != 2 {
 		t.Fatalf("got %v, want 2", got)

@@ -1,15 +1,15 @@
 // equivalent: testdata/record_update.nyan
 // { u | age: 21 } is a copy of a struct with some fields replaced; u is unchanged.
-type User struct { name string, age int }
-type Team struct { lead User, size int }
+type User struct { name String, age Int }
+type Team struct { lead User, size Int }
 
 fn birthday(u User) User {
-  { u | age: u.age + 1 }
+  {u | age: u.age + 1}
 }
 
 u := User("tama", 20)
-u2 := { u | age: 21 }
-u3 := { u | age: u.age + 1, name: "mike" }
+u2 := {u | age: 21}
+u3 := {u | age: u.age + 1, name: "mike"}
 print(u.name, u.age)
 print(u2.name, u2.age)
 print(u3.name, u3.age)
@@ -17,13 +17,13 @@ print(birthday(birthday(u)).age)
 
 // the base may be any expression, and the update a value like any other
 t := Team(u, 3)
-t2 := { t | lead: { t.lead | name: "kuro" }, size: 4 }
+t2 := {t | lead: {t.lead | name: "kuro"}, size: 4}
 print(t.lead.name, t.size, t2.lead.name, t2.size)
-print(map([u, u2, u3], fn(x) { { x | age: x.age * 2 }.age }))
+print(map([u, u2, u3], fn(x) { {x | age: x.age * 2}.age }))
 
 // an update in a match arm is parenthesised
-print(match u.age { 20 => ({ u | name: "twenty" }).name, _ => "other" })
+print(match u.age { 20 => ({u | name: "twenty"}).name, _ => "other" })
 
 // a dict is still a dict
-b := { "name": "tama" }
+b := {"name": "tama"}
 print(b["name"])

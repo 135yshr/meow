@@ -473,15 +473,15 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 // declares a method, and is written with a space after fn; a lambda's
 // parameters, `fn(x)`, sit tight against it.
 func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
-	input := "type U struct { n int }\nfn (u U) get() int { u.n }\nf := fn(x) { x }\nfn add(a int, b int) int { a + b }\n"
+	input := "type U struct { n Int }\nfn (u U) get() Int { u.n }\nf := fn(x) { x }\nfn add(a Int, b Int) Int { a + b }\n"
 	got := plainIn(dialect.Whisker, input, "test.wsk")
 	if got != input {
 		t.Errorf("formatted\n%s\nwant it unchanged:\n%s", got, input)
 	}
-	if again := plainIn(dialect.Whisker, "fn(u U) get() int { u.n }\n", "test.wsk"); again != "fn (u U) get() int { u.n }\n" {
-		t.Errorf("formatted a tight receiver as %q, want %q", again, "fn (u U) get() int { u.n }\n")
+	if again := plainIn(dialect.Whisker, "fn(u U) get() Int { u.n }\n", "test.wsk"); again != "fn (u U) get() Int { u.n }\n" {
+		t.Errorf("formatted a tight receiver as %q, want %q", again, "fn (u U) get() Int { u.n }\n")
 	}
-	commented := "fn (u /* receiver */ U) get() int { u.n }\n"
+	commented := "fn (u /* receiver */ U) get() Int { u.n }\n"
 	if got := plainIn(dialect.Whisker, commented, "test.wsk"); got != commented {
 		t.Errorf("formatted a receiver holding a comment as %q, want it unchanged", got)
 	}
@@ -506,8 +506,8 @@ func TestFormatIfExpressions(t *testing.T) {
 			"x := if c {\nprint(1)\n1\n} else {\n2\n}\n",
 			"x := if c {\n  print(1)\n  1\n} else {\n  2\n}\n"},
 		{"whisker a chain", dialect.Whisker,
-			"fn f(n int) string {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n",
-			"fn f(n int) string {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n"},
+			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n",
+			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n"},
 		{"meow one line", dialect.Meow,
 			"nyan x = sniff (c) {1} scratch {2}\n",
 			"nyan x = sniff (c) { 1 } scratch { 2 }\n"},

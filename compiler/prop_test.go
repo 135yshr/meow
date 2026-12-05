@@ -16,7 +16,7 @@ import (
 // equivalent generate the same Go.
 func TestPropWhiskerAndMeowGenerateTheSameGo(t *testing.T) {
 	meowSrc := "meow prop_a(x int, s string) {\n  seed(1, \"a\")\n  judge(x == x)\n}\n"
-	wskSrc := "fn prop_a(x int, s string) {\n  seed(1, \"a\")\n  assert(x == x)\n}\n"
+	wskSrc := "fn propA(x Int, s String) {\n  seed(1, \"a\")\n  assert(x == x)\n}\n"
 	m, err := compiler.New(nil).CompileTestToGo(meowSrc, "p_test.nyan")
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestPropWhiskerAndMeowGenerateTheSameGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m != g {
+	if sameWords(m) != sameWords(g) {
 		t.Errorf("meow and Whisker differ:\n%s\n---\n%s", m, g)
 	}
 }

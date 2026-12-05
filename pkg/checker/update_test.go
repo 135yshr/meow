@@ -6,7 +6,7 @@ import (
 )
 
 const meowUser = "kitty User { name: string, age: int }\nnyan u = User(\"tama\", 20)\n"
-const wskUser = "type User struct { name string, age int }\nu := User(\"tama\", 20)\n"
+const wskUser = "type User struct { name String, age Int }\nu := User(\"tama\", 20)\n"
 
 func meowErrs(t *testing.T, src string) string {
 	t.Helper()
@@ -34,15 +34,19 @@ func TestRecordUpdateOfAnUnknownTypeIsLeftToTheRuntime(t *testing.T) {
 }
 
 func TestRecordUpdateErrors(t *testing.T) {
-	for name, tc := range map[string]struct{ wsk, meow, want string }{
-		"unknown field": {"u2 := { u | nick: \"x\" }\n", "nyan u2 = { u | nick: \"x\" }\n", "User has no field nick"},
-		"duplicate":     {"u2 := { u | age: 1, age: 2 }\n", "nyan u2 = { u | age: 1, age: 2 }\n", "field age is updated twice"},
-		"wrong type":    {"u2 := { u | age: \"old\" }\n", "nyan u2 = { u | age: \"old\" }\n", "Field age of User expects int but got string"},
-		"not a struct":  {"n := 3\nu2 := { n | age: 1 }\n", "nyan n = 3\nnyan u2 = { n | age: 1 }\n", "an update copies a"},
+	for name, tc := range map[string]struct{ wsk, meow, want, wantWsk string }{
+		"unknown field": {"u2 := { u | nick: \"x\" }\n", "nyan u2 = { u | nick: \"x\" }\n", "User has no field nick", ""},
+		"duplicate":     {"u2 := { u | age: 1, age: 2 }\n", "nyan u2 = { u | age: 1, age: 2 }\n", "field age is updated twice", ""},
+		"wrong type":    {"u2 := { u | age: \"old\" }\n", "nyan u2 = { u | age: \"old\" }\n", "Field age of User expects int but got string", "Field age of User expects Int but got String"},
+		"not a struct":  {"n := 3\nu2 := { n | age: 1 }\n", "nyan n = 3\nnyan u2 = { n | age: 1 }\n", "an update copies a", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := wskErrs(t, wskUser+tc.wsk); !strings.Contains(got, tc.want) {
-				t.Errorf("whisker: errors %q, want %q", got, tc.want)
+			wantWsk := tc.wantWsk
+			if wantWsk == "" {
+				wantWsk = tc.want
+			}
+			if got := wskErrs(t, wskUser+tc.wsk); !strings.Contains(got, wantWsk) {
+				t.Errorf("whisker: errors %q, want %q", got, wantWsk)
 			}
 			if got := meowErrs(t, meowUser+tc.meow); !strings.Contains(got, tc.want) {
 				t.Errorf("meow: errors %q, want %q", got, tc.want)
@@ -52,7 +56,7 @@ func TestRecordUpdateErrors(t *testing.T) {
 }
 
 func TestRecordUpdateOfASumTypeIsRefusedByName(t *testing.T) {
-	src := "type Shape struct {\n  Circle(r int)\n  Square(r int)\n}\ns := Circle(1)\ns2 := { s | r: 2 }\n"
+	src := "type Shape struct {\n  Circle(r Int)\n  Square(r Int)\n}\ns := Circle(1)\ns2 := { s | r: 2 }\n"
 	got := wskErrs(t, src)
 	if !strings.Contains(got, "cannot update a value of Shape, a struct with variants") || !strings.Contains(got, "match") {
 		t.Errorf("errors %q, want the rule named in whisker's words", got)
@@ -64,12 +68,12 @@ func TestRecordUpdateOfASumTypeIsRefusedByName(t *testing.T) {
 }
 
 func TestComposeIsAcceptedAndTyped(t *testing.T) {
-	src := "fn inc(x int) int { x + 1 }\nfn show(x int) string { string(x) }\nh := inc >> show\nk := show << inc\nprint(h(1) + \"!\")\nprint(k(1) + \"!\")\nn int := h(1)\n"
+	src := "fn inc(x Int) Int { x + 1 }\nfn show(x Int) String { toString(x) }\nh := inc >> show\nk := show << inc\nprint(h(1) + \"!\")\nprint(k(1) + \"!\")\nn Int := h(1)\n"
 	got := wskErrs(t, src)
 	if !strings.Contains(got, "n") || strings.Count(got, "\n") != 1 {
 		t.Errorf("errors %q, want only the string bound as int", got)
 	}
-	ok := "fn inc(x int) int { x + 1 }\nfn show(x int) string { string(x) }\nh := inc >> show\nprint(h(1) + \"!\")\nf := fn(x) { x }\ng := f >> inc\nprint(g(1))\n"
+	ok := "fn inc(x Int) Int { x + 1 }\nfn show(x Int) String { toString(x) }\nh := inc >> show\nprint(h(1) + \"!\")\nf := fn(x) { x }\ng := f >> inc\nprint(g(1))\n"
 	if got := wskErrs(t, ok); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
@@ -80,13 +84,13 @@ func TestComposeIsAcceptedAndTyped(t *testing.T) {
 }
 
 func TestComposeErrors(t *testing.T) {
-	pre := "fn inc(x int) int { x + 1 }\nfn show(x int) string { string(x) }\nfn two(a int, b int) int { a + b }\n"
+	pre := "fn inc(x Int) Int { x + 1 }\nfn show(x Int) String { toString(x) }\nfn two(a Int, b Int) Int { a + b }\n"
 	for name, tc := range map[string]struct{ src, want string }{
-		"not a function":    {"h := inc >> 3\n", ">> composes two functions, but 3 is int"},
-		"left not function": {"h := 3 << inc\n", "<< composes two functions, but 3 is int"},
+		"not a function":    {"h := inc >> 3\n", ">> composes two functions, but 3 is Int"},
+		"left not function": {"h := 3 << inc\n", "<< composes two functions, but 3 is Int"},
 		"two arguments":     {"h := two >> inc\n", ">> composes functions of one argument, but two takes 2"},
-		"mismatch":          {"h := show >> inc\n", "cannot compose with >>: show gives string, but inc takes int"},
-		"mismatch left":     {"h := inc << show\n", "cannot compose with <<: show gives string, but inc takes int"},
+		"mismatch":          {"h := show >> inc\n", "cannot compose with >>: show gives String, but inc takes Int"},
+		"mismatch left":     {"h := inc << show\n", "cannot compose with <<: show gives String, but inc takes Int"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := wskErrs(t, pre+tc.src); !strings.Contains(got, tc.want) {
@@ -97,25 +101,25 @@ func TestComposeErrors(t *testing.T) {
 }
 
 func TestComposedFunctionMayGiveAResult(t *testing.T) {
-	src := "fn inc(x int) int { x + 1 }\nfn parse(n int) Result[int, string] { if n > 0 { Ok(n) } else { Err(\"neg\") } }\nh := inc >> parse\nprint(unwrap_or(h(1), 0))\n"
+	src := "fn inc(x Int) Int { x + 1 }\nfn parse(n Int) Result[Int, String] { if n > 0 { Ok(n) } else { Err(\"neg\") } }\nh := inc >> parse\nprint(unwrapOr(h(1), 0))\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
-	if got := wskErrs(t, strings.Replace(src, "unwrap_or(h(1), 0)", "h(1) + 1", 1)); got == "" {
+	if got := wskErrs(t, strings.Replace(src, "unwrapOr(h(1), 0)", "h(1) + 1", 1)); got == "" {
 		t.Error("a Result added to an int was accepted")
 	}
 }
 
 func TestComposeTakesTheEffectOfEitherOperand(t *testing.T) {
-	pre := "fn inc(x int) int { x + 1 }\neffect fn say(x int) int {\n  print(x)\n  x\n}\n"
+	pre := "fn inc(x Int) Int { x + 1 }\neffect fn say(x Int) Int {\n  print(x)\n  x\n}\n"
 	if got := wskErrs(t, pre+"h := inc >> say\nh(1)\n"); got != "" {
 		t.Errorf("at the top level: errors %q, want none", got)
 	}
 	// Building the composition in a pure function is fine; calling it there is not.
-	if got := wskErrs(t, pre+"fn build() fn(int) int { inc >> say }\n"); !strings.Contains(got, "effect") {
+	if got := wskErrs(t, pre+"fn build() fn(Int) Int { inc >> say }\n"); !strings.Contains(got, "effect") {
 		t.Errorf("returning it as a pure function type: errors %q, want the effect refused", got)
 	}
-	if got := wskErrs(t, pre+"fn run(x int) int {\n  h := inc >> say\n  h(x)\n}\n"); !strings.Contains(got, "cannot") {
+	if got := wskErrs(t, pre+"fn run(x Int) Int {\n  h := inc >> say\n  h(x)\n}\n"); !strings.Contains(got, "cannot") {
 		t.Errorf("calling it in a pure function: errors %q, want it refused", got)
 	}
 	if got := wskErrs(t, pre+"fn build() {\n  h := say << inc\n}\n"); got != "" {

@@ -38,14 +38,14 @@ func TestExportOfOnlyAFunctionThatIsNotPureFailsAfterSayingSo(t *testing.T) {
 }
 
 func TestWhiskerReportsWhatMeowDoes(t *testing.T) {
-	src := "type Cat struct { name string }\nfn (c Cat) show() string { return c.name }\n" +
-		"effect fn impure(x int) int {\n  print(x)\n  return x\n}\n" +
-		"fn id(x int) int { return x }\n"
+	src := "type Cat struct { name String }\nfn (c Cat) show() String { return c.name }\n" +
+		"effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n" +
+		"fn id(x Int) Int { return x }\n"
 	out, errOut, code := exportFile(t, dialect.Whisker, src)
 	if code != 0 || out == "" || errOut != "skipped: Cat.show (a method)\nskipped: impure (has side effects)\n" {
 		t.Errorf("code %d, stderr %q", code, errOut)
 	}
-	_, errOut, code = exportFile(t, dialect.Whisker, "effect fn impure(x int) int {\n  print(x)\n  return x\n}\n")
+	_, errOut, code = exportFile(t, dialect.Whisker, "effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n")
 	if code != 1 || !strings.HasPrefix(errOut, "skipped: impure (has side effects)\n") {
 		t.Errorf("code %d, stderr %q", code, errOut)
 	}

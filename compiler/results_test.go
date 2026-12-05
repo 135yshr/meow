@@ -29,17 +29,17 @@ nyan show = paw(x) { nya(unwrap_or(x, 0)) }
 show(half(5))
 show(half(6))
 `, "-1\n1 -1 2\n3\n[Ok(1), Err(odd), Ok(2)]\n0\n3\n"},
-		{dialect.Whisker, `fn half(n int) Result[int, string] {
+		{dialect.Whisker, `fn half(n Int) Result[Int, String] {
   if n % 2 == 1 { return Err("odd") }
   return Ok(n / 2)
 }
 r := half(3)
 xs := [half(2), half(3), half(4)]
-print(unwrap_or(r, -1))
-print(unwrap_or(xs[0], -1), unwrap_or(xs[1], -1), unwrap_or(xs[2], -1))
+print(unwrapOr(r, -1))
+print(unwrapOr(xs[0], -1), unwrapOr(xs[1], -1), unwrapOr(xs[2], -1))
 print(len(xs))
 print(map([2, 3, 4], half))
-show := fn(x) { print(unwrap_or(x, 0)) }
+show := fn(x) { print(unwrapOr(x, 0)) }
 show(half(5))
 show(half(6))
 `, "-1\n1 -1 2\n3\n[Ok(1), Err(odd), Ok(2)]\n0\n3\n"},
@@ -77,20 +77,20 @@ pounce meow g(n int) Result[string, string] {
 nya(unwrap_or(g(1), "failed"))
 nya(unwrap_or(g(-1), "failed"))
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
-		{dialect.Whisker, `effect fn ok(n int) Result[int, string] {
+		{dialect.Whisker, `effect fn ok(n Int) Result[Int, String] {
   print("ok")
   if n < 0 { return Err("neg") }
   return Ok(n)
 }
-effect fn say(s string) string {
+effect fn say(s String) String {
   print(s)
   return s
 }
-effect fn g(n int) Result[string, string] {
-  return Ok(say("first") + string(ok(n)?) + say("last"))
+effect fn g(n Int) Result[String, String] {
+  return Ok(say("first") + toString(ok(n)?) + say("last"))
 }
-print(unwrap_or(g(1), "failed"))
-print(unwrap_or(g(-1), "failed"))
+print(unwrapOr(g(1), "failed"))
+print(unwrapOr(g(-1), "failed"))
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
 	}
 	for _, tt := range tests {

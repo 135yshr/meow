@@ -92,7 +92,7 @@ func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 	}{
 		{
 			"prog.wsk", dialect.Whisker,
-			"type E struct {\n  Empty\n  BadDigit(ch string)\n}\nfn bad() Result[int, E] {\n  return Err(BadDigit(\"x\"))\n}\nprint(\"start\")\nbad()?\n",
+			"type E struct {\n  Empty\n  BadDigit(ch String)\n}\nfn bad() Result[Int, E] {\n  return Err(BadDigit(\"x\"))\n}\nprint(\"start\")\nbad()?\n",
 			"prog.wsk:9:6: error: BadDigit(\"x\")",
 		},
 		{

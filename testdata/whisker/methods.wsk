@@ -4,31 +4,31 @@
 
 // Define an interface
 type Showable interface {
-  show() string
+  show() String
 }
 
 // Struct definitions
 type Cat struct {
-  name string,
-  age int
+  name String,
+  age Int
 }
 
 type Dog struct {
-  name string,
-  good_boy bool
+  name String,
+  goodBoy Bool
 }
 
 // Methods on Cat
-fn (c Cat) show() string {
-  c.name + " (age " + string(c.age) + ")"
+fn (c Cat) show() String {
+  c.name + " (age " + toString(c.age) + ")"
 }
-fn (c Cat) is_kitten() bool {
+fn (c Cat) isKitten() Bool {
   c.age < 1
 }
 
 // Methods on Dog
-fn (d Dog) show() string {
-  if d.good_boy {
+fn (d Dog) show() String {
+  if d.goodBoy {
     d.name + " (good boy!)"
   } else {
     d.name
@@ -45,14 +45,14 @@ print(tyako.show())
 print(tyomusuke.show())
 
 // Boolean method
-if tyako.is_kitten() {
+if tyako.isKitten() {
   print(tyako.name + " is a kitten!")
 }
 
 // A new type with methods
-type Label string
+type Label String
 
-fn (l Label) display() string {
+fn (l Label) display() String {
   "[ " + l.value + " ]"
 }
 

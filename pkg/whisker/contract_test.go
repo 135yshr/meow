@@ -63,7 +63,7 @@ func funcs(t *testing.T, d *dialect.Dialect, src string) []*ast.FuncStmt {
 	return out
 }
 
-const absWhisker = `fn abs(x int) int
+const absWhisker = `fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -102,7 +102,7 @@ func TestContractsInMeowSpellingGiveTheSameAST(t *testing.T) {
 }
 
 func TestContractClausesKeepTheirOrder(t *testing.T) {
-	fn := funcs(t, dialect.Whisker, `fn f(x int) int
+	fn := funcs(t, dialect.Whisker, `fn f(x Int) Int
   requires x > 1
   ensures result > 2
   requires x > 3
@@ -127,20 +127,20 @@ func TestContractClausesKeepTheirOrder(t *testing.T) {
 }
 
 func TestContractOnOneLineIsTheSameAsOnSeveral(t *testing.T) {
-	one := funcs(t, dialect.Whisker, "fn f(x int) int requires x > 0 ensures result > 0 {\n  return x\n}\n")[0]
-	many := funcs(t, dialect.Whisker, "fn f(x int) int\n  requires x > 0\n  ensures result > 0\n{\n  return x\n}\n")[0]
+	one := funcs(t, dialect.Whisker, "fn f(x Int) Int requires x > 0 ensures result > 0 {\n  return x\n}\n")[0]
+	many := funcs(t, dialect.Whisker, "fn f(x Int) Int\n  requires x > 0\n  ensures result > 0\n{\n  return x\n}\n")[0]
 	if a, b := shape(reflect.ValueOf(one)), shape(reflect.ValueOf(many)); a != b {
 		t.Errorf("differ:\n%s\n%s", a, b)
 	}
 	// And with no result type: the clause is not read as a type.
-	noRet := funcs(t, dialect.Whisker, "fn g(x int) requires x > 0 {\n  print(x)\n}\n")[0]
+	noRet := funcs(t, dialect.Whisker, "fn g(x Int) requires x > 0 {\n  print(x)\n}\n")[0]
 	if len(noRet.Requires) != 1 || noRet.ReturnType != nil {
 		t.Errorf("requires=%d returnType=%v", len(noRet.Requires), noRet.ReturnType)
 	}
 }
 
 func TestContractsOnMethods(t *testing.T) {
-	w := funcs(t, dialect.Whisker, "type T struct { n int }\nfn (t T) get() int\n  requires t.n > 0\n  ensures result > 0\n{\n  return t.n\n}\n")
+	w := funcs(t, dialect.Whisker, "type T struct { n Int }\nfn (t T) get() Int\n  requires t.n > 0\n  ensures result > 0\n{\n  return t.n\n}\n")
 	m := funcs(t, dialect.Meow, "kitty T { n: int }\ngroom T {\n  meow get() int\n    beg self.n > 0\n    vow prey > 0\n  {\n    bring self.n\n  }\n}\n")
 	if len(w) != 1 || len(m) != 1 {
 		t.Fatalf("methods: whisker %d, meow %d", len(w), len(m))
@@ -177,7 +177,7 @@ func TestContractNeedsAnExpression(t *testing.T) {
 		d   *dialect.Dialect
 		src string
 	}{
-		"whisker": {dialect.Whisker, "fn f(x int) int\n  requires\n{\n  return x\n}\n"},
+		"whisker": {dialect.Whisker, "fn f(x Int) Int\n  requires\n{\n  return x\n}\n"},
 		"meow":    {dialect.Meow, "meow f(x int) int\n  beg\n{\n  bring x\n}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -197,7 +197,7 @@ func TestContractOnALambdaIsRefused(t *testing.T) {
 		d   *dialect.Dialect
 		src string
 	}{
-		"whisker": {dialect.Whisker, "f := fn(x int) requires x > 0 { x }\n"},
+		"whisker": {dialect.Whisker, "f := fn(x Int) requires x > 0 { x }\n"},
 		"meow":    {dialect.Meow, "nyan f = paw(x int) beg x > 0 { x }\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

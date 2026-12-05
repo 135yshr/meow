@@ -22,7 +22,7 @@ func TestIfIsAnExpressionWhereAValueIsWanted(t *testing.T) {
 		"a binding":     "x := if true { 1 } else { 2 }\n",
 		"an argument":   "print(if true { 1 } else { 2 })\n",
 		"an operand":    "x := 1 + if true { 1 } else { 2 }\n",
-		"a lambda body": "f := fn(c bool) { if c { 1 } else { 2 } }\n",
+		"a lambda body": "f := fn(c Bool) { if c { 1 } else { 2 } }\n",
 		"a match arm":   "x := match 1 { 1 => if true { 1 } else { 2 }, _ => 3 }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestIfAtTheStartOfAStatementIsAStatement(t *testing.T) {
 }
 
 func TestTheLastExpressionOfAFunctionBodyIsItsResult(t *testing.T) {
-	prog := parseWsk(t, "effect fn f(x int) int {\n  print(x)\n  x\n}\nfn g(c bool) int {\n  if c { 1 } else { 2 }\n}\n")
+	prog := parseWsk(t, "effect fn f(x Int) Int {\n  print(x)\n  x\n}\nfn g(c Bool) Int {\n  if c { 1 } else { 2 }\n}\n")
 	f := prog.Stmts[0].(*ast.FuncStmt)
 	if _, ok := f.Body[len(f.Body)-1].(*ast.ReturnStmt); !ok {
 		t.Errorf("f ends in %T, want a return of its last expression", f.Body[len(f.Body)-1])
@@ -88,7 +88,7 @@ func TestTheLastExpressionOfAFunctionBodyIsItsResult(t *testing.T) {
 }
 
 func TestReturnOfAnIfReturnsFromEachBranch(t *testing.T) {
-	prog := parseWsk(t, "fn g(c bool) int {\n  return if c { 1 } else { 2 }\n}\n")
+	prog := parseWsk(t, "fn g(c Bool) Int {\n  return if c { 1 } else { 2 }\n}\n")
 	g := prog.Stmts[0].(*ast.FuncStmt)
 	ife, ok := g.Body[0].(*ast.IfStmt)
 	if !ok {
@@ -100,7 +100,7 @@ func TestReturnOfAnIfReturnsFromEachBranch(t *testing.T) {
 }
 
 func TestAFunctionWithNoResultTypeKeepsItsLastStatement(t *testing.T) {
-	prog := parseWsk(t, "effect fn f(x int) {\n  print(x)\n  x\n}\n")
+	prog := parseWsk(t, "effect fn f(x Int) {\n  print(x)\n  x\n}\n")
 	f := prog.Stmts[0].(*ast.FuncStmt)
 	if _, ok := f.Body[len(f.Body)-1].(*ast.ExprStmt); !ok {
 		t.Errorf("f ends in %T, want the expression statement it was", f.Body[len(f.Body)-1])

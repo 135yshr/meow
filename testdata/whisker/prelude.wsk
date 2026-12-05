@@ -10,68 +10,68 @@
 
 // head and find answer with an Option; unwrap_or takes the value out of one,
 // and out of a Result as well.
-fn first_even(xs list[int]) Option[int] {
+fn firstEven(xs List[Int]) Option[Int] {
   find(xs, fn(x) { x % 2 == 0 })
 }
 
-fn label(o Option[int]) string {
+fn label(o Option[Int]) String {
   match o {
-    Some(n) if n > 10 => "a big even number: " + string(n),
-    Some(n) => "an even number: " + string(n),
+    Some(n) if n > 10 => "a big even number: " + toString(n),
+    Some(n) => "an even number: " + toString(n),
     None => "no even number"
   }
 }
 
-print(label(first_even([1, 3, 12])))
-print(label(first_even([1, 4])))
-print(label(first_even([1, 3])))
-print(unwrap_or(head([7, 8]), 0))
-print(unwrap_or(head([]), 0))
+print(label(firstEven([1, 3, 12])))
+print(label(firstEven([1, 4])))
+print(label(firstEven([1, 3])))
+print(unwrapOr(head([7, 8]), 0))
+print(unwrapOr(head([]), 0))
 print(head([1, 2]))
 print(head([]))
 
 // Result is an ordinary sum. Ok(v) holds a value, Err(e) holds an error, and
 // match takes the result apart with the same two patterns.
-fn safe_div(a int, b int) Result[int, string] {
+fn safeDiv(a Int, b Int) Result[Int, String] {
   if b == 0 { Err("division by zero") } else {
     Ok(a / b)
   }
 }
 
-fn describe(r Result[int, string]) string {
+fn describe(r Result[Int, String]) String {
   match r {
-    Ok(v) if v > 10 => "big " + string(v),
-    Ok(v) => "ok " + string(v),
+    Ok(v) if v > 10 => "big " + toString(v),
+    Ok(v) => "ok " + toString(v),
     Err(e) => "failed: " + e
   }
 }
 
-print(describe(safe_div(84, 2)))
-print(describe(safe_div(8, 2)))
-print(describe(safe_div(1, 0)))
+print(describe(safeDiv(84, 2)))
+print(describe(safeDiv(8, 2)))
+print(describe(safeDiv(1, 0)))
 
 // ? passes an Err on to the caller, and gives the value of an Ok.
-fn twice(a int, b int) Result[int, string] {
-  Ok(safe_div(a, b)? * 2)
+fn twice(a Int, b Int) Result[Int, String] {
+  Ok(safeDiv(a, b)? * 2)
 }
 
 print(describe(twice(6, 2)))
 print(describe(twice(6, 0)))
-print(unwrap_or(safe_div(1, 0), 0))
+print(unwrapOr(safeDiv(1, 0), 0))
 
 // Any type will do for the error, and a sum of its own says which failure it was.
-fn parse_age(s string) Result[int, string] {
+fn parseAge(s String) Result[Int, String] {
   if s == "" { Err("empty") } else {
     Ok(len(s))
   }
 }
 
-fn age_text(r Result[int, string]) string {
+fn ageText(r Result[Int, String]) String {
   match r {
-    Ok(n) => "age " + string(n),
+    Ok(n) => "age " + toString(n),
     Err(why) => "no age: " + why
   }
 }
 
-print(age_text(parse_age("abc")))
-print(age_text(parse_age("")))
+print(ageText(parseAge("abc")))
+print(ageText(parseAge("")))

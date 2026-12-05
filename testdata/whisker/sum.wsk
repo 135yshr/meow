@@ -3,12 +3,12 @@
 // exactly one of the variants. match takes it apart, and must cover them all.
 
 type Shape struct {
-  Circle(radius float)
-  Rect(w float, h float)
+  Circle(radius Float)
+  Rect(w Float, h Float)
   Dot
 }
 
-fn area(s Shape) float {
+fn area(s Shape) Float {
   match s {
     Circle(r) => 3.14 * r * r,
     Rect(w, h) => w * h,
@@ -19,21 +19,21 @@ fn area(s Shape) float {
 // Option is predeclared: a value that may be missing, without nil. It is the
 // sum type `type Option[T] struct { Some(value T), None }`, and find and head
 // answer with one.
-fn find_even(xs list) Option {
+fn findEven(xs List) Option {
   find(xs, fn(x) { x % 2 == 0 })
 }
 
 // A guard (if) is tested once its pattern matches.
-fn describe(o Option) string {
+fn describe(o Option) String {
   match o {
-    Some(n) if n > 10 => "a big even number: " + string(n),
-    Some(n) => "an even number: " + string(n),
+    Some(n) if n > 10 => "a big even number: " + toString(n),
+    Some(n) => "an even number: " + toString(n),
     None => "no even number"
   }
 }
 
 print(area(Circle(1.0))) // => 3.14
 print(area(Rect(2.0, 4.0))) // => 8
-print(describe(find_even([1, 3, 12]))) // => a big even number: 12
-print(describe(find_even([1, 4]))) // => an even number: 4
-print(describe(find_even([1, 3]))) // => no even number
+print(describe(findEven([1, 3, 12]))) // => a big even number: 12
+print(describe(findEven([1, 4]))) // => an even number: 4
+print(describe(findEven([1, 3]))) // => no even number

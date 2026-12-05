@@ -1,8 +1,8 @@
 // A source file with tests beside it, in calc_test.wsk.
-fn add(a int, b int) int {
+fn add(a Int, b Int) Int {
   a + b
 }
 
-fn double(x int) int {
+fn double(x Int) Int {
   x * 2
 }

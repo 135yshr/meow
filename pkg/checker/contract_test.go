@@ -118,7 +118,7 @@ func TestAFunctionThatIsNotPureMayCarryAContract(t *testing.T) {
 }
 
 func TestContractMessagesSpeakWhisker(t *testing.T) {
-	prog, perrs := whisker.Parse("effect fn f(x int)\n  ensures result > 0\n{\n  print(x)\n}\nfn g(x int) int\n  requires result > 0\n{\n  return x\n}\n", "t.wsk")
+	prog, perrs := whisker.Parse("effect fn f(x Int)\n  ensures result > 0\n{\n  print(x)\n}\nfn g(x Int) Int\n  requires result > 0\n{\n  return x\n}\n", "t.wsk")
 	if len(perrs) > 0 {
 		t.Fatal(perrs)
 	}

@@ -309,12 +309,26 @@ func IsNumeric(t Type) bool {
 // own name, even when that name is one of meow's words.
 func Spell(t Type, spell func(string) string) string {
 	switch t := t.(type) {
+	case IntType:
+		return spell("int")
+	case FloatType:
+		return spell("float")
+	case StringType:
+		return spell("string")
+	case BoolType:
+		return spell("bool")
+	case UnitType:
+		return spell("unit")
 	case FurballType:
 		return spell("furball")
 	case ListType:
-		return "list[" + Spell(t.Elem, spell) + "]"
+		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
+	case SumType:
+		return spellWithArgs(t.Name, t.Args, spell)
+	case KittyType:
+		return spellWithArgs(t.Name, t.Args, spell)
 	case FuncType:
 		var s strings.Builder
 		if t.Effect {
@@ -337,4 +351,15 @@ func Spell(t Type, spell func(string) string) string {
 		return s.String()
 	}
 	return t.String()
+}
+
+func spellWithArgs(name string, args []Type, spell func(string) string) string {
+	if len(args) == 0 {
+		return name
+	}
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = Spell(a, spell)
+	}
+	return name + "[" + strings.Join(parts, ", ") + "]"
 }

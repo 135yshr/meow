@@ -58,13 +58,27 @@ func TestWhiskerTranspilesToTheSameGoAsMeow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := transpile(t, dialect.Whisker, string(src))
-			want := transpile(t, dialect.Meow, string(meowSrc))
+			got := sameWords(transpile(t, dialect.Whisker, string(src)))
+			want := sameWords(transpile(t, dialect.Meow, string(meowSrc)))
 			if got != want {
 				t.Errorf("Whisker and meow transpile differently\n%s", lineDiff(want, got))
 			}
 		})
 	}
+}
+
+// sameWords makes the Go of the two dialects comparable where they differ only
+// in how a name is spelled: Whisker's camelCase against meow's snake_case, and
+// the conversions meow spells to_int and Whisker parseInt. Case and
+// underscores are dropped, so firstEven and first_even are the same word.
+func sameWords(goCode string) string {
+	for from, to := range map[string]string{
+		"meow.ParseInt(": "meow.ToInt(", "meow.ParseFloat(": "meow.ToFloat(",
+		`"parse_int"`: `"to_int"`, `"parse_float"`: `"to_float"`,
+	} {
+		goCode = strings.ReplaceAll(goCode, from, to)
+	}
+	return strings.ToLower(strings.ReplaceAll(goCode, "_", ""))
 }
 
 // lineDiff reports the first line at which two texts part.

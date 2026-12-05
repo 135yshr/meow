@@ -437,6 +437,9 @@ func (c *Checker) spelledHint(name string) string {
 	if !builtins.Known(name) {
 		return ""
 	}
+	if instead, gone := c.dialect.Without(name); gone && instead != "" {
+		return fmt.Sprintf("; %s is not part of %s: %s", name, title(c.dialect.Name), instead)
+	}
 	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {
 		return fmt.Sprintf("; use %s", spelled)
 	}
@@ -458,14 +461,20 @@ func (c *Checker) removedHint(name string) string {
 	}
 	errWord := c.term("hiss")
 	switch {
+	case whisker && name == "int":
+		return "; int(v) is gone: write parseInt(s) to read text (a Result[Int, Error]), or truncate(x) to turn a Float into an Int"
+	case whisker && name == "float":
+		return "; float(v) is gone: write parseFloat(s) to read text (a Result[Float, Error]), or toFloat(n) to turn an Int into a Float"
+	case whisker && name == "string":
+		return "; string(v) is gone: write toString(v)"
 	case whisker && name == "reduce":
 		return "; reduce is now fold: write fold(list, init, fn)"
 	case name == "hiss" || name == "err" && whisker:
-		return fmt.Sprintf("; %s is gone: write Err(\"...\") with Result[T, string], or declare your own error type", errWord)
+		return fmt.Sprintf("; %s is gone: write Err(\"...\") with Result[T, %s], or declare your own error type", errWord, c.typeName(types.StringType{}))
 	case whisker && name == "fail":
 		return "; fail is gone: write `return Err(...)` with Result[T, E] to fail the function"
 	case whisker && name == "recover":
-		return "; recover is gone: use unwrap_or(x, fallback), or match on Ok/Err"
+		return "; recover is gone: use unwrapOr(x, fallback), or match on Ok/Err"
 	case whisker && (name == "try" || name == "is_error"),
 		!whisker && (name == "gag" || name == "is_furball"):
 		return fmt.Sprintf("; %s is gone: a call that may fail gives a Result, so take it apart with ? or %s on Ok and Err", name, c.term("peek"))
@@ -482,14 +491,14 @@ func (c *Checker) removedTypeHint(name string) string {
 }
 
 // removedNumericHint answers, for a numeric type name Whisker no longer has,
-// the one it has instead: every integer is an int, and every float is a float.
+// the one it has instead: every integer is an Int, and every float is a Float.
 // Empty for any other name.
 func removedNumericHint(name string) string {
 	switch name {
 	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
-		return fmt.Sprintf("; %s is gone: every integer is an int (64 bits, and an overflow is a defect), so write int", name)
+		return fmt.Sprintf("; %s is gone: every integer is an Int (64 bits, and an overflow is a defect), so write Int", name)
 	case "float32", "float64":
-		return fmt.Sprintf("; %s is gone: every floating-point number is a float (64 bits), so write float", name)
+		return fmt.Sprintf("; %s is gone: every floating-point number is a Float (64 bits), so write Float", name)
 	}
 	return ""
 }
@@ -568,6 +577,7 @@ func (c *Checker) addError(pos token.Position, format string, args ...any) {
 
 // Check type-checks a program and returns type info and any errors.
 func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
+	c.checkWhiskerNames(prog)
 	// Pre-pass: note every top-level binding's name. A function may be written
 	// above a binding it reads and still be called after that binding runs —
 	// the compiler hoists them to package scope, and the interpreter runs the
@@ -1775,6 +1785,12 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return c.convertedFrom(e, args, types.IntType{})
 			case "to_float":
 				return c.convertedFrom(e, args, types.FloatType{})
+			case "parse_int":
+				return c.parsedFrom(e, args, types.IntType{})
+			case "parse_float":
+				return c.parsedFrom(e, args, types.FloatType{})
+			case "truncate":
+				return c.truncatedFrom(e, args)
 			case "to_string":
 				return types.StringType{}
 			case "to_bytes":
@@ -2339,5 +2355,5 @@ func (c *Checker) isTestName(name string) bool {
 	if c.dialect != nil {
 		d = c.dialect
 	}
-	return strings.HasPrefix(name, d.Prefixes.Test) || strings.HasPrefix(name, d.Prefixes.Output)
+	return dialect.HasPrefix(name, d.Prefixes.Test) || dialect.HasPrefix(name, d.Prefixes.Output)
 }

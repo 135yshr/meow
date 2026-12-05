@@ -1,14 +1,14 @@
 // equivalent: examples/curry_example.nyan
 
-fn add(a int, b int) int {
+fn add(a Int, b Int) Int {
   a + b
 }
 
-fn mul(a int, b int) int {
+fn mul(a Int, b Int) Int {
   a * b
 }
 
-fn add3(a int, b int, c int) int {
+fn add3(a Int, b Int, c Int) Int {
   a + b + c
 }
 
@@ -35,7 +35,7 @@ tripled := nums |> map(mul(3))
 print(tripled) // [3, 6, 9, 12, 15]
 
 // Lambda currying
-power := fn(base int, exp int) { base * exp }
+power := fn(base Int, exp Int) { base * exp }
 double := power(2)
 print(double(7)) // 14
 

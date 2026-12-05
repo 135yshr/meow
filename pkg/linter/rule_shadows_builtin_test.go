@@ -155,7 +155,7 @@ func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
 
 // err is no builtin any more, so a name bound as err shadows nothing.
 func TestAnErrNameShadowsNothing(t *testing.T) {
-	src := "fn g(err int) int {\n  return err\n}\n"
+	src := "fn g(err Int) Int {\n  return err\n}\n"
 	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 0 {
 		t.Errorf("unexpected diagnostics: %v", diags)
 	}

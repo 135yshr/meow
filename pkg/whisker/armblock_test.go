@@ -47,8 +47,8 @@ func TestMatchArmBodyIsABlockUnlessItIsADict(t *testing.T) {
 // of an if that ends it does too.
 func TestAMatchEndingAFunctionIsReadAsReturningFromEachArm(t *testing.T) {
 	for name, src := range map[string]string{
-		"the body": "fn f(n int) int {\n  match n {\n    0 => 1,\n    _ => f(n - 1)\n  }\n}\n",
-		"a branch": "fn f(n int) int {\n  if n > 5 { 0 } else {\n    match n {\n      0 => 1,\n      _ => f(n - 1)\n    }\n  }\n}\n",
+		"the body": "fn f(n Int) Int {\n  match n {\n    0 => 1,\n    _ => f(n - 1)\n  }\n}\n",
+		"a branch": "fn f(n Int) Int {\n  if n > 5 { 0 } else {\n    match n {\n      0 => 1,\n      _ => f(n - 1)\n    }\n  }\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := firstMatch(parseWsk(t, src))

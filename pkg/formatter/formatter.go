@@ -58,7 +58,7 @@ func formatSource(d *dialect.Dialect, source, filename string, style bool) strin
 		source = Format(slices.Values(dropped), cfg)
 		toks = lex(source)
 	}
-	formatted := Format(slices.Values(migrateResults(d, toks)), cfg)
+	formatted := Format(slices.Values(migrateNames(d, migrateResults(d, toks))), cfg)
 	if !style {
 		return formatted
 	}

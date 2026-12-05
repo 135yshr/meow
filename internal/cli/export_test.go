@@ -72,7 +72,7 @@ func TestExportOfAnotherFormatListsTheFormats(t *testing.T) {
 }
 
 func TestWhiskerExportsWhatMeowDoes(t *testing.T) {
-	wsk := "fn abs(x int) int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
+	wsk := "fn abs(x Int) Int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
 	meow := "meow abs(x int) int\n  beg x > -9223372036854775807\n  vow prey >= 0\n{\n  sniff (x < 0) { bring -x }\n  bring x\n}\n"
 	w, _, wcode := exportFile(t, dialect.Whisker, wsk)
 	m, _, mcode := exportFile(t, dialect.Meow, meow)

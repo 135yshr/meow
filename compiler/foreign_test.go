@@ -22,12 +22,12 @@ nyan rs = lick(["1", "b", "3"], to_int)
 nya(unwrap_or(rs[0], -1), unwrap_or(rs[1], -1), unwrap_or(rs[2], -1))
 nya(peek(to_float("x")) { Ok(v) => "yes", Err(err) => "no: " + to_string(err) })
 `, "0\n42\n3\n1 -1 3\nno: Hiss! Cannot read \"x\" as a Float, nya~\n"},
-		{dialect.Whisker, `print(unwrap_or(int("forty"), 0))
-print(unwrap_or(int("42"), 0))
-print(int(3.7))
-rs := map(["1", "b", "3"], int)
-print(unwrap_or(rs[0], -1), unwrap_or(rs[1], -1), unwrap_or(rs[2], -1))
-print(match float("x") { Ok(v) => "yes", Err(e) => "no: " + string(e) })
+		{dialect.Whisker, `print(unwrapOr(parseInt("forty"), 0))
+print(unwrapOr(parseInt("42"), 0))
+print(truncate(3.7))
+rs := map(["1", "b", "3"], parseInt)
+print(unwrapOr(rs[0], -1), unwrapOr(rs[1], -1), unwrapOr(rs[2], -1))
+print(match parseFloat("x") { Ok(v) => "yes", Err(e) => "no: " + toString(e) })
 `, "0\n42\n3\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
 	}
 	for _, tt := range tests {

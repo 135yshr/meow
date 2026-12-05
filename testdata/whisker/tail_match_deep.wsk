@@ -1,7 +1,7 @@
 // A self tail call in an arm of a match that ends a function is a loop, however
 // many turns it takes. Ten million is more than the stack could hold as calls;
 // the interpreter's depth is kept for the equivalent in tail_match.
-fn count(n int, acc int) int {
+fn count(n Int, acc Int) Int {
   match n {
     0 => acc,
     _ => count(n - 1, acc + 1)

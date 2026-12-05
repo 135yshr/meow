@@ -345,7 +345,8 @@ func (p *Parser) parseLetStmt() ast.Stmt {
 func typeString(t ast.TypeExpr) string {
 	switch t := t.(type) {
 	case *ast.BasicType:
-		return t.Name + typeArgString(t.Args)
+		// As written: Whisker's Int, where the tree says int.
+		return t.Token.Literal + typeArgString(t.Args)
 	case *ast.NamedType:
 		return t.Name + typeArgString(t.Args)
 	case *ast.FuncTypeExpr:
@@ -642,7 +643,7 @@ func (p *Parser) parseResultUnion() ast.TypeExpr {
 	value := p.parseType()
 	if p.cur.Type != token.BAR {
 		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
-			p.errorf(bt.Token.Pos, "a result type of error alone is gone: write Result[unit, error]")
+			p.errorf(bt.Token.Pos, "a result type of Error alone is gone: write Result[Unit, Error]")
 		}
 		return value
 	}
@@ -654,7 +655,7 @@ func (p *Parser) parseResultUnion() ast.TypeExpr {
 // gone.
 func (p *Parser) refuseUnion() {
 	bar := p.advance()
-	p.errorf(bar.Pos, "T | error is gone: write Result[T, error] (or Result[unit, error])")
+	p.errorf(bar.Pos, "T | Error is gone: write Result[T, Error] (or Result[Unit, Error])")
 	for {
 		p.parseType()
 		if p.cur.Type != token.BAR {
@@ -948,19 +949,32 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 // --- types ---
 
 // basicTypes are the predeclared type names, by the name the shared AST gives
-// each: Whisker's error, list and dict are meow's furball, litter and basket.
+// each: Whisker's Error, List and Dict are meow's furball, litter and basket.
 // There is one integer type and one floating-point type: int8, uint64, byte,
 // rune, float32, float64 and the like are not names of anything, and the
 // checker says what to write instead.
 var basicTypes = map[string]string{
-	"int":    "int",
-	"float":  "float",
-	"string": "string",
-	"bool":   "bool",
-	"error":  "furball",
-	"list":   "litter",
-	"dict":   "basket",
-	"unit":   "unit",
+	"Int":    "int",
+	"Float":  "float",
+	"String": "string",
+	"Bool":   "bool",
+	"Error":  "furball",
+	"List":   "litter",
+	"Dict":   "basket",
+	"Unit":   "unit",
+}
+
+// lowercaseTypes are the spellings the built-in types had before they were
+// PascalCase, each with the name to write now. They are refused, not read.
+var lowercaseTypes = map[string]string{
+	"int":    "Int",
+	"float":  "Float",
+	"string": "String",
+	"bool":   "Bool",
+	"error":  "Error",
+	"list":   "List",
+	"dict":   "Dict",
+	"unit":   "Unit",
 }
 
 // parseType reads a type: a name, or a function type.
@@ -979,6 +993,10 @@ func (p *Parser) parseType() ast.TypeExpr {
 	}
 	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
 		return &ast.BasicType{Token: tok, Name: basic, Args: p.parseTypeArgs()}
+	}
+	if renamed, ok := lowercaseTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
+		p.errorf(tok.Pos, "%s is not a type: the built-in types are capitalised, so write %s", tok.Literal, renamed)
+		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: p.parseTypeArgs()}
 	}
 	return &ast.NamedType{Token: tok, Name: tok.Literal, Args: p.parseTypeArgs()}
 }
@@ -1090,7 +1108,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 			stage, tries := ast.SplitTries(right)
 			left = ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 		case token.TILDEARROW:
-			p.errorf(tok.Pos, "Whisker has no ~>, and catch is gone too: use unwrap_or(x, fallback), or match on Ok/Err")
+			p.errorf(tok.Pos, "Whisker has no ~>, and catch is gone too: use unwrapOr(x, fallback), or match on Ok/Err")
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
 		}
@@ -1101,7 +1119,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 // handler (a name and a block) or a default value.
 func (p *Parser) refuseCatch() {
 	tok := p.advance() // catch
-	p.errorf(tok.Pos, "catch is gone: use unwrap_or(x, fallback), or match on Ok/Err")
+	p.errorf(tok.Pos, "catch is gone: use unwrapOr(x, fallback), or match on Ok/Err")
 	if !p.inHeader && p.cur.Type == token.IDENT && p.peek().Type == token.LBRACE {
 		nameTok := p.advance()
 		p.pushScope()

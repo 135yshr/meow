@@ -124,14 +124,14 @@ func whiskerCompiler() *compiler.Compiler {
 // line, and an empty Output block means no output.
 func TestWhiskerExampleOutputBlocks(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"a_test.wsk": "fn example_blank() {\n  print(\"a\")\n  print(\"\")\n  print(\"b\")\n  // Output:\n  // a\n  //\n  // b\n}\n" +
-			"fn example_silent() {\n  x := 1\n  // Output:\n}\n",
+		"a_test.wsk": "fn exampleBlank() {\n  print(\"a\")\n  print(\"\")\n  print(\"b\")\n  // Output:\n  // a\n  //\n  // b\n}\n" +
+			"fn exampleSilent() {\n  x := 1\n  // Output:\n}\n",
 	})
 	out, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
 	if err != nil {
 		t.Fatalf("example_ should pass: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "PASS: example_blank") || !strings.Contains(out, "PASS: example_silent") {
+	if !strings.Contains(out, "PASS: exampleBlank") || !strings.Contains(out, "PASS: exampleSilent") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
 }
@@ -139,7 +139,7 @@ func TestWhiskerExampleOutputBlocks(t *testing.T) {
 // An example_ function with no Output block is treated as a catwalk_ one is.
 func TestWhiskerExampleWithoutOutputBlock(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"a_test.wsk": "fn example_misplaced() {\n  print(\"x\")\n}\n// Output:\n// x\n",
+		"a_test.wsk": "fn exampleMisplaced() {\n  print(\"x\")\n}\n// Output:\n// x\n",
 	})
 	_, err := buildAndRun(t, whiskerCompiler(), filepath.Join(dir, "a_test.wsk"))
 	if err == nil || !strings.Contains(err.Error(), "has no // Output: block") {
@@ -160,8 +160,8 @@ func TestWhiskerCatwalkFunctionIsAnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error for catwalk_greeting in a Whisker test file")
 	}
-	if !strings.Contains(err.Error(), "rename it to example_greeting") {
-		t.Errorf("error should say to rename it to example_greeting, got %v", err)
+	if !strings.Contains(err.Error(), "write exampleGreeting") {
+		t.Errorf("error should say to write exampleGreeting, got %v", err)
 	}
 }
 

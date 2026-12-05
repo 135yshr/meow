@@ -3,14 +3,14 @@
 // contract.wsk is read alongside this file. Its pure functions that have an
 // ensures (abs and clamp) are tried on generated inputs with nothing written here.
 
-fn test_abs_of_a_negative() {
-  assert_eq(abs(-5), 5)
+fn testAbsOfANegative() {
+  assertEq(abs(-5), 5)
 }
 
 // A broken contract is a defect that nothing can catch; assert_violates is how
 // a test looks at one.
-fn test_a_broken_requires_is_reported() {
-  v := assert_violates(fn() { clamp(1, 5, 2) })
-  assert_eq(v.kind, "requires")
-  assert_eq(v.clause, "lo <= hi")
+fn testABrokenRequiresIsReported() {
+  v := assertViolates(fn() { clamp(1, 5, 2) })
+  assertEq(v.kind, "requires")
+  assertEq(v.clause, "lo <= hi")
 }

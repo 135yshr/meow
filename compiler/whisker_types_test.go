@@ -20,14 +20,14 @@ func compileWhisker(source string) error {
 }
 
 func TestANewTypeIsNotTheTypeItWraps(t *testing.T) {
-	err := compileWhisker("type Age int\nfn years(n int) int { return n }\na := Age(3)\nyears(a)\n")
+	err := compileWhisker("type Age Int\nfn years(n Int) Int { return n }\na := Age(3)\nyears(a)\n")
 	if err == nil {
 		t.Fatal("passing an Age where an int is wanted compiled, want a type error")
 	}
 }
 
 func TestAnAliasIsTheTypeItNames(t *testing.T) {
-	if err := compileWhisker("type Age = int\nfn years(n int) int { return n }\na Age := 3\nyears(a)\n"); err != nil {
+	if err := compileWhisker("type Age = Int\nfn years(n Int) Int { return n }\na Age := 3\nyears(a)\n"); err != nil {
 		t.Fatalf("passing an alias of int as an int: %v", err)
 	}
 }
@@ -44,7 +44,7 @@ func TestAPureFunctionMayNotPrint(t *testing.T) {
 func TestAMethodReceivesItsReceiver(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "recv.wsk")
-	program := `type X int
+	program := `type X Int
 
 effect fn (x X) show() {
   print(x.value)

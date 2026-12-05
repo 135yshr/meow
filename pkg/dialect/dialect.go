@@ -60,6 +60,9 @@ type Dialect struct {
 	builtins map[string]string
 	// spelled maps a canonical builtin name back to the dialect's own.
 	spelled map[string]string
+	// without maps the canonical name of a builtin the dialect does not have to
+	// what its programs write instead, or "" when there is nothing to say.
+	without map[string]string
 	// tokenNames overrides how a token type is named in an error message.
 	tokenNames map[token.TokenType]string
 	// terms maps a word the checker's messages use — meow's: a keyword such
@@ -90,10 +93,72 @@ type Prefixes struct {
 func (d *Dialect) RenamedPrefix(name string) (renamed string, ok bool) {
 	for _, old := range slices.Sorted(maps.Keys(d.RetiredPrefixes)) {
 		if rest, found := strings.CutPrefix(name, old); found {
+			if d.ShortBinding {
+				return d.RetiredPrefixes[old] + Pascal(rest), true
+			}
 			return d.RetiredPrefixes[old] + rest, true
 		}
 	}
 	return "", false
+}
+
+// HasPrefix reports whether name carries the test prefix. A prefix that ends in
+// an underscore (meow's test_) is a plain prefix; one that does not (Whisker's
+// test) must be followed by a capital or a digit, so that testimony is not a
+// test and testParse is.
+func HasPrefix(name, prefix string) bool {
+	rest, ok := strings.CutPrefix(name, prefix)
+	if !ok || prefix == "" {
+		return ok
+	}
+	if strings.HasSuffix(prefix, "_") {
+		return true
+	}
+	if rest == "" {
+		return false
+	}
+	r := rune(rest[0])
+	return r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+}
+
+// TrimPrefix is name without the prefix, whichever way the prefix is written
+// (see HasPrefix). For a prefix such as Whisker's, what is left starts with a
+// capital: testParse is Parse.
+func TrimPrefix(name, prefix string) string {
+	return strings.TrimPrefix(name, prefix)
+}
+
+// Pascal writes a snake_case name as PascalCase: read_file is ReadFile.
+func Pascal(name string) string {
+	var b strings.Builder
+	up := true
+	for _, r := range name {
+		if r == '_' {
+			up = true
+			continue
+		}
+		if up {
+			b.WriteString(strings.ToUpper(string(r)))
+			up = false
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// Camel writes a snake_case name as camelCase: read_file is readFile. A name
+// with no underscore is returned as it is, and leading and trailing
+// underscores are dropped.
+func Camel(name string) string {
+	if !strings.Contains(name, "_") {
+		return name
+	}
+	p := Pascal(name)
+	if p == "" {
+		return name
+	}
+	return strings.ToLower(p[:1]) + p[1:]
 }
 
 // Lookup returns the token type a word lexes to: a keyword's own type, or
@@ -132,6 +197,13 @@ func (d *Dialect) Builtin(name string) (canonical string, ok bool) {
 func (d *Dialect) BuiltinName(canonical string) (string, bool) {
 	name, ok := d.spelled[canonical]
 	return name, ok
+}
+
+// Without reports whether the dialect has no builtin of that canonical name,
+// and what its programs write instead (possibly nothing).
+func (d *Dialect) Without(canonical string) (instead string, ok bool) {
+	instead, ok = d.without[canonical]
+	return instead, ok
 }
 
 // BuiltinNames lists every builtin name the dialect accepts, in order.
@@ -191,6 +263,9 @@ func newDialect(d *Dialect, renames map[string]string) *Dialect {
 	d.builtins = make(map[string]string)
 	d.spelled = make(map[string]string)
 	for _, canonical := range builtins.Names() {
+		if _, gone := d.without[canonical]; gone {
+			continue
+		}
 		name := canonical
 		if renamed, ok := renames[canonical]; ok {
 			name = renamed

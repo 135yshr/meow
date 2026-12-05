@@ -42,7 +42,7 @@ func failureOf(t *testing.T, d *dialect.Dialect, src string) interpreter.Failure
 // The framing of a report is in the dialect's voice and its values are the
 // program's own: a string that holds Hiss! or nya~ is shown as it is.
 func TestADefectsValuesAreNotPutInTheDialectsVoice(t *testing.T) {
-	const wsk = "fn f(s string) string\n  requires s == \"\"\n{\n  return s\n}\nf(\"Hiss! mine, nya~\")\n"
+	const wsk = "fn f(s String) String\n  requires s == \"\"\n{\n  return s\n}\nf(\"Hiss! mine, nya~\")\n"
 	f := failureOf(t, dialect.Whisker, wsk)
 	if !f.Defect {
 		t.Fatal("not a defect")
@@ -63,7 +63,7 @@ func TestADefectHasAHeadingInTheDialectsVoice(t *testing.T) {
 	if want := "--- Yowl! A contract was broken and the program stopped (status 3), nya~ ---"; meow.Heading != want {
 		t.Errorf("meow heading = %q, want %q", meow.Heading, want)
 	}
-	wsk := failureOf(t, dialect.Whisker, "fn f(n int) int\n  requires n > 0\n{\n  return n\n}\nf(0)\n")
+	wsk := failureOf(t, dialect.Whisker, "fn f(n Int) Int\n  requires n > 0\n{\n  return n\n}\nf(0)\n")
 	if want := "--- contract violated: the program stopped (status 3) ---"; wsk.Heading != want {
 		t.Errorf("whisker heading = %q, want %q", wsk.Heading, want)
 	}

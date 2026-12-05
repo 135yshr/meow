@@ -61,7 +61,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestAddIsOneLine(t *testing.T) {
-	r := export(t, "fn add(a int, b int) int { a + b }\n", leanexport.Options{})
+	r := export(t, "fn add(a Int, b Int) Int { a + b }\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "def add (a : Int64) (b : Int64) : Int64 := a + b\n") {
 		t.Errorf("got:\n%s", r.Source)
 	}
@@ -69,7 +69,7 @@ func TestAddIsOneLine(t *testing.T) {
 }
 
 func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
-	r := export(t, `fn classify(x int) int {
+	r := export(t, `fn classify(x Int) Int {
   if x < 0 { return -1 }
   y := x * 2
   if y > 100 {
@@ -83,14 +83,14 @@ func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
 }
 
 func TestMatchIsALeanMatch(t *testing.T) {
-	r := export(t, `fn name(n int) int {
+	r := export(t, `fn name(n Int) Int {
   return match n {
     0 => 10,
     1 => 20,
     _ => 30
   }
 }
-fn size(n int) int {
+fn size(n Int) Int {
   return match n {
     1..9 => 1,
     _ if n < 0 => 0,
@@ -105,15 +105,15 @@ fn size(n int) int {
 }
 
 func TestRecursionAndMutualRecursion(t *testing.T) {
-	r := export(t, `fn fact(n int) int {
+	r := export(t, `fn fact(n Int) Int {
   if n <= 1 { return 1 }
   return n * fact(n - 1)
 }
-fn even(n int) bool {
+fn even(n Int) Bool {
   if n == 0 { return true }
   return odd(n - 1)
 }
-fn odd(n int) bool {
+fn odd(n Int) Bool {
   if n == 0 { return false }
   return even(n - 1)
 }
@@ -128,9 +128,9 @@ fn odd(n int) bool {
 }
 
 func TestCalleesComeFirst(t *testing.T) {
-	r := export(t, `fn top(x int) int { mid(x) + 1 }
-fn mid(x int) int { low(x) + 1 }
-fn low(x int) int { x }
+	r := export(t, `fn top(x Int) Int { mid(x) + 1 }
+fn mid(x Int) Int { low(x) + 1 }
+fn low(x Int) Int { x }
 `, leanexport.Options{})
 	i, j, k := strings.Index(r.Source, "def low"), strings.Index(r.Source, "def mid"), strings.Index(r.Source, "def top")
 	if i < 0 || j < 0 || k < 0 || i >= j || j >= k {
@@ -139,20 +139,20 @@ fn low(x int) int { x }
 }
 
 func TestWhatCannotBeExportedSaysWhy(t *testing.T) {
-	r := export(t, `fn show(n int) int {
-  t := string(n)
+	r := export(t, `fn show(n Int) Int {
+  t := toString(n)
   return n
 }
-fn lst(xs list) int { 1 }
-fn dict(m dict) int { 1 }
-fn calls_show(n int) int { show(n) }
-fn fine(n int) int { n }
+fn lst(xs List) Int { 1 }
+fn dict(m Dict) Int { 1 }
+fn callsShow(n Int) Int { show(n) }
+fn fine(n Int) Int { n }
 `, leanexport.Options{})
 	reasons := map[string]string{}
 	for _, s := range r.Skipped {
 		reasons[s.Func] = s.Reason
 	}
-	for name, want := range map[string]string{"show": "builtin", "lst": "list", "dict": "dict", "calls_show": "cannot be exported"} {
+	for name, want := range map[string]string{"show": "builtin", "lst": "list", "dict": "dict", "callsShow": "cannot be exported"} {
 		if !strings.Contains(reasons[name], want) {
 			t.Errorf("%s: reason %q should mention %q", name, reasons[name], want)
 		}
@@ -163,7 +163,7 @@ fn fine(n int) int { n }
 }
 
 func TestLeanReservedWordsAreQuoted(t *testing.T) {
-	r := export(t, "fn def(fun int) int { fun + 1 }\n", leanexport.Options{})
+	r := export(t, "fn def(fun Int) Int { fun + 1 }\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "def «def» («fun» : Int64) : Int64 := «fun» + 1") {
 		t.Errorf("reserved names are quoted:\n%s", r.Source)
 	}
@@ -173,19 +173,19 @@ func TestLeanReservedWordsAreQuoted(t *testing.T) {
 }
 
 func TestDivisionIsFlaggedInTheHeader(t *testing.T) {
-	r := export(t, "fn half(n int) int { n / 2 }\n", leanexport.Options{})
+	r := export(t, "fn half(n Int) Int { n / 2 }\n", leanexport.Options{})
 	head, _, _ := strings.Cut(r.Source, "namespace")
 	if !strings.Contains(head, "division returns 0 when it divides by zero") {
 		t.Errorf("the header should warn about division:\n%s", head)
 	}
-	if none := export(t, "fn id(n int) int { n }\n", leanexport.Options{}); strings.Contains(none.Source, "divides by zero") {
+	if none := export(t, "fn id(n Int) Int { n }\n", leanexport.Options{}); strings.Contains(none.Source, "divides by zero") {
 		t.Errorf("no division, no warning:\n%s", none.Source)
 	}
 }
 
 // The name the peek's subject is bound to must not be one the function uses.
 func TestAPeekBinderDoesNotShadowTheFunctionsNames(t *testing.T) {
-	r := export(t, "fn f(__s int, n int) int {\n  return match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn f(__s Int, n Int) Int {\n  return match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "let __s_ := n") || !strings.Contains(r.Source, "then __s else") {
 		t.Errorf("the binder should be __s_ and the parameter __s left alone:\n%s", r.Source)
 	}

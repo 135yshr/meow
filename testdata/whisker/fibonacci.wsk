@@ -1,5 +1,5 @@
 // equivalent: examples/fibonacci.nyan
-fn fib(n int) int {
+fn fib(n Int) Int {
   if n <= 1 {
     n
   } else {

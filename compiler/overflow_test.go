@@ -19,19 +19,19 @@ func TestIntOverflowIsADefectWithStatus3(t *testing.T) {
 		d    *dialect.Dialect
 		src  string
 	}{
-		{"typed add", dialect.Whisker, "fn f(a int, b int) int { return a + b }\nprint(f(" + max + ", 1))\n"},
+		{"typed add", dialect.Whisker, "fn f(a Int, b Int) Int { return a + b }\nprint(f(" + max + ", 1))\n"},
 		{"untyped add", dialect.Whisker, "f := fn(a, b) { a + b }\nprint(f(" + max + ", 1))\n"},
 		{"top-level add", dialect.Whisker, "print(" + max + " + 1)\n"},
-		{"typed sub", dialect.Whisker, "fn f(a int, b int) int { return a - b }\nprint(f(" + min + ", 1))\n"},
+		{"typed sub", dialect.Whisker, "fn f(a Int, b Int) Int { return a - b }\nprint(f(" + min + ", 1))\n"},
 		{"untyped sub", dialect.Whisker, "f := fn(a, b) { a - b }\nprint(f(" + min + ", 1))\n"},
-		{"typed mul", dialect.Whisker, "fn f(a int, b int) int { return a * b }\nprint(f(" + max + ", 2))\n"},
+		{"typed mul", dialect.Whisker, "fn f(a Int, b Int) Int { return a * b }\nprint(f(" + max + ", 2))\n"},
 		{"untyped mul", dialect.Whisker, "f := fn(a, b) { a * b }\nprint(f(" + max + ", 2))\n"},
-		{"typed div", dialect.Whisker, "fn f(a int, b int) int { return a / b }\nprint(f(" + min + ", -1))\n"},
+		{"typed div", dialect.Whisker, "fn f(a Int, b Int) Int { return a / b }\nprint(f(" + min + ", -1))\n"},
 		{"untyped div", dialect.Whisker, "f := fn(a, b) { a / b }\nprint(f(" + min + ", -1))\n"},
-		{"typed div by a literal", dialect.Whisker, "fn f(a int) int { return a / -1 }\nprint(f(" + min + "))\n"},
-		{"typed mod", dialect.Whisker, "fn f(a int, b int) int { return a % b }\nprint(f(" + min + ", -1))\n"},
+		{"typed div by a literal", dialect.Whisker, "fn f(a Int) Int { return a / -1 }\nprint(f(" + min + "))\n"},
+		{"typed mod", dialect.Whisker, "fn f(a Int, b Int) Int { return a % b }\nprint(f(" + min + ", -1))\n"},
 		{"untyped mod", dialect.Whisker, "f := fn(a, b) { a % b }\nprint(f(" + min + ", -1))\n"},
-		{"typed negation", dialect.Whisker, "fn f(a int) int { return -a }\nprint(f(" + min + "))\n"},
+		{"typed negation", dialect.Whisker, "fn f(a Int) Int { return -a }\nprint(f(" + min + "))\n"},
 		{"untyped negation", dialect.Whisker, "f := fn(a) { -a }\nprint(f(" + min + "))\n"},
 		{"meow typed add", dialect.Meow, "meow f(a int, b int) int { bring a + b }\nnya(f(" + max + ", 1))\n"},
 		{"meow untyped add", dialect.Meow, "nyan f = paw(a, b) { a + b }\nnya(f(" + max + ", 1))\n"},
@@ -52,7 +52,7 @@ func TestIntOverflowIsADefectWithStatus3(t *testing.T) {
 // Dividing by zero is still reported as it was, beside the new defects.
 func TestIntDivisionByZeroIsStillADefect(t *testing.T) {
 	for _, src := range []string{
-		"fn f(a int, b int) int { return a / b }\nprint(f(1, 0))\n",
+		"fn f(a Int, b Int) Int { return a / b }\nprint(f(1, 0))\n",
 		"f := fn(a, b) { a % b }\nprint(f(1, 0))\n",
 	} {
 		for backend, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -69,8 +69,8 @@ func TestIntDivisionByZeroIsStillADefect(t *testing.T) {
 func TestIntArithmeticAtTheEdgesOfTheRange(t *testing.T) {
 	const src = `max := 9223372036854775807
 min := -max - 1
-fn add(a int, b int) int { return a + b }
-fn neg(a int) int { return -a }
+fn add(a Int, b Int) Int { return a + b }
+fn neg(a Int) Int { return -a }
 print(add(max - 1, 1), add(min + 1, -1))
 print(neg(max), min / 1, max / -1, min % 2)
 print(max / 2 * 2 + 1 == max)
