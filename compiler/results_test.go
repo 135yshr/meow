@@ -235,3 +235,20 @@ func TestIndexMisuseIsADefect(t *testing.T) {
 		}
 	}
 }
+
+// A failure called as a function, or handed to a conversion, is a defect on
+// both backends rather than being passed on as a value.
+func TestAFailureCalledOrConvertedIsADefect(t *testing.T) {
+	pre := `nyan id = paw(x) { bring x }
+meow f(n int) int | furball { sniff (n < 0) { bring hiss("neg") } bring n }
+nyan e = id(f(-1))
+`
+	for _, body := range []string{"nya(e(1))", "nya(to_int(e))"} {
+		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+			got := run(t, dialect.Meow, pre+body+"\n")
+			if got.status != 3 || got.stdout != "" {
+				t.Errorf("%s %q: status %d, stdout %q, stderr %q", name, body, got.status, got.stdout, got.stderr)
+			}
+		}
+	}
+}

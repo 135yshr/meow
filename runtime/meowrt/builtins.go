@@ -69,8 +69,8 @@ func Hiss(args ...Value) Value {
 // If the function has a fixed arity and fewer arguments are supplied,
 // it returns a partially applied function. Calling a failure is a defect.
 func Call(fn Value, args ...Value) Value {
-	if f, ok := fn.(*Furball); ok {
-		return f
+	if e, ok := fn.(*Furball); ok {
+		return Defect("Hiss! a failure is not callable (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
 	}
 	f, ok := fn.(*Func)
 	if !ok {
@@ -114,6 +114,7 @@ func Len(v Value) Value {
 
 // ToInt converts a value to an integer.
 func ToInt(v Value) Value {
+	refuseFailure(v)
 	switch v := v.(type) {
 	case *Int:
 		return v
@@ -147,6 +148,7 @@ func ToInt(v Value) Value {
 
 // ToFloat converts a value to a float.
 func ToFloat(v Value) Value {
+	refuseFailure(v)
 	switch v := v.(type) {
 	case *Float:
 		return v
@@ -197,6 +199,7 @@ func bytesToString(l *List) (string, bool) {
 
 // ToBytes converts a string value to a list of Byte values.
 func ToBytes(v Value) Value {
+	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
 		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to bytes, nya~", v.Type())}
@@ -211,6 +214,7 @@ func ToBytes(v Value) Value {
 
 // ToRunes converts a string value to a list of single-character strings.
 func ToRunes(v Value) Value {
+	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
 		return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to runes, nya~", v.Type())}
@@ -221,4 +225,12 @@ func ToRunes(v Value) Value {
 		elems[i] = NewString(string(r))
 	}
 	return NewList(elems...)
+}
+
+// refuseFailure ends the program when a builtin is handed a failure: the
+// failure was not handled where it arose, and a builtin cannot answer for it.
+func refuseFailure(v Value) {
+	if e, ok := v.(*Furball); ok {
+		Defect("Hiss! a failure was handed to a builtin (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+	}
 }
