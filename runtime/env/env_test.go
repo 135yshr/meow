@@ -75,9 +75,7 @@ func TestHuntRejectsBadArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := env.Hunt(tt.args...).(*meowrt.Furball); !ok {
-				t.Error("expected a Furball")
-			}
+			expectDefect(t, func() { env.Hunt(tt.args...) })
 		})
 	}
 }
@@ -131,23 +129,21 @@ func TestProwlIsSorted(t *testing.T) {
 	}
 }
 
-// A wrong argument count must surface as a Furball. These are called from
+// A wrong argument count is a defect. These are called from
 // generated Go, where a fixed arity would instead be a compile error.
-func TestArityErrorsAreFurballs(t *testing.T) {
+func TestArityErrorsAreDefects(t *testing.T) {
 	tests := []struct {
 		name string
-		got  meowrt.Value
+		got  func() meowrt.Value
 	}{
-		{"sniffed with no arguments", env.Sniffed()},
-		{"sniffed with two arguments", env.Sniffed(meowrt.NewString("A"), meowrt.NewString("B"))},
-		{"prowl with an argument", env.Prowl(meowrt.NewString("A"))},
-		{"haul with an argument", env.Haul(meowrt.NewString("A"))},
+		{"sniffed with no arguments", func() meowrt.Value { return env.Sniffed() }},
+		{"sniffed with two arguments", func() meowrt.Value { return env.Sniffed(meowrt.NewString("A"), meowrt.NewString("B")) }},
+		{"prowl with an argument", func() meowrt.Value { return env.Prowl(meowrt.NewString("A")) }},
+		{"haul with an argument", func() meowrt.Value { return env.Haul(meowrt.NewString("A")) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := tt.got.(*meowrt.Furball); !ok {
-				t.Errorf("expected a Furball, got %s", tt.got.String())
-			}
+			expectDefect(t, func() { tt.got() })
 		})
 	}
 }
@@ -183,4 +179,18 @@ func withArgs(t *testing.T, args ...string) {
 	original := os.Args
 	os.Args = args
 	t.Cleanup(func() { os.Args = original })
+}
+
+// expectDefect fails the test unless fn ends in a defect: a call made wrongly
+// is the program's mistake, which nothing can catch.
+func expectDefect(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+			t.Fatalf("recovered %#v, want a defect", r)
+		}
+	}()
+	fn()
+	t.Fatal("did not end in a defect")
 }
