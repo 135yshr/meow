@@ -78,7 +78,6 @@ const (
 	FAIL      // raise an error (meow: hiss)
 	IMPORT    // import (meow: nab, whisker: import)
 	EXPORT    // export, reserved (meow: flaunt)
-	NIL       // nil literal (meow: catnap)
 	TRUE      // true literal (meow: yarn)
 	FALSE     // false literal (meow: hairball)
 	STRUCT    // struct (meow: kitty)

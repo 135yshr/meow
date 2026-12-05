@@ -26,7 +26,7 @@ func furball(format string, args ...any) meowrt.Value {
 const maxDepth = 200
 
 // Unravel reads JSON text and returns it as Meow values: an object becomes a
-// basket, an array a litter, and null catnap.
+// basket, an array a litter, and null ().
 //
 // Malformed text is a Furball rather than a panic, so a reply that is not JSON
 // at all — an HTML error page from a proxy, say — can be recovered from with
@@ -83,7 +83,7 @@ func Wind(args ...meowrt.Value) meowrt.Value {
 // typeName names a value for an error message, allowing for a missing one.
 func typeName(v meowrt.Value) string {
 	if v == nil {
-		return meowrt.Word("catnap")
+		return "Unit"
 	}
 	return v.Type()
 }
@@ -99,7 +99,7 @@ func toMeow(v any, depth int) meowrt.Value {
 	}
 	switch v := v.(type) {
 	case nil:
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	case bool:
 		return meowrt.NewBool(v)
 	case string:
@@ -149,7 +149,7 @@ func toGo(v meowrt.Value, depth int) (any, meowrt.Value) {
 	switch v := v.(type) {
 	case nil:
 		return nil, nil
-	case *meowrt.NilValue:
+	case *meowrt.UnitValue:
 		return nil, nil
 	case *meowrt.Bool:
 		return v.Val, nil

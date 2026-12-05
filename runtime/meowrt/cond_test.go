@@ -12,7 +12,7 @@ func TestCondTakesOnlyBools(t *testing.T) {
 		"Float":  NewFloat(0),
 		"String": NewString("x"),
 		"List":   NewList(NewInt(1)),
-		"Nil":    NewNil(),
+		"Unit":   NewUnit(),
 	} {
 		expectDefect(t, "condition must be bool, got "+name, func() Value {
 			Cond(v)

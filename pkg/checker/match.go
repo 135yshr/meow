@@ -51,13 +51,6 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = t
 			continue
 		}
-		if isNil(armType) != isNil(t) && !types.IsAny(armType) && !types.IsAny(t) {
-			// An arm that answers catnap is how a peek says "no value" for the
-			// values it does not want: it goes with an arm of any type, and
-			// what the peek gives is then not known to be that type.
-			armType = types.AnyType{}
-			continue
-		}
 		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
 			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s%s%s", armType, t, c.argHint(armType), c.argHint(t))
 			armType = types.AnyType{}
@@ -534,10 +527,4 @@ func shape(k constructor) string {
 		return k.name
 	}
 	return k.name + "(" + strings.TrimSuffix(strings.Repeat("_, ", k.arity), ", ") + ")"
-}
-
-// isNil reports whether t is the type of catnap.
-func isNil(t types.Type) bool {
-	_, ok := types.Unwrap(t).(types.NilType)
-	return ok
 }

@@ -341,10 +341,10 @@ func Prowl(args ...meowrt.Value) meowrt.Value {
 //
 // Arguments are (method, url), optionally followed by a body and then an
 // options Map. The body is positional rather than trailing so that it cannot be
-// confused with the options Map; pass catnap to send no body:
+// confused with the options Map; pass () to send no body:
 //
 //	http.chase("GET", url)
-//	http.chase("GET", url, catnap, {"headers": {...}})
+//	http.chase("GET", url, (), {"headers": {...}})
 //	http.chase("POST", url, {"name": "Nyantyu"})
 //	http.chase("POST", url, "raw body", {"headers": {...}})
 func Chase(args ...meowrt.Value) meowrt.Value {
@@ -372,7 +372,7 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 	var ct string
 	if len(args) >= 3 {
 		switch b := args[2].(type) {
-		case nil, *meowrt.NilValue:
+		case nil, *meowrt.UnitValue:
 			// no body
 		case *meowrt.Map:
 			body = strings.NewReader(meowrt.ToJSON(b))
@@ -380,7 +380,7 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 		case *meowrt.String:
 			body = strings.NewReader(b.Val)
 		default:
-			return misuse(fmt.Errorf("chase: body must be String, Map or catnap, got %s", b.Type()))
+			return misuse(fmt.Errorf("chase: body must be String, Map or (), got %s", b.Type()))
 		}
 	}
 

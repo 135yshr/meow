@@ -51,7 +51,7 @@ func TestFormatMovesTheKindOfAResultTypeToError(t *testing.T) {
 		"already error":  {dialect.Whisker, "fn f() int | error {\n  return 1\n}\n", ""},
 		"already meow":   {dialect.Meow, "meow f() int | furball {\n  bring 1\n}\n", ""},
 		"not a kind":     {dialect.Whisker, "fn f() int | string {\n  return 1\n}\n", ""},
-		"a bare error":   {dialect.Whisker, "fn f() error {\n  return nil\n}\n", ""},
+		"a bare error":   {dialect.Whisker, "fn f() error {\n  return ()\n}\n", ""},
 		"a plain return": {dialect.Whisker, "fn f() int {\n  return 1\n}\n", ""},
 	})
 }
@@ -107,8 +107,8 @@ func TestFormatReturnsAFailureWrittenAsAStatement(t *testing.T) {
 }
 
 const (
-	wskCallee  = "fn parse(s string) int | error {\n  return 1\n}\nfn check(x int) error {\n  return nil\n}\n"
-	nyanCallee = "meow parse(s string) int | furball {\n  bring 1\n}\nmeow check(x int) furball {\n  bring catnap\n}\n"
+	wskCallee  = "fn parse(s string) int | error {\n  return 1\n}\nfn check(x int) error {\n  return ()\n}\n"
+	nyanCallee = "meow parse(s string) int | furball {\n  bring 1\n}\nmeow check(x int) furball {\n  bring ()\n}\n"
 )
 
 // A call that passed its failure on by itself gets the `?` that does the same.

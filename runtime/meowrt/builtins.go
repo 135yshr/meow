@@ -7,17 +7,17 @@ import (
 	"strings"
 )
 
-// Seed states one entry of a fuzz corpus, and answers with catnap.
+// Seed states one entry of a fuzz corpus, and answers with ().
 //
 // Only `meow test -fuzz` has anything to do with a seed call: it reads the
 // calls out of a fuzz target's body before that body is generated. Everywhere
 // else the call is this, which exists so that the arguments are arguments —
 // evaluated where they are written, the way Meow evaluates every other call's.
-// Codegen used to answer a seed call with the catnap alone and splice the
+// Codegen used to answer a seed call with the () alone and splice the
 // argument expressions into nothing, so a side effect written in one never
 // happened, while the playground's interpreter ran it (#151).
 func Seed(args ...Value) Value {
-	return NewNil()
+	return NewUnit()
 }
 
 // Nya prints its arguments (the Meow print function). An error value prints as
@@ -34,7 +34,7 @@ func Nya(args ...Value) Value {
 		fmt.Print(p)
 	}
 	fmt.Println()
-	return NewNil()
+	return NewUnit()
 }
 
 // Hiss raises an error with the given message, returning a Furball value

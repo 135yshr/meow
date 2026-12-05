@@ -156,7 +156,7 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("})")
@@ -559,7 +559,7 @@ func (g *Generator) emitTest() string {
 			b.WriteString(line)
 			b.WriteString("\n")
 		}
-		b.WriteString("\t\treturn meow.NewNil()\n")
+		b.WriteString("\t\treturn meow.NewUnit()\n")
 		b.WriteString("\t})\n")
 	}
 	for _, name := range g.testFuncs {
@@ -749,7 +749,7 @@ func (g *Generator) emit() string {
 			b.WriteString(line)
 			b.WriteString("\n")
 		}
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 		b.WriteString("}\n\n")
 		b.WriteString("func main() {\n")
 		// RunMain handles both Furball returns and internal As*/hiss panics
@@ -806,7 +806,7 @@ func (g *Generator) genPlainFuncDecl(fn *ast.FuncStmt) string {
 		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewUnit()\n")
 	}
 	if loops {
 		b.WriteString(g.genTailLoop(fn, body.String()))
@@ -1272,14 +1272,14 @@ func (g *Generator) genTypedUnary(e *ast.UnaryExpr) string {
 // nilOperand reports whether an operand is catnap — the literal, or a value
 // the checker typed as nil.
 func (g *Generator) nilOperand(e ast.Expr) bool {
-	if _, ok := e.(*ast.NilLit); ok {
+	if _, ok := e.(*ast.UnitLit); ok {
 		return true
 	}
 	t := g.getExprType(e)
 	if t == nil {
 		return false
 	}
-	_, ok := types.Unwrap(t).(types.NilType)
+	_, ok := types.Unwrap(t).(types.UnitType)
 	return ok
 }
 
@@ -1329,7 +1329,7 @@ func (g *Generator) genTypedOperands(e *ast.BinaryExpr) (left, right string, nat
 }
 
 func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
-	// catnap never compares natively. NewNil allocates, so Go's == would weigh
+	// catnap never compares natively. NewUnit allocates, so Go's == would weigh
 	// two pointers and always answer false; and reading catnap as the other
 	// side's Go type would demand a string of it. Either side being catnap goes
 	// to the runtime, which knows catnap equals only itself.
@@ -1489,7 +1489,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
 	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
-		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map", "find", "unwrap_or",
+		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map", "find", "get", "unwrap_or",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "keys", "round":
 		// Known return types for builtins that produce typed results
@@ -1735,7 +1735,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		if s.Value != nil {
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
-		return "return meow.Returning(__caller, meow.NewNil())"
+		return "return meow.Returning(__caller, meow.NewUnit())"
 	case *ast.ExprStmt:
 		// Evaluate the expression. If the result is a Furball (e.g. from
 		// hiss(...) or a failed runtime helper), short-circuit by returning it.
@@ -1907,8 +1907,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 			return "meow.NewBool(true)"
 		}
 		return "meow.NewBool(false)"
-	case *ast.NilLit:
-		return "meow.NewNil()"
+	case *ast.UnitLit:
+		return "meow.NewUnit()"
 	case *ast.Ident:
 		return g.genIdent(e)
 	case *ast.UnaryExpr:
@@ -2400,7 +2400,7 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		b.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(e.Block) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	return b.String()
 }
@@ -2558,7 +2558,7 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 	b.WriteString(g.callerPrologue())
 	// Arity guard: self + params
 	fmt.Fprintf(&b, "\tif len(args) < %d {\n", 1+len(fn.Params))
-	b.WriteString("\t\treturn meow.NewNil()\n")
+	b.WriteString("\t\treturn meow.NewUnit()\n")
 	b.WriteString("\t}\n")
 	// Extract self from first argument
 	b.WriteString("\tself := args[0]\n")
@@ -2580,7 +2580,7 @@ func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
 	g.inLearnMethod = prevInLearn
 
 	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("}")

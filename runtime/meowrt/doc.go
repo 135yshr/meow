@@ -10,7 +10,7 @@
 //   - [Float]     floating-point (float64)
 //   - [String]    string
 //   - [Bool]      boolean
-//   - [NilValue]  nil / catnap
+//   - [UnitValue]  the unit value, ()
 //   - [Func]      callable function
 //   - [List]      ordered collection of values
 //   - [Furball]   error value (handled by Recover and RecoverWith)
@@ -21,7 +21,7 @@
 //   - [NewFloat]   creates a Float
 //   - [NewString]  creates a String
 //   - [NewBool]    creates a Bool
-//   - [NewNil]     creates a NilValue
+//   - [NewUnit]     creates a UnitValue
 //   - [NewFunc]    creates a Func
 //   - [NewList]    creates a List
 //

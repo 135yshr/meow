@@ -7,7 +7,7 @@ import "strings"
 func requireString(name, what string, v Value) (string, *Furball) {
 	s, ok := v.(*String)
 	if !ok {
-		typeName := Word("catnap")
+		typeName := "Unit"
 		if v != nil {
 			typeName = v.Type()
 		}

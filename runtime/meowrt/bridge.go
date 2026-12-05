@@ -182,7 +182,7 @@ func givesNothingBack(t reflect.Type) bool {
 // whatItWasCalledOn is the answer to a method that has none of its own.
 //
 // Such a method was called to do something rather than to say something, and
-// what it did is to the thing it was called on. Handing back catnap says
+// what it did is to the thing it was called on. Handing back () says
 // nothing at all and leaves the doing with nowhere to show; handing back the
 // receiver, read afresh, is how a language whose values do not change says that
 // something happened — as a new value, next to the old one, which still says
@@ -354,7 +354,7 @@ func resultOf(what string, out []reflect.Value) Value {
 	}
 	switch len(out) {
 	case 0:
-		return NewNil()
+		return NewUnit()
 	case 1:
 		return fromGo(out[0])
 	default:
@@ -507,24 +507,24 @@ func keep(v Value, from any) {
 // readGo reads a Go value as a Meow one.
 func readGo(rv reflect.Value, w *walk) Value {
 	if !rv.IsValid() {
-		return NewNil()
+		return NewUnit()
 	}
 	// A Meow value that made the round trip is already what it should be.
 	if rv.Type().Implements(valueType) {
 		if isNothing(rv) {
-			return NewNil()
+			return NewUnit()
 		}
 		return rv.Interface().(Value)
 	}
 	switch rv.Kind() {
 	case reflect.Interface:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		return fromGoWalk(rv.Elem(), w)
 	case reflect.Pointer:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		// A handle is held rather than read, so what a constructor hands back
 		// can be what the next call is made on.
@@ -568,7 +568,7 @@ func readGo(rv reflect.Value, w *walk) Value {
 		return NewString(rv.String())
 	case reflect.Slice, reflect.Array:
 		if rv.Kind() == reflect.Slice && rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		// A run of bytes comes back as bytes, which is what to_bytes makes and
 		// what string reads, rather than as a plain list of numbers.
@@ -582,7 +582,7 @@ func readGo(rv reflect.Value, w *walk) Value {
 		return NewList(items...)
 	case reflect.Map:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		items := make(map[string]Value, rv.Len())
 		for _, k := range rv.MapKeys() {
@@ -696,7 +696,7 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 	if t == valueType {
 		return reflect.ValueOf(v), nil
 	}
-	if _, isNil := v.(*NilValue); isNil {
+	if _, isNil := v.(*UnitValue); isNil {
 		switch t.Kind() {
 		case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map:
 			return reflect.Zero(t), nil
@@ -864,7 +864,7 @@ func toAny(v Value) (any, error) {
 		return n.Val, nil
 	case *Bool:
 		return n.Val, nil
-	case *NilValue:
+	case *UnitValue:
 		return nil, nil
 	case *List:
 		// A run of bytes is bytes, which is what a call taking anything is

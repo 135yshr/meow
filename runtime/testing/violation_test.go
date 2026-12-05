@@ -12,7 +12,7 @@ import (
 func breaks(fn, clause string, kv ...any) *meowrt.Func {
 	return meowrt.NewFunc(fn, func(...meowrt.Value) meowrt.Value {
 		meowrt.Violated(meowrt.KindBeg, fn, clause, "t.nyan:1:1", kv...)
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 }
 
@@ -57,7 +57,7 @@ func TestBetrayFailsOnAnOrdinaryError(t *testing.T) {
 func TestRunReportsAViolationAsAFailureAndGoesOn(t *testing.T) {
 	out, code := setup(t)
 	meowtest.Run(meowrt.NewString("test_a"), breaks("clamp", "lo <= hi", "lo", meowrt.NewInt(5)))
-	meowtest.Run(meowrt.NewString("test_b"), meowrt.NewFunc("b", func(...meowrt.Value) meowrt.Value { return meowrt.NewNil() }))
+	meowtest.Run(meowrt.NewString("test_b"), meowrt.NewFunc("b", func(...meowrt.Value) meowrt.Value { return meowrt.NewUnit() }))
 	meowtest.Report()
 
 	got := out.String()

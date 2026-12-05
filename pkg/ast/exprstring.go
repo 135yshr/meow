@@ -143,7 +143,7 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 		return strconv.Quote(e.Value)
 	case *BoolLit:
 		return strconv.FormatBool(e.Value)
-	case *NilLit:
+	case *UnitLit:
 		return "nil"
 	case *Ident:
 		return e.Name

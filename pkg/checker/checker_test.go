@@ -407,7 +407,7 @@ func TestListOfMixedThingsIsAListOfAnything(t *testing.T) {
 	inputs := []string{
 		`nyan xs = [1, "hello"]`,
 		`nyan xs = [1, yarn, "a", 2.5]`,
-		`nyan xs = [1, catnap]`,
+		`nyan xs = [1, ()]`,
 	}
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
@@ -1240,23 +1240,28 @@ sniff (yarn) {
 	}
 }
 
-// Comparing against catnap asks "is this missing?", which any type may ask —
-// env.hunt and an absent map key both answer with it.
-func TestCompareAgainstNilIsAllowed(t *testing.T) {
-	sources := []string{
-		`nyan x = "cat"
-nyan missing = x == catnap`,
-		`nyan x = "cat"
-nyan missing = catnap == x`,
-		`nyan x = 42
-nyan present = x != catnap`,
-		`nyan x = catnap
-nyan same = x == catnap`,
-	}
-	for _, src := range sources {
-		_, errs := check(t, src)
-		if len(errs) > 0 {
+// () is the unit value and is not "missing": only a unit compares with it, and
+// a value Go or JSON handed back (of any type) may be asked.
+func TestCompareAgainstUnit(t *testing.T) {
+	for _, src := range []string{
+		`nyan x = ()
+nyan same = x == ()`,
+		`nab go "os"
+nyan x = os.Getenv("HOME")
+nyan same = x == ()`,
+	} {
+		if _, errs := check(t, src); len(errs) > 0 {
 			t.Errorf("unexpected errors for %q: %v", src, errs)
+		}
+	}
+	for _, src := range []string{
+		`nyan x = "cat"
+nyan missing = x == ()`,
+		`nyan x = 42
+nyan present = () != x`,
+	} {
+		if _, errs := check(t, src); !hasError(errs, "Cannot compare") {
+			t.Errorf("%q: expected Cannot compare, got %v", src, errs)
 		}
 	}
 }

@@ -24,7 +24,7 @@ func (g *Generator) genIfValue(e *ast.IfStmt) string {
 	b.WriteString("func() meow.Value {\n")
 	g.writeIfValue(&b, e, false)
 	if len(e.ElseBody) == 0 {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString("}()")
 	return b.String()
@@ -84,7 +84,7 @@ func (g *Generator) genValueBlock(stmts []ast.Stmt, typed bool) string {
 		b.WriteString("\n")
 	}
 	if !typed {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	return b.String()
 }

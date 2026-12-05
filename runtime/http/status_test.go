@@ -174,7 +174,7 @@ func TestChaseWithoutBodyAndWithOptions(t *testing.T) {
 	got := meowhttp.Chase(
 		meowrt.NewString("GET"),
 		meowrt.NewString(srv.URL),
-		meowrt.NewNil(),
+		meowrt.NewUnit(),
 		meowrt.NewMap(map[string]meowrt.Value{
 			"headers": meowrt.NewMap(map[string]meowrt.Value{"Authorization": meowrt.NewString("Bearer t0ken")}),
 		}),
@@ -201,7 +201,7 @@ func TestChaseRejectsBadArguments(t *testing.T) {
 		}},
 		{"bad options type", []meowrt.Value{
 			meowrt.NewString("GET"), meowrt.NewString("http://example.invalid"),
-			meowrt.NewNil(), meowrt.NewString("nope"),
+			meowrt.NewUnit(), meowrt.NewString("nope"),
 		}},
 	}
 	for _, tt := range tests {

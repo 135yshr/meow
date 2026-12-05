@@ -44,8 +44,9 @@ func TestRevoice(t *testing.T) {
 	}
 }
 
-// What a program prints follows the words it installed: an error value and
-// nil in Whisker's words, and in meow's when none are installed.
+// What a program prints follows the words it installed: an error value in
+// Whisker's words, and in meow's when none are installed. The unit value has
+// one spelling, ().
 func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	defer UseWords(nil)
 	f := &Furball{Message: "Hiss! Division by zero, nya~"}
@@ -54,16 +55,16 @@ func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	if got := f.String(); got != "Hiss! Division by zero, nya~" {
 		t.Errorf("meow error prints %q", got)
 	}
-	if got := NewNil().String(); got != "catnap" {
-		t.Errorf("meow nil prints %q", got)
+	if got := NewUnit().String(); got != "()" {
+		t.Errorf("meow unit prints %q", got)
 	}
 
-	UseWords(map[string]string{"Hiss!": "error:", "nya~": "", "catnap": "nil"})
+	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
 	if got := f.String(); got != "error: Division by zero" {
 		t.Errorf("Whisker error prints %q", got)
 	}
-	if got := NewNil().String(); got != "nil" {
-		t.Errorf("Whisker nil prints %q", got)
+	if got := NewUnit().String(); got != "()" {
+		t.Errorf("Whisker unit prints %q", got)
 	}
 	// The message itself keeps meow's words: code that tells a failure apart
 	// by them reads Message, and only printing changes.

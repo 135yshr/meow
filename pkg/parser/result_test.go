@@ -17,7 +17,7 @@ meow lookup(s string) string | NotFound {
   bring s
 }
 meow validate(x int) furball {
-  bring catnap
+  bring ()
 }`)
 	rt, ok := prog.Stmts[0].(*ast.FuncStmt).ReturnType.(*ast.ResultType)
 	if !ok {

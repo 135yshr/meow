@@ -14,7 +14,7 @@ func TestFormatWritesTheBarOfAResultTypeWithSpaces(t *testing.T) {
 	}{
 		"whisker tight":  {dialect.Whisker, "fn f() int|error {\n  return 1\n}\n", "fn f() int | error {\n  return 1\n}\n"},
 		"whisker loose":  {dialect.Whisker, "fn f() int   |   error {\n  return 1\n}\n", "fn f() int | error {\n  return 1\n}\n"},
-		"whisker bare":   {dialect.Whisker, "fn f() error {\n  return nil\n}\n", "fn f() error {\n  return nil\n}\n"},
+		"whisker bare":   {dialect.Whisker, "fn f() error {\n  return ()\n}\n", "fn f() error {\n  return ()\n}\n"},
 		"whisker a type": {dialect.Whisker, "f fn(string) int|error := parse\n", "f fn(string) int | error := parse\n"},
 		"meow tight":     {dialect.Meow, "meow f() int|furball {\n  bring 1\n}\n", "meow f() int | furball {\n  bring 1\n}\n"},
 		"meow a type":    {dialect.Meow, "nyan f paw(string) int|furball = parse\n", "nyan f paw(string) int | furball = parse\n"},

@@ -27,7 +27,7 @@ func TestHoldsReadsAClauseAndRefusesAFailure(t *testing.T) {
 	if !Holds(NewBool(true)) || Holds(NewBool(false)) {
 		t.Error("a plain clause should read as itself")
 	}
-	if _, ok := defectAsFurball(func() Value { Holds(&Furball{Message: "Hiss! boom, nya~"}); return NewNil() }).(*Furball); !ok {
+	if _, ok := defectAsFurball(func() Value { Holds(&Furball{Message: "Hiss! boom, nya~"}); return NewUnit() }).(*Furball); !ok {
 		t.Error("a failure used as a clause should be a defect")
 	}
 }

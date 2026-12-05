@@ -29,7 +29,7 @@ func TestCallGoReadsWhatComesBack(t *testing.T) {
 	}{
 		{"a number", func() int { return 7 }, nil, "7"},
 		{"text", func() string { return "nyan" }, nil, "nyan"},
-		{"nothing at all", func() {}, nil, "catnap"},
+		{"nothing at all", func() {}, nil, "()"},
 		{"a list", func() []int { return []int{1, 2} }, nil, "[1, 2]"},
 		{
 			"an argument on the way in",
@@ -534,7 +534,7 @@ func TestFromGoReadsAPlainValue(t *testing.T) {
 	}{
 		{"a number", 42, "42"},
 		{"text", "nyan", "nyan"},
-		{"nothing", nil, "catnap"},
+		{"nothing", nil, "()"},
 		{"a list", []string{"a", "b"}, "[a, b]"},
 	}
 	for _, tt := range tests {
@@ -877,7 +877,7 @@ func (l *ledger) Fail() error   { return errors.New("no") }
 func (l *ledger) Find() *ledger { return nil }
 
 // A method with nothing of its own to say gives back what it was called on,
-// read afresh. Handing back catnap would say nothing at all and leave the doing
+// read afresh. Handing back () would say nothing at all and leave the doing
 // with nowhere to show; a new value next to the old one is how a language whose
 // values do not change says that something happened.
 func TestAMethodWithNothingToSayGivesBackWhatItWasCalledOn(t *testing.T) {
@@ -916,8 +916,8 @@ func TestAMethodWithNothingToSayGivesBackWhatItWasCalledOn(t *testing.T) {
 	t.Run("a method that answered with nothing", func(t *testing.T) {
 		got := meowrt.CallMember(made, "find")
 
-		if got.Type() != "Nil" {
-			t.Errorf("got %s (%s), want catnap", got.String(), got.Type())
+		if got.Type() != "Unit" {
+			t.Errorf("got %s (%s), want ()", got.String(), got.Type())
 		}
 	})
 }

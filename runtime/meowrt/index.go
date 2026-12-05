@@ -12,7 +12,7 @@ import "math"
 // index expression:
 //
 //	List — key must be an Int; out-of-range is a defect (see List.Get).
-//	Map  — key must be a String; a missing key yields Nil.
+//	Map  — key must be a String; a missing key is a defect (use get for an Option).
 //
 // Anything else, a key of the wrong kind or a failure used as one included, is
 // a defect: the program asked for something that cannot be done.
@@ -37,9 +37,9 @@ func Index(container, key Value) Value {
 		if v, ok := obj.Get(k); ok {
 			return v
 		}
-		return NewNil()
+		return Defect("Hiss! key %q not found, nya~", k)
 	case nil:
-		return Defect("Hiss! cannot index nil, nya~")
+		return Defect("Hiss! cannot index a missing value, nya~")
 	default:
 		return Defect("Hiss! cannot index %s, nya~", obj.Type())
 	}

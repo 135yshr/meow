@@ -69,9 +69,7 @@ func (c *Checker) inferIfExpr(e *ast.IfStmt) types.Type {
 	thenT := c.lazily(func() types.Type { return c.inferBranch(e.Body) })
 	if len(e.ElseBody) == 0 {
 		if !types.IsAny(thenT) && !isUnit(thenT) {
-			if _, isNil := types.Unwrap(thenT).(types.NilType); !isNil {
-				c.addError(e.Token.Pos, "%s", c.noElseMessage())
-			}
+			c.addError(e.Token.Pos, "%s", c.noElseMessage())
 		}
 		return types.UnitType{}
 	}

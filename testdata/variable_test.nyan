@@ -22,10 +22,10 @@ meow test_boolean_variables() {
   refuse(f)
 }
 
-meow test_nil_variable() {
-  nyan n = catnap
+meow test_unit_variable() {
+  nyan n = ()
   refuse(n)
-  judge(n == catnap)
+  judge(n == ())
 }
 
 meow test_shadowing() {

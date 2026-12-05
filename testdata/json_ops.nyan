@@ -29,12 +29,12 @@ nya(json.unravel("-9223372036854775808"))
 
 # The other scalar shapes.
 nya(json.unravel("true"))
-nya(json.unravel("null") == catnap)
+nya(json.unravel("null") == ())
 nya(json.unravel("\"plain\""))
 nya(json.unravel("[1, 2, 3]"))
 
 # Writing.
-nya(json.wind({"a": 1, "b": [1, 2, 3], "c": catnap, "d": yarn}))
+nya(json.wind({"a": 1, "b": [1, 2, 3], "c": (), "d": yarn}))
 nya(json.wind([1, 2, 3]))
 nya(json.wind("text"))
 

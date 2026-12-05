@@ -199,7 +199,7 @@ func TestGenerateImplicitReturn(t *testing.T) {
 	code := generate(t, `meow greet(who) {
   nya(who)
 }`)
-	if !strings.Contains(code, "return meow.NewNil()") {
+	if !strings.Contains(code, "return meow.NewUnit()") {
 		t.Error("expected implicit nil return when function does not end with bring")
 	}
 }

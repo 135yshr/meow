@@ -1,4 +1,4 @@
-# judge, expect and refuse are ordinary builtins that answer with catnap when they
+# judge, expect and refuse are ordinary builtins that answer with () when they
 # hold, and they work wherever a program is written — not only under `meow test`.
 #
 # They used to compile to `meow_testing.Judge(...)` in a file that never
@@ -8,7 +8,7 @@
 # out (#151). What this file prints is what the interpreter prints for it, byte
 # for byte.
 
-# An assertion that holds answers with catnap, as it does under `meow test`,
+# An assertion that holds answers with (), as it does under `meow test`,
 # where only the enclosing test's PASS line is printed.
 nya(judge(1 == 1, "one is one"))
 nya(expect(2 + 2, 4, "two and two"))
@@ -19,7 +19,7 @@ nya(refuse(1 == 2, "one is not two"))
 nyan held = judge
 nya(held(1 == 1, "still one"))
 
-# Inside a function, an assertion that holds answers with catnap too. One that
+# Inside a function, an assertion that holds answers with () too. One that
 # fails ends the program (or fails the test it is in): it is not an error that
 # can be caught.
 pounce meow check(n int) furball {
@@ -28,7 +28,7 @@ pounce meow check(n int) furball {
 nya(check(1))
 
 # seed states one entry of a fuzz corpus. Only `meow test -fuzz` has anything to
-# do with one, and everywhere else it answers with catnap — but its arguments
+# do with one, and everywhere else it answers with () — but its arguments
 # are arguments, and Meow evaluates those. Codegen used to splice them into
 # nothing at all, so a side effect written in one never happened while the
 # interpreter ran it.

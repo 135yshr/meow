@@ -168,7 +168,7 @@ func resultSubject(t types.Type) (types.ResultType, bool) {
 // they give.
 func (c *Checker) builtinResult(builtin string, ret types.Type) types.Type {
 	switch builtin {
-	case "head", "find":
+	case "head", "find", "get":
 		if _, ok := c.info.SumTypes[prelude.Option]; !ok {
 			return types.AnyType{}
 		}

@@ -42,5 +42,5 @@ meow test_falsy_values() {
   refuse(0)
   refuse("")
   refuse(hairball)
-  refuse(catnap)
+  refuse(())
 }

@@ -131,6 +131,9 @@ func (p *Parser) parseStmt() ast.Stmt {
 	case token.IF:
 		return p.parseIfStmt()
 	case token.RETIRED:
+		if p.cur.Literal == "catnap" {
+			return p.parseExprStmtOrAssign()
+		}
 		return p.parseRetiredStmt()
 	case token.IMPORT:
 		return p.parseFetchStmt()
@@ -918,9 +921,11 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.FALSE:
 		tok := p.advance()
 		return &ast.BoolLit{Token: tok, Value: false}
-	case token.NIL:
+	case token.RETIRED:
+		// catnap stays reserved so that it is told what replaced it.
 		tok := p.advance()
-		return &ast.NilLit{Token: tok}
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredNilMessage(tok.Literal, "None", "()")))
+		return &ast.UnitLit{Token: tok}
 	case token.IDENT:
 		return p.parseIdent()
 	case token.SELF:
@@ -947,7 +952,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 		p.advance() // consume pounce
 		if p.cur.Type != token.LAMBDA {
 			p.errs = append(p.errs, newError(p.cur.Pos, "expected paw after pounce but got %s", tokenName(p.cur.Type)))
-			return &ast.NilLit{Token: p.cur}
+			return &ast.UnitLit{Token: p.cur}
 		}
 		return p.parseLambda(true)
 	case token.LBRACKET:
@@ -967,11 +972,11 @@ func (p *Parser) parsePrefix() ast.Expr {
 		tok := p.advance()
 		p.errs = append(p.errs, newError(tok.Pos,
 			"|=| has nothing on its left; a chain continues across lines only when |=| opens the line directly below the expression it continues"))
-		return &ast.NilLit{Token: tok}
+		return &ast.UnitLit{Token: tok}
 	default:
 		p.errs = append(p.errs, newError(p.cur.Pos, "unexpected token %s (%q)", tokenName(p.cur.Type), p.cur.Literal))
 		p.advance()
-		return &ast.NilLit{Token: p.cur}
+		return &ast.UnitLit{Token: p.cur}
 	}
 }
 
@@ -1124,7 +1129,12 @@ func (p *Parser) parseArgList() []ast.Expr {
 }
 
 func (p *Parser) parseGrouped() ast.Expr {
-	p.advance() // consume (
+	open := p.advance() // consume (
+	if p.cur.Type == token.RPAREN {
+		// () is the unit value: what a call with nothing to say answers with.
+		p.advance()
+		return &ast.UnitLit{Token: open}
+	}
 	expr := p.parseNested()
 	p.expect(token.RPAREN)
 	return expr

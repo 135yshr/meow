@@ -89,15 +89,15 @@ func (n *BoolLit) Pos() token.Position { return n.Token.Pos }
 func (n *BoolLit) nodeTag()            {}
 func (n *BoolLit) exprTag()            {}
 
-// NilLit represents a nil literal (catnap).
-type NilLit struct {
+// UnitLit represents a nil literal (catnap).
+type UnitLit struct {
 	// Token is the source token.
 	Token token.Token
 }
 
-func (n *NilLit) Pos() token.Position { return n.Token.Pos }
-func (n *NilLit) nodeTag()            {}
-func (n *NilLit) exprTag()            {}
+func (n *UnitLit) Pos() token.Position { return n.Token.Pos }
+func (n *UnitLit) nodeTag()            {}
+func (n *UnitLit) exprTag()            {}
 
 // Ident represents an identifier.
 type Ident struct {

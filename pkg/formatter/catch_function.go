@@ -99,7 +99,7 @@ func nonFunctionNames(toks []token.Token) map[string]bool {
 			unsafe[name] = true
 		}
 	}
-	safe := map[string]bool{"true": true, "false": true, "nil": true}
+	safe := map[string]bool{"true": true, "false": true}
 	for name := range literal {
 		if !unsafe[name] {
 			safe[name] = true
@@ -148,13 +148,13 @@ func literalValue(toks []token.Token, i int) bool {
 	}
 	end := i + 1
 	switch at(i) {
-	case token.INT, token.FLOAT, token.STRING, token.TRUE, token.FALSE, token.NIL:
+	case token.INT, token.FLOAT, token.STRING, token.TRUE, token.FALSE:
 	case token.IDENT:
-		// Whisker's true, false and nil are names; a capitalised name before a
+		// Whisker's true and false are names; a capitalised name before a
 		// brace is a struct constructor.
 		r := []rune(toks[i].Literal)
 		switch {
-		case slices.Contains([]string{"true", "false", "nil"}, toks[i].Literal):
+		case slices.Contains([]string{"true", "false"}, toks[i].Literal):
 		case at(i+1) == token.LBRACE && unicode.IsUpper(r[0]):
 			m := matching(toks, i+1)
 			if m < 0 {

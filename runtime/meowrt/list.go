@@ -145,7 +145,7 @@ func Each(lst, fn Value) Value {
 	for v := range l.Iter() {
 		callWithArity("each", f, v)
 	}
-	return NewNil()
+	return NewUnit()
 }
 
 // Range lists the integers from start up to, but not including, end. It is

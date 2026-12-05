@@ -31,3 +31,24 @@ func UnwrapOr(opt, def Value) Value {
 	}
 	return Defect("Hiss! %s needs an Option (Some or None), got %s, nya~", Word("unwrap_or"), opt.Type())
 }
+
+// Get reads a basket by key as an Option: Some(value) when the key is there,
+// None when it is not. It is the way to ask whether a key is present, since
+// indexing an absent key is a defect.
+func Get(m, key Value) Value {
+	mp, ok := m.(*Map)
+	if !ok {
+		if f, failed := m.(*Furball); failed {
+			return Defect("Hiss! %s needs a basket, but got a failure: %s", Word("get"), f.Msg())
+		}
+		return Defect("Hiss! %s needs a basket, got %s, nya~", Word("get"), typeNameOf(m))
+	}
+	k, f := TryAsString(key)
+	if f != nil {
+		return Defect("%s", f.Msg())
+	}
+	if v, ok := mp.Get(k); ok {
+		return Some(v)
+	}
+	return None()
+}

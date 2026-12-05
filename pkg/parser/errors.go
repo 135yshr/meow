@@ -32,6 +32,13 @@ func RetiredPureMessage(word, marker string) string {
 	return fmt.Sprintf("functions are pure by default; remove %s (mark side effects with %s instead)", word, marker)
 }
 
+// RetiredNilMessage is what a dialect's parser says of the nil literal, which
+// no longer exists. word is how the program spelled it, and none and unit the
+// dialect's spellings of the Option with no value and of the unit value.
+func RetiredNilMessage(word, none, unit string) string {
+	return fmt.Sprintf("%s is gone: use %s (an Option) for a missing value, or %s for unit", word, none, unit)
+}
+
 // RetiredMessage is what a dialect's parser says of a loop word, which no
 // longer begins anything. word is how the program spelled it, and builtins the
 // names of what to iterate with, in the dialect's own spelling.

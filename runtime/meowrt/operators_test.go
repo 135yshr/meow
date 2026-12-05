@@ -174,7 +174,7 @@ func TestEqualBoolBool(t *testing.T) {
 }
 
 func TestEqualNilNil(t *testing.T) {
-	result := Equal(NewNil(), NewNil())
+	result := Equal(NewUnit(), NewUnit())
 	if !result.(*Bool).Val {
 		t.Error("expected true")
 	}
@@ -250,7 +250,7 @@ func TestGreaterEqualIntFloat_Furball(t *testing.T) {
 	expectDefect(t, "Cannot compare", func() Value { return GreaterEqual(NewInt(1), NewFloat(2.0)) })
 }
 
-// Comparing a value to catnap is how a program asks "is this missing?" — an
+// Comparing a value to () is how a program asks "is this missing?" — an
 // unset env var, an absent map key — so it answers instead of failing.
 func TestEqualNilAgainstOtherTypes(t *testing.T) {
 	others := []Value{
@@ -261,20 +261,20 @@ func TestEqualNilAgainstOtherTypes(t *testing.T) {
 		NewList(),
 	}
 	for _, v := range others {
-		if Equal(v, NewNil()).(*Bool).Val {
-			t.Errorf("%s == catnap: expected false", v.Type())
+		if Equal(v, NewUnit()).(*Bool).Val {
+			t.Errorf("%s == (): expected false", v.Type())
 		}
-		if Equal(NewNil(), v).(*Bool).Val {
-			t.Errorf("catnap == %s: expected false", v.Type())
+		if Equal(NewUnit(), v).(*Bool).Val {
+			t.Errorf("() == %s: expected false", v.Type())
 		}
-		if !NotEqual(v, NewNil()).(*Bool).Val {
-			t.Errorf("%s != catnap: expected true", v.Type())
+		if !NotEqual(v, NewUnit()).(*Bool).Val {
+			t.Errorf("%s != (): expected true", v.Type())
 		}
 	}
 }
 
 func TestNotEqualNilNil(t *testing.T) {
-	if NotEqual(NewNil(), NewNil()).(*Bool).Val {
-		t.Error("catnap != catnap: expected false")
+	if NotEqual(NewUnit(), NewUnit()).(*Bool).Val {
+		t.Error("() != (): expected false")
 	}
 }

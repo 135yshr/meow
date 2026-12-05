@@ -53,11 +53,11 @@ meow as_event(e basket) basket {
 }
 
 # An empty page is still a page. CloudWatch can hand back nothing at all and
-# still supply a token, and a Go slice that is nil arrives as catnap rather
+# still supply a token, and a Go slice that is nil arrives as () rather
 # than as an empty litter — which curl will not read.
 meow events_of(page basket) litter {
   nyan events = page["events"]
-  sniff (events == catnap) {
+  sniff (events == ()) {
     bring []
   }
   bring events
@@ -93,7 +93,7 @@ meow read_page(group string, pattern string, want int, token string, found litte
   nyan page = (client.filter_log_events(ask_for(group, pattern, want, token)) ~> err { hiss("could not read the log group:", err) })?
   nyan more = take_events(events_of(page), found, want)
   nyan next = to_string(page["next_token"])
-  sniff (next == "catnap" || next == "") {
+  sniff (next == "()" || next == "") {
     bring more
   }
   bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)?

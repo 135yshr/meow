@@ -16,7 +16,7 @@
 //   - [FloatLit]    floating-point literal (3.14)
 //   - [StringLit]   string literal ("hello")
 //   - [BoolLit]     boolean literal (yarn / hairball)
-//   - [NilLit]      nil literal (catnap)
+//   - [UnitLit]      nil literal (catnap)
 //   - [Ident]       identifier
 //   - [UnaryExpr]   unary operation (! -)
 //   - [BinaryExpr]  binary operation (+ - * / % == != < > <= >= && ||)

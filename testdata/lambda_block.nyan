@@ -18,7 +18,7 @@ nya(area(3, 4))
 nyan xs = [1, 2, 3, 4]
 nya(xs |=| picky(paw(x) { sniff (x > 2) { bring yarn } scratch { bring hairball } }))
 
-# An empty block body evaluates to catnap
+# An empty block body evaluates to ()
 nyan nothing = paw() { }
 nya(nothing())
 

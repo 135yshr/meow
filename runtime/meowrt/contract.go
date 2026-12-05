@@ -80,7 +80,7 @@ func Violated(kind, fn, clause, pos string, kv ...any) {
 		name, _ := kv[i].(string)
 		val, _ := kv[i+1].(Value)
 		if val == nil {
-			val = NewNil()
+			val = NewUnit()
 		}
 		v.Names = append(v.Names, name)
 		v.Values = append(v.Values, val)

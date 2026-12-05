@@ -123,7 +123,7 @@ func BuildSchema(prog *ast.Program, mutants []Mutant) map[ast.Expr][]MutationEnt
 				if retStmt, ok := stmt.(*ast.ReturnStmt); ok && retStmt.Pos() == m.Pos && retStmt.Value != nil {
 					key := retStmt.Value
 					m.Apply()
-					entry.Expr = &ast.NilLit{Token: retStmt.Token}
+					entry.Expr = &ast.UnitLit{Token: retStmt.Token}
 					schema[key] = append(schema[key], entry)
 				}
 			})

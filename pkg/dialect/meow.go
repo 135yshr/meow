@@ -28,7 +28,7 @@ var Meow = newDialect(&Dialect{
 		"hiss":     token.FAIL,
 		"nab":      token.IMPORT,
 		"flaunt":   token.EXPORT,
-		"catnap":   token.NIL,
+		"catnap":   token.RETIRED, // nil was removed; the parser says so
 		"yarn":     token.TRUE,
 		"hairball": token.FALSE,
 		"kitty":    token.STRUCT,
@@ -71,7 +71,6 @@ var Meow = newDialect(&Dialect{
 		token.FAIL:       "HISS",
 		token.IMPORT:     "NAB",
 		token.EXPORT:     "FLAUNT",
-		token.NIL:        "CATNAP",
 		token.TRUE:       "YARN",
 		token.FALSE:      "HAIRBALL",
 		token.STRUCT:     "KITTY",

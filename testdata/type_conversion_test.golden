@@ -6,7 +6,7 @@
   PASS: test_to_string_from_int
   PASS: test_to_string_from_float
   PASS: test_to_string_from_bool
-  PASS: test_to_string_from_nil
+  PASS: test_to_string_from_unit
   PASS: test_to_string_from_list
   PASS: test_to_int_from_string
   PASS: test_to_float_from_string

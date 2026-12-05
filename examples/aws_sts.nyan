@@ -25,9 +25,9 @@ nyan client = sts.new_from_config(conf)
 # A failure from the SDK is a furball, so ~> catches it like any other.
 nyan who = client.get_caller_identity({}) ~> err {
   nya("could not ask who we are:", err)
-  catnap
+  ()
 }
-sniff (who != catnap) {
+sniff (who != ()) {
   nya(who["account"])
   nya(who["arn"])
   nya(who["user_id"])

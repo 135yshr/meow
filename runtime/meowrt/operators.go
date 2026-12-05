@@ -98,13 +98,13 @@ func Not(v Value) Value {
 	return NewBool(!Cond(v))
 }
 
-// Equal checks equality between same-type operands, plus catnap against
-// anything. Comparing a value to catnap is how a program asks "is this
-// missing?" — an unset environment variable, an absent map key — so it has to
-// answer rather than fail. catnap is equal only to catnap.
+// Equal checks equality between same-type operands. The unit value is equal
+// only to itself, and comparing it to a value of another type answers false
+// rather than failing: a value that came from Go or from JSON may be () where
+// the program expected something else.
 func Equal(a, b Value) Value {
-	_, aNil := a.(*NilValue)
-	_, bNil := b.(*NilValue)
+	_, aNil := a.(*UnitValue)
+	_, bNil := b.(*UnitValue)
 	if aNil || bNil {
 		return NewBool(aNil && bNil)
 	}

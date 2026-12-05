@@ -137,7 +137,7 @@ func TestRunMainEndsWithStatus3OnAViolation(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		RunMain(func() Value {
 			Violated(KindBeg, "clamp", "lo <= hi", "main.nyan:20:7", "lo", NewInt(5), "hi", NewInt(2))
-			return NewNil()
+			return NewUnit()
 		})
 	})
 	if *got != 3 {

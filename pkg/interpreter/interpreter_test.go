@@ -113,10 +113,10 @@ func TestBoolLiterals(t *testing.T) {
 	}
 }
 
-func TestNilLiteral(t *testing.T) {
-	got := runMeow(t, `nya(catnap)`)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+func TestUnitLiteral(t *testing.T) {
+	got := runMeow(t, `nya(())`)
+	if got != "()\n" {
+		t.Errorf("got %q, want %q", got, "()\n")
 	}
 }
 
@@ -682,12 +682,40 @@ nya(grid[1][0])
 }
 
 func TestIndexMapMissingKey(t *testing.T) {
-	got := runMeow(t, `
+	err := runMeowExpectingFailure(t, `
 nyan m = {"name": "Nyantyu"}
 nya(m["collar"])
 `)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("got %v, want a defect naming the missing key", err)
+	}
+}
+
+func TestGetGivesAnOption(t *testing.T) {
+	got := runMeow(t, `
+nyan m = {"name": "Nyantyu"}
+nya(get(m, "name"))
+nya(get(m, "collar"))
+nya(unwrap_or(get(m, "collar"), "none"))
+`)
+	if want := "Some(Nyantyu)\nNone\nnone\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestUnitInEveryPlaceThatHasNoValue(t *testing.T) {
+	got := runMeow(t, `
+meow quiet() { nyan x = 1 }
+nya(quiet())
+nya(nya("a"))
+nya(sniff (hairball) { nya("never") })
+nya(paw() { }())
+nya(each([1], paw(x) { x }))
+nya(() == ())
+nya([()])
+`)
+	if want := "()\na\n()\n()\n()\n()\ntrue\n[()]\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -757,15 +785,15 @@ nya(tangle(to_runes("hello"), ""))
 	}
 }
 
-// paw() {} has an empty block body, which must yield catnap rather than being
+// paw() {} has an empty block body, which must yield () rather than being
 // mistaken for an expression body.
 func TestLambdaEmptyBlockBody(t *testing.T) {
 	got := runMeow(t, `
 nyan nothing = paw() { }
 nya(nothing())
 `)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+	if got != "()\n" {
+		t.Errorf("got %q, want %q", got, "()\n")
 	}
 }
 
@@ -1407,14 +1435,14 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 }
 
 // A failed assertion ends the program, or the test it is in; nothing catches
-// it. One that holds answers with catnap.
+// it. One that holds answers with ().
 func TestAFailedAssertionEndsTheRun(t *testing.T) {
 	out, err := runMeowErr(t, `
 nya(judge(yarn))
 nya(judge(hairball, "nope"))
 nya("unreachable")
 `)
-	if out != "catnap\n" {
+	if out != "()\n" {
 		t.Errorf("printed %q", out)
 	}
 	if err == nil || !strings.Contains(err.Error(), "nope") {
@@ -1444,7 +1472,7 @@ func TestAnAssertionNeedsItsArguments(t *testing.T) {
 }
 
 // seed states a fuzz corpus entry. Only `meow test -fuzz` has anything to do
-// with one, and the compiled path outside that context answers catnap and
+// with one, and the compiled path outside that context answers () and
 // carries on, so this does too rather than dying as an undefined name.
 func TestSeedIsCatnapOutsideAFuzzRun(t *testing.T) {
 	got := runMeow(t, `
@@ -1453,7 +1481,7 @@ seed("abc")
 nya(seed(3))
 nya("after seed")
 `)
-	want := "catnap\nafter seed\n"
+	want := "()\nafter seed\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

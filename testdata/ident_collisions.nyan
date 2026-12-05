@@ -1,8 +1,8 @@
 # A source name is never confused with one the generator makes up.
 nyan __l = 7
 nyan __r = 8
-nyan f = paw(v) { sniff (v == catnap || __l == 0) { __l } scratch { v } }
-nya(f(catnap))
+nyan f = paw(v) { sniff (v == () || __l == 0) { __l } scratch { v } }
+nya(f(()))
 nyan g = paw(v) { sniff (v == yarn && __r == 8) { __r } scratch { v } }
 nya(g(yarn))
 nyan main = 1

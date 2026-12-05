@@ -35,14 +35,14 @@ pounce meow poll(url string, deadline int, attempt int) int {
 # How many records the endpoint holds for the marker, or 0 when the request
 # failed or the reply was not one it could read: either way, ask again.
 pounce meow count_at(url string) int {
-  nyan resp = http.chase("GET", url) ~> catnap
-  sniff (resp == catnap) {
+  nyan resp = http.chase("GET", url) ~> ()
+  sniff (resp == ()) {
     bring 0
   }
   # Read the reply rather than searching it for a word: a marker that happened
   # to appear elsewhere in the payload would answer "found" to a text search.
-  nyan doc = json.unravel(to_string(resp["body"])) ~> catnap
-  sniff (doc == catnap) {
+  nyan doc = json.unravel(to_string(resp["body"])) ~> ()
+  sniff (doc == ()) {
     bring 0
   }
   bring doc["count"]

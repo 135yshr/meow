@@ -91,14 +91,16 @@ func (b *Bool) Type() string   { return "Bool" }
 func (b *Bool) String() string { return fmt.Sprintf("%t", b.Val) }
 func (b *Bool) IsTruthy() bool { return b.Val }
 
-// NilValue represents a nil/catnap value.
-type NilValue struct{}
+// UnitValue is the unit value, written (): what a call that has nothing to say
+// answers with, and what a Go nil or a JSON null arrives as. There is one
+// value of the type, and it prints as ().
+type UnitValue struct{}
 
-// NewNil creates a new NilValue.
-func NewNil() *NilValue            { return &NilValue{} }
-func (n *NilValue) Type() string   { return "Nil" }
-func (n *NilValue) String() string { return Word("catnap") }
-func (n *NilValue) IsTruthy() bool { return false }
+// NewUnit creates a new UnitValue.
+func NewUnit() *UnitValue           { return &UnitValue{} }
+func (n *UnitValue) Type() string   { return "Unit" }
+func (n *UnitValue) String() string { return "()" }
+func (n *UnitValue) IsTruthy() bool { return false }
 
 // Func represents a function value.
 type Func struct {
@@ -460,7 +462,7 @@ func ToJSON(v Value) string {
 			return "true"
 		}
 		return "false"
-	case *NilValue:
+	case *UnitValue:
 		return "null"
 	case *List:
 		parts := make([]string, len(val.Items))

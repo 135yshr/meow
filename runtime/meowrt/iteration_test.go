@@ -48,9 +48,9 @@ func TestEachCallsInOrder(t *testing.T) {
 	var seen []int64
 	f := NewFuncWithArity("note", 1, func(a ...Value) Value {
 		seen = append(seen, a[0].(*Int).Val)
-		return NewNil()
+		return NewUnit()
 	})
-	if _, ok := Each(ints(3, 1, 2), f).(*NilValue); !ok {
+	if _, ok := Each(ints(3, 1, 2), f).(*UnitValue); !ok {
 		t.Error("each should give back nil")
 	}
 	if len(seen) != 3 || seen[0] != 3 || seen[1] != 1 || seen[2] != 2 {

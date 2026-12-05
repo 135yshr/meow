@@ -319,7 +319,7 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
 		} else {
-			val = meowrt.NewNil()
+			val = meowrt.NewUnit()
 		}
 		panic(returnSignal{Value: val})
 	case *ast.IfStmt:
@@ -374,7 +374,7 @@ func (interp *Interpreter) evalIfValue(s *ast.IfStmt, env *Environment) meowrt.V
 	if len(s.ElseBody) > 0 {
 		return interp.evalValueBlock(s.ElseBody, env.Child())
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // evalValueBlock runs a block and gives its last expression.
@@ -389,7 +389,7 @@ func (interp *Interpreter) evalValueBlock(stmts []ast.Stmt, env *Environment) me
 		}
 		interp.execStmt(stmt, env)
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // --- Function Registration ---
@@ -446,7 +446,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 			if i < len(args) {
 				child.Define(p.Name, args[i])
 			} else {
-				child.Define(p.Name, meowrt.NewNil())
+				child.Define(p.Name, meowrt.NewUnit())
 			}
 		}
 		if f := interp.checkRequires(fn, child, site); f != nil {
@@ -473,7 +473,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	}
 
 	if result == nil {
-		result = meowrt.NewNil()
+		result = meowrt.NewUnit()
 	}
 	// Held to its declared type first, so a mismatch is blamed on the line that
 	// returned it; only a call that succeeded goes back to where it was called
@@ -654,7 +654,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 				if j+1 < len(args) {
 					child.Define(p.Name, args[j+1])
 				} else {
-					child.Define(p.Name, meowrt.NewNil())
+					child.Define(p.Name, meowrt.NewUnit())
 				}
 			}
 
@@ -676,7 +676,7 @@ func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
 			}()
 
 			if result == nil {
-				result = meowrt.NewNil()
+				result = meowrt.NewUnit()
 			}
 			if _, failed := meowrt.AsFurball(result); failed || len(method.Ensures) == 0 {
 				return result
@@ -716,8 +716,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return meowrt.NewString(e.Value)
 	case *ast.BoolLit:
 		return meowrt.NewBool(e.Value)
-	case *ast.NilLit:
-		return meowrt.NewNil()
+	case *ast.UnitLit:
+		return meowrt.NewUnit()
 	case *ast.Ident:
 		// A binding takes the name in value position, so it is asked first;
 		// only a name nothing has bound reaches the builtin. A top-level
@@ -1023,7 +1023,7 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 			if i < len(args) {
 				child.Define(p.Name, args[i])
 			} else {
-				child.Define(p.Name, meowrt.NewNil())
+				child.Define(p.Name, meowrt.NewUnit())
 			}
 		}
 		if e.Block == nil {
@@ -1089,7 +1089,7 @@ func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) m
 	if result != nil {
 		return result
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // --- Collections ---
@@ -1312,7 +1312,7 @@ func (interp *Interpreter) execTailMatch(e *ast.MatchExpr, env *Environment) {
 		}
 		interp.execBlock(arm.Tail, armEnv)
 		// The arm's statements end in a return, which has left by now.
-		panic(returnSignal{Value: meowrt.NewNil()})
+		panic(returnSignal{Value: meowrt.NewUnit()})
 	}
 	panic(meowrt.NoArm())
 }
@@ -1399,7 +1399,7 @@ func (interp *Interpreter) builtinNya(args []meowrt.Value) meowrt.Value {
 		fmt.Fprint(interp.output, p)
 	}
 	fmt.Fprintln(interp.output)
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // importAsWritten says an import back the way its dialect writes it: meow's

@@ -32,12 +32,6 @@ type BoolType struct{}
 func (BoolType) String() string     { return "bool" }
 func (BoolType) Equals(t Type) bool { _, ok := Unwrap(t).(BoolType); return ok }
 
-// NilType represents the nil type.
-type NilType struct{}
-
-func (NilType) String() string     { return "nil" }
-func (NilType) Equals(t Type) bool { _, ok := Unwrap(t).(NilType); return ok }
-
 // UnitType is the type of what has no value: an if without an else, a call of
 // print, a function declared to return unit. It is a type of its own, so it is
 // not a number nor a string, and a branch that has a value cannot stand where

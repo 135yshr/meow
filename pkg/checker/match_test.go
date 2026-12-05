@@ -70,7 +70,7 @@ func TestPeekExhaustiveness(t *testing.T) {
 		{"known subject, no variant named", `meow f(o Option) int { bring peek(o) { 1 => 1 } }`, "does not cover Some(_)"},
 		{"literal field", `nya(peek(Some(1)) { Some(0) => 0, None => 1 })`, "does not cover Some(_)"},
 		{"bool literals against a known sum", `meow f(o Option) int { bring peek(o) { yarn => 1, hairball => 0 } }`, "does not cover Some(_)"},
-		{"bool literals on a field of unknown type", "kitty Flag { Set(on), Unset }\n" + `nya(peek(Set(catnap)) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`, "does not cover Set(_)"},
+		{"bool literals on a field of unknown type", "kitty Flag { Set(on), Unset }\n" + `nya(peek(Set(())) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`, "does not cover Set(_)"},
 		{"recursive sum", "kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { End => 0 } }`, "does not cover Link(_)"},
 		{"kitty in a field of unknown type", "kitty Point { x: int }\n" + `nya(peek(Some(1)) { Some(Point(_)) => 1, None => 0 })`, "does not cover Some(_)"},
 		{"one bool value", "kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Unset => 0 })`, "does not cover Set(hairball)"},
@@ -250,11 +250,14 @@ func TestConditionsAreBools(t *testing.T) {
 	}
 }
 
-// An arm that answers catnap goes with arms of any type: it is how a peek says
-// there is no value for what it does not want.
-func TestPeekArmOfCatnapGoesWithAnyType(t *testing.T) {
-	src := "nyan x = peek(9) { 1 => 5, _ => catnap }\nnya(x)\nnyan y = peek(9) { 1 => catnap, _ => \"s\" }\nnya(y)"
-	if _, errs := check(t, src); len(errs) > 0 {
+// An arm that answers () does not go with arms of another type: a peek that
+// has no value for what it does not want answers None, an Option.
+func TestPeekArmOfUnitIsNotAnyType(t *testing.T) {
+	src := "nyan x = peek(9) { 1 => 5, _ => () }\nnya(x)"
+	if _, errs := check(t, src); len(errs) == 0 {
+		t.Error("an int arm and a unit arm are refused")
+	}
+	if _, errs := check(t, "nyan x = peek(9) { 1 => Some(5), _ => None }\nnya(x)"); len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
 	if _, errs := check(t, "nyan z = peek(9) { 1 => 5, _ => \"s\" }"); len(errs) == 0 {

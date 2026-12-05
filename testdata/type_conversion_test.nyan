@@ -48,8 +48,8 @@ meow test_to_string_from_bool() {
   expect(to_string(hairball), "false")
 }
 
-meow test_to_string_from_nil() {
-  expect(to_string(catnap), "catnap")
+meow test_to_string_from_unit() {
+  expect(to_string(()), "()")
 }
 
 meow test_to_string_from_list() {

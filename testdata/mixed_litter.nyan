@@ -5,7 +5,7 @@
 # down in numbers — and the playground, which does not run the checker, ran
 # both.
 
-nyan mixed = [1, "a", yarn, 2.5, catnap]
+nyan mixed = [1, "a", yarn, 2.5, ()]
 nya("count " + to_string(len(mixed)))
 nya("first " + to_string(mixed[0]))
 nya("second " + mixed[1])

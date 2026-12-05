@@ -93,7 +93,7 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 
 func TestPredeclaredNamesCanBeBoundAgain(t *testing.T) {
 	for src, want := range map[string]string{
-		"print(true, false, nil)\n":                               "true false nil\n",
+		"print(true, false)\n":                                    "true false\n",
 		"true := 5\nprint(true)\n":                                "5\n",
 		"effect fn show(nil int) { print(nil) }\nshow(3)\n":       "3\n",
 		"print := fn(x) { x }\ny := print(2)\n":                   "",
@@ -133,7 +133,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		"type User struct { name string }\nfn (u User) greet() string { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
 		"fn sq(x int) int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
 		"fn sign(n int) string { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
-		"effect fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\nnil\n",
+		"effect fn show(s string) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\n()\n",
 		"fn early(n int) int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {

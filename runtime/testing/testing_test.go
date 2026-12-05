@@ -21,16 +21,16 @@ func setup(t *testing.T) (out *bytes.Buffer, code *int) {
 func TestJudgePass(t *testing.T) {
 	setup(t)
 	result := meowtest.Judge(meowrt.NewBool(true))
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
 func TestJudgeTruthyInt(t *testing.T) {
 	setup(t)
 	result := meowtest.Judge(meowrt.NewInt(42))
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
@@ -69,16 +69,16 @@ func TestJudgeNoArgs(t *testing.T) {
 func TestExpectPass(t *testing.T) {
 	setup(t)
 	result := meowtest.Expect(meowrt.NewInt(42), meowrt.NewInt(42))
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
 func TestExpectPassString(t *testing.T) {
 	setup(t)
 	result := meowtest.Expect(meowrt.NewString("hello"), meowrt.NewString("hello"))
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
@@ -119,16 +119,16 @@ func TestExpectNoArgs(t *testing.T) {
 func TestRefusePass(t *testing.T) {
 	setup(t)
 	result := meowtest.Refuse(meowrt.NewBool(false))
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
 func TestRefusePassNil(t *testing.T) {
 	setup(t)
-	result := meowtest.Refuse(meowrt.NewNil())
-	if _, ok := result.(*meowrt.NilValue); !ok {
-		t.Errorf("expected NilValue, got %T", result)
+	result := meowtest.Refuse(meowrt.NewUnit())
+	if _, ok := result.(*meowrt.UnitValue); !ok {
+		t.Errorf("expected UnitValue, got %T", result)
 	}
 }
 
@@ -143,7 +143,7 @@ func TestRefuseFail(t *testing.T) {
 func TestRunPass(t *testing.T) {
 	buf, _ := setup(t)
 	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	result := meowtest.Run(meowrt.NewString("test_example"), fn)
 	b, ok := result.(*meowrt.Bool)
@@ -164,7 +164,7 @@ func TestRunFailAssertion(t *testing.T) {
 		if f, ok := meowtest.Judge(meowrt.NewBool(false)).(*meowrt.Furball); ok {
 			return f
 		}
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	result := meowtest.Run(meowrt.NewString("test_fail"), fn)
 	b, ok := result.(*meowrt.Bool)
@@ -199,7 +199,7 @@ func TestRunMultipleAccumulates(t *testing.T) {
 	buf, _ := setup(t)
 	for i := range 3 {
 		fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
-			return meowrt.NewNil()
+			return meowrt.NewUnit()
 		})
 		meowtest.Run(meowrt.NewString(fmt.Sprintf("test_%d", i)), fn)
 	}
@@ -212,7 +212,7 @@ func TestRunMultipleAccumulates(t *testing.T) {
 func TestReportAllPass(t *testing.T) {
 	buf, exitCode := setup(t)
 	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	meowtest.Run(meowrt.NewString("test_a"), fn)
 	meowtest.Run(meowrt.NewString("test_b"), fn)
@@ -229,13 +229,13 @@ func TestReportAllPass(t *testing.T) {
 func TestReportWithFailures(t *testing.T) {
 	buf, exitCode := setup(t)
 	passFn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	failFn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
 		if f, ok := meowtest.Judge(meowrt.NewBool(false)).(*meowrt.Furball); ok {
 			return f
 		}
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	meowtest.Run(meowrt.NewString("test_pass"), passFn)
 	meowtest.Run(meowrt.NewString("test_fail"), failFn)
@@ -265,7 +265,7 @@ func TestCatwalkPass(t *testing.T) {
 	buf, _ := setup(t)
 	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
 		fmt.Print("Hello, Nyantyu!\n")
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	result := meowtest.Catwalk(
 		meowrt.NewString("catwalk_hello"),
@@ -285,7 +285,7 @@ func TestCatwalkFail(t *testing.T) {
 	buf, _ := setup(t)
 	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value {
 		fmt.Print("wrong output\n")
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	})
 	result := meowtest.Catwalk(
 		meowrt.NewString("catwalk_mismatch"),

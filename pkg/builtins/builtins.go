@@ -118,6 +118,9 @@ var table = index(
 	// answers true for, or None.
 	binary("find", "meow.Find", meow.Find, Pure),
 	// unwrap_or takes the value out of an Option, or the default for None.
+	// get reads a basket by key as an Option: Some(value), or None when the
+	// key is absent. Indexing an absent key is a defect.
+	binary("get", "meow.Get", meow.Get, Pure),
 	binary("unwrap_or", "meow.UnwrapOr", meow.UnwrapOr, Pure),
 	binary("range", "meow.Range", meow.Range, Pure),
 	// each exists to run effects: a call of it is never dropped or reordered.

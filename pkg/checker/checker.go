@@ -790,7 +790,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 				for j, p := range m.Params {
 					paramTypes[j] = c.resolveTypeExpr(p.TypeAnn)
 				}
-				ret, mayFail := c.resolveResult(m.ReturnType)
+				ret, mayFail := c.resolveDeclared(m.ReturnType)
 				methods[i] = types.TrickMethodSig{
 					Name:       m.Name,
 					ParamTypes: paramTypes,
@@ -930,8 +930,17 @@ func (c *Checker) signatureOf(params []ast.Param, result ast.TypeExpr) types.Fun
 	for i, p := range params {
 		ps[i] = c.resolveTypeExpr(p.TypeAnn)
 	}
-	ret, mayFail := c.resolveResult(result)
+	ret, mayFail := c.resolveDeclared(result)
 	return types.FuncType{Params: ps, Return: ret, MayFail: mayFail, NoValue: isBareError(result)}
+}
+
+// resolveDeclared is resolveResult for a named function or a method: one with
+// no declared result gives unit, as print does.
+func (c *Checker) resolveDeclared(te ast.TypeExpr) (types.Type, bool) {
+	if te == nil {
+		return types.UnitType{}, false
+	}
+	return c.resolveResult(te)
 }
 
 // resolveResult splits a declared result type into what a function returns and
@@ -1230,7 +1239,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		if m.ReturnType == nil && hasReturnStmt(m.Body) {
 			c.addError(m.Token.Pos, "Method %s has %s statements but no return type annotation", m.Name, c.term("bring"))
 		}
-		methodReturnType, methodMayFail := c.resolveResult(m.ReturnType)
+		methodReturnType, methodMayFail := c.resolveDeclared(m.ReturnType)
 		if !types.IsAny(methodReturnType) && !isUnit(methodReturnType) && !blockAlwaysReturns(m.Body) {
 			c.reportMissingReturn(m.Token.Pos, "Method", m.Name, methodReturnType, m.Body)
 		}
@@ -1358,7 +1367,10 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	}
 
 	prevReturnType := c.currentReturnType
-	retType, mayFail := c.resolveResult(fn.ReturnType)
+	retType, mayFail := c.resolveDeclared(fn.ReturnType)
+	if fn.ReturnType == nil && c.inferred[fn] {
+		retType = types.AnyType{}
+	}
 	c.currentReturnType = retType
 	restore := c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))
 	c.fn.decl = fn
@@ -1557,7 +1569,7 @@ func (c *Checker) checkFailingReturn(s *ast.ReturnStmt, ctx *fnContext, valType 
 		// error that came from somewhere untyped.
 		c.info.FailReturns[s] = true
 		return true
-	case types.NilType:
+	case types.UnitType:
 		if ctx.noValue {
 			return true
 		}
@@ -1687,8 +1699,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.StringType{}
 	case *ast.BoolLit:
 		return types.BoolType{}
-	case *ast.NilLit:
-		return types.NilType{}
+	case *ast.UnitLit:
+		return types.UnitType{}
 	case *ast.Ident:
 		if !c.known(e.Name) {
 			switch {
@@ -1978,12 +1990,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		// Allow comparison between different collar types (runtime handles it)
 		_, leftIsCollar := uleft.(types.CollarType)
 		_, rightIsCollar := uright.(types.CollarType)
-		// Comparing against catnap asks "is this missing?", which every type
-		// may ask — env.hunt and absent map keys both answer with it.
-		_, leftIsNil := uleft.(types.NilType)
-		_, rightIsNil := uright.(types.NilType)
-		nilCompare := leftIsNil || rightIsNil
-		canCompare := nilCompare || (leftIsCollar && rightIsCollar) || uleft.Equals(uright)
+		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright)
 		if !canCompare {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s", left, right)
 		}
@@ -2476,7 +2483,7 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 // it may be a result when it runs.
 func (c *Checker) rejectCatchOfNonFailing(e *ast.CatchExpr, leftType types.Type) {
 	switch e.Left.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.ListLit, *ast.MapLit:
+	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.ListLit, *ast.MapLit:
 		c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to catch; remove the %s", ast.ExprString(e.Left), c.catchWord())
 		return
 	}
@@ -3004,7 +3011,7 @@ func (c *Checker) checkFailureOf(pos token.Position, args []ast.Expr) {
 	t := c.typeOf(args[0])
 	switch types.Unwrap(t).(type) {
 	case types.IntType, types.FloatType, types.BoolType,
-		types.NilType, types.ListType, types.MapType, types.FuncType, types.ResultType:
+		types.UnitType, types.ListType, types.MapType, types.FuncType, types.ResultType:
 		c.addError(pos, "%s cannot make a failure from %s: give it a message, or a value of a type you defined (a %s with variants, a %s or a %s)",
 			c.term("hiss"), c.typeName(t), c.term("kitty"), c.term("kitty"), c.term("collar"))
 	}

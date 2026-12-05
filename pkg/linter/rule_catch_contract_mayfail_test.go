@@ -16,7 +16,7 @@ func TestACatchAroundAFunctionThatMayFailIsNotReported(t *testing.T) {
 		"meow a method":      "kitty C { n: int }\ngroom C {\n  meow take(k int) int | furball\n    beg k <= self.n\n  {\n    bring self.n - k\n  }\n}\nnyan c = C(3)\nnya(c.take(5) ~> 0)\n",
 		"meow a piped call":  "meow f(x int) int | furball\n  beg x > 0\n{\n  bring x\n}\nnya(1 |=| f ~> 0)\n",
 		"whisker error":      "fn f(x int) int | error\n  requires x > 0\n{\n  return x\n}\nprint(f(1) catch 0)\n",
-		"whisker bare error": "fn f(x int) error\n  requires x > 0\n{\n  return nil\n}\nprint(f(1) catch 0)\n",
+		"whisker bare error": "fn f(x int) error\n  requires x > 0\n{\n  return ()\n}\nprint(f(1) catch 0)\n",
 		"whisker try":        "fn f(x int) int | error\n  requires x > 0\n{\n  return x\n}\nprint(try(fn() { f(1) }))\n",
 		"whisker another":    "fn g(x int) int | error {\n  return x\n}\nfn f(x int) int\n  requires x > 0\n{\n  return x\n}\nprint(f(1) + g(2) catch 0)\n",
 	} {

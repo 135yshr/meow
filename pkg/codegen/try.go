@@ -106,7 +106,7 @@ func (g *Generator) hoistSeq(b *strings.Builder, children ...ast.Expr) {
 // would: a name or a literal does nothing, and a function value is not run.
 func stable(e ast.Expr) bool {
 	switch e.(type) {
-	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.LambdaExpr, *ast.SelfExpr:
+	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr, *ast.SelfExpr:
 		return true
 	}
 	if _, ok := e.(*ast.TryExpr); ok {

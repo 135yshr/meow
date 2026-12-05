@@ -1160,6 +1160,7 @@ func (p *Parser) parseNested() ast.Expr {
 }
 
 // predeclared constants, read as literals where nothing has taken them over.
+// nil is one only so that writing it can be refused with what replaced it.
 var constants = map[string]bool{"true": true, "false": true, "nil": true}
 
 func (p *Parser) parsePrefix() ast.Expr {
@@ -1189,7 +1190,12 @@ func (p *Parser) parsePrefix() ast.Expr {
 		}
 		return p.parseName()
 	case token.LPAREN:
-		p.advance()
+		open := p.advance()
+		if p.cur.Type == token.RPAREN {
+			// () is the unit value.
+			p.advance()
+			return &ast.UnitLit{Token: open}
+		}
 		expr := p.parseNested()
 		p.expect(token.RPAREN)
 		return expr
@@ -1210,11 +1216,11 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.PIPE:
 		tok := p.advance()
 		p.errorf(tok.Pos, "|> has nothing on its left; a chain continues across lines only when |> opens the line directly below the expression it continues")
-		return &ast.NilLit{Token: tok}
+		return &ast.UnitLit{Token: tok}
 	}
 	tok := p.advance()
 	p.errorf(tok.Pos, "unexpected %s", describe(tok))
-	return &ast.NilLit{Token: tok}
+	return &ast.UnitLit{Token: tok}
 }
 
 // parseName reads a name: a predeclared constant, the receiver of the method
@@ -1236,7 +1242,8 @@ func (p *Parser) parseName() ast.Expr {
 		case "false":
 			return &ast.BoolLit{Token: tok, Value: false}
 		default:
-			return &ast.NilLit{Token: tok}
+			p.errorf(tok.Pos, "%s", parser.RetiredNilMessage(tok.Literal, "None", "()"))
+			return &ast.UnitLit{Token: tok}
 		}
 	}
 	return &ast.Ident{Token: tok, Name: tok.Literal}

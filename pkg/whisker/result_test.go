@@ -18,7 +18,7 @@ fn lookup(s string) string | NotFound {
   return s
 }
 fn validate(x int) error {
-  return nil
+  return ()
 }
 `, "prog.wsk")
 	if len(errs) > 0 {

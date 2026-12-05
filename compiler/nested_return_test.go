@@ -19,9 +19,9 @@ func TestTypedReturnChecksFollowTheDeclarationThatRuns(t *testing.T) {
 		},
 		{
 			"a mismatch is blamed on the returning line",
-			"pounce meow s(x int) string {\n  nya(\"in\")\n  bring peek(x) { 1 => \"a\", _ => catnap }\n}\nnya(s(2))\n",
+			"pounce meow s(x int) string {\n  nya(\"in\")\n  nyan id = paw(v) { v }\n  bring id(x)\n}\nnya(s(2))\n",
 			"in\n",
-			"prog.nyan:3:3: Hiss! expected string but got Nil, nya~",
+			"prog.nyan:4:3: Hiss! expected string but got Int, nya~",
 		},
 	}
 	for _, tt := range tests {

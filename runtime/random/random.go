@@ -98,7 +98,7 @@ func Tuft(args ...meowrt.Value) meowrt.Value {
 // kind names what a value is, for a report about the wrong kind of argument.
 func kind(v meowrt.Value) string {
 	if v == nil {
-		return meowrt.Word("catnap")
+		return "Unit"
 	}
 	return v.Type()
 }

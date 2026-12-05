@@ -161,7 +161,7 @@ func TestAnErrorFunctionMayFailWithAnyKind(t *testing.T) {
 func TestAPureFunctionMayBeDeclaredToFail(t *testing.T) {
 	for name, src := range map[string]string{
 		"error": "fn f(x int) int | error {\n  return x\n}\n",
-		"bare":  "fn f(x int) error {\n  return nil\n}\n",
+		"bare":  "fn f(x int) error {\n  return ()\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -226,5 +226,33 @@ func TestReturningAnErrorFailsWithIt(t *testing.T) {
 	// The err(...) that parse returns, and the one f returns.
 	if len(info.FailReturns) != 2 {
 		t.Errorf("FailReturns = %v, want the return of each err(...)", info.FailReturns)
+	}
+}
+
+// A function with no declared result gives unit, and so does a call of it.
+func TestAFunctionWithNoResultTypeGivesUnit(t *testing.T) {
+	info, errs := check(t, "meow quiet() {\n  nyan x = 1\n}\nnyan r = quiet()\nnyan u = ()\nnyan same = r == u\n")
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if got := info.VarTypes["r"].String(); got != "unit" {
+		t.Errorf("a call of quiet has type %s, want unit", got)
+	}
+	if got := checkErrors(t, "meow quiet() {\n  nyan x = 1\n}\nnyan n int = quiet()\n"); !strings.Contains(got, "declared as int") {
+		t.Errorf("a unit is not an int: %q", got)
+	}
+	if got := checkErrors(t, "meow f() {\n  bring 1\n}\n"); !strings.Contains(got, "no return type") {
+		t.Errorf("returning a value from a function with no result type: %q", got)
+	}
+}
+
+// get answers with an Option.
+func TestGetGivesAnOptionOfTheBasket(t *testing.T) {
+	info, errs := check(t, "nyan m = {\"a\": 1}\nnyan o = get(m, \"a\")\nnyan n int = unwrap_or(o, 0)\n")
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if got := info.VarTypes["o"].String(); !strings.HasPrefix(got, "Option") {
+		t.Errorf("get gives %s, want an Option", got)
 	}
 }

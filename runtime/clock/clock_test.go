@@ -56,8 +56,8 @@ func TestStampIsUTC(t *testing.T) {
 func TestNap(t *testing.T) {
 	slept := captureSleep(t)
 
-	if got := Nap(meowrt.NewInt(250)); got.String() != "catnap" {
-		t.Errorf("got %q, want %q", got.String(), "catnap")
+	if got := Nap(meowrt.NewInt(250)); got.String() != "()" {
+		t.Errorf("got %q, want %q", got.String(), "()")
 	}
 	if *slept != 250*time.Millisecond {
 		t.Errorf("slept %v, want 250ms", *slept)

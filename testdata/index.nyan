@@ -22,8 +22,9 @@ nya(cat["name"])
 nyan key = "age"
 nya(cat[key])
 
-# A missing key reads as catnap rather than failing
-nya(cat["collar"])
+# A missing key is a defect, so presence is asked with get
+nya(get(cat, "collar"))
+nya(unwrap_or(get(cat, "age"), 0))
 
 # Nested containers
 nyan data = {

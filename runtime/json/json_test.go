@@ -18,7 +18,7 @@ func TestUnravelScalars(t *testing.T) {
 		{"string", `"cat"`, "cat"},
 		{"true", "true", "true"},
 		{"false", "false", "false"},
-		{"null", "null", "catnap"},
+		{"null", "null", "()"},
 		{"whole number", "42", "42"},
 		{"negative whole number", "-7", "-7"},
 		{"fraction", "2.5", "2.5"},
@@ -148,7 +148,7 @@ func TestWind(t *testing.T) {
 		{"string", meowrt.NewString("text"), `"text"`},
 		{"int", meowrt.NewInt(1), "1"},
 		{"bool", meowrt.NewBool(true), "true"},
-		{"catnap", meowrt.NewNil(), "null"},
+		{"unit", meowrt.NewUnit(), "null"},
 		{"litter", meowrt.NewList(meowrt.NewInt(1), meowrt.NewInt(2)), "[1,2]"},
 		{"basket", meowrt.NewMap(map[string]meowrt.Value{"a": meowrt.NewInt(1)}), `{"a":1}`},
 	}

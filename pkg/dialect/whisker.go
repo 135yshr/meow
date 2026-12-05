@@ -69,7 +69,6 @@ var Whisker = newDialect(&Dialect{
 		"litter":  "list",
 		"basket":  "dict",
 		"furball": "error",
-		"catnap":  "nil",
 		// Words only the runtime uses: how a function value prints, and the
 		// name of an error value's type.
 		"meow":    "fn",

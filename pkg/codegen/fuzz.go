@@ -84,7 +84,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		hb.WriteString("\n\n")
 	}
 	// suppress unused imports
-	hb.WriteString("var _ = meow.NewNil\n")
+	hb.WriteString("var _ = meow.NewUnit\n")
 	hb.WriteString("var _ = meow_testing.Judge\n")
 
 	// Generate fuzz tests (main_test.go)
@@ -102,7 +102,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 	fb.WriteString("\tmeow \"github.com/135yshr/meow/runtime/meowrt\"\n")
 	fb.WriteString(")\n\n")
 	// suppress unused imports
-	fb.WriteString("var _ = meow.NewNil\n\n")
+	fb.WriteString("var _ = meow.NewUnit\n\n")
 
 	// Validate seed arity
 	for _, ff := range funcs {
@@ -253,7 +253,7 @@ func (g *Generator) genFuzzBodyFunc(fn *ast.FuncStmt) string {
 		b.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString("}")
 	return b.String()

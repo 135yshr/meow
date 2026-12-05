@@ -404,7 +404,7 @@ func isExpressionEnd(t token.TokenType) bool {
 	switch t {
 	case token.IDENT, token.INT, token.FLOAT, token.STRING,
 		token.RPAREN, token.RBRACKET, token.RBRACE, token.QUESTION,
-		token.TRUE, token.FALSE, token.NIL:
+		token.TRUE, token.FALSE:
 		return true
 	}
 	return false

@@ -89,13 +89,13 @@ func Nap(args ...meowrt.Value) meowrt.Value {
 		return misuse("nap expects at most %d milliseconds, got %d", maxNapMillis, ms)
 	}
 	sleep(time.Duration(ms) * time.Millisecond)
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // kind names what a value is, for a report about the wrong kind of argument.
 func kind(v meowrt.Value) string {
 	if v == nil {
-		return meowrt.Word("catnap")
+		return "Unit"
 	}
 	return v.Type()
 }

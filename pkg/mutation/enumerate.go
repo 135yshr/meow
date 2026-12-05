@@ -66,7 +66,7 @@ func (e *enumerator) enumStmt(stmt ast.Stmt) {
 			e.add(
 				fmt.Sprintf("replace return with nil at %s", s.Pos()),
 				s.Pos(), ReturnNil,
-				func() { s.Value = &ast.NilLit{Token: s.Token} },
+				func() { s.Value = &ast.UnitLit{Token: s.Token} },
 				func() { s.Value = origValue },
 			)
 			e.enumExpr(s.Value)
