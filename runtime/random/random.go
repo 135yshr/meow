@@ -9,7 +9,6 @@ package random
 import (
 	crand "crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"math/rand/v2"
 
 	"github.com/135yshr/meow/runtime/meowrt"
@@ -18,9 +17,11 @@ import (
 // maxTuftBytes bounds Tuft so a mistyped length cannot ask for a huge string.
 const maxTuftBytes = 1024
 
-// furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
-func furball(format string, args ...any) meowrt.Value {
-	return &meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)}
+// misuse ends the program at a call made wrongly. A wrong number of arguments
+// or an argument of the wrong kind is the program's own mistake, so it is a
+// defect that nothing catches, not a failure to handle.
+func misuse(format string, args ...any) meowrt.Value {
+	return meowrt.Defect("Hiss! "+format+", nya~", args...)
 }
 
 // randomInt is swapped out in tests to make the outcome predictable.
@@ -35,14 +36,14 @@ var randomBytes = crand.Read
 // Roll returns a random integer in [0, n).
 func Roll(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
-		return furball("roll expects 1 argument, got %d", len(args))
+		return misuse("roll expects 1 argument, got %d", len(args))
 	}
 	n, fb := meowrt.TryAsInt(args[0])
 	if fb != nil {
-		return fb
+		return misuse("roll expects an int bound, got %s", kind(args[0]))
 	}
 	if n <= 0 {
-		return furball("roll expects a positive bound, got %d", n)
+		return misuse("roll expects a positive bound, got %d", n)
 	}
 	return meowrt.NewInt(randomInt(n))
 }
@@ -50,7 +51,7 @@ func Roll(args ...meowrt.Value) meowrt.Value {
 // Drift returns a random float in [0, 1).
 func Drift(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 0 {
-		return furball("drift expects no arguments, got %d", len(args))
+		return misuse("drift expects no arguments, got %d", len(args))
 	}
 	return meowrt.NewFloat(randomFloat())
 }
@@ -58,14 +59,14 @@ func Drift(args ...meowrt.Value) meowrt.Value {
 // Pick returns a random element of a litter.
 func Pick(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
-		return furball("pick expects 1 argument, got %d", len(args))
+		return misuse("pick expects 1 argument, got %d", len(args))
 	}
 	l, fb := meowrt.TryAsList(args[0])
 	if fb != nil {
-		return fb
+		return misuse("pick expects a %s, got %s", meowrt.Word("litter"), kind(args[0]))
 	}
 	if l.Len() == 0 {
-		return furball("pick cannot choose from an empty %s", meowrt.Word("litter"))
+		return misuse("pick cannot choose from an empty %s", meowrt.Word("litter"))
 	}
 	return l.Get(int(randomInt(int64(l.Len()))))
 }
@@ -75,21 +76,29 @@ func Pick(args ...meowrt.Value) meowrt.Value {
 // suitable for the markers and correlation IDs it is meant for.
 func Tuft(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
-		return furball("tuft expects 1 argument, got %d", len(args))
+		return misuse("tuft expects 1 argument, got %d", len(args))
 	}
 	n, fb := meowrt.TryAsInt(args[0])
 	if fb != nil {
-		return fb
+		return misuse("tuft expects an int length, got %s", kind(args[0]))
 	}
 	if n <= 0 {
-		return furball("tuft expects a positive length, got %d", n)
+		return misuse("tuft expects a positive length, got %d", n)
 	}
 	if n > maxTuftBytes {
-		return furball("tuft expects at most %d bytes, got %d", maxTuftBytes, n)
+		return misuse("tuft expects at most %d bytes, got %d", maxTuftBytes, n)
 	}
 	buf := make([]byte, n)
 	if _, err := randomBytes(buf); err != nil {
-		return furball("%s", err)
+		return misuse("%s", err)
 	}
 	return meowrt.NewString(hex.EncodeToString(buf))
+}
+
+// kind names what a value is, for a report about the wrong kind of argument.
+func kind(v meowrt.Value) string {
+	if v == nil {
+		return meowrt.Word("catnap")
+	}
+	return v.Type()
 }
