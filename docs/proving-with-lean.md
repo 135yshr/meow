@@ -87,7 +87,7 @@ leaves that to you, with a note at the top of the file. Use `termination_by` and
   Meow's integers do, so a statement about them is a statement about Meow's.
   `meow verify` found the case that breaks `abs` without its `beg`; Lean needs
   the same `h1`.
-- **Division by zero.** Dividing by zero is a Furball in Meow. In Lean, `x / 0`
+- **Division by zero.** Dividing by zero is a defect in Meow: the program ends with a report. In Lean, `x / 0`
   is `0`. A proof about a function that divides does not cover a zero divisor,
   so add a hypothesis (`beg d != 0`) and prove that callers satisfy it. The
   exported file says so at the top whenever it contains a division.

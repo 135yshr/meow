@@ -27,8 +27,9 @@ A side-by-side reference for Go developers learning the Meow Programming Languag
 | Struct | `type Cat struct { ... }` | `kitty Cat { ... }` |
 | Import | `import "net/http"` | `nab "http"` |
 | Error | `errors.New("msg")` | `hiss("msg")` |
-| Panic | `panic("msg")` | `hiss("msg")` |
-| Recover | `defer func() { recover() }()` | `gag(paw() { ... })` |
+| Return an error | `return 0, err` | `bring hiss("msg")`, or `f()?` to pass one on |
+| Handle an error | `if err != nil { ... }` | `f() ~> 0`, `f() ~> err { ... }` |
+| Panic | `panic("msg")` | a defect: a division by zero, a broken `beg`; nothing catches it |
 
 ## Detailed Examples
 
@@ -110,14 +111,13 @@ nyan val = divide(10, 0) ~> 0
 nya(val)
 ```
 
-**Meow (verbose):**
+**Meow (with a handler block):**
 ```meow
-nyan result = gag(paw() { divide(10, 0) })
-sniff (is_furball(result)) {
-  nya("Error:", result)
-} scratch {
-  nya("Result:", result)
+nyan result = divide(10, 0) ~> err {
+  nya("Error:", err)
+  0
 }
+nya("Result:", result)
 ```
 
 ### Loops
@@ -261,11 +261,11 @@ meow add(a int, b int) int { bring a + b }
 
 Meow does not support goroutines or channels. It's a single-threaded language focused on simplicity.
 
-### Errors Travel Out of Band
+### A Failure Is a Value, and `?` Passes It On
 
-Go uses `error` return values; Meow raises an error with `hiss` and it travels up to whatever handles it with `~>` or `gag`. A function that can fail says so in its signature, `int | furball`, much as Go writes `(int, error)`, and the checker holds it to that. The `~>` operator provides concise syntax for what would be `if err != nil { return default }` in Go.
+Go uses `error` return values; so does Meow, in one value instead of two. A function that can fail says so in its signature, `int | furball`, much as Go writes `(int, error)`, and the checker holds it to that. A call of it is a value that holds the result or the failure, and the program handles it where it is used: `?` is `if err != nil { return err }` and `~>` is `if err != nil { use a default }`. Nothing travels out of band: a failure goes up only where a `?` sends it.
 
-A broken `beg` or `vow` is not an error at all. It is a defect, like a Go panic that nothing recovers: no `~>` or `gag` catches it, and the program ends with a `Yowl!` report and exit status 3.
+A broken `beg` or `vow`, a division by zero and an index out of range are not errors at all. They are defects, like a Go panic that nothing recovers: no `~>` catches them, and the program ends with a report and exit status 3.
 
 ### Functional Operations Built-in
 
