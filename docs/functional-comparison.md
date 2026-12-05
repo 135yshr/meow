@@ -55,17 +55,17 @@ pose Showable {
 kitty Cat { name: string, age: int }
 
 groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name + " (age " + to_string(self.age) + ")"
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 
 nyan c = Cat("Nyantyu", 3)
-nya(c.show())       # => Nyantyu (age 3)
-nya(c.is_kitten())  # => false
+nya(c.show()) # => Nyantyu (age 3)
+nya(c.is_kitten()) # => false
 ```
 
 `collar` 型にもメソッドを追加できる。内部値には `self.value` でアクセスする。
@@ -74,13 +74,13 @@ nya(c.is_kitten())  # => false
 collar Label = string
 
 groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
+  meow display() string {
+    "[ " + self.value + " ]"
+  }
 }
 
 nyan tag = Label("important")
-nya(tag.display())   # => [ important ]
+nya(tag.display()) # => [ important ]
 ```
 
 Haskell の型クラスとの主な違い：
@@ -95,7 +95,7 @@ Haskell の型クラスとの主な違い：
 ```meow
 # ネイティブ int64 演算にコンパイルされる
 meow add(a int, b int) int {
-    bring a + b
+  a + b
 }
 ```
 

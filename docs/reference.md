@@ -8,7 +8,7 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 |------|---------|---------|
 | `nyan` | Variable declaration | `nyan x = 42` |
 | `meow` | Function definition | `meow add(a int, b int) int { bring a + b }` |
-| `bring` | Return a value | `bring x + 1` |
+| `bring` | Return a value (deprecated: make the value the last expression) | `bring x + 1` |
 | `sniff` | Conditional branch (if) | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
 | `paw` | Lambda (anonymous function) | `paw(x int) { x * 2 }` |
@@ -81,7 +81,7 @@ Function parameters and return type:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 ```
 
@@ -92,8 +92,9 @@ the type (`int | ParseError` is a compile error that points at `int | furball`).
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+  sniff (b == 0) { hiss("division by zero") } scratch {
+    a / b
+  }
 }
 
 meow validate(x int) furball {
@@ -111,7 +112,7 @@ must itself be declared `| furball`. See the [spec](spec.md#result-types).
 
 ```meow
 meow show(r Result[int, furball]) string {
-  bring peek(r) {
+  peek(r) {
     Ok(v) => to_string(v),
     Err(e) => "failed"
   }
@@ -122,14 +123,14 @@ Function types — `paw(param types) return type`, the way a lambda's head is wr
 
 ```meow
 meow twice(f paw(int) int, x int) int {
-  bring f(f(x))
+  f(f(x))
 }
 
 meow adder(n int) paw(int) int {
-  bring paw(x int) { x + n }
+  paw(x int) { x + n }
 }
 
-nya(twice(adder(3), 1))   # => 7
+nya(twice(adder(3), 1)) # => 7
 breed Pred = paw(int) bool
 ```
 
@@ -139,7 +140,7 @@ Type arguments go in brackets: `litter[int]`, `basket[string]`, `Option[int]`,
 ```meow
 nyan xs litter[int] = [1, 2, 3]
 meow total(xs litter[int]) int {
-  bring curl(xs, 0, paw(acc, x) { acc + x })
+  curl(xs, 0, paw(acc, x) { acc + x })
 }
 ```
 
@@ -147,7 +148,7 @@ Go-style grouped parameter types — parameters without a type receive the type 
 
 ```meow
 meow add(a, b int) int {
-  bring a + b
+  a + b
 }
 # a and b are both int
 ```
@@ -284,10 +285,10 @@ declares a new, separate binding.
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
-nya(add(1, 2))   # => 3
+nya(add(1, 2)) # => 3
 ```
 
 ### Pure Functions and Effects (Pounce)
@@ -298,7 +299,7 @@ A function that has side effects is marked with `pounce`:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 pounce meow show(label string, n int) {
@@ -387,12 +388,13 @@ kitty Option {
 }
 
 meow safe_div(a int, b int) Option {
-  sniff (b == 0) { bring None }
-  bring Some(a / b)
+  sniff (b == 0) { None } scratch {
+    Some(a / b)
+  }
 }
 
-nya(safe_div(10, 2))    # => Some(5)
-nya(safe_div(1, 0))     # => None
+nya(safe_div(10, 2)) # => Some(5)
+nya(safe_div(1, 0)) # => None
 ```
 
 A kitty that lists variants instead of `name: type` fields is a sum type: a
@@ -585,9 +587,10 @@ function fails. The error message is prefixed with `Hiss!` automatically.
 ```meow
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    hiss("division by zero")
+  } scratch {
+    a / b
   }
-  bring a / b
 }
 ```
 
@@ -595,8 +598,9 @@ Multiple arguments are joined with spaces:
 
 ```meow
 meow check(x int) int | furball {
-  sniff (x < 0) { bring hiss("unexpected value:", x) }
-  bring x
+  sniff (x < 0) { hiss("unexpected value:", x) } scratch {
+    x
+  }
 }
 ```
 
@@ -607,12 +611,12 @@ that `?` meets ends the program with exit status 1:
 
 ```meow
 meow twice(a int, b int) int | furball {
-  bring divide(a, b)? * 2
+  divide(a, b)? * 2
 }
 
-nya(twice(8, 2) ~> 0)   # => 8
-nya(twice(8, 0)?)       # nothing handles it, so the program ends with
-                        # main.nyan:3:5: Hiss! division by zero
+nya(twice(8, 2) ~> 0) # => 8
+nya(twice(8, 0)?) # nothing handles it, so the program ends with
+# main.nyan:3:5: Hiss! division by zero
 ```
 
 ### Error Recovery with `~>`
@@ -662,9 +666,11 @@ kitty ParseError {
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit(s)) }
-  bring len(s)
+  sniff (s == "") { hiss(Empty) } scratch {
+    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
+      len(s)
+    }
+  }
 }
 
 nyan kind = parse("x") ~> err {
@@ -674,7 +680,7 @@ nyan kind = parse("x") ~> err {
     _ => 3
   }
 }
-nya(kind)   # => 1
+nya(kind) # => 1
 ```
 
 ### Lambdas
@@ -903,23 +909,23 @@ method taking one argument therefore pipes and maps on that argument:
 
 ```meow
 groom Cat {
-  meow greets(who string) string { bring self.name + " greets " + who }
+  meow greets(who string) string { self.name + " greets " + who }
 }
 
-nya("Kuro" |=| nyantyu.greets)                  # => Nyantyu greets Kuro
-nya(lick(["Tama", "Mike"], nyantyu.greets))     # => [Nyantyu greets Tama, Nyantyu greets Mike]
+nya("Kuro" |=| nyantyu.greets) # => Nyantyu greets Kuro
+nya(lick(["Tama", "Mike"], nyantyu.greets)) # => [Nyantyu greets Tama, Nyantyu greets Mike]
 ```
 
 The same holds for a named function, which can be kept, piped into, or mapped
 over a list:
 
 ```meow
-meow double(n int) int { bring n * 2 }
+meow double(n int) int { n * 2 }
 
 nyan twice = double
-nya(twice(21))                # => 42
-nya(3 |=| double)             # => 6
-nya(lick([1, 2, 3], double))  # => [2, 4, 6]
+nya(twice(21)) # => 42
+nya(3 |=| double) # => 6
+nya(lick([1, 2, 3], double)) # => [2, 4, 6]
 ```
 
 A binding takes a name over for as long as it is in scope, whether the name is
@@ -948,17 +954,17 @@ kitty Cat {
 }
 
 groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name + " (age " + to_string(self.age) + ")"
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 
 nyan c = Cat("Nyantyu", 3)
-nya(c.show())       # => Nyantyu (age 3)
-nya(c.is_kitten())  # => false
+nya(c.show()) # => Nyantyu (age 3)
+nya(c.is_kitten()) # => false
 ```
 
 `self` refers to the instance the method is called on. For `kitty` types, use `self.field` to access fields. For `collar` types, use `self.value` to access the wrapped value:
@@ -967,13 +973,13 @@ nya(c.is_kitten())  # => false
 collar Label = string
 
 groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
+  meow display() string {
+    "[ " + self.value + " ]"
+  }
 }
 
 nyan tag = Label("important")
-nya(tag.display())   # => [ important ]
+nya(tag.display()) # => [ important ]
 ```
 
 ### Testing

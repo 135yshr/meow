@@ -271,8 +271,9 @@ A call of a function that can fail is a value of a *result type*: either what th
 
 ```whisker
 fn divide(a int, b int) int | error {
-  if b == 0 { return err("division by zero") }
-  return a / b
+  if b == 0 { err("division by zero") } else {
+    a / b
+  }
 }
 ```
 
@@ -307,8 +308,9 @@ The `| error` at the end of a function type binds to that type's own result. `fn
 type Parser = fn(string) int
 
 fn mk(ok bool) Parser | error {
-  if !ok { return err("no parser") }
-  return fn(s) { 2 }
+  if !ok { err("no parser") } else {
+    fn(s) { 2 }
+  }
 }
 ```
 
@@ -324,19 +326,20 @@ What a declaration obliges the checker to enforce is described under [Error Mode
 
 ```whisker
 fn parse(s string) Result[int, error] {
-  if s == "" { return Err("empty") }
-  return Ok(len(s))
+  if s == "" { Err("empty") } else {
+    Ok(len(s))
+  }
 }
 
 fn show(r Result[int, error]) string {
-  return match r {
+  match r {
     Ok(n) => "length " + string(n),
     Err(e) => "failed: " + string(e),
   }
 }
 
-print(show(parse("abc")))    // length 3
-print(show(parse("")))       // failed: error: empty
+print(show(parse("abc"))) // length 3
+print(show(parse(""))) // failed: error: empty
 ```
 
 `Ok(v)` and `Err(e)` are the failure form only in those two places, the `return` of a function declared to fail and the patterns of a `match` over a result. Anywhere else, in a binding or an argument or a function that is not declared to fail, they are the variants of an ordinary `Result` (see [Prelude](#prelude)), and are not a `T | error`.
@@ -549,10 +552,11 @@ of nesting a call, and runs in constant space however deep it goes:
 
 ```whisker
 fn count(n int, acc int) int {
-  if n == 0 { return acc }
-  return count(n - 1, acc + 1)    // a tail call
+  if n == 0 { acc } else {
+    count(n - 1, acc + 1) // a tail call
+  }
 }
-print(count(10000000, 0))         // 10000000
+print(count(10000000, 0)) // 10000000
 ```
 
 The arguments are worked out before the next turn begins. Only a call of the
@@ -762,15 +766,15 @@ that calls one that can fail and wants to fail with it writes `?` instead (see
 
 ```whisker
 fn risky() int | error {
-  return err("no luck")
+  err("no luck")
 }
 fn describe(err error) string { "described" }
 fn double(n int) int { n * 2 }
 
-print(risky() catch 0)                              // 0
-print(risky() catch err { -1 })                     // -1
-print((risky() catch 3) |> double())                // 6
-print(risky() catch describe)                       // <fn describe>, not called
+print(risky() catch 0) // 0
+print(risky() catch err { -1 }) // -1
+print((risky() catch 3) |> double()) // 6
+print(risky() catch describe) // <fn describe>, not called
 ```
 
 The expression on the left of `catch` has to be one that can fail: `catch` on an
@@ -829,7 +833,7 @@ TryExpr = PostfixExpr "?" .
 
 ```whisker
 fn halve(a int, b int) int | error {
-  return divide(a, b)? / 2        // divide fails: halve fails with the same failure
+  divide(a, b)? / 2 // divide fails: halve fails with the same failure
 }
 ```
 
@@ -1021,13 +1025,13 @@ size int := 255
 f fn(int) int := fn(x) { x * 2 }
 
 fn shadow() int {
-  count := 5                    // a new binding; the outer count is still 0
-  return count
+  count := 5 // a new binding; the outer count is still 0
+  count
 }
 
 total := 0
 each([1, 2, 3], fn(i) {
-  total = total + i             // error: total is already bound; use total := ...
+  total = total + i // error: total is already bound; use total := ...
 })
 ```
 
@@ -1047,12 +1051,12 @@ exists only once its line has run, though, and a function called before then
 fails:
 
 ```whisker
-fn greet() string { return label }
+fn greet() string { label }
 label := "tama"
-print(greet())                  // tama
+print(greet()) // tama
 
-fn early() string { return later }
-print(early())                  // error: later is used before it is bound
+fn early() string { later }
+print(early()) // error: later is used before it is bound
 later := "too late"
 ```
 
@@ -1098,10 +1102,10 @@ effect fn shout(name string) string {
 
 ```whisker
 fn greet(name string) string {
-  return "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 
-fn square(x int) int { x * x }   // the same as { return x * x }
+fn square(x int) int { x * x } // the same as { return x * x }
 
 fn total(xs list) int {
   xs
@@ -1121,9 +1125,9 @@ its declaration has run is an error.
 ```whisker
 fn outer(x int) int {
   fn inner(y int) int { x + y }
-  return inner(10)
+  inner(10)
 }
-print(outer(5))     // 15
+print(outer(5)) // 15
 ```
 
 #### Pure Functions and Effects
@@ -1347,12 +1351,13 @@ fn clamp(x int, lo int, hi int) int
 
 // The door: the range comes from outside, so it is checked as an error.
 fn clamp_input(x int, lo int, hi int) int | error {
-  if lo > hi { return err("lo is above hi") }
-  return clamp(x, lo, hi)
+  if lo > hi { err("lo is above hi") } else {
+    clamp(x, lo, hi)
+  }
 }
 
-print(clamp_input(15, 0, 10))                       // 10
-print(clamp_input(1, 5, 2) catch "the range is wrong")  // the range is wrong
+print(clamp_input(15, 0, 10)) // 10
+print(clamp_input(1, 5, 2) catch "the range is wrong") // the range is wrong
 ```
 
 The rule of thumb is to ask where the value came from. A value the program
@@ -1377,15 +1382,17 @@ fn percent(part int, whole int) int
 fn percent_of_text(part string, whole string) int | error {
   p := int(part)?
   w := int(whole)?
-  if w <= 0 { return err("whole must be above zero") }
-  if p < 0 { return err("part must not be negative") }
-  return percent(p, w)
+  if w <= 0 { err("whole must be above zero") } else {
+    if p < 0 { err("part must not be negative") } else {
+      percent(p, w)
+    }
+  }
 }
 
-print(percent_of_text("3", "4"))                  // 75
-print(percent_of_text("three", "4") catch -1)     // -1
-print(percent_of_text("3", "0") catch err { err })  // error: whole must be above zero
-print(percent(3, 0))                              // a bug in the caller: ends the program
+print(percent_of_text("3", "4")) // 75
+print(percent_of_text("three", "4") catch -1) // -1
+print(percent_of_text("3", "0") catch err { err }) // error: whole must be above zero
+print(percent(3, 0)) // a bug in the caller: ends the program
 ```
 
 The last line is not an error to handle. It calls `percent` the way its
@@ -1493,6 +1500,8 @@ ReturnStmt = "return" [ Expr ] newline .
 ```
 
 Returns from the innermost function or lambda, with the value if one is given.
+
+> **Deprecated.** `return` is deprecated and will be removed in a later release. A body is an expression, and a function gives its last expression, so write the value last; for an early exit, give each path its value with `if`/`else` or `match`. `whisker lint` warns on every `return` (`no-return`), and `whisker fmt` rewrites the ones that can go mechanically: a `return` that ends a body, one in each branch of a trailing `if`/`else` or `match`, and an early exit `if c { return a }` followed by the rest of the body.
 
 In a function declared `| error` or `error`, `return err("...")` is how the
 function fails. An error held in a binding is returned the same way, and the
@@ -1826,7 +1835,7 @@ name is the value the method was called on.
 type User struct { name string, age int }
 
 fn (u User) show() string {
-  return u.name + " (age " + string(u.age) + ")"
+  u.name + " (age " + string(u.age) + ")"
 }
 
 type Age int
@@ -1963,8 +1972,9 @@ print(head([7, 8]))                                                // Some(7)
 
 ```whisker
 fn parse_age(s string) Result[int, string] {
-  if s == "" { return Err("empty") }
-  return Ok(len(s))
+  if s == "" { Err("empty") } else {
+    Ok(len(s))
+  }
 }
 
 fn describe(r Result[int, string]) string {
@@ -1987,14 +1997,15 @@ for it to be handled with `?` or `catch`.
 
 ```whisker
 fn check(x int) int | error {
-  if x < 0 { return err("negative") }
-  return x
+  if x < 0 { err("negative") } else {
+    x
+  }
 }
 
 effect fn run_checks(x int) int | error {
-  check(x)?                // a failure ends run_checks here
+  check(x)? // a failure ends run_checks here
   print("checked")
-  return x
+  x
 }
 ```
 
@@ -2083,22 +2094,24 @@ type ParseError struct {
 }
 
 fn (e ParseError) message() string {
-  return "could not parse"
+  "could not parse"
 }
 
 fn parse(s string) int | error {
-  if s == "" { return Empty }
-  if s == "x" { return err(BadDigit("x")) }
-  return int(s)?
+  if s == "" { Empty } else {
+    if s == "x" { err(BadDigit("x")) } else {
+      int(s)?
+    }
+  }
 }
 
-print(parse("") catch e { string(e) })      // error: could not parse
+print(parse("") catch e { string(e) }) // error: could not parse
 print(parse("x") catch e {
   match e {
     BadDigit(c) => "bad " + c
     _ => "other"
   }
-})                                           // bad x
+}) // bad x
 ```
 
 What comes from outside the program is a result as well: `int("42")` and `float` of text, and a Go function that returns an `error`, such as `os.read_file` or `http.get`. A conversion of something known to be a number, `int(3.7)`, cannot fail and is not a result.
@@ -2125,18 +2138,19 @@ Two forms deal with an error, `?` to pass it on and `catch` to turn it into a va
 
 ```whisker
 fn divide(a int, b int) int | error {
-  if b == 0 { return err("division by zero") }
-  return a / b
+  if b == 0 { err("division by zero") } else {
+    a / b
+  }
 }
 
-print(divide(10, 0) catch 0)                       // 0
+print(divide(10, 0) catch 0) // 0
 print(divide(10, 0) catch e { "no: " + string(e) })
-                                                   // no: error: division by zero
+// no: error: division by zero
 fn twice(a int, b int) int | error {
-  return divide(a, b)? * 2
+  divide(a, b)? * 2
 }
-print(twice(8, 2) catch 0)                         // 8
-print(twice(8, 0) catch -1)                        // -1
+print(twice(8, 2) catch 0) // 8
+print(twice(8, 0) catch -1) // -1
 ```
 
 ### Reporting errors

@@ -37,12 +37,13 @@ a compile error, since its result would be thrown away.
 ```whisker
 fn divide(a int, b int) int | error {
   if b == 0 {
-    return err("division by zero")
+    err("division by zero")
+  } else {
+    a / b
   }
-  return a / b
 }
-print(divide(1, 0) catch -1)                          // -1
-print(divide(1, 0) catch e { string(e) })             // error: division by zero
+print(divide(1, 0) catch -1) // -1
+print(divide(1, 0) catch e { string(e) }) // error: division by zero
 ```
 
 A typed function that makes an error still needs a `return` on its other paths.
@@ -63,15 +64,17 @@ type ParseError struct {
 }
 
 fn parse(s string) int | error {
-  if s == "" { return err(Empty) }
-  if s == "x" { return err(BadDigit(s)) }
-  return len(s)
+  if s == "" { err(Empty) } else {
+    if s == "x" { err(BadDigit(s)) } else {
+      len(s)
+    }
+  }
 }
 
 print(parse("x") catch e {
   match e { BadDigit(c) => len(c), _ => 0 }
-})                                    // 1
-print(parse("x") catch e { string(e) })   // error: BadDigit("x")
+}) // 1
+print(parse("x") catch e { string(e) }) // error: BadDigit("x")
 ```
 
 To pass an error on, write `?` after the call that made it; to turn it into a

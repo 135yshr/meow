@@ -81,28 +81,28 @@ Define functions with `meow` and return values with `bring`:
 
 ```meow
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 
-nya(greet("Nyantyu"))   # => Hello, Nyantyu!
-nya(greet("Tyako"))     # => Hello, Tyako!
+nya(greet("Nyantyu")) # => Hello, Nyantyu!
+nya(greet("Tyako")) # => Hello, Tyako!
 ```
 
 Functions can have typed parameters and return types:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
-nya(add(3, 7))   # => 10
+nya(add(3, 7)) # => 10
 ```
 
 Go-style grouped types — parameters without a type annotation inherit from the next one:
 
 ```meow
 meow multiply(a, b int) int {
-  bring a * b
+  a * b
 }
 ```
 
@@ -117,17 +117,17 @@ Use `sniff` for if, `scratch` for else:
 ```meow
 meow check_age(age int) string {
   sniff (age < 1) {
-    bring "kitten"
+    "kitten"
   } scratch sniff (age < 7) {
-    bring "adult"
+    "adult"
   } scratch {
-    bring "senior"
+    "senior"
   }
 }
 
-nya(check_age(0))    # => kitten
-nya(check_age(3))    # => adult
-nya(check_age(10))   # => senior
+nya(check_age(0)) # => kitten
+nya(check_age(3)) # => adult
+nya(check_age(10)) # => senior
 ```
 
 ### Iteration
@@ -149,13 +149,13 @@ each(range(1, 6), paw(i) { nya(i) })
 ```meow
 meow fizzbuzz(n int) string {
   sniff (n % 15 == 0) {
-    bring "FizzBuzz"
+    "FizzBuzz"
   } scratch sniff (n % 3 == 0) {
-    bring "Fizz"
+    "Fizz"
   } scratch sniff (n % 5 == 0) {
-    bring "Buzz"
+    "Buzz"
   } scratch {
-    bring to_string(n)
+    to_string(n)
   }
 }
 
@@ -264,7 +264,7 @@ Use `peek` to match a value against patterns:
 
 ```meow
 meow describe(n int) string {
-  bring peek(n) {
+  peek(n) {
     0 => "zero",
     1..10 => "low",
     11..100 => "medium",
@@ -272,10 +272,10 @@ meow describe(n int) string {
   }
 }
 
-nya(describe(0))     # => zero
-nya(describe(5))     # => low
-nya(describe(50))    # => medium
-nya(describe(999))   # => high
+nya(describe(0)) # => zero
+nya(describe(5)) # => low
+nya(describe(50)) # => medium
+nya(describe(999)) # => high
 ```
 
 Patterns:
@@ -294,9 +294,10 @@ Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a funct
 ```meow
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    hiss("division by zero")
+  } scratch {
+    a / b
   }
-  bring a / b
 }
 ```
 
@@ -318,11 +319,11 @@ Write `?` after a call to pass a failure on to your own caller. The function sto
 
 ```meow
 meow half(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+  divide(a, b)? / 2
 }
 
-nya(half(10, 2) ~> 0)   # => 2
-nya(half(10, 0) ~> 0)   # => 0
+nya(half(10, 2) ~> 0) # => 2
+nya(half(10, 0) ~> 0) # => 0
 ```
 
 At the top of a program, a failure that `?` meets ends the program with exit status 1 and says why.
@@ -422,10 +423,10 @@ breed Meters = float
 breed Seconds = float
 
 meow speed(distance Meters, time Seconds) float {
-  bring distance / time
+  distance / time
 }
 
-nya(speed(100.0, 9.58))   # => 10.438...
+nya(speed(100.0, 9.58)) # => 10.438...
 ```
 
 ### Newtype with `collar`
@@ -481,19 +482,19 @@ kitty Cat {
 }
 
 groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name + " (age " + to_string(self.age) + ")"
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 
 nyan nyantyu = Cat("Nyantyu", 3)
 nyan tyako = Cat("Tyako", 0)
 
-nya(nyantyu.show())      # => Nyantyu (age 3)
-nya(tyako.is_kitten())   # => true
+nya(nyantyu.show()) # => Nyantyu (age 3)
+nya(tyako.is_kitten()) # => true
 ```
 
 Methods on `collar` types use `self.value` to access the wrapped inner value:
@@ -502,13 +503,13 @@ Methods on `collar` types use `self.value` to access the wrapped inner value:
 collar Label = string
 
 groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
+  meow display() string {
+    "[ " + self.value + " ]"
+  }
 }
 
 nyan tag = Label("important")
-nya(tag.display())   # => [ important ]
+nya(tag.display()) # => [ important ]
 ```
 
 ### Defining Interfaces with `pose`
@@ -529,9 +530,9 @@ kitty Dog {
 }
 
 groom Dog {
-    meow show() string {
-        bring self.name
-    }
+  meow show() string {
+    self.name
+  }
 }
 
 # Both Cat and Dog satisfy Showable because they both have show() string
@@ -645,7 +646,7 @@ meow catwalk_hello() {
 
 ### Assertions
 
-- `judge(condition)` — assert truthy
+- `judge(condition)` — assert that a `bool` condition holds
 - `expect(actual, expected)` — assert equal
 - `refuse(condition)` — assert falsy
 

@@ -28,8 +28,9 @@ Make an error. Arguments are joined with spaces and prefixed with `"Hiss! "`. It
 
 ```meow
 meow check(x int) int | furball {
-  sniff (x < 0) { bring hiss("bad value:", x) }
-  bring x
+  sniff (x < 0) { hiss("bad value:", x) } scratch {
+    x
+  }
 }
 
 nya(check(-3) ~> err { to_string(err) })
@@ -47,15 +48,17 @@ kitty ParseError {
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit(s)) }
-  bring len(s)
+  sniff (s == "") { hiss(Empty) } scratch {
+    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
+      len(s)
+    }
+  }
 }
 
 nya(parse("x") ~> err {
   peek(err) { BadDigit(c) => len(c), _ => 0 }
-})                                    # => 1
-nya(parse("x") ~> err { to_string(err) })   # => Hiss! BadDigit("x")
+}) # => 1
+nya(parse("x") ~> err { to_string(err) }) # => Hiss! BadDigit("x")
 ```
 
 To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `to_string(err)` does.
@@ -713,8 +716,9 @@ nab "env"
 
 pounce meow need_token() string | furball {
   nyan token = env.hunt("API_TOKEN")
-  sniff (token == ()) { bring hiss("API_TOKEN is not set") }
-  bring token
+  sniff (token == ()) { hiss("API_TOKEN is not set") } scratch {
+    token
+  }
 }
 
 nyan level = env.hunt("LOG_LEVEL", "info")
@@ -948,29 +952,31 @@ nyan client = logs.new_from_config(conf)
 # across several pages rather than in one request it would refuse.
 meow page_size(want int) int {
   sniff (want > 10000) {
-    bring 10000
+    10000
+  } scratch {
+    want
   }
-  bring want
 }
 
 meow ask_for(group string, pattern string, want int, token string) basket {
   sniff (token == "") {
-    bring {
+    {
       "log_group_name": group,
       "filter_pattern": pattern,
       "limit": page_size(want)
     }
-  }
-  bring {
-    "log_group_name": group,
-    "filter_pattern": pattern,
-    "limit": page_size(want),
-    "next_token": token
+  } scratch {
+    {
+      "log_group_name": group,
+      "filter_pattern": pattern,
+      "limit": page_size(want),
+      "next_token": token
+    }
   }
 }
 
 meow as_event(e basket) basket {
-  bring {
+  {
     "timestamp": e["timestamp"],
     "message": e["message"],
     "stream": e["log_stream_name"]
@@ -983,43 +989,48 @@ meow as_event(e basket) basket {
 meow events_of(page basket) litter {
   nyan events = page["events"]
   sniff (events == ()) {
-    bring []
+    []
+  } scratch {
+    events
   }
-  bring events
 }
 
 # Only as many as were asked for. "limit" is what the API takes per page, not a
 # total, so a page can hold more than is left to take.
 meow take_events(events litter, found litter, room int) litter {
   sniff (room <= 0 || len(events) == 0) {
-    bring found
+    found
+  } scratch {
+    take_events(tail(events), append(found, as_event(unwrap_or(head(events), {}))), room - 1)
   }
-  bring take_events(tail(events), append(found, as_event(unwrap_or(head(events), {}))), room - 1)
 }
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
 meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter | furball {
   sniff (want <= 0) {
-    bring found
+    found
+  } scratch {
+    # Running out of pages is not the same as running out of events. There is a
+    # token still outstanding here, so handing back what arrived would be the
+    # partial answer the failure below refuses to give.
+    sniff (pages <= 0) {
+      hiss("gave up with pages still unread in", group)
+    } scratch {
+      # The failure is the answer. Handing back the pages that did arrive would
+      # say "these are the events" when the truth is "some of them, maybe" — and
+      # for a check asking whether a marker arrived, that reads as a confident no.
+      # `?` passes the failure on to the caller instead.
+      nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
+      nyan more = take_events(events_of(page), found, want)
+      nyan next = to_string(page["next_token"])
+      sniff (next == "()" || next == "") {
+        more
+      } scratch {
+        read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
+      }
+    }
   }
-  # Running out of pages is not the same as running out of events. There is a
-  # token still outstanding here, so handing back what arrived would be the
-  # partial answer the failure below refuses to give.
-  sniff (pages <= 0) {
-    bring hiss("gave up with pages still unread in", group)
-  }
-  # The failure is the answer. Handing back the pages that did arrive would
-  # say "these are the events" when the truth is "some of them, maybe" — and
-  # for a check asking whether a marker arrived, that reads as a confident no.
-  # `?` passes the failure on to the caller instead.
-  nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
-  nyan more = take_events(events_of(page), found, want)
-  nyan next = to_string(page["next_token"])
-  sniff (next == "()" || next == "") {
-    bring more
-  }
-  bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
 }
 ```
 
@@ -1154,11 +1165,11 @@ judge(1 == 2, "nope")                         # ends the program here: nope, sta
 
 ### `testing.judge(condition [, message])`
 
-Assert that a condition is truthy.
+Assert that a condition holds. The condition must be a `bool`.
 
 - **condition**: Value to check for truthiness.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `()` if the condition is truthy. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the condition is `yarn`. Otherwise the assertion fails with the message.
 
 ```meow
 judge(1 + 1 == 2)
@@ -1329,7 +1340,7 @@ meow test_string_ops() {
 }
 
 meow broken() int | furball {
-  bring hiss("test error")
+  hiss("test error")
 }
 
 meow test_error_handling() {

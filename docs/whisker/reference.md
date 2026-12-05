@@ -12,7 +12,7 @@ These eleven words cannot be used as names.
 |------|---------|---------|
 | `let` | Reserved, but binds nothing: write `x := 42` | `x := 42` |
 | `fn` | Function, method or lambda | `fn add(a int, b int) int { a + b }` |
-| `return` | Return a value | `return x + 1` |
+| `return` | Return a value (deprecated: make the value the last expression) | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
@@ -75,8 +75,9 @@ the type (`int | ParseError` is a compile error that points at `int | error`).
 
 ```whisker
 fn divide(a int, b int) int | error {
-  if b == 0 { return err("division by zero") }
-  return a / b
+  if b == 0 { err("division by zero") } else {
+    a / b
+  }
 }
 
 fn validate(x int) error {
@@ -173,14 +174,14 @@ reserved, but it no longer binds anything.
 
 ```whisker
 fn greet(name string) string {
-  return "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
-fn square(x int) int { x * x }            // one expression: return may be left out
+fn square(x int) int { x * x } // one expression: return may be left out
 
 double := fn(x) { x * 2 }
 add := fn(a int, b int) { a + b }
-add5 := add(5)                         // partial application
-print(add5(3), double(4))                 // 8 8
+add5 := add(5) // partial application
+print(add5(3), double(4)) // 8 8
 ```
 
 ### Conditionals
@@ -298,20 +299,21 @@ value is the result. `catch` takes everything on its left.
 ```whisker
 fn divide(a int, b int) int | error {
   if b == 0 {
-    return err("division by zero")
+    err("division by zero")
+  } else {
+    a / b
   }
-  return a / b
 }
 
 fn twice(a int, b int) int | error {
-  return divide(a, b)? * 2
+  divide(a, b)? * 2
 }
 
-safe := divide(10, 0) catch 0                    // 0
-handled := divide(10, 0) catch err { 42 }        // 42
-piped := (divide(10, 0) catch 0) |> string()     // 0
-print(twice(8, 2) catch -1)                      // 8
-print(twice(8, 0) catch -1)                      // -1
+safe := divide(10, 0) catch 0 // 0
+handled := divide(10, 0) catch err { 42 } // 42
+piped := (divide(10, 0) catch 0) |> string() // 0
+print(twice(8, 2) catch -1) // 8
+print(twice(8, 0) catch -1) // -1
 ```
 
 A mistake in the program itself is not an error: a division by zero, an index
@@ -329,9 +331,11 @@ type ParseError struct {
 }
 
 fn parse(s string) int | error {
-  if s == "" { return err(Empty) }
-  if s == "x" { return err(BadDigit(s)) }
-  return len(s)
+  if s == "" { err(Empty) } else {
+    if s == "x" { err(BadDigit(s)) } else {
+      len(s)
+    }
+  }
 }
 
 kind := parse("x") catch err {
@@ -341,7 +345,7 @@ kind := parse("x") catch err {
     _ => 3
   }
 }
-print(kind)   // 1
+print(kind) // 1
 ```
 
 ### Lists and the Pipe

@@ -235,10 +235,10 @@ a parameter, a return type, a binding, a kitty field, a pose method, or a
 ```meow
 breed Pred = paw(int) bool
 
-meow twice(f paw(int) int, x int) int { bring f(f(x)) }
-meow adder(n int) paw(int) int { bring paw(x int) { x + n } }
+meow twice(f paw(int) int, x int) int { f(f(x)) }
+meow adder(n int) paw(int) int { paw(x int) { x + n } }
 
-nya(twice(adder(3), 1))         # => 7
+nya(twice(adder(3), 1)) # => 7
 ```
 
 The return type may be left out (`paw(string)`), and is then unknown, as a
@@ -266,8 +266,9 @@ A call of a function that can fail is a value of a *result type*: either what th
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+  sniff (b == 0) { hiss("division by zero") } scratch {
+    a / b
+  }
 }
 ```
 
@@ -294,19 +295,20 @@ To use it as the `int` it may hold, handle it where it is used: `x?` passes the 
 
 ```meow
 meow parse(s string) Result[int, furball] {
-  sniff (s == "") { bring Err("empty") }
-  bring Ok(len(s))
+  sniff (s == "") { Err("empty") } scratch {
+    Ok(len(s))
+  }
 }
 
 meow show(r Result[int, furball]) string {
-  bring peek(r) {
+  peek(r) {
     Ok(n) => "length " + to_string(n),
     Err(e) => "failed: " + to_string(e)
   }
 }
 
-nya(show(parse("abc")))   # => length 3
-nya(show(parse("")))      # => failed: Hiss! empty
+nya(show(parse("abc"))) # => length 3
+nya(show(parse(""))) # => failed: Hiss! empty
 ```
 
 `Ok(v)` and `Err(e)` are the failure form only in those two places, the `bring` of a function declared to fail and the patterns of a `peek` over a result. Anywhere else, in a binding or an argument or a function that is not declared to fail, they are the variants of an ordinary `Result` (see [Prelude](#prelude)), and are not a `T | furball`.
@@ -327,8 +329,9 @@ The `| furball` at the end of a function type binds to that type's own result. `
 breed Parser = paw(string) int
 
 meow mk(ok bool) Parser | furball {
-  sniff (!ok) { bring hiss("no parser") }
-  bring paw(s) { 2 }
+  sniff (!ok) { hiss("no parser") } scratch {
+    paw(s) { 2 }
+  }
 }
 ```
 
@@ -454,14 +457,16 @@ deep it goes, and is never stopped by the depth limit:
 
 ```meow
 meow count(n int, acc int) int {
-  sniff (n == 0) { bring acc }
-  bring count(n - 1, acc + 1)    # a tail call
+  sniff (n == 0) { acc } scratch {
+    count(n - 1, acc + 1) # a tail call
+  }
 }
-nya(count(10000000, 0))          # => 10000000
+nya(count(10000000, 0)) # => 10000000
 
 meow fact(n int) int {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)          # not a tail call: the * is still to do
+  sniff (n <= 1) { 1 } scratch {
+    n * fact(n - 1) # not a tail call: the * is still to do
+  }
 }
 ```
 
@@ -737,7 +742,7 @@ TryExpr = PostfixExpr "?" .
 
 ```meow
 meow halve(a int, b int) int | furball {
-  bring divide(a, b)? / 2        # divide fails: halve fails with the same failure
+  divide(a, b)? / 2 # divide fails: halve fails with the same failure
 }
 ```
 
@@ -919,12 +924,12 @@ exists only once its line has run, though, and a function called before then
 reaches a binding with nothing in it yet:
 
 ```meow
-meow greet() string { bring label }
+meow greet() string { label }
 nyan label = "tama"
-nya(greet())                    # => tama
+nya(greet()) # => tama
 
-meow early() string { bring later }
-nya(early())                    # => Hiss! later is used before it is bound
+meow early() string { later }
+nya(early()) # => Hiss! later is used before it is bound
 nyan later = "too late"
 ```
 
@@ -945,7 +950,7 @@ A block has a value: its last expression. A function that declares a result type
 
 ```meow
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 
 pounce meow shout(name string) string {
@@ -960,12 +965,12 @@ naming one is what a call with too few arguments already is, with none of them
 supplied:
 
 ```meow
-meow double(n int) int { bring n * 2 }
+meow double(n int) int { n * 2 }
 
 nyan twice = double
-nya(twice(21))                 # => 42
-nya(3 |=| double)              # => 6
-nya(lick([1, 2, 3], double))   # => [2, 4, 6]
+nya(twice(21)) # => 42
+nya(3 |=| double) # => 6
+nya(lick([1, 2, 3], double)) # => [2, 4, 6]
 ```
 
 A builtin named rather than called is the builtin itself, in the same way. The
@@ -1001,11 +1006,11 @@ reaches is settled where it is written, so a local holding a function of its
 own shape is that function, and is checked as one:
 
 ```meow
-meow double(n int) int { bring n * 2 }
+meow double(n int) int { n * 2 }
 
 meow rename() string {
   nyan double = paw(a, b) { bring a + "/" + b }
-  bring double("x", "y")       # => x/y, and takes two arguments
+  double("x", "y") # => x/y, and takes two arguments
 }
 ```
 
@@ -1044,8 +1049,8 @@ declaration has run is a failure, and reports that the function is undefined.
 
 ```meow
 meow outer(x int) int {
-  meow inner(y int) int { bring x + y }
-  bring inner(10)
+  meow inner(y int) int { x + y }
+  inner(10)
 }
 ```
 
@@ -1054,11 +1059,13 @@ meow outer(x int) int {
 A function is pure by default: it computes its result from its arguments and does nothing else. A pure function (or method, or lambda) may only call other pure functions and builtins that have no side effects. A function that has side effects says so with `pounce`:
 
 ```meow
-meow add(a int, b int) int {          # pure
-  bring a + b
+meow add(a int, b int) int {
+  # pure
+  a + b
 }
 
-pounce meow show(label string, n int) {   # has side effects
+pounce meow show(label string, n int) {
+  # has side effects
   nya(label, n)
 }
 ```
@@ -1092,10 +1099,10 @@ pounce meow run(f pounce paw(int) int, x int) {
   nya(f(x))
 }
 
-meow inc(x int) int { bring x + 1 }
-run(inc, 1)                           # a pure function where an effect one is wanted: fine
+meow inc(x int) int { x + 1 }
+run(inc, 1) # a pure function where an effect one is wanted: fine
 
-meow twice(f paw(int) int, x int) int { bring f(f(x)) }
+meow twice(f paw(int) int, x int) int { f(f(x)) }
 # twice(paw(x int) { nya(x) bring x }, 1)
 #   Hiss! expected paw(int) int but got pounce paw(int) (the function has side effects, ...)
 ```
@@ -1124,12 +1131,12 @@ one of its own where a function with effects happens to share the name:
 ```meow
 pounce meow helper(x int) int {
   nya("side effect")
-  bring x + 1
+  x + 1
 }
 
 meow adds(n int) int {
   nyan helper = paw(x) { bring x + 1 }
-  bring helper(n)             # the local, and so allowed
+  helper(n) # the local, and so allowed
 }
 ```
 
@@ -1223,12 +1230,13 @@ meow clamp(x int, lo int, hi int) int
 
 # The door: the range comes from outside, so it is checked as an error.
 meow clamp_input(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { bring hiss("lo is above hi") }
-  bring clamp(x, lo, hi)
+  sniff (lo > hi) { hiss("lo is above hi") } scratch {
+    clamp(x, lo, hi)
+  }
 }
 
-nya(clamp_input(15, 0, 10))                          # => 10
-nya(clamp_input(1, 5, 2) ~> "the range is wrong")     # => the range is wrong
+nya(clamp_input(15, 0, 10)) # => 10
+nya(clamp_input(1, 5, 2) ~> "the range is wrong") # => the range is wrong
 ```
 
 The rule of thumb is to ask where the value came from. A value the program computed itself, from values it has already checked, is the program's to get right: write a contract. A value that came in from a user, a file or the network is not the program's to get right: write a `hiss`. A program is usually both, with the entrance doing the checking and the functions behind it keeping their promises:
@@ -1248,15 +1256,17 @@ meow percent(part int, whole int) int
 meow percent_of_text(part string, whole string) int | furball {
   nyan p = to_int(part)?
   nyan w = to_int(whole)?
-  sniff (w <= 0) { bring hiss("whole must be above zero") }
-  sniff (p < 0) { bring hiss("part must not be negative") }
-  bring percent(p, w)
+  sniff (w <= 0) { hiss("whole must be above zero") } scratch {
+    sniff (p < 0) { hiss("part must not be negative") } scratch {
+      percent(p, w)
+    }
+  }
 }
 
-nya(percent_of_text("3", "4"))                    # => 75
-nya(percent_of_text("three", "4") ~> -1)          # => -1
-nya(percent_of_text("3", "0") ~> err { err })     # => Hiss! whole must be above zero
-nya(percent(3, 0))                                # a bug in the caller: ends the program
+nya(percent_of_text("3", "4")) # => 75
+nya(percent_of_text("three", "4") ~> -1) # => -1
+nya(percent_of_text("3", "0") ~> err { err }) # => Hiss! whole must be above zero
+nya(percent(3, 0)) # a bug in the caller: ends the program
 ```
 
 The last line is not an error to handle. It calls `percent` the way its `beg` says no caller will, so it ends the program with status 3:
@@ -1313,6 +1323,8 @@ ReturnStmt = "bring" [ Expr ] newline .
 ```
 
 Returns a value from the enclosing function.
+
+> **Deprecated.** `bring` is deprecated and will be removed in a later release. A body is an expression, and a function gives its last expression, so write the value last; for an early exit, give each path its value with `sniff`/`scratch` or `peek`. `meow lint` warns on every `bring` (`no-return`), and `meow fmt` rewrites the ones that can go mechanically: a `bring` that ends a body, one in each branch of a trailing `sniff`/`scratch` or `peek`, and an early exit `sniff (c) { bring a }` followed by the rest of the body.
 
 In a function declared `| furball` or `furball`, returning an error value (the `err` a `~>` handler was given, or one held in a variable) fails the function with that error. Such a function cannot return an error as an ordinary value; to hand one on as a value, return a `litter` or a `basket` that holds it.
 
@@ -1580,16 +1592,16 @@ kitty Shape {
 }
 
 meow area(s Shape) float {
-  bring peek(s) {
+  peek(s) {
     Circle(r) => 3.0 * r * r,
     Rect(w, h) => w * h,
     Dot => 0.0
   }
 }
 
-nya(area(Rect(2.0, 3.0)))   # => 6
-nya(Circle(1.5))            # => Circle(1.5)
-nya(lick([1, 2], Some))     # => [Some(1), Some(2)], with Option as above
+nya(area(Rect(2.0, 3.0))) # => 6
+nya(Circle(1.5)) # => Circle(1.5)
+nya(lick([1, 2], Some)) # => [Some(1), Some(2)], with Option as above
 ```
 
 A variant prints the way it is written and compares by value. Two variants of
@@ -1647,7 +1659,7 @@ in the pose.
 
 ```meow
 meow display(s Showable) string {
-    bring s.show()
+  s.show()
 }
 nya(display(Cat("tama", 2)))
 ```
@@ -1664,16 +1676,16 @@ Adds methods to an existing `kitty` or `collar` type. Each method is a `meow` fu
 kitty Cat { name: string, age: int }
 
 groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name + " (age " + to_string(self.age) + ")"
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 
 nyan c = Cat("Nyantyu", 3)
-nya(c.show())       # => Nyantyu (age 3)
+nya(c.show()) # => Nyantyu (age 3)
 ```
 
 A groomed method read rather than called is that method bound to the instance,
@@ -1802,12 +1814,12 @@ filling in from where they are used, and a `peek` must cover every variant.
 
 ```meow
 meow first_even(xs litter[int]) Option[int] {
-  bring find(xs, paw(x) { x % 2 == 0 })
+  find(xs, paw(x) { x % 2 == 0 })
 }
 
-nya(peek(first_even([1, 3, 4])) { Some(n) => n, None => -1 })   # => 4
-nya(unwrap_or(head([]), 0))                                      # => 0
-nya(head([7, 8]))                                                # => Some(7)
+nya(peek(first_even([1, 3, 4])) { Some(n) => n, None => -1 }) # => 4
+nya(unwrap_or(head([]), 0)) # => 0
+nya(head([7, 8])) # => Some(7)
 ```
 
 **One result type.** `Result[T, furball]` is the type `T | furball`, and is the
@@ -1823,12 +1835,13 @@ not work on such a value, and the checker says so, naming `peek`: to pass an
 
 ```meow
 meow parse_age(s string) Result[int, string] {
-  sniff (s == "") { bring Err("empty") }
-  bring Ok(len(s))
+  sniff (s == "") { Err("empty") } scratch {
+    Ok(len(s))
+  }
 }
 
 meow describe(r Result[int, string]) string {
-  bring peek(r) {
+  peek(r) {
     Ok(n) => "age " + to_string(n),
     Err(why) => "no age: " + why
   }
@@ -1870,18 +1883,19 @@ Any expression can appear as a statement. Its value is discarded. A call that ma
 
 ```meow
 meow check(x int) int | furball {
-  sniff (x < 0) { bring hiss("negative") }
-  bring x
+  sniff (x < 0) { hiss("negative") } scratch {
+    x
+  }
 }
 
 pounce meow run_checks(x int) int | furball {
-  check(x)?                # a failure ends run_checks here
+  check(x)? # a failure ends run_checks here
   nya("checked")
-  bring x
+  x
 }
 
-nya(run_checks(1) ~> 0)    # prints checked, then 1
-nya(run_checks(-1) ~> 0)   # => 0
+nya(run_checks(1) ~> 0) # prints checked, then 1
+nya(run_checks(-1) ~> 0) # => 0
 ```
 
 ## Built-in Functions
@@ -1960,7 +1974,7 @@ nya(run_checks(-1) ~> 0)   # => 0
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `judge` | `judge(condition [, message])` → () | Assert that a condition is truthy; a failed assertion fails the test, or ends a program with status 1 |
+| `judge` | `judge(condition [, message])` → () | Assert that a condition (a `bool`) holds; a failed assertion fails the test, or ends a program with status 1 |
 | `expect` | `expect(actual, expected [, message])` → () | Assert that two values are equal |
 | `refuse` | `refuse(condition [, message])` → () | Assert that a condition is falsy |
 | `betray` | `betray(fn)` → report | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
@@ -2010,20 +2024,22 @@ kitty ParseError {
 
 groom ParseError {
   meow mew() string {
-    bring "could not parse"
+    "could not parse"
   }
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring Empty }
-  sniff (s == "x") { bring hiss(BadDigit("x")) }
-  bring to_int(s)?
+  sniff (s == "") { Empty } scratch {
+    sniff (s == "x") { hiss(BadDigit("x")) } scratch {
+      to_int(s)?
+    }
+  }
 }
 
-nya(parse("") ~> err { to_string(err) })     # => Hiss! could not parse
+nya(parse("") ~> err { to_string(err) }) # => Hiss! could not parse
 nya(parse("x") ~> err {
-  peek (err) { BadDigit(c) => "bad " + c, _ => "other" }
-})                                            # => bad x
+  peek(err) { BadDigit(c) => "bad " + c, _ => "other" }
+}) # => bad x
 ```
 
 What comes from outside the program is a result as well: `to_int("42")` and `to_float` of text, `file.snoop` and `file.stalk`, every call of `http`, and a Go function that returns an `error`. A conversion of something known to be a number, `to_int(3.7)`, cannot fail and is not a result.
@@ -2050,18 +2066,19 @@ Two forms deal with an error, `?` to pass it on and `~>` to turn it into a value
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+  sniff (b == 0) { hiss("division by zero") } scratch {
+    a / b
+  }
 }
 
-nya(divide(10, 0) ~> 0)                      # => 0
+nya(divide(10, 0) ~> 0) # => 0
 nya(divide(10, 0) ~> err { "no: " + to_string(err) })
-                                             # => no: Hiss! division by zero
+# => no: Hiss! division by zero
 meow twice(a int, b int) int | furball {
-  bring divide(a, b)? * 2
+  divide(a, b)? * 2
 }
-nya(twice(8, 2) ~> 0)                        # => 8
-nya(twice(8, 0) ~> -1)                       # => -1
+nya(twice(8, 2) ~> 0) # => 8
+nya(twice(8, 0) ~> -1) # => -1
 ```
 
 ### Reporting errors

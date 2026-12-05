@@ -403,7 +403,7 @@ Everything else — `litter`, `basket`, `furball`, a `kitty`, a `collar`, and of
 `isFullyTypedFuncType` then applies that test to a whole signature: the return type and *every* parameter must be native. One `litter` parameter puts the entire function back on the boxed path, return type included:
 
 ```meow
-meow total(xs litter) int { bring len(xs) }
+meow total(xs litter) int { len(xs) }
 ```
 
 ```go
@@ -415,7 +415,7 @@ The gate applies to top-level functions only. A `meow` written inside another is
 When a signature does pass, the typed path avoids boxing overhead:
 
 ```meow
-meow add(a int, b int) int { bring a + b }
+meow add(a int, b int) int { a + b }
 ```
 
 Generates:

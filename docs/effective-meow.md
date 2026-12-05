@@ -61,7 +61,7 @@ Add type annotations to function parameters and return values. This enables comp
 ```meow
 # Good — fully typed, generates native Go arithmetic
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 # Works but slower — generates boxed meow.Value operations
@@ -103,7 +103,7 @@ Best when the caller is the one who can do something about it:
 ```meow
 meow load_port(port_str string) int | furball {
   nyan port = to_int(port_str)?
-  bring port
+  port
 }
 ```
 
@@ -134,9 +134,10 @@ An error is what the outside world can do to a correct program. Make it with `hi
 ```meow
 meow require_positive(n int) int | furball {
   sniff (n <= 0) {
-    bring hiss("expected positive number, got:", to_string(n))
+    hiss("expected positive number, got:", to_string(n))
+  } scratch {
+    n
   }
-  bring n
 }
 ```
 
@@ -203,7 +204,7 @@ nyan label = peek(score) {
 
 ```meow
 meow grade(score int) string {
-  bring peek(score) {
+  peek(score) {
     0..59 => "F",
     60..69 => "D",
     70..79 => "C",
@@ -244,7 +245,7 @@ kitty Rectangle {
 }
 
 meow area(rect Rectangle) float {
-  bring to_float(rect.width) * to_float(rect.height)
+  to_float(rect.width) * to_float(rect.height)
 }
 
 pounce meow describe(rect Rectangle) {
@@ -252,7 +253,7 @@ pounce meow describe(rect Rectangle) {
 }
 
 nyan r = Rectangle(4.0, 5.0)
-describe(r)   # => 4x5 = 20
+describe(r) # => 4x5 = 20
 ```
 
 ## Type Alias and Newtype Patterns
@@ -267,7 +268,7 @@ breed Seconds = float
 breed MetersPerSecond = float
 
 meow speed(distance Meters, time Seconds) MetersPerSecond {
-  bring distance / time
+  distance / time
 }
 ```
 
@@ -345,8 +346,9 @@ A contract is for what is true of a correct program. What a user typed, a file h
 
 ```meow
 meow clamp_input(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { bring hiss("lo is above hi") }
-  bring clamp(x, lo, hi)   # clamp has beg lo <= hi
+  sniff (lo > hi) { hiss("lo is above hi") } scratch {
+    clamp(x, lo, hi) # clamp has beg lo <= hi
+  }
 }
 ```
 
@@ -463,8 +465,8 @@ Prefer many small, focused functions over large monolithic ones. Use descriptive
 
 ```meow
 # Good
-meow is_even(n int) bool { bring n % 2 == 0 }
-meow square(n int) int { bring n * n }
+meow is_even(n int) bool { n % 2 == 0 }
+meow square(n int) int { n * n }
 
 nyan result = [1, 2, 3, 4, 5]
   |=| picky(is_even)

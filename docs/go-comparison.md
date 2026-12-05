@@ -64,7 +64,7 @@ fmt.Println(greet("Nyantyu"))
 **Meow:**
 ```meow
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 nya(greet("Nyantyu"))
 ```
@@ -152,7 +152,7 @@ func (c Cat) IsKitten() bool {
 **Meow:**
 ```meow
 pose Showable {
-    meow show() string
+  meow show() string
 }
 
 kitty Cat {
@@ -161,12 +161,12 @@ kitty Cat {
 }
 
 groom Cat {
-    meow show() string {
-        bring self.name
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 ```
 
@@ -275,7 +275,7 @@ func describe(n int) string {
 **Meow:**
 ```meow
 meow describe(n int) string {
-  bring peek(n) {
+  peek(n) {
     0 => "zero",
     1..10 => "low",
     _ => "other"
@@ -332,7 +332,7 @@ Go is statically typed. Meow uses gradual typing — type annotations are option
 meow add(a, b) { bring a + b }
 
 # Typed — compile-time checks, generates native Go operations
-meow add(a int, b int) int { bring a + b }
+meow add(a int, b int) int { a + b }
 ```
 
 ### No Goroutines
@@ -365,7 +365,7 @@ Example input:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nya(add(1, 2))
 ```

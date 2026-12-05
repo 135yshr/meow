@@ -128,9 +128,10 @@ Tyomusuke is 2 years old
 ```meow
 meow fib(n int) int {
   sniff (n <= 1) {
-    bring n
+    n
+  } scratch {
+    fib(n - 1) + fib(n - 2)
   }
-  bring fib(n - 1) + fib(n - 2)
 }
 
 each(range(0, 10), paw(i) { nya(fib(i)) })
@@ -155,7 +156,7 @@ Output:
 
 ```meow
 meow classify_temp(celsius int) string {
-  bring peek(celsius) {
+  peek(celsius) {
     -50..0 => "freezing",
     1..15 => "cold",
     16..25 => "pleasant",
@@ -185,8 +186,8 @@ Output:
 Process data through a pipeline:
 
 ```meow
-meow double(x int) int { bring x * 2 }
-meow add_one(x int) int { bring x + 1 }
+meow double(x int) int { x * 2 }
+meow add_one(x int) int { x + 1 }
 
 # Build a pipeline
 [1, 2, 3]
@@ -215,7 +216,7 @@ file.stalk("names.txt")?
 nab "testing"
 
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 meow test_add() {
@@ -254,9 +255,10 @@ nab "testing"
 
 meow safe_divide(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    hiss("division by zero")
+  } scratch {
+    a / b
   }
-  bring a / b
 }
 
 meow test_division_error() {
@@ -315,7 +317,7 @@ breed Celsius = float
 breed Fahrenheit = float
 
 meow to_fahrenheit(c Celsius) Fahrenheit {
-  bring c * 9.0 / 5.0 + 32.0
+  c * 9.0 / 5.0 + 32.0
 }
 
 nyan boiling Celsius = 100.0
@@ -327,7 +329,7 @@ nya(to_string(boiling) + " C = " + to_string(to_fahrenheit(boiling)) + " F")
 
 ```meow
 meow find_max(nums litter) int {
-  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(max, x) {
+  curl(tail(nums), unwrap_or(head(nums), 0), paw(max, x) {
     peek(x > max) {
       yarn => x,
       _ => max
@@ -336,14 +338,14 @@ meow find_max(nums litter) int {
 }
 
 nyan numbers = [3, 7, 1, 9, 4, 6, 2, 8, 5]
-nya("Max:", find_max(numbers))   # => Max: 9
+nya("Max:", find_max(numbers)) # => Max: 9
 ```
 
 Find minimum using the same pattern:
 
 ```meow
 meow find_min(nums litter) int {
-  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(min, x) {
+  curl(tail(nums), unwrap_or(head(nums), 0), paw(min, x) {
     peek(x < min) {
       yarn => x,
       _ => min
@@ -352,7 +354,7 @@ meow find_min(nums litter) int {
 }
 
 nyan numbers = [3, 7, 1, 9, 4, 6, 2, 8, 5]
-nya("Min:", find_min(numbers))   # => Min: 1
+nya("Min:", find_min(numbers)) # => Min: 1
 ```
 
 ## 13. Error Recovery with Handler
@@ -363,7 +365,7 @@ Handle different error scenarios:
 nab "http"
 
 pounce meow fetch_data(url string) string {
-  bring http.pounce(url) ~> err {
+  http.pounce(url) ~> err {
     nya("Failed to fetch " + url + ":", err)
     "[]"
   }
@@ -378,16 +380,17 @@ Handle the error with a block, and use its message:
 ```meow
 meow risky_parse(input string) string | furball {
   sniff (len(input) == 0) {
-    bring hiss("empty input")
+    hiss("empty input")
+  } scratch {
+    input
   }
-  bring input
 }
 
 nyan result = risky_parse("") ~> err {
   nya("Parse error handled:", err)
   "default"
 }
-nya(result)   # => default
+nya(result) # => default
 ```
 
 Chained recovery:
@@ -396,7 +399,7 @@ Chained recovery:
 nab "file"
 
 pounce meow get_config() string {
-  bring file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
+  file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
 }
 ```
 
