@@ -175,6 +175,8 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 	case *ast.PipeExpr:
 		s.checkExpr(e.Left)
 		s.checkExpr(e.Right)
+	case *ast.TryExpr:
+		s.checkExpr(e.X)
 	case *ast.CatchExpr:
 		s.checkExpr(e.Left)
 		s.checkExpr(e.Fallback())

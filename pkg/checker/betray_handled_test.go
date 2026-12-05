@@ -21,7 +21,7 @@ func TestBetrayHandlesAFailureInsideItsBlock(t *testing.T) {
 	// Outside the block it is still unhandled.
 	bad := "fn safe(s string) string | error {\n  if s == \"\" { fail(\"empty\") }\n  return s\n}\n" +
 		"fn helper() string {\n  assert_violates(fn() { safe(\"\") })\n  return safe(\"x\")\n}\n"
-	if got := wskErrs(t, bad); !strings.Contains(got, "which may fail") {
+	if got := wskErrs(t, bad); !strings.Contains(got, "it may fail") {
 		t.Errorf("errors = %q, want the call outside the block refused", got)
 	}
 }

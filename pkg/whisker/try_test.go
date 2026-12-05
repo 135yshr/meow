@@ -22,7 +22,7 @@ func TestPostfixQuestion(t *testing.T) {
 	if !ok {
 		t.Fatal("f(1)? is not a TryExpr")
 	}
-	if _, ok := tr.X.(*ast.CallExpr); !ok {
+	if _, isCall := tr.X.(*ast.CallExpr); !isCall {
 		t.Errorf("? applies to %T, want the call", tr.X)
 	}
 	bin, ok := tryOf(t, "f(1)? + 2").(*ast.BinaryExpr)

@@ -829,6 +829,10 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalPipe(e, env)
 	case *ast.CatchExpr:
 		return interp.evalCatch(e, env)
+	case *ast.TryExpr:
+		// x? is x: a failure it holds is raised where the statement around it
+		// ends, as it is for a call that is not marked.
+		return interp.evalExpr(e.X, env)
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
 	default:

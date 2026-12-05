@@ -258,6 +258,8 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.PipeExpr:
 		walkExprTree(e.Left, fn)
 		walkExprTree(e.Right, fn)
+	case *ast.TryExpr:
+		walkExprTree(e.X, fn)
 	case *ast.CatchExpr:
 		walkExprTree(e.Left, fn)
 		walkExprTree(e.Fallback(), fn)

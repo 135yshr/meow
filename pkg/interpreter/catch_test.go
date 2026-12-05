@@ -10,9 +10,9 @@ import (
 func TestCatchHandlerAndDefaultValue(t *testing.T) {
 	for src, want := range map[string]string{
 		"nya(hiss(\"boom\") ~> 0)":                                  "0",
-		"nya(7 ~> 0)":                                               "7",
+		"nya(len(\"abc\") ~> 0)":                                    "3",
 		"nya(hiss(\"boom\") ~> err { 42 })":                         "42",
-		"nya(7 ~> err { nya(\"never\") })":                          "7",
+		"nya(len(\"abc\") ~> err { nya(\"never\") })":               "3",
 		"nya(hiss(\"boom\") ~> err { \"got: \" + to_string(err) })": "got: Hiss! boom",
 		"nya(hiss(\"boom\") ~> err {\n  nyan n = 4\n  n * 2\n})":    "8",
 		"nya(1 / 0 |=| to_string() ~> \"failed\")":                  "failed",

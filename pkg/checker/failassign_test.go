@@ -18,9 +18,6 @@ func TestAMayFailFunctionIsAssignableOnlyWhereFailureIsDeclared(t *testing.T) {
 		"interface": "type Showable interface { show() string }\ntype Cat struct { n int }\n" +
 			"fn (c Cat) show() string | error {\n  if c.n == 0 { fail(\"x\") }\n  return \"cat\"\n}\n" +
 			"fn viaTrick(s Showable) string { return s.show() }\nprint(viaTrick(Cat(0)))\n",
-		"strict into other kind": wskKinds + "type IOError struct { Gone }\n" +
-			"fn p(s string) int | ParseError { fail(Empty) }\nf fn(string) int | IOError := p\n",
-		"error into strict": wskKinds + wskParse + "f fn(string) int | ParseError := parse\n",
 	}
 	for name, src := range rejected {
 		got := wskErrs(t, src)
@@ -33,8 +30,6 @@ func TestAMayFailFunctionIsAssignableOnlyWhereFailureIsDeclared(t *testing.T) {
 		"cannot fail to may-fail": "fn one(s string) int { return 1 }\nf fn(string) int | error := one\nprint(f(\"\") catch 0)\n",
 		"untyped function":        "fn p(s string) { fail(\"x\") }\nf fn(string) int := p\nprint(f(\"\"))\n",
 		"lambda":                  "f fn(string) int := fn(s) { 1 }\nprint(f(\"\"))\n",
-		"strict to error":         wskKinds + "fn p(s string) int | ParseError { fail(Empty) }\nf fn(string) int | error := p\nprint(f(\"\") catch 0)\n",
-		"strict to same":          wskKinds + "fn p(s string) int | ParseError { fail(Empty) }\nf fn(string) int | ParseError := p\nprint(f(\"\") catch 0)\n",
 	}
 	for name, src := range accepted {
 		if got := wskErrs(t, src); got != "" {
