@@ -63,7 +63,7 @@ The language is purely functional (design and decisions: `docs/whisker/functiona
 |---|---|---|
 | Keywords and contextual words | lowercase cat words (`nyan`, `meow`, `sniff`, `peek`, `paw`, `pounce`) | lowercase plain English (`fn`, `if`, `match`, `effect`) |
 | Built-in functions | lowercase **cat words**, like `lick` (map), `picky` (filter), `curl` (fold), `nya` (print). Never add a meow builtin under a plain English name | **camelCase** English (`map`, `filter`, `fold`, `flatMap`, `unwrapOr`) |
-| Built-in types | lowercase (`int`, `float`, `bool`, `string`, `unit`, `litter[T]`, `basket[V]`, `furball`) | **PascalCase** (`Int`, `Float`, `Bool`, `String`, `Unit`, `List[T]`, `Dict[V]`, `Error`); the conversion functions stay values: `int(x)`, `float(x)`, `string(x)` |
+| Built-in types | lowercase (`int`, `float`, `bool`, `string`, `unit`, `litter[T]`, `basket[V]`, `furball`) | **PascalCase** (`Int`, `Float`, `Bool`, `String`, `Unit`, `List[T]`, `Dict[V]`, `Error`); conversions are exactly five functions: `parseInt`, `parseFloat` (String → Result), `toString`, `toFloat` (Int → Float), `truncate` (Float → Int); no others in the core — finer conversions go through Go packages in effect code |
 | Built-in sum types and their constructors | lowercase **cat-word keywords**: `hunt[T]` = `caught(x)` / `missed`, `landing[T, E]` = `landed(v)` / `tumbled(e)` | **PascalCase**: `Option[T]` = `Some(x)` / `None`, `Result[T, E]` = `Ok(v)` / `Err(e)` |
 | Types, variants and constructors a program declares | PascalCase | PascalCase |
 | Type parameters | PascalCase, usually one letter (`T`, `A`, `E`) | same |
