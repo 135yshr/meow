@@ -73,6 +73,17 @@ var payloadFormats atomic.Int64
 // structuredMessage is the message of an error that carries v.
 func structuredMessage(v Value) string {
 	payloadFormats.Add(1)
+	// A type that says how its values read as an error (mew() in meow,
+	// message() in whisker) is shown by what that says, as an error whose text
+	// the type chose; any other is shown as it is written.
+	if k, ok := v.(*Kitty); ok {
+		method := Word("mew")
+		if HasMethod(k, method) {
+			if s, ok := DispatchMethod(k, method).(*String); ok {
+				return "Hiss! " + s.Val
+			}
+		}
+	}
 	return "Hiss! " + showValue(v)
 }
 

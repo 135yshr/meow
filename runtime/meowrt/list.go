@@ -15,12 +15,9 @@ func (l *List) Iter() iter.Seq[Value] {
 	}
 }
 
-// requireList returns the value as *List, or a Furball if it's not a list.
-// If the value is itself a Furball, that Furball is returned for propagation.
+// requireList returns the value as *List, or a defect if it's not a list. A
+// failure is not a list: it has to be handled before it is used as one.
 func requireList(name string, v Value) (*List, *Furball) {
-	if f, ok := v.(*Furball); ok {
-		return nil, f
-	}
 	l, ok := v.(*List)
 	if !ok {
 		return nil, defectF("Hiss! %s requires a List, got %s, nya~", Word(name), v.Type())
@@ -30,9 +27,6 @@ func requireList(name string, v Value) (*List, *Furball) {
 
 // requireFunc returns the value as *Func, or a Furball if it's not callable.
 func requireFunc(name string, v Value) (*Func, *Furball) {
-	if f, ok := v.(*Furball); ok {
-		return nil, f
-	}
 	fn, ok := v.(*Func)
 	if !ok {
 		return nil, defectF("Hiss! %s requires a Func, got %s, nya~", Word(name), v.Type())
@@ -52,11 +46,9 @@ func Lick(lst, fn Value) Value {
 	}
 	result := make([]Value, 0, l.Len())
 	for v := range l.Iter() {
-		r := callWithArity("lick", f, v)
-		if rf, ok := r.(*Furball); ok {
-			return rf
-		}
-		result = append(result, r)
+		// A failure the function answers with is an element like any other:
+		// each is a result of its own, to be handled where it is used.
+		result = append(result, callWithArity("lick", f, v))
 	}
 	return NewList(result...)
 }
@@ -75,7 +67,7 @@ func Picky(lst, fn Value) Value {
 	for v := range l.Iter() {
 		r := callWithArity("picky", f, v)
 		if rf, ok := r.(*Furball); ok {
-			return rf
+			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("picky"), rf.Msg())
 		}
 		if r.IsTruthy() {
 			result = append(result, v)
@@ -90,9 +82,6 @@ func Curl(lst, init, fn Value) Value {
 	if fb != nil {
 		return fb
 	}
-	if f, ok := init.(*Furball); ok {
-		return f
-	}
 	f, fb := requireFunc("curl", fn)
 	if fb != nil {
 		return fb
@@ -100,9 +89,6 @@ func Curl(lst, init, fn Value) Value {
 	acc := init
 	for v := range l.Iter() {
 		acc = callWithArity("curl", f, acc, v)
-		if af, ok := acc.(*Furball); ok {
-			return af
-		}
 	}
 	return acc
 }
@@ -112,9 +98,6 @@ func Append(lst, v Value) Value {
 	l, fb := requireList("append", lst)
 	if fb != nil {
 		return fb
-	}
-	if f, ok := v.(*Furball); ok {
-		return f
 	}
 	items := make([]Value, len(l.Items)+1)
 	copy(items, l.Items)

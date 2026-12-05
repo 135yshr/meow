@@ -107,9 +107,6 @@ func Pad(s, width Value) Value {
 
 // Reverse returns a litter with its elements in the opposite order.
 func Reverse(v Value) Value {
-	if f, ok := v.(*Furball); ok {
-		return f
-	}
 	list, ok := v.(*List)
 	if !ok {
 		return Defect("Hiss! reverse requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
@@ -127,9 +124,6 @@ func Reverse(v Value) Value {
 // arbitrary order: there is no answer to "is 1 before "a"", and inventing one
 // would put a program's output at the mercy of which happened to come first.
 func Sort(v Value) Value {
-	if f, ok := v.(*Furball); ok {
-		return f
-	}
 	list, ok := v.(*List)
 	if !ok {
 		return Defect("Hiss! sort requires a %s, got %s, nya~", Word("litter"), typeNameOf(v))
@@ -231,9 +225,6 @@ const maxRoundPlaces = 15
 // Rounding is half away from zero, the arithmetic convention, rather than
 // Go's half-to-even: a program printing 2.5 as 3 is what a reader expects.
 func Round(x, places Value) Value {
-	if f, ok := x.(*Furball); ok {
-		return f
-	}
 	n, fb := TryAsInt(places)
 	if fb != nil {
 		return fb

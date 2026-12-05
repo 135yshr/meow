@@ -879,13 +879,6 @@ func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	return b.String()
 }
 
-// failsOnReturn reports whether a return statement is in a function that may
-// fail and returns something that may be an error, which then fails the
-// function.
-func (g *Generator) failsOnReturn(s *ast.ReturnStmt) bool {
-	return g.typeInfo != nil && g.typeInfo.FailReturns[s]
-}
-
 // isTailCall reports whether a return statement is a tail call of the function
 // being generated as a loop.
 func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
@@ -2819,12 +2812,6 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	default:
 		return "true"
 	}
-}
-
-// isCallTo reports whether e calls the named builtin directly.
-func isCallTo(e *ast.CallExpr, name string) bool {
-	ident, ok := e.Fn.(*ast.Ident)
-	return ok && ident.Name == name
 }
 
 // genBlockStmts emits the statements of a block, declaring any `meow` written

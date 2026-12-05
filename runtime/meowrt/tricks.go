@@ -52,11 +52,7 @@ func ClearMethods() {
 }
 
 // DispatchMethod calls a method on a value by looking up the method registry.
-// Errors propagate as Furball values.
 func DispatchMethod(obj Value, methodName string, args ...Value) Value {
-	if f, ok := obj.(*Furball); ok {
-		return f
-	}
 	typeName := ""
 	sum := ""
 	if k, ok := obj.(*Kitty); ok {

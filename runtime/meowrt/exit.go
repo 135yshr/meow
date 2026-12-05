@@ -34,9 +34,9 @@ func Scram(args ...Value) Value {
 // ScramSignal is raised by the playground interpreter, which has no process to
 // end, to unwind to the top of the run.
 //
-// It lives here beside Scram so that Gag can tell it apart from a failure and
-// let it past: a program that asked to end is not an error to be caught, and a
-// compiled program could not catch os.Exit either.
+// It lives here beside Scram so that what recovers a panic can tell it apart
+// from a failure and let it past: a program that asked to end is not an error
+// to be caught, and a compiled program could not catch os.Exit either.
 type ScramSignal struct {
 	Code int
 }

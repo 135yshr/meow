@@ -179,6 +179,10 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		}
 	}
 	maps.Copy(m, d.terms)
+	// What an error value's text method is called, where it is not mew.
+	if d.ErrorMethod != "" && d.ErrorMethod != "mew" {
+		m["mew"] = d.ErrorMethod
+	}
 	if len(m) == 0 {
 		return nil
 	}

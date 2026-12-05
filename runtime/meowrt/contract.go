@@ -18,12 +18,12 @@ import (
 // means a function was called wrongly (beg) or answered wrongly (vow), and
 // there is no correct program in which that happens. Handling it would turn a
 // bug into a default value, so nothing in the language handles it: it is not a
-// Furball, `~>` and `gag` let it past, is_furball never sees it, and the run
-// ends with the report and exit status 3.
+// Furball, `~>` lets it past, and the run ends with the report and exit
+// status 3.
 //
 // It travels as a panic carrying a *Violation, in boxed and typed code alike,
 // because a panic is the one way out that no Furball-shaped check stops. The
-// places that recover a panic — Gag, the reflection bridge — pass it on, and
+// places that recover a panic — Recover, the reflection bridge — pass it on, and
 // RunMain, the test runner and the playground are the places that end at it.
 
 // Violation kinds, in meow's words: a beg is a precondition and a vow a
@@ -386,4 +386,13 @@ func Defect(format string, args ...any) Value {
 func defectF(format string, args ...any) *Furball {
 	Defect(format, args...)
 	return nil
+}
+
+// Holds reads a contract clause that is not a plain Go bool as true or false.
+// A clause that is a failure cannot be read as either, which is a defect.
+func Holds(v Value) bool {
+	if f, ok := v.(*Furball); ok {
+		Defect("Hiss! a contract clause could not be worked out: %s", f.Msg())
+	}
+	return v.IsTruthy()
 }

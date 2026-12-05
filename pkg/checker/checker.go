@@ -143,6 +143,10 @@ type Checker struct {
 	// the expression calls, so they would leave it and not the code around it.
 	// Entering a function or lambda body clears it, as it clears loopDepth.
 	inHandler bool
+	// lazy is above zero while a part is checked that may not run (the right of
+	// and/or, the default of a catch, an arm of a match) or that runs again each
+	// turn (a loop's condition); `?` is refused in it.
+	lazy int
 	// pipedInto holds the calls that a pipe hands its left-hand value to, and
 	// that value. It is an argument the call does not write down, so counting
 	// or checking a call's arguments has to know about it: `xs |=| lick(f)`
@@ -186,9 +190,18 @@ func (c *Checker) enterLoop() func() {
 // leaveLoops forgets the enclosing loops for the duration of a function or
 // lambda body, returning a function that restores them.
 func (c *Checker) leaveLoops() func() {
-	prev, prevHandler := c.loopDepth, c.inHandler
-	c.loopDepth, c.inHandler = 0, false
-	return func() { c.loopDepth, c.inHandler = prev, prevHandler }
+	prev, prevHandler, prevLazy := c.loopDepth, c.inHandler, c.lazy
+	c.loopDepth, c.inHandler, c.lazy = 0, false, 0
+	return func() { c.loopDepth, c.inHandler, c.lazy = prev, prevHandler, prevLazy }
+}
+
+// lazily checks a part of an expression that may not run, or runs again each
+// turn, so that a `?` in it can be refused: the failure it passes on is worked
+// out ahead of the statement, which only a part that always runs once can be.
+func (c *Checker) lazily(check func() types.Type) types.Type {
+	c.lazy++
+	defer func() { c.lazy-- }()
+	return check()
 }
 
 // NewWithDialect creates a checker for a program written in the given dialect.
@@ -2141,7 +2154,12 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	left := c.inferValue(e.Left)
-	right := c.inferValue(e.Right)
+	var right types.Type
+	if e.Op == token.AND || e.Op == token.OR {
+		right = c.lazily(func() types.Type { return c.inferValue(e.Right) })
+	} else {
+		right = c.inferValue(e.Right)
+	}
 	c.rejectNoValue(e.Token.Pos, e.Left)
 	c.rejectNoValue(e.Token.Pos, e.Right)
 
@@ -2641,7 +2659,7 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 		}
 		return handlerType
 	}
-	rightType := c.inferExpr(e.Right)
+	rightType := c.lazily(func() types.Type { return c.inferExpr(e.Right) })
 	if rt, ok := c.catchResult(e, success, rightType); ok {
 		return rt
 	}
@@ -2779,7 +2797,7 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 // whatever `to_int(line)` happened to return would be asking a different
 // question than the one written down.
 func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
-	condType := types.Unwrap(c.inferValue(s.Cond))
+	condType := types.Unwrap(c.lazily(func() types.Type { return c.inferValue(s.Cond) }))
 	c.rejectNoValue(s.Token.Pos, s.Cond)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
@@ -3034,6 +3052,8 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	n := len(c.errors)
 	t := c.inferExpr(e.X)
 	switch {
+	case c.lazy > 0:
+		c.addError(e.Token.Pos, "? cannot be used in a part that may not run or that runs again each turn (the right side of a logical operator, the default of a catch, an arm of a match, a loop's condition): work it out on a line of its own first, and use that")
 	case c.inHandler:
 		c.addError(e.Token.Pos, "? is not allowed in the block of %s for now: the block is a function the expression calls, so it would leave the block and not the code around it", c.catchHandlerForm())
 	case !c.canTry():

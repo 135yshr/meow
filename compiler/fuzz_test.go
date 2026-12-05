@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -101,12 +102,13 @@ meow fuzz_half_round_trip(x int) {
 	if err == nil {
 		t.Fatalf("expected the fuzz run to fail, got:\n%s", out)
 	}
-	for _, want := range []string{
-		"FAIL: FuzzHalf_round_trip",
-		"Hiss! fuzz_half_round_trip(x=7) failed, nya~: expected 7, got 6",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("expected the report to contain %q, got:\n%s", want, out)
-		}
+	// The fuzzer may try another odd number before the seed, so the input is
+	// matched as a number and checked against what the assertion says.
+	report := regexp.MustCompile(`Hiss! fuzz_half_round_trip\(x=(-?\d+)\) failed, nya~: expected (-?\d+), got (-?\d+)`).FindStringSubmatch(out)
+	if len(report) != 4 || report[1] != report[2] {
+		t.Errorf("expected the report to name the input and the assertion, got:\n%s", out)
+	}
+	if !strings.Contains(out, "FAIL: FuzzHalf_round_trip") {
+		t.Errorf("expected the report to name the target, got:\n%s", out)
 	}
 }

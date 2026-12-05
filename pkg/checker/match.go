@@ -22,14 +22,14 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 		c.pushScope()
 		c.checkPattern(arm.Pattern, subjectType)
 		if arm.Guard != nil {
-			gt := types.Unwrap(c.inferExpr(arm.Guard))
+			gt := types.Unwrap(c.lazily(func() types.Type { return c.inferExpr(arm.Guard) }))
 			if !types.IsAny(gt) {
 				if _, ok := gt.(types.BoolType); !ok {
 					c.addError(arm.Guard.Pos(), "Guard must be bool, got %s", gt)
 				}
 			}
 		}
-		t := c.inferExpr(arm.Body)
+		t := c.lazily(func() types.Type { return c.inferExpr(arm.Body) })
 		c.popScope()
 		if armType == nil {
 			armType = t

@@ -224,30 +224,50 @@ func TestRoundRejectsANonNumber(t *testing.T) {
 
 // A Furball handed in comes back out, so a failure earlier in a chain is not
 // swallowed by the helper it flows into.
-func TestHelpersPropagateFurballs(t *testing.T) {
+// A failure is a value, not a string or a list: a helper handed one is misused,
+// which is a defect, not something it passes on.
+func TestHelpersRefuseAFurballAsTheirArgument(t *testing.T) {
 	boom := &Furball{Message: "boom"}
 	tests := []struct {
 		name string
-		got  Value
+		call func() Value
 	}{
-		{"upper", Upper(boom)},
-		{"lower", Lower(boom)},
-		{"trim", Trim(boom)},
-		{"replace", Replace(boom, NewString("a"), NewString("b"))},
-		{"pad", Pad(boom, NewInt(2))},
-		{"sort", Sort(boom)},
-		{"reverse", Reverse(boom)},
-		{"round", Round(boom, NewInt(2))},
+		{"upper", func() Value { return Upper(boom) }},
+		{"lower", func() Value { return Lower(boom) }},
+		{"trim", func() Value { return Trim(boom) }},
+		{"replace", func() Value { return Replace(boom, NewString("a"), NewString("b")) }},
+		{"pad", func() Value { return Pad(boom, NewInt(2)) }},
+		{"sort", func() Value { return Sort(boom) }},
+		{"reverse", func() Value { return Reverse(boom) }},
+		{"round", func() Value { return Round(boom, NewInt(2)) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f, ok := tt.got.(*Furball)
+			f, ok := defectAsFurball(tt.call).(*Furball)
 			if !ok {
-				t.Fatalf("got %T, want a Furball", tt.got)
+				t.Fatal("expected a defect")
 			}
-			if !strings.Contains(f.Message, "boom") {
-				t.Errorf("got %q, want the original message", f.Message)
+			if !strings.Contains(f.Message, "Furball") {
+				t.Errorf("got %q, want it to say what it was given", f.Message)
 			}
 		})
+	}
+}
+
+// A function whose result may fail leaves its failures in a list as elements.
+func TestLickKeepsAFailureAsAnElement(t *testing.T) {
+	half := NewFunc("half", func(args ...Value) Value {
+		n := args[0].(*Int).Val
+		if n%2 == 1 {
+			return &Furball{Message: "Hiss! odd, nya~"}
+		}
+		return NewInt(n / 2)
+	})
+	got := Lick(NewList(NewInt(2), NewInt(3), NewInt(4)), half).(*List)
+	if len(got.Items) != 3 {
+		t.Fatalf("got %d elements, want 3", len(got.Items))
+	}
+	if _, failed := got.Items[1].(*Furball); !failed || got.Items[0].String() != "1" || got.Items[2].String() != "2" {
+		t.Errorf("got %s", got)
 	}
 }
