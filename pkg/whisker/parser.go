@@ -439,6 +439,11 @@ func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
 	if ret == nil || len(body) != 1 {
 		return body
 	}
+	// A function of `error` alone returns no value: its last expression is not
+	// one to return, and reaching the end of it succeeds.
+	if bt, ok := ret.(*ast.BasicType); ok && bt.Name == "furball" {
+		return body
+	}
 	es, ok := body[0].(*ast.ExprStmt)
 	if !ok {
 		return body

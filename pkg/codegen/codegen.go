@@ -1172,6 +1172,16 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 		}
 	}
 	t := g.getExprType(expr)
+	// An expression a mutant replaces is made as a meow.Value, whose branches
+	// choose by the running mutant; what the typed code wants is unboxed from
+	// it. Without this no mutant would be switched on in a typed function.
+	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
+		code := g.genExpr(expr)
+		if t != nil && !types.IsAny(t) && isNativeType(t) {
+			return unboxToNative(code, t)
+		}
+		return code
+	}
 	// Handle match expressions specially: they always produce meow.Value
 	// but may contain typed variables that need boxing.
 	if _, isMatch := expr.(*ast.MatchExpr); isMatch {

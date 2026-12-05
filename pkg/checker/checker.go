@@ -170,6 +170,10 @@ type Checker struct {
 	// inferred are the functions written with no result type that may fail,
 	// found before any body is checked.
 	inferred map[*ast.FuncStmt]bool
+	// probe is set on a checker that only looks: it leaves the tree as it
+	// found it, and records in evidence which functions may fail.
+	probe    bool
+	evidence map[*ast.FuncStmt]bool
 }
 
 // enterLoop counts a loop for bolt and slink, returning a function that
@@ -263,6 +267,7 @@ func New() *Checker {
 		callees:       make(map[ast.Expr]string),
 		noValueCalls:  make(map[ast.Expr]string),
 		inferred:      make(map[*ast.FuncStmt]bool),
+		evidence:      make(map[*ast.FuncStmt]bool),
 	}
 	c.pushScope()
 	return c
@@ -517,7 +522,7 @@ func (c *Checker) addError(pos token.Position, format string, args ...any) {
 }
 
 // Check type-checks a program and returns type info and any errors.
-func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
+func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// Pre-pass: note every top-level binding's name. A function may be written
 	// above a binding it reads and still be called after that binding runs —
 	// the compiler hoists them to package scope, and the interpreter runs the
@@ -529,7 +534,6 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			c.topLevelNames[v.Name] = true
 		}
 	}
-	c.inferredFailing(prog)
 
 	// Pre-pass: register import names and check for import-import collisions
 	for _, stmt := range prog.Stmts {
@@ -777,7 +781,9 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 	}
 
-	c.canonicalizeBuiltins()
+	if !c.probe {
+		c.canonicalizeBuiltins()
+	}
 	c.reportBigLiterals()
 
 	if len(c.errors) > 0 {
@@ -1212,7 +1218,9 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	prevReturnType := c.currentReturnType
 	retType, mayFail := c.resolveResult(fn.ReturnType)
 	c.currentReturnType = retType
-	defer c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))()
+	restore := c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))
+	c.fn.decl = fn
+	defer restore()
 	if fn.Pure && mayFail {
 		c.addError(fn.Token.Pos, "pure function %s cannot be declared to fail: a pure function cannot call %s, so state what it needs with %s, or return a sum type that says what went wrong",
 			fn.Name, c.term("hiss"), c.term("beg"))
@@ -1624,7 +1632,11 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		}
 		return
 	}
+	nErrs := len(c.errors)
 	rawType := c.inferExpr(s.Value)
+	if _, isResult := types.Unwrap(rawType).(types.ResultType); isResult && len(c.errors) == nErrs {
+		c.noteMayFail()
+	}
 	ctx := c.fn
 	if c.isFailingCall(s.Value) {
 		c.requireMayFail(s.Value.Pos())
@@ -1748,6 +1760,10 @@ func (c *Checker) errorNote(t types.Type) string {
 // rewrites the tree so that codegen and the interpreter need not know the
 // difference.
 func (c *Checker) failWith(s *ast.ReturnStmt) {
+	if c.probe {
+		c.info.FailReturns[s] = true
+		return
+	}
 	value := s.Value
 	pos := value.Pos().AsToken()
 	fn := &ast.Ident{Token: pos, Name: "hiss"}
@@ -1967,7 +1983,11 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		}
 		rightType := c.inferExpr(e.Right)
 		if id, isIdent := e.Right.(*ast.Ident); isIdent && c.reachesBuiltin(id.Name) && c.canon(id.Name) == "hiss" {
+			n := len(c.errors)
 			c.checkFailureOf(e.Token.Pos, []ast.Expr{e.Left})
+			if len(c.errors) == n {
+				c.noteMayFail()
+			}
 		}
 		if ft, ok := rightType.(types.FuncType); ok {
 			if id, isIdent := e.Right.(*ast.Ident); isIdent && !c.reachesBuiltin(id.Name) && len(ft.Params) > 0 {
@@ -2196,7 +2216,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		// A builtin takes values: a result is refused where it is passed, unless
 		// the builtin is one that exists to look at whatever it is given.
 		if builtin != "" && !takesResults[builtin] {
-			c.inferValue(arg)
+			// Said once, here: what is checked of the argument from now on is
+			// the value it would hold.
+			c.info.ExprTypes[arg] = c.inferValue(arg)
 		} else {
 			c.inferExpr(arg)
 		}
@@ -2222,7 +2244,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.ListType{Elem: callbackResult}
 			}
 			if c.canon(ident.Name) == "hiss" {
+				n := len(c.errors)
 				c.checkFailureOf(e.Token.Pos, args)
+				if len(c.errors) == n {
+					c.noteMayFail()
+				}
 			}
 			switch c.canon(ident.Name) {
 			case "to_int":
@@ -2479,7 +2505,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	for i, arg := range args {
 		argType := c.adaptConst(arg, c.info.ExprTypes[arg], ft.Params[i])
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
-			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType), c.argHint(argType))
+			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 		}
 	}
 	if len(args) < len(ft.Params) {
@@ -2931,6 +2957,8 @@ type fnContext struct {
 	test bool
 	// lambda is set for a lambda: `?` in it returns from it.
 	lambda bool
+	// decl is the declaration of a named function.
+	decl *ast.FuncStmt
 	// tried is set once `?` is used in a lambda: it may fail, whatever its
 	// body gives.
 	tried bool
@@ -2975,6 +3003,7 @@ func (c *Checker) mayFailWrite(f *fnContext) string {
 // inferTry checks `x?`: the value x holds when it succeeds, and when it is a
 // failure, the enclosing function returns it.
 func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
+	n := len(c.errors)
 	t := c.inferExpr(e.X)
 	switch {
 	case c.inHandler:
@@ -2987,6 +3016,9 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 		c.fn.tried = true
 	}
 	r, ok := types.Unwrap(t).(types.ResultType)
+	if len(c.errors) == n && (ok || types.IsAny(types.Unwrap(t))) {
+		c.noteMayFail()
+	}
 	if !ok {
 		// An unknown type may be a result: that is left to the running
 		// program. One that is known and is not, cannot fail.

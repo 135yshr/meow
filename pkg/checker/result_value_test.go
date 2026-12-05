@@ -113,7 +113,7 @@ func TestQuestionIsAcceptedWhereAFailureCanGoSomewhere(t *testing.T) {
 		"lambda arg":  wskParse + "print(map([\"a\"], fn(s) { parse(s)? }))\n",
 		"untyped fn":  wskParse + "fn go(s string) {\n  n := parse(s)?\n  print(n)\n}\n",
 		"in function": wskParse + "fn load(s string) int | error {\n  return parse(s)?\n}\n",
-		"error only":  wskParse + "fn run(s string) error {\n  parse(s)?\n  return nil\n}\n",
+		"error only":  wskParse + "fn run(s string) error {\n  parse(s)?\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -313,7 +313,7 @@ func TestAFunctionOfErrorAloneAndItsCalls(t *testing.T) {
 	}
 	for name, src := range map[string]string{
 		"top level": check + "check(5)\n",
-		"function":  check + "fn run() error {\n  check(5)\n  print(1)\n}\n",
+		"function":  check + "fn run() error {\n  check(5)\n}\n",
 		"untyped":   check + "fn run() {\n  check(5)\n}\n",
 		"pipe":      check + "5 |> check\n",
 		"after":     check + "check(5)\nprint(1)\n",

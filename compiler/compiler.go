@@ -638,14 +638,6 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 		return err
 	}
 
-	// Enumerate mutations
-	mutants := mutation.Enumerate(prog)
-	if len(mutants) == 0 {
-		fmt.Println(c.Dialect().Say("No mutations found, nya~"))
-		return nil
-	}
-	fmt.Println(c.Dialect().Say(fmt.Sprintf("Found %d mutations, nya~", len(mutants))))
-
 	// Parse test files and combine ASTs (source AST nodes are shared so mutant closures remain valid)
 	combinedProg := &ast.Program{Stmts: append([]ast.Stmt{}, prog.Stmts...)}
 	for _, tp := range testPaths {
@@ -673,6 +665,16 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 		}
 		return fmt.Errorf("%s", strings.Join(msgs, "\n"))
 	}
+
+	// Enumerate mutations. This is after the check, which rewrites a returned
+	// error into the failure it is: a mutant that undoes itself restores what
+	// it saw, so it has to see the rewritten tree.
+	mutants := mutation.Enumerate(prog)
+	if len(mutants) == 0 {
+		fmt.Println(c.Dialect().Say("No mutations found, nya~"))
+		return nil
+	}
+	fmt.Println(c.Dialect().Say(fmt.Sprintf("Found %d mutations, nya~", len(mutants))))
 
 	// Build schema using source-only mutants to avoid mutating test code
 	schema := mutation.BuildSchema(combinedProg, mutants)

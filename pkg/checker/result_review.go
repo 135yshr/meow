@@ -1,6 +1,8 @@
 package checker
 
 import (
+	"maps"
+
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/types"
 )
@@ -106,104 +108,42 @@ func (c *Checker) argHint(argType types.Type) string {
 	return "; it may fail: add ? to pass the failure on, or handle it with " + c.catchForms()
 }
 
-// inferredFailing finds the functions written with no result type that may
-// fail: one that passes a failure on with ?, makes one with hiss (Whisker: err),
-// or ends in a call of a function that may fail. They are results like any
-// other, so their calls are checked as such (#254). A lambda is its own
-// function, and a function written inside another one is its own.
-func (c *Checker) inferredFailing(prog *ast.Program) {
-	var funcs []*ast.FuncStmt
-	failing := map[string]bool{}
-	for n := range ast.Preorder(prog) {
-		fn, ok := n.(*ast.FuncStmt)
-		if !ok {
-			continue
-		}
-		if fn.ReturnType == nil {
-			funcs = append(funcs, fn)
-		} else if _, ok := fn.ReturnType.(*ast.ResultType); ok || isBareError(fn.ReturnType) {
-			failing[fn.Name] = true
-		}
-	}
-	owned := map[*ast.FuncStmt]map[ast.Node]bool{}
-	for _, fn := range funcs {
-		owned[fn] = c.ownNodes(fn)
-	}
-	for changed := true; changed; {
-		changed = false
-		for _, fn := range funcs {
-			if c.inferred[fn] {
-				continue
+// Check checks a program. Which functions written with no result type may fail
+// is not written down anywhere, so it is found first, by checking the program
+// as it is resolved — scopes, shadowing and all — with probes that leave the
+// tree alone, until what they find stops growing; the program is then checked
+// for real with that known.
+func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
+	if !c.probe {
+		for {
+			p := New()
+			p.dialect = c.dialect
+			p.probe = true
+			maps.Copy(p.inferred, c.inferred)
+			p.check(prog)
+			grew := false
+			for fn := range p.evidence {
+				if !c.inferred[fn] {
+					c.inferred[fn] = true
+					grew = true
+				}
 			}
-			if c.bodyMayFail(fn, owned[fn], failing) {
-				c.inferred[fn] = true
-				failing[fn.Name] = true
-				changed = true
+			if !grew {
+				break
 			}
 		}
 	}
+	return c.check(prog)
 }
 
-// ownNodes are the nodes of a function's body that belong to it: not those of a
-// lambda or of a function written inside.
-func (c *Checker) ownNodes(fn *ast.FuncStmt) map[ast.Node]bool {
-	own := map[ast.Node]bool{}
-	for n := range ast.Preorder(fn) {
-		own[n] = true
+// noteMayFail records that the function being checked, if it was written with
+// no result type, passes a failure on or makes one: it may fail.
+func (c *Checker) noteMayFail() {
+	f := c.fn
+	if f == nil || f.lambda || f.decl == nil || f.decl.ReturnType != nil {
+		return
 	}
-	for n := range ast.Preorder(fn) {
-		if n == ast.Node(fn) {
-			continue
-		}
-		switch n.(type) {
-		case *ast.LambdaExpr, *ast.FuncStmt:
-			for m := range ast.Preorder(n) {
-				delete(own, m)
-			}
-		}
-	}
-	return own
-}
-
-func (c *Checker) bodyMayFail(fn *ast.FuncStmt, own map[ast.Node]bool, failing map[string]bool) bool {
-	isFailer := func(x ast.Expr) bool {
-		id, ok := x.(*ast.Ident)
-		return ok && c.canon(id.Name) == "hiss"
-	}
-	for n := range own {
-		switch n := n.(type) {
-		case *ast.TryExpr:
-			return true
-		case *ast.CallExpr:
-			if isFailer(n.Fn) {
-				return true
-			}
-		case *ast.PipeExpr:
-			if isFailer(n.Right) {
-				return true
-			}
-		}
-	}
-	// The last expression is what the function returns.
-	if len(fn.Body) == 0 {
-		return false
-	}
-	last, ok := fn.Body[len(fn.Body)-1].(*ast.ExprStmt)
-	if !ok {
-		return false
-	}
-	var callee ast.Expr
-	switch x := last.Expr.(type) {
-	case *ast.CallExpr:
-		callee = x.Fn
-	case *ast.PipeExpr:
-		callee = x.Right
-		if call, isCall := x.Right.(*ast.CallExpr); isCall {
-			callee = call.Fn
-		}
-	}
-	id, ok := callee.(*ast.Ident)
-	return ok && failing[id.Name]
+	c.evidence[f.decl] = true
 }
 
 // checkPipedArg holds the value on the left of a pipe to the first parameter of
@@ -212,7 +152,7 @@ func (c *Checker) checkPipedArg(e *ast.PipeExpr, ft types.FuncType, leftType typ
 	p := ft.Params[0]
 	argType := c.adaptConst(e.Left, leftType, p)
 	if argType != nil && !types.IsAny(argType) && !types.IsAny(p) && !c.assignable(p, argType) {
-		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s%s", c.typeName(p), c.typeName(argType), c.poseNote(p, argType), c.argHint(argType))
+		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s", c.typeName(p), c.typeName(argType), c.poseNote(p, argType))
 	}
 }
 

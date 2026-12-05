@@ -149,6 +149,69 @@ func TestTheOtherMessagesNameTheFix(t *testing.T) {
 	wantErr(t, "match", rvPre+"fn k() int | error {\n  return match 1 { 1 => f(), _ => 2 }\n}\n", "inconsistent", "?")
 }
 
+// What an untyped function may do is decided from what its names resolve to:
+// a name a program binds is not the builtin or the function of the same name.
+func TestInferredFailureFollowsWhatNamesResolveTo(t *testing.T) {
+	for name, src := range map[string]string{
+		"param err":       "fn g(err fn(string) string) { print(err(\"a\")) }\ng(fn(s string) { s })\n",
+		"local err":       "fn g() {\n  err := fn(s string) { s }\n  print(err(\"a\"))\n}\ng()\n",
+		"declared err":    "fn err(x string) string { return x + \"!\" }\nfn g() { print(err(\"a\")) }\ng()\n",
+		"param fail":      "fn g(fail fn(string) string) { print(fail(\"a\")) }\ng(fn(s string) { s })\n",
+		"local bad":       rvPre + "fn g() {\n  bad := fn() { 1 }\n  bad()\n}\ng()\n",
+		"param bad":       rvPre + "fn g(bad fn() int) { bad() }\ng(fn() { 1 })\n",
+		"a lambda's ?":    rvPre + "fn g() { print(map([1], fn(x int) { bad()? })) }\ng()\n",
+		"nested function": rvPre + "fn g() {\n  fn inner() { bad()? }\n  print(1)\n}\ng()\n",
+	} {
+		wantClean(t, name, src)
+	}
+	// The builtin and the function are still what they are where nothing took them.
+	wantErr(t, "builtin", rvPre+"fn g() { err(\"x\") }\ng()\n", "g may fail")
+	wantErr(t, "function", rvPre+"fn g() { bad()? }\ng()\n", "g may fail")
+}
+
+// A trailing call is a statement: a result it gives is thrown away, and that is
+// the one mistake, reported once and not again in whatever calls the function.
+func TestATrailingCallIsNotAReturnAndOneMistakeIsReportedOnce(t *testing.T) {
+	got := wskErrs(t, rvPre+"fn g() {\n  print(\"x\")\n  bad()\n}\nfn k() int {\n  g()\n  return 1\n}\n")
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "bad may fail, and its result is thrown away") {
+		t.Errorf("errors = %q, want only the discarded bad()", got)
+	}
+	got = wskErrs(t, rvPre+"fn g() error {\n  bad()?\n}\nfn k() {\n  g()\n}\nfn m() int {\n  k()\n  return 1\n}\n")
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "g may fail, and its result is thrown away") {
+		t.Errorf("errors = %q, want only the discarded g() in k", got)
+	}
+	got = wskErrs(t, "fn g() { 5? }\nfn k() int {\n  g()\n  return 1\n}\n")
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "cannot fail") {
+		t.Errorf("errors = %q, want only the ? that cannot fail", got)
+	}
+}
+
+// A function of `error` alone returns nothing: reaching its end succeeds, and
+// its last expression is not a value to return.
+func TestTheLastExpressionOfANoValueFunctionIsNotReturned(t *testing.T) {
+	wantClean(t, "question", rvPre+"fn g() error {\n  bad()?\n}\n")
+	wantClean(t, "two statements", rvPre+"fn g() error {\n  print(1)\n  bad()?\n}\n")
+	wantClean(t, "handled", rvPre+"fn g() error {\n  bad() catch e { print(e) }\n}\n")
+	wantErr(t, "discarded", rvPre+"fn g() error {\n  bad()\n}\n", "bad may fail, and its result is thrown away")
+}
+
+// A message is said once: not by the note on the argument and again by a hint.
+func TestAnArgumentErrorHintsOnce(t *testing.T) {
+	for name, src := range map[string]string{
+		"call": rvPre + "fn k() int { return takes(f()) }\n",
+		"pipe": rvPre + "fn k() int { return f() |> takes }\n",
+	} {
+		got := wskErrs(t, src)
+		if strings.Count(got, "add ?") != 1 {
+			t.Errorf("%s: errors = %q, want the hint once", name, got)
+		}
+	}
+	got := wskErrs(t, rvPre+"fn k() int {\n  n := int(sb()) catch 0\n  return n\n}\n")
+	if strings.Count(got, "\n") != 1 {
+		t.Errorf("errors = %q, want one error for the one mistake", got)
+	}
+}
+
 func TestTheSameInMeow(t *testing.T) {
 	pre := "meow bad() int | furball {\n  bring hiss(\"boom\")\n}\nmeow takes(x int) int {\n  bring x\n}\n"
 	for name, src := range map[string]string{
