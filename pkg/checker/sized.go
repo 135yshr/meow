@@ -172,7 +172,9 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 		}
 	}
 	if _, isString := argType.(types.StringType); isString {
-		return target
+		// Text may not be a number: reading it gives a result.
+		c.callees[e] = ident.Name
+		return types.ResultType{Value: target}
 	}
 	// int takes a bool as to_int does, 1 or 0, so that int called and int
 	// passed as a function value take the same inputs.
@@ -180,7 +182,12 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 		return target
 	}
 	if argType != nil && !types.IsAny(argType) && !types.IsNumeric(argType) {
-		c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, ident.Name)
+		c.addError(e.Token.Pos, "Cannot convert %s to %s%s", argType, ident.Name, c.argHint(argType))
+	}
+	if argType == nil || types.IsAny(argType) {
+		// Text may be what arrives, and then the conversion gives a result;
+		// nothing is promised of a value nothing is known about.
+		return types.AnyType{}
 	}
 	return target
 }

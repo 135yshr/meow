@@ -99,20 +99,6 @@ func TestViolationShowsLongValuesCutButKeepsThemWhole(t *testing.T) {
 	}
 }
 
-func TestViolationIsNotCaughtByGag(t *testing.T) {
-	thunk := NewFunc("t", func(...Value) Value {
-		Violated(KindBeg, "f", "c", "p:1:1")
-		return NewNil()
-	})
-	for name, call := range map[string]func(){
-		"gag":     func() { Gag(thunk) },
-		"~> expr": func() { GagOr(thunk, NewInt(0)) },
-		"~> err":  func() { GagWith(thunk, NewFunc("h", func(...Value) Value { return NewInt(0) })) },
-	} {
-		t.Run(name, func(t *testing.T) { _ = violation(t, call) })
-	}
-}
-
 func TestViolationIsNotAFurball(t *testing.T) {
 	v := violation(t, func() { Violated(KindVow, "f", "c", "p:1:1") })
 	if _, ok := any(v).(Value); ok {

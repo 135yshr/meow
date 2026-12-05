@@ -9,10 +9,9 @@ import (
 // a call is (#239).
 func TestABareNameAfterAPipeIsCheckedLikeACall(t *testing.T) {
 	rejected := map[string]string{
-		"may-fail function": wskParse + "fn piped(s string) int { return s |> parse }\n",
-		"fail":              "fn f(s string) int {\n  \"boom\" |> fail\n  return 1\n}\n",
-		"wrong kind":        wskKinds + "fn f(s string) int | ParseError {\n  \"text\" |> fail\n  return 1\n}\n",
-		"typed binding":     wskParse + "k int := \"\" |> parse\n",
+		"may-fail function":  wskParse + "fn piped(s string) int { return s |> parse }\n",
+		"err as a statement": "fn f(s string) int {\n  \"boom\" |> err\n  return 1\n}\n",
+		"typed binding":      wskParse + "k int := \"\" |> parse\n",
 	}
 	for name, src := range rejected {
 		if got := wskErrs(t, src); !strings.Contains(got, "fail") && !strings.Contains(got, "declared") {
@@ -28,7 +27,7 @@ func TestABareNameAfterAPipeIsCheckedLikeACall(t *testing.T) {
 	for name, src := range map[string]string{
 		"declared":  wskParse + "fn piped(s string) int | error { return s |> parse }\n",
 		"handled":   wskParse + "fn piped(s string) int { return s |> parse catch 0 }\n",
-		"fail kind": wskKinds + "fn f(s string) int | ParseError {\n  Empty |> fail\n  return 1\n}\n",
+		"err piped": wskKinds + "fn f(s string) int | error {\n  return Empty |> err\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -37,16 +36,16 @@ func TestABareNameAfterAPipeIsCheckedLikeACall(t *testing.T) {
 }
 
 func TestAMeowBareNameAfterAPipeIsChecked(t *testing.T) {
-	src := "meow parse(s string) int | furball {\n  sniff (s == \"\") { hiss(\"e\") }\n  bring 1\n}\nmeow piped(s string) int {\n  bring s |=| parse\n}\n"
+	src := "meow parse(s string) int | furball {\n  sniff (s == \"\") { bring hiss(\"e\") }\n  bring 1\n}\nmeow piped(s string) int {\n  bring s |=| parse\n}\n"
 	if got := checkErrors(t, src); !strings.Contains(got, "may fail") {
 		t.Errorf("errors = %q", got)
 	}
 }
 
-// The argument of fail is the value piped into it, so a piped value is not "0
+// The argument of err is the value piped into it, so a piped value is not "0
 // arguments" (#239).
-func TestFailWithAPipedArgumentIsNotCountedAsNone(t *testing.T) {
-	src := wskKinds + "fn f(s string) int | ParseError {\n  Empty |> fail()\n  return 1\n}\n"
+func TestErrWithAPipedArgumentIsNotCountedAsNone(t *testing.T) {
+	src := wskKinds + "fn f(s string) int | error {\n  return Empty |> err()\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}

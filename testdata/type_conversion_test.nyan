@@ -73,11 +73,11 @@ meow test_to_float_from_string() {
 
 # Text that does not spell a number is a Furball, not a wrong answer.
 meow test_to_int_from_unreadable_string() {
-  nyan result = gag(paw() { to_int("forty two") })
-  judge(is_furball(result))
+  nyan result = to_int("forty two") ~> "failed"
+  expect(result, "failed")
 }
 
 meow test_to_float_from_unreadable_string() {
-  nyan result = gag(paw() { to_float("") })
-  judge(is_furball(result))
+  nyan result = to_float("") ~> "failed"
+  expect(result, "failed")
 }

@@ -868,7 +868,10 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 	tok := p.advance()
 	if tok.Type == token.PIPE {
 		right := p.parseExpr(prec)
-		return &ast.PipeExpr{Token: tok, Left: left, Right: right}
+		// A ? after a stage is for the whole pipe so far: `x |=| f?` is
+		// `(x |=| f)?`, where a value is piped in and its result is handled.
+		stage, tries := ast.SplitTries(right)
+		return ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 	}
 	if tok.Type == token.TILDEARROW {
 		// `x ~> err { ... }` is the handler form: a name and a block. Meow
@@ -1095,7 +1098,7 @@ func (p *Parser) parseMapLit() ast.Expr {
 }
 
 // parsePostfix applies the postfix forms to an already-parsed operand —
-// `[i]`, `.name` and `(args)` — in whatever order they are written and as many
+// `[i]`, `.name`, `(args)` and `?` — in whatever order they are written and as many
 // times as they are: grid[1][0], cats[0].name, make().shout(), f(1)(2),
 // (5 |=| Point).x.
 //
@@ -1119,6 +1122,8 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			left = p.parseMember(left)
 		case token.LPAREN:
 			left = p.finishCall(left)
+		case token.QUESTION:
+			left = &ast.TryExpr{Token: p.advance(), X: left}
 		default:
 			return left
 		}

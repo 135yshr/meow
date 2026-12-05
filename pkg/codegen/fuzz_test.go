@@ -59,9 +59,6 @@ func TestFuzzBodyIsAFunctionOfItsOwn(t *testing.T) {
 	if !strings.Contains(helpers, "func fuzz_half_round_trip(x meow.Value) meow.Value {") {
 		t.Errorf("expected a boxed body function, got:\n%s", helpers)
 	}
-	if !strings.Contains(helpers, "return __f") {
-		t.Errorf("expected the body to keep its Furball short-circuit, got:\n%s", helpers)
-	}
 	if strings.Contains(tests, "return __f") {
 		t.Errorf("a Furball returned from inside the f.Fuzz closure would not compile, got:\n%s", tests)
 	}

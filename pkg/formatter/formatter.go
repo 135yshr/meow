@@ -1,6 +1,7 @@
 package formatter
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/dialect"
@@ -35,7 +36,14 @@ func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
 	l := lexer.NewWithDialect(source, filename, d)
 	cfg := DefaultConfig()
 	cfg.Dialect = d
-	return Format(l.Tokens(), cfg)
+	var toks []token.Token
+	for tok := range l.Tokens() {
+		toks = append(toks, tok)
+		if tok.Type == token.EOF {
+			break
+		}
+	}
+	return Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
 }
 
 // Format formats a token stream into normalized source.
@@ -366,7 +374,7 @@ func previousNonTriviaType(toks []token.Token, idx int) token.TokenType {
 func isExpressionEnd(t token.TokenType) bool {
 	switch t {
 	case token.IDENT, token.INT, token.FLOAT, token.STRING,
-		token.RPAREN, token.RBRACKET, token.RBRACE,
+		token.RPAREN, token.RBRACKET, token.RBRACE, token.QUESTION,
 		token.TRUE, token.FALSE, token.NIL:
 		return true
 	}
@@ -476,6 +484,10 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	}
 	// Never space before comma
 	if cur == token.COMMA {
+		return false
+	}
+	// A ? sits against what it follows: `parse(s)?`.
+	if cur == token.QUESTION {
 		return false
 	}
 	// Space after comma

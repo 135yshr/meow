@@ -82,25 +82,21 @@ meow read_page(group string, pattern string, want int, token string, found litte
   # token still outstanding here, so handing back what arrived would be the
   # partial answer the failure below refuses to give.
   sniff (pages <= 0) {
-    hiss("gave up with pages still unread in", group)
+    bring hiss("gave up with pages still unread in", group)
   }
-  nyan page = gag(paw() { client.filter_log_events(ask_for(group, pattern, want, token)) })
-  sniff (is_furball(page)) {
-    # The failure is the answer. Handing back the pages that did arrive would
-    # say "these are the events" when the truth is "some of them, maybe" — and
-    # for a check asking whether a marker arrived, that reads as a confident no.
-    #
-    # It is raised rather than returned: gag has already caught this one, so
-    # handing it back would print the failure and still leave with 0, which is
-    # the same lie told to whatever reads the exit status.
-    hiss("could not read the log group:", page)
-  }
+  # The failure is the answer. Handing back the pages that did arrive would
+  # say "these are the events" when the truth is "some of them, maybe" — and
+  # for a check asking whether a marker arrived, that reads as a confident no.
+  #
+  # The handler fails with a new failure that names the group, and the ? passes
+  # it on, so the caller leaves with a status that says something went wrong.
+  nyan page = (client.filter_log_events(ask_for(group, pattern, want, token)) ~> err { hiss("could not read the log group:", err) })?
   nyan more = take_events(events_of(page), found, want)
   nyan next = to_string(page["next_token"])
   sniff (next == "catnap" || next == "") {
     bring more
   }
-  bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
+  bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)?
 }
 
-nya(len(read_page("/aws/lambda/nyan", "ERROR", 50, "", [], 1000)))
+nya(len(read_page("/aws/lambda/nyan", "ERROR", 50, "", [], 1000)?))

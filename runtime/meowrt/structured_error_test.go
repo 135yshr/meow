@@ -77,30 +77,22 @@ func TestAFieldlessVariantPatternMatchesTheError(t *testing.T) {
 	}
 }
 
-// The value survives being handled by gag, being failed again and being raised
-// out of a typed function.
-func TestTheValueSurvivesGagRaiseAndFailingAgain(t *testing.T) {
-	boom := NewFunc("f", func(...Value) Value { return Hiss(badDigit("x")) })
-	caught := Gag(boom)
-	if !MatchConstructor(caught, "BadDigit", 1) {
-		t.Error("gag lost the value")
+// The value survives being handled and being failed with again.
+func TestTheValueSurvivesCatchAndFailingAgain(t *testing.T) {
+	caught := Recover(Hiss(badDigit("x")), NewInt(0))
+	if caught.String() != "0" {
+		t.Errorf("the default was not used: %v", caught)
 	}
-	if _, ok := caught.(*Furball); !ok {
-		t.Fatal("gag did not return the error")
+	handled := RecoverWith(Hiss(badDigit("x")), NewFuncWithArity("h", 1, func(args ...Value) Value { return args[0] }))
+	if !MatchConstructor(handled, "BadDigit", 1) {
+		t.Error("the handler lost the value")
 	}
-	again := Hiss(caught).(*Furball)
-	if again.Payload == nil || again.Handled {
+	again := Hiss(handled).(*Furball)
+	if again.Payload == nil {
 		t.Errorf("failing with the error again: %+v", again)
 	}
-	typed := Gag(NewFunc("g", func(...Value) Value {
-		return NewInt(int64(AsInt(Hiss(badDigit("y")))))
-	}))
-	if !MatchConstructor(typed, "BadDigit", 1) {
-		t.Error("the typed bridge lost the value")
-	}
-	viaRaise := Gag(NewFunc("h", func(...Value) Value { panic(Raise(badDigit("z"))) }))
-	if got := ConstructorField(viaRaise, 0).String(); got != "z" {
-		t.Errorf("Raise lost the value: %q", got)
+	if got := ConstructorField(again, 0).String(); got != "x" {
+		t.Errorf("failing again lost the value: %q", got)
 	}
 }
 
@@ -116,8 +108,8 @@ func TestAStructuredErrorIsShownAsItsValue(t *testing.T) {
 			t.Errorf("shown as %q, want %q", got, want)
 		}
 	}
-	if !IsFurball(Hiss(badDigit("x"))).IsTruthy() {
-		t.Error("is_error is false for a structured error")
+	if _, ok := Hiss(badDigit("x")).(*Furball); !ok {
+		t.Error("a structured error is not an error value")
 	}
 }
 
@@ -136,11 +128,7 @@ func TestACaughtStructuredErrorDoesNotFormatItsPayload(t *testing.T) {
 	before := payloadFormats.Load()
 	f := Hiss(deepPayload(2000)).(*Furball)
 	again := Hiss(f).(*Furball)
-	handled := markHandled(again)
-	func() {
-		defer func() { _ = recover() }()
-		Propagate(again)
-	}()
+	handled := again
 	if handled.Payload == nil {
 		t.Fatal("the handled error lost its value")
 	}

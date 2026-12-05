@@ -315,14 +315,14 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 	}{
 		{
 			"a runtime failure at the top level",
-			"nya(\"starting\")\nnyan raw = \"not a number\"\nnya(to_string(to_float(raw)))\n",
-			"prog.nyan:3:1: Hiss! Cannot read \"not a number\" as a Float, nya~",
+			"nya(\"starting\")\nnyan zero = 0\nnya(to_string(1 / zero))\n",
+			"prog.nyan:3:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)))\n",
+			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    bring hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)?))\n",
 			"prog.nyan:3:5: Hiss! cannot divide by zero",
 		},
 	}
@@ -367,13 +367,13 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The call succeeds; the failure is in the next argument.
 			"after a call that succeeded",
-			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(to_float(\"bad\")))\n",
-			"prog.nyan:6:1: Hiss! Cannot read \"bad\" as a Float, nya~",
+			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(1 / 0))\n",
+			"prog.nyan:6:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"meow bad(s string) float {\n  nya(\"converting\")\n  bring to_float(s)\n}\nnya(to_string(bad(\"nope\")))\n",
+			"meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
 			"prog.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~",
 		},
 	}

@@ -16,27 +16,27 @@ import (
 // else. When the arms take apart a sum kitty, the peek must cover every
 // variant of it.
 func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
-	subjectType := c.completeType(types.Unwrap(c.inferExpr(e.Subject)))
+	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
 	var armType types.Type
 	for _, arm := range e.Arms {
 		c.pushScope()
 		c.checkPattern(arm.Pattern, subjectType)
 		if arm.Guard != nil {
-			gt := types.Unwrap(c.inferExpr(arm.Guard))
+			gt := types.Unwrap(c.lazily(func() types.Type { return c.inferExpr(arm.Guard) }))
 			if !types.IsAny(gt) {
 				if _, ok := gt.(types.BoolType); !ok {
 					c.addError(arm.Guard.Pos(), "Guard must be bool, got %s", gt)
 				}
 			}
 		}
-		t := c.inferExpr(arm.Body)
+		t := c.lazily(func() types.Type { return c.inferExpr(arm.Body) })
 		c.popScope()
 		if armType == nil {
 			armType = t
 			continue
 		}
 		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
+			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s%s%s", armType, t, c.argHint(armType), c.argHint(t))
 			armType = types.AnyType{}
 		}
 	}

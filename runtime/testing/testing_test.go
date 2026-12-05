@@ -36,7 +36,7 @@ func TestJudgeTruthyInt(t *testing.T) {
 
 func TestJudgeFail(t *testing.T) {
 	setup(t)
-	v := meowtest.Judge(meowrt.NewBool(false))
+	v := failing(func() meowrt.Value { return meowtest.Judge(meowrt.NewBool(false)) })
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
@@ -44,7 +44,7 @@ func TestJudgeFail(t *testing.T) {
 
 func TestJudgeFailWithMessage(t *testing.T) {
 	setup(t)
-	v := meowtest.Judge(meowrt.NewBool(false), meowrt.NewString("custom message"))
+	v := failing(func() meowrt.Value { return meowtest.Judge(meowrt.NewBool(false), meowrt.NewString("custom message")) })
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -56,7 +56,7 @@ func TestJudgeFailWithMessage(t *testing.T) {
 
 func TestJudgeNoArgs(t *testing.T) {
 	setup(t)
-	v := meowtest.Judge()
+	v := failing(func() meowrt.Value { return meowtest.Judge() })
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -84,7 +84,7 @@ func TestExpectPassString(t *testing.T) {
 
 func TestExpectFail(t *testing.T) {
 	setup(t)
-	v := meowtest.Expect(meowrt.NewInt(1), meowrt.NewInt(2))
+	v := failing(func() meowrt.Value { return meowtest.Expect(meowrt.NewInt(1), meowrt.NewInt(2)) })
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
@@ -92,7 +92,9 @@ func TestExpectFail(t *testing.T) {
 
 func TestExpectFailWithMessage(t *testing.T) {
 	setup(t)
-	v := meowtest.Expect(meowrt.NewInt(1), meowrt.NewInt(2), meowrt.NewString("values differ"))
+	v := failing(func() meowrt.Value {
+		return meowtest.Expect(meowrt.NewInt(1), meowrt.NewInt(2), meowrt.NewString("values differ"))
+	})
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -104,7 +106,7 @@ func TestExpectFailWithMessage(t *testing.T) {
 
 func TestExpectNoArgs(t *testing.T) {
 	setup(t)
-	v := meowtest.Expect(meowrt.NewInt(1))
+	v := failing(func() meowrt.Value { return meowtest.Expect(meowrt.NewInt(1)) })
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -132,7 +134,7 @@ func TestRefusePassNil(t *testing.T) {
 
 func TestRefuseFail(t *testing.T) {
 	setup(t)
-	v := meowtest.Refuse(meowrt.NewBool(true))
+	v := failing(func() meowrt.Value { return meowtest.Refuse(meowrt.NewBool(true)) })
 	if _, ok := v.(*meowrt.Furball); !ok {
 		t.Fatalf("expected Furball, got %T", v)
 	}
@@ -249,7 +251,7 @@ func TestReportWithFailures(t *testing.T) {
 
 func TestRunBadArgs(t *testing.T) {
 	setup(t)
-	v := meowtest.Run(meowrt.NewInt(1), meowrt.NewInt(2))
+	v := failing(func() meowrt.Value { return meowtest.Run(meowrt.NewInt(1), meowrt.NewInt(2)) })
 	f, ok := v.(*meowrt.Furball)
 	if !ok {
 		t.Fatalf("expected Furball, got %T", v)
@@ -329,12 +331,31 @@ func TestAssertionsNameTheProgramsWords(t *testing.T) {
 	t.Cleanup(func() { meowrt.UseWords(nil) })
 	meowrt.UseWords(map[string]string{"judge": "assert", "expect": "assert_eq", "refuse": "assert_not"})
 	for name, got := range map[string]meowrt.Value{
-		"assert":     meowtest.Judge(),
-		"assert_eq":  meowtest.Expect(),
-		"assert_not": meowtest.Refuse(),
+		"assert":     failing(func() meowrt.Value { return meowtest.Judge() }),
+		"assert_eq":  failing(func() meowrt.Value { return meowtest.Expect() }),
+		"assert_not": failing(func() meowrt.Value { return meowtest.Refuse() }),
 	} {
 		if !strings.Contains(got.String(), "Hiss! "+name+" expects") {
 			t.Errorf("%s with no arguments: %q, want it to name %s", name, got, name)
 		}
 	}
+}
+
+// failing runs an assertion and turns the failure it panics with into a
+// Furball, so a test can look at the message.
+func failing(fn func() meowrt.Value) (result meowrt.Value) {
+	defer func() {
+		if r := recover(); r != nil {
+			if a, ok := r.(meowrt.AssertionFailure); ok {
+				result = &meowrt.Furball{Message: a.Message}
+				return
+			}
+			if v, ok := meowrt.AsViolation(r); ok && v.Kind == meowrt.KindDefect {
+				result = &meowrt.Furball{Message: v.Message}
+				return
+			}
+			panic(r)
+		}
+	}()
+	return fn()
 }

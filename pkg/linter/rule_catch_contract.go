@@ -7,7 +7,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 )
 
-// CatchContractRule reports a `~>` (Whisker: `catch`), `gag` (Whisker: `try`)
+// CatchContractRule reports a `~>` (Whisker: `catch`)
 // placed around a call to a function that has a contract.
 //
 // A broken contract is a defect, not an error: nothing catches it, so the
@@ -126,10 +126,6 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 	if d.Catch != "" {
 		op = d.Catch
 	}
-	gag := "gag"
-	if spelled, ok := d.BuiltinName("gag"); ok {
-		gag = spelled
-	}
 	hiss := d.Term("hiss")
 	say := func(callee, around string) string {
 		return fmt.Sprintf("%s has a contract (%s / %s), and a broken contract is a defect, not an error: %s does not catch it, and the program ends with status 3. A handler here sees only ordinary errors; check what the contract needs before the call, with %s",
@@ -137,25 +133,12 @@ func (r *CatchContractRule) Check(prog *ast.Program, report func(Diagnostic)) {
 	}
 
 	for node := range ast.Preorder(prog) {
-		switch n := node.(type) {
-		case *ast.CatchExpr:
-			if n.Recover {
-				continue
-			}
-			if callee, ok := contractedCall(n.Left); ok {
-				report(Diagnostic{Pos: n.Token.Pos, Severity: Warning, Rule: r.Name(), Message: say(callee, op)})
-			}
-		case *ast.CallExpr:
-			id, ok := n.Fn.(*ast.Ident)
-			if !ok || len(n.Args) != 1 {
-				continue
-			}
-			if canonical, isBuiltin := d.Builtin(id.Name); !isBuiltin || canonical != "gag" {
-				continue
-			}
-			if callee, ok := contractedCall(n.Args[0]); ok {
-				report(Diagnostic{Pos: n.Pos(), Severity: Warning, Rule: r.Name(), Message: say(callee, gag)})
-			}
+		n, ok := node.(*ast.CatchExpr)
+		if !ok || n.Recover {
+			continue
+		}
+		if callee, ok := contractedCall(n.Left); ok {
+			report(Diagnostic{Pos: n.Token.Pos, Severity: Warning, Rule: r.Name(), Message: say(callee, op)})
 		}
 	}
 }

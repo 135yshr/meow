@@ -23,7 +23,13 @@ func MatchRange(v Value, low, high int64) bool {
 // An error that carries a value is compared by that value, so a variant with no
 // fields (Empty) written as a pattern matches fail(Empty).
 func MatchValue(v, pattern Value) bool {
-	if f, ok := v.(*Furball); ok && f.Payload != nil {
+	if f, ok := v.(*Furball); ok {
+		if f.Payload == nil {
+			// An error that is only a message is equal to another error with
+			// that message, and to nothing else.
+			g, isErr := pattern.(*Furball)
+			return isErr && f.Msg() == g.Msg()
+		}
 		v = f.Payload
 	}
 	return Equal(v, pattern).IsTruthy()
@@ -46,7 +52,7 @@ func MatchConstructor(v Value, name string, arity int) bool {
 func ConstructorField(v Value, i int) Value {
 	k, ok := constructed(v).(*Kitty)
 	if !ok || i < 0 || i >= len(k.FieldNames) {
-		return NewFurball("Hiss! no field %d to match, nya~", i)
+		return Defect("Hiss! no field %d to match, nya~", i)
 	}
 	return k.Fields[k.FieldNames[i]]
 }
@@ -64,9 +70,33 @@ func constructed(v Value) Value {
 // test to see that a caught error never has its value formatted.
 var payloadFormats atomic.Int64
 
+// formatting is how many structuredMessage calls are running at once. The
+// program's own mew() runs inside one, and may fail with an error that is shown
+// by that same mew(): without a bound that ends in Go's stack overflow, which
+// nothing can report.
+var formatting atomic.Int64
+
+const maxFormatting = 64
+
 // structuredMessage is the message of an error that carries v.
 func structuredMessage(v Value) string {
 	payloadFormats.Add(1)
+	if formatting.Add(1) > maxFormatting {
+		formatting.Add(-1)
+		Defect("Hiss! an error's own mew() keeps raising errors shown by itself, nya~")
+	}
+	defer formatting.Add(-1)
+	// A type that says how its values read as an error (mew() in meow,
+	// message() in whisker) is shown by what that says, as an error whose text
+	// the type chose; any other is shown as it is written.
+	if k, ok := v.(*Kitty); ok {
+		method := Word("mew")
+		if HasMethod(k, method) {
+			if s, ok := DispatchMethod(k, method).(*String); ok {
+				return "Hiss! " + s.Val
+			}
+		}
+	}
 	return "Hiss! " + showValue(v)
 }
 

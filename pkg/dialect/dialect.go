@@ -44,6 +44,10 @@ type Dialect struct {
 	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
 	// dialect that has a word refuses `~>` and points at it.
 	Catch string
+	// ErrorMethod is the name of the method that gives an error value its text:
+	// a type that has it, returning a string, may be returned from a function
+	// that may fail as the failure itself (`return Empty`), and is shown by it.
+	ErrorMethod string
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
@@ -175,6 +179,10 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		}
 	}
 	maps.Copy(m, d.terms)
+	// What an error value's text method is called, where it is not mew.
+	if d.ErrorMethod != "" && d.ErrorMethod != "mew" {
+		m["mew"] = d.ErrorMethod
+	}
 	if len(m) == 0 {
 		return nil
 	}

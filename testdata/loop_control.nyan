@@ -43,29 +43,18 @@ purr (yarn) {
   bolt
 }
 
-# A failure while working out the condition ends the program rather than
-# reading as false, which would end the loop quietly and look like the
-# condition had simply stopped holding.
-meow answered(s string) bool {
-  bring to_int(s) > 0
-}
-nya(gag(paw() {
-  purr (answered("not a number")) {
-    nya("this must not be reached either")
+# A condition that may fail is handled where it is written: the loop does not
+# quietly read a failure as false.
+meow answered(s string) bool | furball {
+  sniff (s == "") {
+    bring hiss("no answer")
   }
-}))
-
-# The same inside a fully typed function, where the condition is worked out by
-# something the checker cannot pin down.
-meow keep_asking(tries int) int {
-  nyan ask = paw() { bring to_int("still not a number") > 0 }
-  purr (ask()) {
-    nya("nor this")
-    bolt
-  }
-  bring tries
+  bring len(s) > 0
 }
-nya(gag(paw() { nya(keep_asking(1)) }))
+purr (answered("") ~> hairball) {
+  nya("this must not be reached")
+}
+nya(answered("") ~> err { err })
 
 # A name bound inside a loop body belongs to that body. Here it shadows a typed
 # parameter with something whose type is not known ahead of time, and the

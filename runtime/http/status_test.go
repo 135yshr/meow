@@ -206,9 +206,8 @@ func TestChaseRejectsBadArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := meowhttp.Chase(tt.args...).(*meowrt.Furball); !ok {
-				t.Error("expected a Furball")
-			}
+			// A request made wrongly is the program's mistake: a defect.
+			expectDefect(t, func() { meowhttp.Chase(tt.args...) })
 		})
 	}
 }
@@ -257,13 +256,12 @@ func TestVerbFurballCarriesBodyExcerpt(t *testing.T) {
 
 // A nil interface value must not reach Type() and panic.
 func TestChaseHandlesNilBodyValue(t *testing.T) {
-	got := meowhttp.Chase(
-		meowrt.NewString("GET"),
-		meowrt.NewString("http://example.invalid"),
-		nil,
-		meowrt.NewString("not a map"),
-	)
-	if _, ok := got.(*meowrt.Furball); !ok {
-		t.Errorf("expected a Furball, got %T", got)
-	}
+	expectDefect(t, func() {
+		meowhttp.Chase(
+			meowrt.NewString("GET"),
+			meowrt.NewString("http://example.invalid"),
+			nil,
+			meowrt.NewString("not a map"),
+		)
+	})
 }

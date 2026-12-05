@@ -13,17 +13,12 @@ func NewFurball(format string, args ...any) *Furball {
 	return &Furball{Message: msg}
 }
 
-// AsFurball returns the value as *Furball if it is an UNHANDLED Furball,
-// along with true. This is the propagation gate: handled Furballs (those
-// already surfaced to user code via gag/~>) return false so they don't
-// re-propagate. Use rawAsFurball or a direct type assertion to inspect any
-// Furball regardless of handled state.
+// AsFurball returns the value as *Furball, along with true, when it is an error
+// value. A result is a value like any other: nothing here passes one on by
+// itself, only `?` does.
 func AsFurball(v Value) (*Furball, bool) {
 	f, ok := v.(*Furball)
-	if !ok || f.Handled {
-		return nil, false
-	}
-	return f, true
+	return f, ok
 }
 
 // Recover implements `x ~> value` (Whisker: `x catch value`) without
@@ -47,7 +42,7 @@ func RecoverWith(left, handler Value) Value {
 	}
 	fn, ok := handler.(*Func)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! ~> expects a handler, got %s, nya~", handler.Type())}
+		return Defect("Hiss! ~> expects a handler, got %s, nya~", handler.Type())
 	}
 	return callWithArity("~>", fn, f)
 }
@@ -74,12 +69,11 @@ func RunMain(fn func() Value) {
 				reportAndExit(v)
 				return
 			}
-			if raised, ok := r.(Raised); ok {
-				r = Raised{Message: Located(raised.Msg()), Payload: raised.Payload}
-			} else {
-				r = Located(fmt.Sprint(r))
+			if a, ok := r.(AssertionFailure); ok {
+				ExitOnFurball(&Furball{Message: a.Message})
+				return
 			}
-			fmt.Fprintln(os.Stderr, SayPanic(r))
+			fmt.Fprintln(os.Stderr, SayPanic(Located(fmt.Sprint(r))))
 			exit(1)
 		}
 	}()

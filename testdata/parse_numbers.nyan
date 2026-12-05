@@ -30,12 +30,12 @@ nya(to_int(yarn))
 nya(to_float(42))
 
 # The shape this was missing for: a setting read from the environment.
-nyan budget = to_int(env.hunt("MEOW_BUDGET_MS", "15000"))
+nyan budget = to_int(env.hunt("MEOW_BUDGET_MS", "15000")) ~> 0
 nya(budget * 2)
 
 # And inside a fully typed function.
-meow parse(s string) int {
-  bring to_int(s)
+meow parse(s string) int | furball {
+  bring to_int(s)?
 }
-nya(parse("123"))
-nya(parse("nope") ~> "recovered")
+nya(parse("123") ~> 0)
+nya(parse("12x") ~> 0)

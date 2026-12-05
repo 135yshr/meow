@@ -209,6 +209,11 @@ func callProp(fn func(args ...meowrt.Value) meowrt.Value, args []meowrt.Value) (
 				fail = &Failure{Kind: FailViolation, Msg: v.Report(), Said: v.Report(), Violation: v}
 				return
 			}
+			if af, ok := r.(meowrt.AssertionFailure); ok {
+				f := &meowrt.Furball{Message: af.Message}
+				fail = &Failure{Kind: FailAssert, Msg: f.Msg(), Said: f.String()}
+				return
+			}
 			fail = &Failure{Kind: FailPanic, Msg: "panic: " + panicMessage(r), Said: "panic: " + meowrt.SayPanic(r)}
 		}
 	}()

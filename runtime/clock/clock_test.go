@@ -76,34 +76,30 @@ func TestNapZeroIsAllowed(t *testing.T) {
 }
 
 // A negative delay almost always means the caller computed it wrongly, so it is
-// reported rather than silently treated as zero.
+// a defect rather than silently treated as zero.
 func TestNapRejectsNegative(t *testing.T) {
 	captureSleep(t)
 
-	if _, ok := Nap(meowrt.NewInt(-1)).(*meowrt.Furball); !ok {
-		t.Error("expected a Furball for a negative duration")
-	}
+	expectDefect(t, func() { Nap(meowrt.NewInt(-1)) })
 }
 
-func TestArityAndTypeErrorsAreFurballs(t *testing.T) {
+func TestArityAndTypeErrorsAreDefects(t *testing.T) {
 	captureSleep(t)
 
 	tests := []struct {
 		name string
-		got  meowrt.Value
+		got  func() meowrt.Value
 	}{
-		{"now with an argument", Now(meowrt.NewInt(1))},
-		{"nanos with an argument", Nanos(meowrt.NewInt(1))},
-		{"stamp with an argument", Stamp(meowrt.NewInt(1))},
-		{"nap with no argument", Nap()},
-		{"nap with two arguments", Nap(meowrt.NewInt(1), meowrt.NewInt(2))},
-		{"nap with a non-int", Nap(meowrt.NewString("soon"))},
+		{"now with an argument", func() meowrt.Value { return Now(meowrt.NewInt(1)) }},
+		{"nanos with an argument", func() meowrt.Value { return Nanos(meowrt.NewInt(1)) }},
+		{"stamp with an argument", func() meowrt.Value { return Stamp(meowrt.NewInt(1)) }},
+		{"nap with no argument", func() meowrt.Value { return Nap() }},
+		{"nap with two arguments", func() meowrt.Value { return Nap(meowrt.NewInt(1), meowrt.NewInt(2)) }},
+		{"nap with a non-int", func() meowrt.Value { return Nap(meowrt.NewString("soon")) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := tt.got.(*meowrt.Furball); !ok {
-				t.Errorf("expected a Furball, got %s", tt.got.String())
-			}
+			expectDefect(t, func() { tt.got() })
 		})
 	}
 }
@@ -127,14 +123,24 @@ func TestNapBoundary(t *testing.T) {
 	})
 
 	t.Run("first rejected value", func(t *testing.T) {
-		if _, ok := Nap(meowrt.NewInt(ceiling + 1)).(*meowrt.Furball); !ok {
-			t.Error("expected one past the ceiling to be rejected")
-		}
+		expectDefect(t, func() { Nap(meowrt.NewInt(ceiling + 1)) })
 	})
 
 	t.Run("maximum int", func(t *testing.T) {
-		if _, ok := Nap(meowrt.NewInt(math.MaxInt64)).(*meowrt.Furball); !ok {
-			t.Error("expected MaxInt64 milliseconds to be rejected")
-		}
+		expectDefect(t, func() { Nap(meowrt.NewInt(math.MaxInt64)) })
 	})
+}
+
+// expectDefect fails the test unless fn ends in a defect: a call made wrongly
+// is the program's mistake, which nothing can catch.
+func expectDefect(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if v, ok := meowrt.AsViolation(r); !ok || v.Kind != meowrt.KindDefect {
+			t.Fatalf("recovered %#v, want a defect", r)
+		}
+	}()
+	fn()
+	t.Fatal("did not end in a defect")
 }

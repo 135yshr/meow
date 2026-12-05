@@ -10,6 +10,7 @@ var Meow = newDialect(&Dialect{
 	BlockOpen:   "-~",
 	BlockClose:  "~-",
 	Pipe:        "|=|",
+	ErrorMethod: "mew",
 	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
 	keywords: map[string]token.TokenType{
 		"nyan":     token.LET,

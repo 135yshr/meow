@@ -3,13 +3,13 @@ package compiler_test
 import "testing"
 
 const noValuePrelude = `meow validate(x int) furball {
-  sniff (x < 0) { hiss("negative") }
+  sniff (x < 0) { bring hiss("negative") }
 }
 `
 
 // Every place a call of a function that returns `error` alone can stand, and a
 // binding whose value fails, behave the same compiled and interpreted (#239):
-// the failure is raised where it happens, not stored in a binding.
+// a failure is a value, handled where it is written.
 func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -18,18 +18,18 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	}{
 		{
 			"as a statement",
-			"meow f(x int) int | furball {\n  validate(x)\n  bring 1\n}\nnya(f(1))\nnya(f(-1) ~> 9)\n",
+			"meow f(x int) int | furball {\n  validate(x)?\n  bring 1\n}\nnya(f(1))\nnya(f(-1) ~> 9)\n",
 			"1\n9\n",
 		},
 		{
 			"returned from a function with no value",
-			"meow g(x int) furball {\n  bring validate(x)\n}\nnya(g(1) ~> \"bad\")\nnya(g(-1) ~> \"bad\")\n",
-			"catnap\nbad\n",
+			"meow g(x int) furball {\n  bring validate(x)\n}\ng(1) ~> err { nya(\"bad\") }\ng(-1) ~> err { nya(\"bad\") }\n",
+			"bad\n",
 		},
 		{
 			"with a fallback, as an argument",
-			"meow h(x int) string {\n  nya(validate(x) ~> \"bad\")\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
-			"catnap\ndone\nbad\ndone\n",
+			"meow h(x int) string {\n  validate(x) ~> err { nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
+			"done\nbad\ndone\n",
 		},
 		{
 			"a statement in a function that cannot fail goes on handled",
@@ -37,9 +37,9 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 			"handled\n1\n",
 		},
 		{
-			"a binding whose value fails, in a typed function",
-			"meow m(x int) int | furball {\n  nyan v = [1, 2][x]\n  bring v\n}\nnya(m(0))\nnya(m(5) ~> -9)\n",
-			"1\n-9\n",
+			"a binding whose value fails, in a function that may fail",
+			"meow pos(x int) int | furball {\n  sniff (x < 0) { bring hiss(\"negative\") }\n  bring x\n}\nmeow m(x int) int | furball {\n  nyan v = pos(x) ~> err { err }\n  bring v\n}\nnya(m(4) ~> -9)\nnya(m(-5) ~> -9)\n",
+			"4\n-9\n",
 		},
 	}
 	for _, tt := range tests {

@@ -1,14 +1,7 @@
-// Runtime messages and printed values name Whisker's builtins and types.
-d := {"a": 1}
-print(map(d["a"], fn(v) { v }) catch e { e })
-print(filter(d["a"], fn(v) { true }) catch e { e })
-print(reduce(d["a"], 0, fn(a, v) { a }) catch e { e })
-print(contains(d["a"], "x") catch e { e })
+// Printed values name Whisker's builtins and types. A builtin handed the wrong
+// thing is a defect, which ends the program, so only values are shown here.
 f := fn(x) { x }
 print(f)
-e := try(fn() { fail("boom") })
-print(int(e) catch x { x })
-print(reverse(d["a"]) catch e { e })
-print(sort(d["a"]) catch e { e })
-print(try(d["a"]) catch e { e })
-print(exit(300) catch e { e })
+print(len)
+e := err("boom") catch x { x }
+print(e)

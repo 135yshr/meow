@@ -19,8 +19,8 @@ func TestVariantStringsReadAsWritten(t *testing.T) {
 }
 
 func TestVariantArityIsChecked(t *testing.T) {
-	if _, ok := NewVariant("Option", "Some", []string{"value"}).(*Furball); !ok {
-		t.Error("a variant built with too few arguments should be a Furball")
+	if _, ok := defectAsFurball(func() Value { return NewVariant("Option", "Some", []string{"value"}) }).(*Furball); !ok {
+		t.Error("a variant built with too few arguments should be a defect")
 	}
 }
 
@@ -38,11 +38,11 @@ func TestVariantsOfOneSumCompare(t *testing.T) {
 	// A one-field variant whose field is called value is not a collar, so two
 	// of different sums are not comparable either.
 	ok := NewVariant("Result", "Ok", []string{"value"}, NewInt(1))
-	if _, failed := Equal(some1, ok).(*Furball); !failed {
+	if _, failed := defectAsFurball(func() Value { return Equal(some1, ok) }).(*Furball); !failed {
 		t.Error("Some(1) and Ok(1) belong to different sums and are not comparable")
 	}
 	red := NewVariant("Color", "Red", nil)
-	if _, failed := Equal(none, red).(*Furball); !failed {
+	if _, failed := defectAsFurball(func() Value { return Equal(none, red) }).(*Furball); !failed {
 		t.Error("variants of different sums are not comparable")
 	}
 }
@@ -58,7 +58,7 @@ func TestMatchConstructor(t *testing.T) {
 	if got := ConstructorField(v, 1); !Equal(got, NewInt(5)).IsTruthy() {
 		t.Errorf("field 1 of Rect(2, 5) is 5, got %v", got)
 	}
-	if _, failed := ConstructorField(v, 2).(*Furball); !failed {
+	if _, failed := defectAsFurball(func() Value { return ConstructorField(v, 2) }).(*Furball); !failed {
 		t.Error("a field past the last one is a Furball")
 	}
 }

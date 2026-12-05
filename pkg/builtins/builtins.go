@@ -97,8 +97,6 @@ var table = index(
 	// refused elsewhere, the way judge is not.
 	unary("betray", "meow_testing.Betray", meowtest.Betray, Unrated),
 
-	unary("gag", "meow.Gag", meow.Gag, Impure),
-	unary("is_furball", "meow.IsFurball", meow.IsFurball, Pure),
 	unary("len", "meow.Len", meow.Len, Pure),
 	unary("head", "meow.Head", meow.Head, Pure),
 	unary("tail", "meow.Tail", meow.Tail, Pure),

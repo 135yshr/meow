@@ -76,12 +76,10 @@ func (interp *Interpreter) sizedParam(fn *ast.FuncStmt, i int, arg meowrt.Value)
 }
 
 // coerceSized reads a value as a sized type: a number is converted to it, as
-// meow.AsSized does in the compiled program, and anything else is a Furball.
+// meow.AsSized does in the compiled program, and anything else is a defect.
 func coerceSized(v meowrt.Value, nt types.NumType) meowrt.Value {
 	k := meowrt.NumKind(nt.Kind)
 	switch v := v.(type) {
-	case *meowrt.Furball:
-		return v
 	case *meowrt.Sized:
 		if v.Kind == k {
 			return v
@@ -90,5 +88,5 @@ func coerceSized(v meowrt.Value, nt types.NumType) meowrt.Value {
 	case *meowrt.Int, *meowrt.Float, *meowrt.Byte:
 		return meowrt.Convert(v, k)
 	}
-	return meowrt.NewFurball("Hiss! expected %s but got %s, nya~", nt, v.Type())
+	return meowrt.Defect("Hiss! expected %s but got %s, nya~", nt, v.Type())
 }

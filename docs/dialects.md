@@ -204,7 +204,7 @@ through `int64` first, so the truncation is a defined one.
 Where a sized value has to be a `meow.Value` it is boxed as
 `meow.NewSized(kind, v)`, and read back with `meow.AsSized[T]`. Division and
 remainder go through the runtime unless the divisor is a nonzero literal, so
-that a zero divisor is a Furball `~>` can catch rather than a Go panic.
+that a zero divisor is a defect with a report rather than a Go panic.
 
 ### At run time
 
@@ -213,7 +213,7 @@ width; a float32 holds `math.Float32bits`. The operators handle it in the
 branch they reach only when neither operand is an `Int`, `Float`, `Byte` or
 `String` pair, so meow's own arithmetic takes exactly the path it always did.
 A plain `Int` met beside a `Sized` value takes its kind — it is a constant
-written in an unannotated context — and two different kinds are a Furball.
+written in an unannotated context — and two different kinds are a defect.
 
 ### In the interpreter
 
@@ -250,7 +250,7 @@ no counterpart.
 | `lick` | `map` | predeclared |
 | `picky` | `filter` | predeclared |
 | `curl` | `reduce` | predeclared |
-| `hiss` | `fail` | predeclared |
+| `hiss` | `err` | predeclared |
 | `catnap` | `nil` | predeclared |
 | `yarn` | `true` | predeclared |
 | `hairball` | `false` | predeclared |
@@ -310,29 +310,28 @@ or `match` header as a default value, and the brace as the body.
 A function that can fail says so in its result type: `fn parse(s string) int |
 error` in Whisker, `meow parse(s string) int | furball` in meow. The two read
 into one node, `ast.ResultType`, with the type returned on success in `Value`
-and the one error type in `Err`. The bar is its own token, `token.BAR`, in both
-dialects, and neither names it any other way. `error` and `furball` are the
-same type word (the table above), so the right of the bar is a `BasicType` named
-`furball` in both ASTs, or a `NamedType` for a type the program defined
-(`int | ParseError`).
+and the type on the right of the bar in `Err`. The bar is its own token,
+`token.BAR`, in both dialects, and neither names it any other way. `error` and
+`furball` are the same type word (the table above), so the right of the bar is
+a `BasicType` named `furball` in both ASTs. Anything else there, such as
+`int | ParseError`, is a compile error that points at the one form: the kind of
+a failure is not part of the type.
 
 A result of `error` or `furball` alone is not a `ResultType` but the same
 `BasicType`: the checker reads it as a function that returns no value on
 success and may fail. Only that one type word is special; `fn make()
 ParseError` returns a value.
 
-The checker keeps what a function declares in `types.FuncType.Fail` (nil when it
-declares nothing, `FurballType` for `| error`, the type itself for `|
-ParseError`), apart from `Return`, so that codegen and the interpreter, which
-read `Return`, are not told anything new. What they do read is
-`TypeInfo.FailReturns`: the `return` statements in such a function whose value
-may be an error, which both backends raise instead of handing back. Messages
-that name the signature are spelled by the dialect: `int | error` and
-`fail` in Whisker, `int | furball` and `hiss` in meow.
+The checker keeps what a function declares in `types.FuncType.MayFail`
+(and `NoValue` for `error` alone), apart from `Return`, so that codegen and the
+interpreter, which read `Return`, are not told anything new. A call of such a
+function has the type `types.ResultType`. Messages that name the signature are
+spelled by the dialect: `int | error` and `err` in Whisker, `int | furball` and
+`hiss` in meow, and `x?` is the same in both.
 
 The builtins Whisker renames are those in its builtin table in
-`pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`fail`, `gag`→`try`,
-`is_furball`→`is_error`, `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
+`pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`err`,
+`scram`→`exit`, `lick`→`map`, `picky`→`filter`,
 `curl`→`reduce`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
 `tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,
 `refuse`→`assert_not`, and `to_int`/`to_float`/`to_string`→`int`/`float`/`string`.

@@ -1,4 +1,6 @@
-# Typed division and modulo by zero raise the same Hiss! as the boxed path.
+# Typed division and modulo by a nonzero value compute natively; a zero divisor
+# is a defect (it ends the program, uncatchably), so a function that can be given
+# one says so with a failure of its own.
 meow divt(a int, b int) int {
   bring a / b
 }
@@ -8,8 +10,13 @@ meow modt(a int, b int) int {
 meow divf(a float, b float) float {
   bring a / b
 }
+meow safe_div(a int, b int) int | furball {
+  sniff (b == 0) {
+    bring hiss("Division by zero")
+  }
+  bring divt(a, b)
+}
 nya(divt(7, 2), modt(7, 2), divf(1.0, 4.0))
-nya(gag(paw() { divt(1, 0) }))
-nya(gag(paw() { modt(1, 0) }))
-nya(gag(paw() { divf(1.0, 0.0) }))
-nya(divt(1, 0) ~> "caught")
+nya(safe_div(1, 0) ~> err { err })
+nya(safe_div(8, 2) ~> err { err })
+nya(safe_div(1, 0) ~> "caught")

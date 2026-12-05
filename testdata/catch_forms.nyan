@@ -1,4 +1,7 @@
-meow risky(n int) int {
+meow risky(n int) int | furball {
+  sniff (n == 0) {
+    bring hiss("Division by zero")
+  }
   bring 10 / n
 }
 
@@ -17,8 +20,8 @@ nya(risky(5) ~> err { 42 })
 # a handler does not run when nothing failed
 nya(risky(5) ~> err { nya("never") })
 
-# ~> takes a whole pipe
-nya(risky(0) |=| to_string() ~> "failed")
+# a handled result can go on down a pipe
+nya((risky(0) ~> 0) |=| to_string())
 
 # a function after ~> is a value: it is not called
 nya(risky(0) ~> name_it)
@@ -26,7 +29,10 @@ nya(risky(0) ~> name_it)
 nyan catch = 7
 nya(catch)
 
-meow ok(n int) bool {
+meow ok(n int) bool | furball {
+  sniff (n == 0) {
+    bring hiss("Division by zero")
+  }
   bring 1 / n == 1
 }
 

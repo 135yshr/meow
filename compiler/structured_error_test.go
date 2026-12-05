@@ -51,12 +51,6 @@ func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 			"",
 		},
 		{
-			"a runtime error matches no arm of the program's",
-			"nya(to_string(1 / 0) ~> err { peek(err) { Empty => \"e\", BadDigit(c) => c, _ => \"runtime\" } })\n",
-			"runtime\n",
-			"",
-		},
-		{
 			"printed",
 			"nya(hiss(BadDigit(\"x\")) ~> err { nya(err)\n\"done\" })\n",
 			"Hiss! BadDigit(\"x\")\ndone\n",
@@ -64,13 +58,13 @@ func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 		},
 		{
 			"not handled by anyone",
-			"nya(\"start\")\nhiss(BadDigit(\"x\"))\n",
+			"nya(\"start\")\nhiss(BadDigit(\"x\"))?\n",
 			"start\n",
-			"prog.nyan:10:1: Hiss! BadDigit(\"x\")",
+			"prog.nyan:10:20: Hiss! BadDigit(\"x\")",
 		},
 		{
 			"not handled, from a typed function",
-			"meow f() int | furball {\n  hiss(ParseFailed(1, 2))\n  bring 1\n}\nnya(f())\n",
+			"meow f() int | furball {\n  bring hiss(ParseFailed(1, 2))\n}\nnya(f()?)\n",
 			"",
 			"prog.nyan:10:3: Hiss! ParseFailed{line: 1, col: 2}",
 		},
@@ -101,13 +95,13 @@ func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 	}{
 		{
 			"prog.wsk", dialect.Whisker,
-			"type E struct {\n  Empty\n  BadDigit(ch string)\n}\nprint(\"start\")\nfail(BadDigit(\"x\"))\n",
-			"prog.wsk:6:1: error: BadDigit(\"x\")",
+			"type E struct {\n  Empty\n  BadDigit(ch string)\n}\nprint(\"start\")\nerr(BadDigit(\"x\"))?\n",
+			"prog.wsk:6:19: error: BadDigit(\"x\")",
 		},
 		{
 			"prog.nyan", dialect.Meow,
-			structuredErrorPrelude + "nya(\"start\")\nhiss(BadDigit(\"x\"))\n",
-			"prog.nyan:10:1: Hiss! BadDigit(\"x\")",
+			structuredErrorPrelude + "nya(\"start\")\nhiss(BadDigit(\"x\"))?\n",
+			"prog.nyan:10:20: Hiss! BadDigit(\"x\")",
 		},
 	}
 	for _, tt := range tests {

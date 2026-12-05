@@ -42,9 +42,9 @@ report(3)
 // contract. Check it where it comes in with fail, and let the inside lean on the
 // contract.
 fn checked_clamp(x int, lo int, hi int) int | error {
-  if lo > hi { fail("lo is above hi") }
+  if lo > hi { return err("lo is above hi") }
   return clamp(x, lo, hi)
 }
 
-print(checked_clamp(15, 0, 10))
+print(checked_clamp(15, 0, 10)?)
 print(checked_clamp(1, 5, 2) catch "caught: lo is above hi")

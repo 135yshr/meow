@@ -96,7 +96,7 @@ func TestWhiskerReservesElevenWords(t *testing.T) {
 
 func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 	for name, canonical := range map[string]string{
-		"print": "nya", "fail": "hiss", "map": "lick", "filter": "picky",
+		"print": "nya", "err": "hiss", "map": "lick", "filter": "picky",
 		"reduce": "curl", "len": "len", "assert_eq": "expect",
 	} {
 		got, ok := dialect.Whisker.Builtin(name)
@@ -104,7 +104,7 @@ func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 			t.Errorf("Builtin(%q) = %q, %v; want %q", name, got, ok, canonical)
 		}
 	}
-	for _, name := range []string{"nya", "lick", "hiss", "judge"} {
+	for _, name := range []string{"nya", "lick", "hiss", "judge", "fail", "try", "is_error", "gag", "is_furball"} {
 		if _, ok := dialect.Whisker.Builtin(name); ok {
 			t.Errorf("%s reaches a builtin in Whisker, want it left to the program", name)
 		}

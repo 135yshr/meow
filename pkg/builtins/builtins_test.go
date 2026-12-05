@@ -116,7 +116,6 @@ func TestEveryBuiltinNamesTheFunctionBothBackendsCall(t *testing.T) {
 func TestPurityIsReadOffTheTable(t *testing.T) {
 	for name, want := range map[string]builtins.Purity{
 		"nya":   builtins.Impure,
-		"gag":   builtins.Impure,
 		"len":   builtins.Pure,
 		"lick":  builtins.Pure,
 		"judge": builtins.Unrated,

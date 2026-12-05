@@ -12,7 +12,7 @@ import (
 
 func firstExpr(t *testing.T, src string) ast.Expr {
 	t.Helper()
-	prog, errs := whisker.Parse(src, "prog.wsk")
+	prog, errs := whisker.Parse(boomPrelude+src, "prog.wsk")
 	if len(errs) > 0 {
 		t.Fatalf("%q: %v", src, errs)
 	}
@@ -82,7 +82,7 @@ func TestCatchIsAContextualKeyword(t *testing.T) {
 	if got := interpret(t, dialect.Whisker, "fn catch(x int) int { x * 2 }\nprint(catch(4))\n"); got != "8\n" {
 		t.Errorf("a function named catch printed %q, want 8", got)
 	}
-	if got := interpret(t, dialect.Whisker, "catch := 5\nprint(1 / 0 catch catch)\n"); got != "5\n" {
+	if got := interpret(t, dialect.Whisker, boomPrelude+"catch := 5\nprint(boom() catch catch)\n"); got != "5\n" {
 		t.Errorf("a default value named catch printed %q, want 5", got)
 	}
 }
@@ -91,16 +91,16 @@ func TestCatchIsAContextualKeyword(t *testing.T) {
 // and the brace starts the body; parentheses bring the handler back (#238).
 func TestCatchInAHeaderReadsADefaultValue(t *testing.T) {
 	for src, want := range map[string]string{
-		"fallback := true\nif 1 / 0 == 1 catch fallback {\n  print(\"yes\")\n}\n":                 "yes\n",
-		"if (1 / 0 == 1 catch err { false }) {\n  print(\"yes\")\n} else {\n  print(\"no\")\n}\n": "no\n",
-		"for 1 / 0 == 1 catch false {\n  print(\"loop\")\n}\nprint(\"done\")\n":                   "done\n",
-		"xs := [1, 2]\nfor x in xs catch [] {\n  print(x)\n}\n":                                   "1\n2\n",
-		"match 1 / 0 catch 7 {\n  7 => print(\"seven\")\n  _ => print(\"other\")\n}\n":            "seven\n",
+		"fallback := true\nif flaky() catch fallback {\n  print(\"yes\")\n}\n":                 "yes\n",
+		"if (flaky() catch err { false }) {\n  print(\"yes\")\n} else {\n  print(\"no\")\n}\n": "no\n",
+		"for flaky() catch false {\n  print(\"loop\")\n}\nprint(\"done\")\n":                   "done\n",
+		"for x in fineList() catch [] {\n  print(x)\n}\n":                                      "1\n2\n",
+		"match boom() catch 7 {\n  7 => print(\"seven\")\n  _ => print(\"other\")\n}\n":        "seven\n",
 		// Inside brackets the rule no longer applies.
-		"if [1 / 0 catch err { 3 }][0] == 3 {\n  print(\"yes\")\n}\n":   "yes\n",
-		"if len([1 / 0 catch err { 3 }]) == 1 {\n  print(\"yes\")\n}\n": "yes\n",
+		"if [boom() catch err { 3 }][0] == 3 {\n  print(\"yes\")\n}\n":   "yes\n",
+		"if len([boom() catch err { 3 }]) == 1 {\n  print(\"yes\")\n}\n": "yes\n",
 	} {
-		if got := interpret(t, dialect.Whisker, src); got != want {
+		if got := interpret(t, dialect.Whisker, boomPrelude+src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}
@@ -108,21 +108,18 @@ func TestCatchInAHeaderReadsADefaultValue(t *testing.T) {
 
 func TestCatchRunsOnTheInterpreter(t *testing.T) {
 	for src, want := range map[string]string{
-		"print(1 / 0 catch 0)\n":                                                           "0\n",
-		"print(10 / 5 catch 0)\n":                                                          "2\n",
-		"print(1 / 0 catch err { 42 })\n":                                                  "42\n",
-		"print(1 / 0 catch err { \"caught: \" + string(err) })\n":                          "caught: error: Division by zero\n",
-		"print(10 / 5 catch err { print(\"never\") })\n":                                   "2\n",
-		"print(int(\"x\") |> string() catch \"failed\")\n":                                 "failed\n",
-		"print(\"4\" |> int() catch 0, \"x\" |> int() catch 0)\n":                          "4 0\n",
-		"print(1 / 0 catch 1 / 0 catch 9)\n":                                               "9\n",
-		"fn whole(x float) int { int(x) }\nprint(whole(99999999999999999999.0) catch 7)\n": "7\n",
-		"print(1 / 0 catch err {\n  n := 4\n  n * 2\n})\n":                                 "8\n",
+		"print(boom() catch 0)\n":                                  "0\n",
+		"print(fine() catch 0)\n":                                  "5\n",
+		"print(boom() catch err { 42 })\n":                         "42\n",
+		"print(boom() catch err { \"caught: \" + string(err) })\n": "caught: error: Division by zero\n",
+		"print(fine() catch err { print(\"never\") })\n":           "5\n",
+		"print(boom() catch boom() catch 9)\n":                     "9\n",
+		"print(boom() catch err {\n  n := 4\n  n * 2\n})\n":        "8\n",
 		// A function after catch is the result, and is not called.
-		"fn named(e error) string { \"named\" }\nprint(1 / 0 catch named)\n": "<fn named>\n",
-		"h := fn(e error) { 1 }\nf := 1 / 0 catch h\nprint(f)\n":             "<fn lambda>\n",
+		"fn named(e error) string { \"named\" }\nprint(boom() catch named)\n": "<fn named>\n",
+		"h := fn(e error) { 1 }\nf := boom() catch h\nprint(f)\n":             "<fn lambda>\n",
 	} {
-		if got := interpret(t, dialect.Whisker, src); got != want {
+		if got := interpret(t, dialect.Whisker, boomPrelude+src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}
@@ -158,7 +155,7 @@ func TestOwnRecoverIsStillACall(t *testing.T) {
 		"type recover struct { a int\n b int }\npair := recover(1, 2)\nprint(pair.b)\n":                                                   "2\n",
 		"fn run() int {\n  fn call() int { recover(1, 2) }\n  fn recover(a int, b int) int { a + b }\n  return call()\n}\nprint(run())\n": "3\n",
 	} {
-		if got := interpret(t, dialect.Whisker, src); got != want {
+		if got := interpret(t, dialect.Whisker, boomPrelude+src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}
@@ -173,7 +170,7 @@ func TestWhiskerHasNoCatchArrow(t *testing.T) {
 
 // A function literal after catch is not a handler any more.
 func TestACatchedLambdaPointsAtTheHandlerForm(t *testing.T) {
-	prog, errs := whisker.Parse("x := 1 / 0 catch fn(err error) { 0 }\n", "prog.wsk")
+	prog, errs := whisker.Parse(boomPrelude+"x := boom() catch fn(err error) { 0 }\n", "prog.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -186,12 +183,12 @@ func TestACatchedLambdaPointsAtTheHandlerForm(t *testing.T) {
 // return, break and continue are refused in a handler for now.
 func TestAHandlerRefusesReturnBreakAndContinue(t *testing.T) {
 	for src, want := range map[string]string{
-		"fn f() int {\n  return 1 / 0 catch err {\n    return 1\n  }\n}\n": "return",
-		"for true {\n  x := 1 / 0 catch err {\n    break\n  }\n}\n":        "break",
-		"for true {\n  x := 1 / 0 catch err {\n    continue\n  }\n}\n":     "continue",
-		"x := 1 / 0 catch err {\n  if true {\n    return 2\n  }\n  3\n}\n": "return",
+		"fn f() int {\n  return boom() catch err {\n    return 1\n  }\n}\n": "return",
+		"for true {\n  x := boom() catch err {\n    break\n  }\n}\n":        "break",
+		"for true {\n  x := boom() catch err {\n    continue\n  }\n}\n":     "continue",
+		"x := boom() catch err {\n  if true {\n    return 2\n  }\n  3\n}\n": "return",
 	} {
-		prog, errs := whisker.Parse(src, "prog.wsk")
+		prog, errs := whisker.Parse(boomPrelude+src, "prog.wsk")
 		if len(errs) > 0 {
 			t.Fatalf("%q: %v", src, errs)
 		}
@@ -202,7 +199,7 @@ func TestAHandlerRefusesReturnBreakAndContinue(t *testing.T) {
 	}
 	// What a handler holds of its own is fine: a loop with its own break, and
 	// a lambda with its own return.
-	ok := "x := 1 / 0 catch err {\n  n := 0\n  for n < 3 {\n    n = n + 1\n    break\n  }\n  f := fn() { return 5 }\n  f()\n}\nprint(x)\n"
+	ok := "x := boom() catch err {\n  n := 0\n  for n < 3 {\n    n = n + 1\n    break\n  }\n  f := fn() { return 5 }\n  f()\n}\nprint(x)\n"
 	if _, errs := whisker.Parse(ok, "prog.wsk"); len(errs) > 0 {
 		t.Fatal(errs)
 	}

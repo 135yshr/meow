@@ -3,8 +3,7 @@ package compiler_test
 import "testing"
 
 // A peek with no matching arm answers catnap. Where that lands in a function
-// whose result is a native type, both backends refuse it the same way (2-D9);
-// the compiled program used to fail while the playground handed catnap back.
+// whose result is a native type, both backends refuse it the same way (2-D9), with a defect.
 func TestPeekWithNoMatchingArmAgreesAcrossBackends(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -19,10 +18,10 @@ func TestPeekWithNoMatchingArmAgreesAcrossBackends(t *testing.T) {
 			"",
 		},
 		{
-			"caught when a typed function cannot return it",
-			"meow s(x int) string {\n  bring peek(x) { 1 => \"a\", 2 => \"b\" }\n}\nnya(s(1))\nnya(s(3) ~> \"caught\")\n",
-			"a\ncaught\n",
-			"",
+			"a defect when a typed function cannot return it",
+			"meow s(x int) string {\n  bring peek(x) { 1 => \"a\", 2 => \"b\" }\n}\nnya(s(1))\nnya(s(3))\n",
+			"a\n",
+			"prog.nyan:2:3: Hiss! expected string but got Nil, nya~",
 		},
 	}
 	for _, tt := range tests {

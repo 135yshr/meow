@@ -24,7 +24,8 @@ meow test_lambda_with_pipe() {
 }
 
 meow test_lambda_with_error_recovery() {
-  nyan result = gag(paw() { 42 })
+  nyan fine = paw() { 42 }
+  nyan result = fine()
   expect(result, 42)
 }
 

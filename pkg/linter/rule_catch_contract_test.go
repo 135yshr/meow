@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A broken contract is a defect that `~>`, `gag`, `catch` and `try` do not
+// A broken contract is a defect that `~>` and `catch` do not
 // catch, so a call of a function with a contract inside one of them is flagged
 // (#240).
 func TestACatchAroundAContractedCallIsReportedInMeow(t *testing.T) {
@@ -18,7 +18,6 @@ func TestACatchAroundAContractedCallIsReportedInMeow(t *testing.T) {
 	for name, src := range map[string]string{
 		"a default":      clamp + "nya(clamp(1, 5, 2) ~> 0)\n",
 		"a handler":      clamp + "nya(clamp(1, 5, 2) ~> err { 0 })\n",
-		"gag":            clamp + "nya(gag(paw() { clamp(1, 5, 2) }))\n",
 		"deep inside":    clamp + "nya(1 + clamp(1, 5, 2) * 2 ~> 0)\n",
 		"through a pipe": clamp + "nya(1 |=| clamp(5, 2) ~> 0)\n",
 	} {
@@ -44,14 +43,13 @@ func TestACatchAroundAContractedCallIsReportedInWhisker(t *testing.T) {
 	for name, tt := range map[string]struct{ src, around string }{
 		"catch a default": {clamp + "print(clamp(1, 5, 2) catch 0)\n", "catch does not catch it"},
 		"catch a handler": {clamp + "print(clamp(1, 5, 2) catch err { 0 })\n", "catch does not catch it"},
-		"try":             {clamp + "print(try(fn() { clamp(1, 5, 2) }))\n", "try does not catch it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			diags := only(lintWhisker(t, tt.src), "catch-contract")
 			if len(diags) != 1 {
 				t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
 			}
-			for _, want := range []string{"clamp has a contract (requires / ensures)", tt.around, "with fail"} {
+			for _, want := range []string{"clamp has a contract (requires / ensures)", tt.around, "with err"} {
 				if !strings.Contains(diags[0].Message, want) {
 					t.Errorf("says %q, want it to contain %q", diags[0].Message, want)
 				}

@@ -7,10 +7,9 @@ empty
 x
 converted
 5
-nil
-invalid
+failed
 4
 settled
-true
+failed
 plain value
 -1

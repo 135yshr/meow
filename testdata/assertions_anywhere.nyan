@@ -1,5 +1,5 @@
-# judge, expect and refuse are ordinary builtins that answer with a Furball,
-# and they work wherever a program is written — not only under `meow test`.
+# judge, expect and refuse are ordinary builtins that answer with catnap when they
+# hold, and they work wherever a program is written — not only under `meow test`.
 #
 # They used to compile to `meow_testing.Judge(...)` in a file that never
 # imported the package, so `meow run` answered with raw Go: `undefined:
@@ -14,23 +14,18 @@ nya(judge(1 == 1, "one is one"))
 nya(expect(2 + 2, 4, "two and two"))
 nya(refuse(1 == 2, "one is not two"))
 
-# One that fails is a Furball, so `~>` can catch it and the message is the one
-# the assertion was given.
-nya(judge(1 == 2, "one is not two") ~> "caught the judge")
-nya(expect(2 + 2, 5, "two and two are not five") ~> "caught the expect")
-nya(refuse(1 == 1, "one is one after all") ~> "caught the refuse")
-
 # Held as a value, an assertion is still the assertion — the wrapper #152 gave
 # every builtin needs the same import.
 nyan held = judge
 nya(held(1 == 1, "still one"))
 
-# Inside a function, where the Furball propagates as any other does.
+# Inside a function, an assertion that holds answers with catnap too. One that
+# fails ends the program (or fails the test it is in): it is not an error that
+# can be caught.
 meow check(n int) furball {
   bring judge(n > 0, "n must be positive")
 }
-nya(check(1) ~> "unreachable")
-nya(check(-1) ~> "caught from a function")
+nya(check(1))
 
 # seed states one entry of a fuzz corpus. Only `meow test -fuzz` has anything to
 # do with one, and everywhere else it answers with catnap — but its arguments
@@ -38,8 +33,3 @@ nya(check(-1) ~> "caught from a function")
 # nothing at all, so a side effect written in one never happened while the
 # interpreter ran it.
 nya(seed(nya("evaluated")))
-
-# An argument that fails is passed on, the way nya passes one on, so a seed
-# whose argument failed says so rather than answering catnap as if nothing had
-# happened. Both backends call the same runtime function for this.
-nya(seed(judge(1 == 2, "a seed argument failed")) ~> "caught the seed argument")

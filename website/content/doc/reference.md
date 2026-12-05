@@ -24,9 +24,7 @@ A complete reference of all keywords, operators, and syntax in the Meow Programm
 | `picky` | Select elements matching a condition (filter) | `picky(nums, paw(x) { x > 0 })` |
 | `curl` | Combine a list into a single value (reduce) | `curl(nums, 0, paw(a, x) { a + x })` |
 | `peek` | Branch based on a value (pattern match) | `peek(v) { 0 => "zero", _ => "other" }` |
-| `hiss` | Raise an error | `hiss("something went wrong")` |
-| `gag` | Catch errors (try/recover) | `gag(paw() { risky() })` |
-| `is_furball` | Check if a value is an error | `is_furball(result)` |
+| `hiss` | Make an error (a value; `bring hiss(...)` fails a function) | `bring hiss("something went wrong")` |
 | `nab` | Import standard library package | `nab "http"` |
 | `flaunt` | Export *(reserved)* | --- |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
@@ -92,26 +90,26 @@ meow add(a int, b int) int {
 ```
 
 A function that can fail says so with `| furball` after its return type. The
-right of `|` is one error type: `furball` for any failure, or a type of your own
-(`int | ParseError`) for that kind alone. `furball` written alone is a function
-that returns no value and may fail:
+right of `|` is `furball` and nothing else: the kind of a failure is not part of
+the type (`int | ParseError` is a compile error that points at `int | furball`).
+`furball` written alone is a function that returns no value and may fail:
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") }
+  sniff (b == 0) { bring hiss("division by zero") }
   bring a / b
 }
 
 meow validate(x int) furball {
-  sniff (x < 0) { hiss("negative") }
+  sniff (x < 0) { bring hiss("negative") }
 }
-
-meow parse(s string) int | ParseError { ... }
 ```
 
-A function with a declared return type that calls `hiss`, or calls a function
-that may fail without handling it, must itself be declared `| furball`. See
-the [spec](spec.md#result-types).
+A call of a function that may fail is a value that holds either its result or the
+failure. Handle it where it is used: `divide(10, 2)?` passes a failure on to the
+caller, and `divide(10, 0) ~> 0` turns it into a value. A function with a
+declared return type that makes an error with `hiss`, or passes one on with `?`,
+must itself be declared `| furball`. See the [spec](spec.md#result-types).
 
 Function types — `paw(param types) return type`, the way a lambda's head is written:
 
@@ -174,6 +172,7 @@ meow add(a, b int) int {
 |----------|---------|---------|
 | `\|=\|` | Pipe (chain operations) | `nums \|=\| lick(double)` |
 | `~>` | Error recovery (catch) | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
+| `?` | Pass a failure on to the caller (postfix) | `divide(a, b)?` |
 | `.` | Member access | `cat.name`, `file.snoop("x")` |
 | `..` | Range (inclusive) | `1..10` |
 | `=>` | Match arm separator | `0 => "zero"` |
@@ -194,7 +193,7 @@ From lowest to highest:
 | 7 | `+` `-` | Addition, subtraction |
 | 8 | `*` `/` `%` | Multiplication, division, modulo |
 | 9 | `!` `-` (unary) | Unary operators |
-| 10 (highest) | `()` `[]` `.` | Call, index, member access |
+| 10 (highest) | `()` `[]` `.` `?` | Call, index, member access, pass a failure on |
 
 ## Literals
 
@@ -215,7 +214,7 @@ From lowest to highest:
 | `[` `]` | List / index access | `[1, 2, 3]`, `nums[0]` |
 | `,` | Separator | `add(a, b)` |
 | `:` | Type annotation / map key-value | `name: string`, `{"k": v}` |
-| `\|` | Separates a return type from the error it may fail with | `int \| furball` |
+| `\|` | Separates a return type from `furball`, which says it may fail | `int \| furball` |
 
 ## Comments
 
@@ -280,11 +279,11 @@ function, the body may only call:
 
 - other `trill` functions, and
 - side-effect-free builtins: arithmetic/comparison operators, `len`, `to_int`,
-  `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`,
+  `to_float`, `to_string`, `to_bytes`, `to_runes`, `head`, `tail`,
   `append`, `lick`, `picky`, `curl`, `whiff`, `track`, `shred`, `tangle`,
   `nibble`.
 
-Any other call is a compile error: impure builtins (`nya`, `hiss`, `gag`),
+Any other call is a compile error: impure builtins (`nya`, `hiss`),
 imported-package members (e.g. `http.pounce(...)`), and non-`trill` user
 functions are all rejected. Higher-order calls are allowed, but lambda bodies
 are scanned recursively, so an impure lambda passed to `lick` is still caught.
@@ -316,7 +315,7 @@ trill meow abs(x int) int
 }
 ```
 
-Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: `~>` and `gag` do not catch it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
+Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: `~>` does not catch it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
 
 ```text
 main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
@@ -326,7 +325,7 @@ math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
   prey = -3
 ```
 
-`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
+`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it and make an error with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
 
 `meow test` also tries each `trill` function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
@@ -460,53 +459,46 @@ purr (1 > 2) { nya("never printed") }   # the condition is false from the start,
 
 ### Error Handling
 
-Use `hiss` to raise an error and stop execution. The error message
-is prefixed with `Hiss!` automatically.
+Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a
+function fails. The error message is prefixed with `Hiss!` automatically.
 
 ```meow
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    hiss("division by zero")
+    bring hiss("division by zero")
   }
   bring a / b
 }
-
-nya(divide(10, 0))   # nothing handles it, so the program ends with
-                     # main.nyan:3:5: Hiss! division by zero
 ```
 
 Multiple arguments are joined with spaces:
 
 ```meow
-hiss("unexpected value:", x)
-```
-
-Use `gag` to catch errors. Wrap risky code in a lambda and pass it
-to `gag`. If the code panics, `gag` returns a `Furball` (error value)
-instead of crashing. Use `is_furball` to check if a value is an error.
-
-```meow
-nyan result = gag(paw() { divide(10, 0) })
-
-sniff (is_furball(result)) {
-  nya("caught:", result)
-} scratch {
-  nya("ok:", result)
+meow check(x int) int | furball {
+  sniff (x < 0) { bring hiss("unexpected value:", x) }
+  bring x
 }
-# => caught: Hiss! division by zero
 ```
 
-If the code succeeds, `gag` returns its result normally:
+A call of a function that may fail is a value that holds its result or the
+failure, and nothing happens until it is handled. `?` passes the failure on: the
+enclosing function returns it to its caller. At the top of a program, a failure
+that `?` meets ends the program with exit status 1:
 
 ```meow
-nyan ok = gag(paw() { divide(10, 2) })
-nya(ok)   # => 5
+meow twice(a int, b int) int | furball {
+  bring divide(a, b)? * 2
+}
+
+nya(twice(8, 2) ~> 0)   # => 8
+nya(twice(8, 0)?)       # nothing handles it, so the program ends with
+                        # main.nyan:3:5: Hiss! division by zero
 ```
 
 ### Error Recovery with `~>`
 
 The `~>` (cat tail arrow) operator provides concise error recovery.
-If the left-hand expression panics, the fallback on the right is used instead.
+If the left-hand call failed, the fallback on the right is used instead.
 The `~` resembles a cat's tail, and `>` points to the fallback.
 
 ```meow
@@ -529,14 +521,19 @@ nyan val = divide(10, 0) ~> err { 42 }
 nya(val)   # => 42
 ```
 
-A function after `~>` is a value, not a handler: `x ~> handler` yields the
-function `handler` itself and does not call it. Write `x ~> err { handler(err) }`
-to call it. (The old form `x ~> paw(err) { ... }` is a compile error; `meow fmt`
-rewrites it.)
+`~>` is only for something that can fail: `~>` on an expression that cannot is a
+compile error. A function after `~>` is a value, not a handler: `x ~> handler`
+yields the function `handler` itself and does not call it. Write
+`x ~> err { handler(err) }` to call it. (The old form `x ~> paw(err) { ... }` is
+a compile error; `meow fmt` rewrites it.)
+
+A mistake in the program itself is not an error: a division by zero, an index out
+of range, a builtin used wrongly. It is a defect, which `~>` does not take; the
+program ends with exit status 3 (see the [spec](spec.md#defects)).
 
 `hiss` takes a value of a type you defined as well as a message. An error that
 carries one is taken apart by kind with `peek`; a message-only error, and any
-error the runtime raises, falls to `_`:
+error the runtime makes, falls to `_`:
 
 ```meow
 kitty ParseError {
@@ -545,8 +542,8 @@ kitty ParseError {
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { hiss(Empty) }
-  sniff (s == "x") { hiss(BadDigit(s)) }
+  sniff (s == "") { bring hiss(Empty) }
+  sniff (s == "x") { bring hiss(BadDigit(s)) }
   bring len(s)
 }
 

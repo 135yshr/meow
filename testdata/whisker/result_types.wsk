@@ -1,8 +1,7 @@
 // equivalent: testdata/result_types.nyan
-// A function that may fail says so in its result type: `int | error`. With a
-// type of your own on the right, `int | ParseError`, it fails with that type
-// and nothing else. `error` alone is a function that returns no value on
-// success and may fail.
+// A function that may fail says so in its result type: `int | error`, whatever
+// kind of failure it holds. `error` alone is a function that returns no value
+// on success and may fail.
 
 type ParseError struct {
   Empty
@@ -14,40 +13,43 @@ type LookupError struct {
 }
 
 fn divide(a int, b int) int | error {
-  if b == 0 { fail("division by zero") }
+  if b == 0 { return err("division by zero") }
   return a / b
 }
 
-// A failure the call does not handle flows to the caller, which says it may fail.
+// A failure the call does not handle is passed on with ?, to a caller that says
+// it may fail.
 fn half_of_ratio(a int, b int) int | error {
-  return divide(a, b) / 2
+  return divide(a, b)? / 2
 }
 
-fn parse(s string) int | ParseError {
-  if s == "" { fail(Empty) }
-  if s == "x" { fail(BadDigit(s)) }
+fn parse(s string) int | error {
+  if s == "" { return err(Empty) }
+  if s == "x" { return err(BadDigit(s)) }
   return len(s)
 }
 
-fn lookup(s string) string | LookupError {
-  if s == "" { fail(NotFound) }
+fn lookup(s string) string | error {
+  if s == "" { return err(NotFound) }
   return s
 }
 
-// Another kind is converted on the way: the handler fails with this one.
-fn parse_key(s string) int | ParseError {
-  key := lookup(s) catch err { fail(Empty) }
-  return parse(key)
+// Another failure is converted on the way: the handler gives a stand-in and the
+// function fails with its own.
+fn parse_key(s string) int | error {
+  key := lookup(s) catch e { "" }
+  if key == "" { return err(Empty) }
+  return parse(key)?
 }
 
 // No value on success.
 fn validate(x int) error {
-  if x < 0 { fail("negative") }
+  if x < 0 { return err("negative") }
 }
 
 // Returning an error fails with it.
 fn settle(a int, b int) int | error {
-  r := try(fn() { divide(a, b) })
+  r := divide(a, b) catch err { err }
   return r
 }
 
@@ -56,20 +58,20 @@ fn make() ParseError {
   return Empty
 }
 
-print(divide(10, 2))
+print(divide(10, 2)?)
 print(divide(10, 0) catch 0)
-print(half_of_ratio(10, 2))
+print(half_of_ratio(10, 2)?)
 print(half_of_ratio(10, 0) catch err { string(err) })
-print(parse("abc"))
+print(parse("abc")?)
 print(parse("") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
 print(parse("x") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
 print(parse_key("") catch err { match err { Empty => "converted", _ => "other" } })
-print(parse_key("hello"))
-print(validate(1) catch "invalid")
-print(validate(-1) catch "invalid")
-print(settle(8, 2))
+print(parse_key("hello")?)
+validate(1) catch e { print("failed") }
+validate(-1) catch e { print("failed") }
+print(settle(8, 2)?)
 print(settle(8, 0) catch "settled")
-print(is_error(try(fn() { settle(8, 0) })))
+print(settle(8, 0) catch "failed")
 print(match make() { Empty => "plain value", _ => "other" })
 n int := divide(1, 0) catch -1
 print(n)

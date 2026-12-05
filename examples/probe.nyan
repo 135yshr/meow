@@ -25,32 +25,36 @@ meow poll(url string, deadline int, attempt int) int {
   sniff (clock.nanos() > deadline) {
     bring 0 - 1
   }
-  nyan resp = http.chase("GET", url)
-  sniff (is_furball(resp)) {
-    clock.nap(interval)
-    bring poll(url, deadline, attempt + 1)
-  }
-  # Read the reply rather than searching it for a word: a marker that happened
-  # to appear elsewhere in the payload would answer "found" to a text search.
-  nyan doc = json.unravel(to_string(resp["body"]))
-  sniff (is_furball(doc)) {
-    clock.nap(interval)
-    bring poll(url, deadline, attempt + 1)
-  }
-  sniff (doc["count"] > 0) {
+  sniff (count_at(url) > 0) {
     bring attempt
   }
   clock.nap(interval)
   bring poll(url, deadline, attempt + 1)
 }
 
+# How many records the endpoint holds for the marker, or 0 when the request
+# failed or the reply was not one it could read: either way, ask again.
+meow count_at(url string) int {
+  nyan resp = http.chase("GET", url) ~> catnap
+  sniff (resp == catnap) {
+    bring 0
+  }
+  # Read the reply rather than searching it for a word: a marker that happened
+  # to appear elsewhere in the payload would answer "found" to a text search.
+  nyan doc = json.unravel(to_string(resp["body"])) ~> catnap
+  sniff (doc == catnap) {
+    bring 0
+  }
+  bring doc["count"]
+}
+
 nyan endpoint = env.hunt("PROBE_ENDPOINT", "http://127.0.0.1:8848")
 nyan marker = "probe-" + random.tuft(8)
 nyan started = clock.nanos()
 
-nyan sent = http.chase("POST", endpoint + "/ingest", {"marker": marker, "ts": clock.nanos()})
-sniff (is_furball(sent)) {
-  hiss("ingest failed: " + to_string(sent))
+nyan sent = http.chase("POST", endpoint + "/ingest", {"marker": marker, "ts": clock.nanos()}) ~> err {
+  nya("ingest failed: " + to_string(err))
+  scram(1)
 }
 nya("sent    " + marker + "  (status " + to_string(sent["status"]) + ")")
 
@@ -59,6 +63,7 @@ nyan elapsed = (clock.nanos() - started) / 1000000
 
 sniff (attempts < 0) {
   nya("MISSING " + marker + "  after " + to_string(elapsed) + "ms")
-  hiss("marker never became queryable within the budget")
+  nya("marker never became queryable within the budget")
+  scram(1)
 }
 nya("found   " + marker + "  after " + to_string(elapsed) + "ms (" + to_string(attempts) + " polls)")

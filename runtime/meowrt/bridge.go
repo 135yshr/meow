@@ -44,7 +44,7 @@ var (
 func CallGo(what string, fn any, args ...Value) Value {
 	rv := reflect.ValueOf(fn)
 	if !rv.IsValid() || rv.Kind() != reflect.Func {
-		return NewFurball("Hiss! %s is not something that can be called, nya~", what)
+		return Defect("Hiss! %s is not something that can be called, nya~", what)
 	}
 	if !takesContext(rv.Type()) {
 		return callReflected(context.Background(), what, rv, args)
@@ -70,7 +70,7 @@ func letGoIfFailed(cancel context.CancelFunc, got Value) {
 func CallGoContext(ctx context.Context, what string, fn any, args ...Value) Value {
 	rv := reflect.ValueOf(fn)
 	if !rv.IsValid() || rv.Kind() != reflect.Func {
-		return NewFurball("Hiss! %s is not something that can be called, nya~", what)
+		return Defect("Hiss! %s is not something that can be called, nya~", what)
 	}
 	return callReflected(ctx, what, rv, args)
 }
@@ -82,10 +82,10 @@ func CallGoContext(ctx context.Context, what string, fn any, args ...Value) Valu
 func CallGoMethod(ctx context.Context, recv Value, name string, args ...Value) Value {
 	o, ok := AsOpaque(recv)
 	if !ok {
-		return NewFurball("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
+		return Defect("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
 	}
 	if o.V == nil {
-		return NewFurball("Hiss! Cannot call %s on nothing, nya~", name)
+		return Defect("Hiss! Cannot call %s on nothing, nya~", name)
 	}
 	return callMethodOn(ctx, nil, recv, o.V, o.String(), name, args)
 }
@@ -148,7 +148,7 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 		if cancel != nil {
 			cancel()
 		}
-		return NewFurball("Hiss! %s has no %s, nya~", what, name)
+		return Defect("Hiss! %s has no %s, nya~", what, name)
 	}
 	if cancel != nil && !takesContext(m.Type()) {
 		cancel()
@@ -213,7 +213,7 @@ func CallMember(recv Value, name string, args ...Value) Value {
 	switch v := recv.(type) {
 	case *Opaque:
 		if v.V == nil {
-			return NewFurball("Hiss! Cannot call %s on nothing, nya~", name)
+			return Defect("Hiss! Cannot call %s on nothing, nya~", name)
 		}
 		ctx, cancel := callContext()
 		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
@@ -242,7 +242,7 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		what := fmt.Sprintf("%T", o.Origin())
 		return callMethodOn(ctx, cancel, recv, o.Origin(), what, goMethodName(name), args)
 	}
-	return NewFurball("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
+	return Defect("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
 }
 
 // goMethodName spells a member the way Go writes a method name, so that a Meow
@@ -292,10 +292,10 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 	wanted := t.NumIn() - next
 	if t.IsVariadic() {
 		if len(args) < wanted-1 {
-			return NewFurball("Hiss! %s wants at least %d arguments, got %d, nya~", what, wanted-1, len(args))
+			return Defect("Hiss! %s wants at least %d arguments, got %d, nya~", what, wanted-1, len(args))
 		}
 	} else if len(args) != wanted {
-		return NewFurball("Hiss! %s wants %d arguments, got %d, nya~", what, wanted, len(args))
+		return Defect("Hiss! %s wants %d arguments, got %d, nya~", what, wanted, len(args))
 	}
 
 	for i, arg := range args {
@@ -309,7 +309,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		}
 		gv, err := toGo(arg, pt)
 		if err != nil {
-			return NewFurball("Hiss! %s argument %d: %s, nya~", what, i+1, err)
+			return Defect("Hiss! %s argument %d: %s, nya~", what, i+1, err)
 		}
 		in = append(in, gv)
 	}
@@ -321,16 +321,18 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 //
 // What is being called is someone else's code, reached by reflection. A
 // library that panics, or an argument reflection will not take after all,
-// would otherwise end the Meow program rather than be caught by gag like any
-// other failure.
+// would otherwise end the Meow program rather than be handled like any other
+// failure. Only the program's own endings (a broken contract, a defect, a failed
+// assertion, a scram) pass through: they are not the library's failure.
 func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			// A Go library calling back into the program may be running a
 			// function whose contract broke; that is the program's defect and
 			// goes on to end it, not a failure of the library.
-			if viol, ok := r.(*Violation); ok {
-				panic(viol)
+			switch r.(type) {
+			case *Violation, AssertionFailure, ScramSignal:
+				panic(r)
 			}
 			v = NewFurball("Hiss! %s came apart: %v, nya~", what, r)
 		}
@@ -1092,7 +1094,7 @@ func GetMember(recv Value, name string) Value {
 	}
 	target, what, fromGo := goBehind(recv)
 	if !fromGo {
-		return NewFurball("Hiss! Cannot read %s of a %s, nya~", name, recv.Type())
+		return Defect("Hiss! Cannot read %s of a %s, nya~", name, recv.Type())
 	}
 	// A record read from Go is a basket of its fields, under the names a
 	// program writes (status_code), and a field is reached with a dot as well:
@@ -1114,7 +1116,7 @@ func GetMember(recv Value, name string) Value {
 	}
 	if method := goMethodName(name); !isDeref(recv, name) {
 		if _, _, found := methodOf(target, method); !found {
-			return NewFurball("Hiss! %s has no %s, nya~", what, method)
+			return Defect("Hiss! %s has no %s, nya~", what, method)
 		}
 	}
 	return NewFunc(name, func(args ...Value) Value {

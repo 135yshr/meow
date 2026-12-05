@@ -148,21 +148,17 @@ func AsSized[T Number](v Value) T {
 	case *Float:
 		return T(v.Val)
 	case *Furball:
-		panic(v.Msg())
+		Defect("%s", v.Msg())
 	case nil:
-		panic("Hiss! expected a number but got nil, nya~")
+		Defect("Hiss! expected a number but got nil, nya~")
 	}
-	panic(fmt.Sprintf("Hiss! expected a number but got %s, nya~", v.Type()))
+	Defect("Hiss! expected a number but got %s, nya~", v.Type())
+	panic("unreachable")
 }
 
 // Convert converts a number to kind k, as a Go conversion would: an integer
 // keeps its low bits, a float is truncated toward zero.
 func Convert(v Value, k NumKind) Value {
-	// A Furball on its way up passes through; one a program caught and holds
-	// as a value is an error value, which is not a number.
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
 	case *Sized:
 		if v.Kind == KFloat32 {
@@ -181,7 +177,7 @@ func Convert(v Value, k NumKind) Value {
 	case *String:
 		return parseSized(k, v.Val)
 	}
-	return &Furball{Message: fmt.Sprintf("Hiss! Cannot convert %s to %s, nya~", v.Type(), k)}
+	return Defect("Hiss! Cannot convert %s to %s, nya~", v.Type(), k)
 }
 
 // parseSized reads text as a number of kind k. Text that is not a number, or
@@ -262,7 +258,7 @@ func sizedOperands(verb string, a, b Value) (x, y *Sized, fb *Furball, ok bool) 
 		sb, bok = adoptKind(b, sa.Kind)
 	}
 	if !aok || !bok || sa.Kind != sb.Kind {
-		return nil, nil, &Furball{Message: fmt.Sprintf("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type())}, true
+		return nil, nil, defectF("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type()), true
 	}
 	return sa, sb, nil, true
 }
@@ -298,16 +294,16 @@ func sizedArith(op byte, x, y *Sized) Value {
 			r = a * b
 		case '/':
 			if b == 0 {
-				return &Furball{Message: divisionByZero.Message}
+				return Defect("%s", divisionByZero.Message)
 			}
 			r = a / b
 		default:
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot modulo %s and %s, nya~", k, k)}
+			return Defect("Hiss! Cannot modulo %s and %s, nya~", k, k)
 		}
 		return NewSized(k, r)
 	}
 	if (op == '/' || op == '%') && y.Bits == 0 {
-		return &Furball{Message: divisionByZero.Message}
+		return Defect("%s", divisionByZero.Message)
 	}
 	if k.signed() {
 		a, b := x.int64Val(), y.int64Val()

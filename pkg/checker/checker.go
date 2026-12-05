@@ -123,7 +123,11 @@ type Checker struct {
 	contractResult string
 	// inContractClause is set while any contract clause is read.
 	inContractClause bool
-	pureFuncs        map[string]bool // names of functions declared with the trill modifier
+	// contractFn is the function the clause being read belongs to: a `?` in the
+	// clause itself has nowhere to go, while one in a lambda or a function the
+	// clause declares returns from that function.
+	contractFn *fnContext
+	pureFuncs  map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -132,6 +136,9 @@ type Checker struct {
 	// They are nameable from a function written above them, because the binding
 	// still runs before the call does.
 	topLevelNames map[string]bool
+	// goImports are the names of the packages written as `nab go`, which are
+	// not Meow's own whatever their path says.
+	goImports map[string]bool
 	// loopDepth counts the purr loops enclosing the statement being checked, so
 	// that bolt and slink can be refused where there is no loop to leave. It is
 	// saved and cleared when a function or lambda body is entered, because a
@@ -143,6 +150,10 @@ type Checker struct {
 	// the expression calls, so they would leave it and not the code around it.
 	// Entering a function or lambda body clears it, as it clears loopDepth.
 	inHandler bool
+	// lazy is above zero while a part is checked that may not run (the right of
+	// and/or, the default of a catch, an arm of a match) or that runs again each
+	// turn (a loop's condition); `?` is refused in it.
+	lazy int
 	// pipedInto holds the calls that a pipe hands its left-hand value to, and
 	// that value. It is an argument the call does not write down, so counting
 	// or checking a call's arguments has to know about it: `xs |=| lick(f)`
@@ -154,37 +165,26 @@ type Checker struct {
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
-	// failCtx is what the function being checked declares about failing, or nil
-	// where nothing is checked: the top level, a lambda, and a function that
-	// declares no return type.
-	failCtx *failContext
-	// inlineLambda tells the next lambda checked to keep failCtx.
-	inlineLambda bool
-	// handledDepth counts the `catch` left-hand sides enclosing the expression
-	// being checked. A call there is handled, so it is not held to the rules
-	// for a failure that flows out of the function.
-	handledDepth int
-	// unhandled holds what each call that may fail declared it may fail with,
-	// for the calls met since the enclosing function or lambda began that are
-	// not under a catch. A typed binding outside a checked function reads it to
-	// see whether its value comes from one.
-	unhandled []types.Type
-	// calleeFail is what each call's callee declares it may fail with, for the
-	// calls to a function that may fail.
-	calleeFail map[*ast.CallExpr]types.Type
-	// pipeFail is the same for a pipe, which is a call of what stands on its
-	// right: `x |> f` and `x |> f()` fail with what f declares.
-	pipeFail map[*ast.PipeExpr]types.Type
-	// noValueCalls names the callee of each call, or bare-name pipe, of a
-	// function declared with `error` alone: an expression with no value.
+	// fn is the function or lambda whose body is being checked, or nil at the
+	// top level. It decides where `?` and a failing statement are allowed.
+	fn *fnContext
+	// callees names what each call of a function that may fail calls, so that
+	// a message can say which call it is about.
+	callees map[ast.Expr]string
+	// noValueCalls names, for each `?` or catch of a result that holds no value
+	// on success, what it was a result of: an expression with no value.
 	noValueCalls map[ast.Expr]string
-	// handlerCarries is what the error given to the handler being read is known
-	// to carry; see types.FurballType.
-	handlerCarries types.Type
 	// bigLits are the integer literals too large for int that no uint64
 	// context has claimed yet. Whatever is left once checking is done is an
 	// error.
 	bigLits map[*ast.IntLit]bool
+	// inferred are the functions written with no result type that may fail,
+	// found before any body is checked.
+	inferred map[*ast.FuncStmt]bool
+	// probe is set on a checker that only looks: it leaves the tree as it
+	// found it, and records in evidence which functions may fail.
+	probe    bool
+	evidence map[*ast.FuncStmt]bool
 }
 
 // enterLoop counts a loop for bolt and slink, returning a function that
@@ -197,9 +197,18 @@ func (c *Checker) enterLoop() func() {
 // leaveLoops forgets the enclosing loops for the duration of a function or
 // lambda body, returning a function that restores them.
 func (c *Checker) leaveLoops() func() {
-	prev, prevHandler := c.loopDepth, c.inHandler
-	c.loopDepth, c.inHandler = 0, false
-	return func() { c.loopDepth, c.inHandler = prev, prevHandler }
+	prev, prevHandler, prevLazy := c.loopDepth, c.inHandler, c.lazy
+	c.loopDepth, c.inHandler, c.lazy = 0, false, 0
+	return func() { c.loopDepth, c.inHandler, c.lazy = prev, prevHandler, prevLazy }
+}
+
+// lazily checks a part of an expression that may not run, or runs again each
+// turn, so that a `?` in it can be refused: the failure it passes on is worked
+// out ahead of the statement, which only a part that always runs once can be.
+func (c *Checker) lazily(check func() types.Type) types.Type {
+	c.lazy++
+	defer func() { c.lazy-- }()
+	return check()
 }
 
 // NewWithDialect creates a checker for a program written in the given dialect.
@@ -275,9 +284,10 @@ func New() *Checker {
 		pipedInto:     make(map[*ast.CallExpr]ast.Expr),
 		builtinIdents: make(map[*ast.Ident]bool),
 		bigLits:       make(map[*ast.IntLit]bool),
-		calleeFail:    make(map[*ast.CallExpr]types.Type),
-		pipeFail:      make(map[*ast.PipeExpr]types.Type),
+		callees:       make(map[ast.Expr]string),
 		noValueCalls:  make(map[ast.Expr]string),
+		inferred:      make(map[*ast.FuncStmt]bool),
+		evidence:      make(map[*ast.FuncStmt]bool),
 	}
 	c.pushScope()
 	return c
@@ -443,6 +453,9 @@ func (c *Checker) bound(name string) bool {
 // a meow builtin written in another dialect, such as to_string in Whisker,
 // which writes string(v). Empty for any other name.
 func (c *Checker) spelledHint(name string) string {
+	if hint := c.removedHint(name); hint != "" {
+		return hint
+	}
 	if c.dialect == nil {
 		return ""
 	}
@@ -455,6 +468,28 @@ func (c *Checker) spelledHint(name string) string {
 	}
 	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {
 		return fmt.Sprintf("; use %s", spelled)
+	}
+	return ""
+}
+
+// removedHint answers, for a name that stood for a builtin until #253 and is
+// now nothing, what to write instead, in the dialect's own words: Whisker's
+// fail, try and is_error, meow's gag and is_furball. Each is the name of
+// nothing now, so a program that defines its own is unaffected; the hint is
+// only for the one that did not. Empty for any other name, and for a word
+// that never was a builtin of the dialect (meow never had try).
+func (c *Checker) removedHint(name string) string {
+	whisker := c.catchWord() == "catch"
+	handle := "x ~> fallback, or x ~> err { ... }"
+	if whisker {
+		handle = "x catch fallback, or x catch err { ... }"
+	}
+	switch {
+	case whisker && name == "fail":
+		return "; fail is gone: write `return err(...)` to fail the function"
+	case whisker && (name == "try" || name == "is_error"),
+		!whisker && (name == "gag" || name == "is_furball"):
+		return fmt.Sprintf("; %s is gone: a call that may fail is a result already, so handle it where it is called with %s", name, handle)
 	}
 	return ""
 }
@@ -532,7 +567,7 @@ func (c *Checker) addError(pos token.Position, format string, args ...any) {
 }
 
 // Check type-checks a program and returns type info and any errors.
-func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
+func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// Pre-pass: note every top-level binding's name. A function may be written
 	// above a binding it reads and still be called after that binding runs —
 	// the compiler hoists them to package scope, and the interpreter runs the
@@ -567,6 +602,12 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					"import name '%s' already used for package %q", effectiveName, prevPath)
 			} else {
 				c.info.ImportNames[effectiveName] = fs.Path
+				if fs.Go {
+					if c.goImports == nil {
+						c.goImports = make(map[string]bool)
+					}
+					c.goImports[effectiveName] = true
+				}
 			}
 		}
 	}
@@ -704,12 +745,12 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 				for j, p := range m.Params {
 					paramTypes[j] = c.resolveTypeExpr(p.TypeAnn)
 				}
-				ret, fail := c.resolveResult(m.ReturnType)
+				ret, mayFail := c.resolveResult(m.ReturnType)
 				methods[i] = types.TrickMethodSig{
 					Name:       m.Name,
 					ParamTypes: paramTypes,
 					ReturnType: ret,
-					Fail:       fail,
+					MayFail:    mayFail,
 					NoValue:    isBareError(m.ReturnType),
 				}
 			}
@@ -791,7 +832,9 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 	}
 
-	c.canonicalizeBuiltins()
+	if !c.probe {
+		c.canonicalizeBuiltins()
+	}
 	c.reportBigLiterals()
 
 	if len(c.errors) > 0 {
@@ -822,7 +865,13 @@ func (c *Checker) refreshUnderlying(t types.Type) (types.Type, bool) {
 }
 
 func (c *Checker) funcSignatureType(fn *ast.FuncStmt) types.FuncType {
-	return c.signatureOf(fn.Params, fn.ReturnType)
+	ft := c.signatureOf(fn.Params, fn.ReturnType)
+	if c.inferred[fn] {
+		// Nothing was written, but the body fails or passes a failure on.
+		ft.MayFail = true
+		ft.Return = types.AnyType{}
+	}
+	return ft
 }
 
 // signatureOf is the function type a parameter list and a declared result type
@@ -832,49 +881,52 @@ func (c *Checker) signatureOf(params []ast.Param, result ast.TypeExpr) types.Fun
 	for i, p := range params {
 		ps[i] = c.resolveTypeExpr(p.TypeAnn)
 	}
-	ret, fail := c.resolveResult(result)
-	return types.FuncType{Params: ps, Return: ret, Fail: fail, NoValue: isBareError(result)}
+	ret, mayFail := c.resolveResult(result)
+	return types.FuncType{Params: ps, Return: ret, MayFail: mayFail, NoValue: isBareError(result)}
 }
 
 // resolveResult splits a declared result type into what a function returns and
-// what it may fail with. `int | error` is an int and an error; a result of
+// whether it may fail. `int | error` is an int and may fail; a result of
 // `error` alone is a function that returns no value on success and may fail.
-// Anything else is just a returned type, and fails with nothing declared.
-func (c *Checker) resolveResult(te ast.TypeExpr) (ret, fail types.Type) {
+// Anything else is just a returned type, and the function cannot fail.
+func (c *Checker) resolveResult(te ast.TypeExpr) (ret types.Type, mayFail bool) {
 	switch t := te.(type) {
 	case *ast.ResultType:
 		if bt, ok := t.Value.(*ast.BasicType); ok && bt.Name == "furball" {
 			c.addError(t.Token.Pos, "the left of | is the type returned on success, and cannot be %s; write %s alone for a function that returns no value and may fail",
 				c.term("furball"), c.term("furball"))
 		}
-		return c.resolveTypeExpr(t.Value), c.resolveErrorType(t.Err)
+		c.checkErrorType(t.Err)
+		return c.resolveTypeExpr(t.Value), true
 	case *ast.BasicType:
 		if t.Name == "furball" {
-			return types.AnyType{}, types.FurballType{}
+			return types.AnyType{}, true
 		}
 	}
-	return c.resolveTypeExpr(te), nil
+	return c.resolveTypeExpr(te), false
 }
 
-// resolveErrorType resolves the type on the right of a |, which has to be an
-// error type: error itself, or a type the program defined to describe a
-// failure, which is a type fail(...) can carry: a sum type, a struct, or a
-// new type.
-func (c *Checker) resolveErrorType(te ast.TypeExpr) types.Type {
+// checkErrorType checks the type on the right of a |, which can only be error:
+// whatever kind of failure a function makes, the type says only that it may
+// fail. A kind of error written there (`| ParseError`) was the type of v0.41.0
+// and is refused with the spelling that replaces it.
+func (c *Checker) checkErrorType(te ast.TypeExpr) {
 	if bt, ok := te.(*ast.BasicType); ok && bt.Name == "furball" {
-		return types.FurballType{}
+		return
 	}
 	t := c.resolveTypeExpr(te)
+	// A name that did not resolve has been reported already.
+	if _, isNamed := te.(*ast.NamedType); isNamed && types.IsAny(t) {
+		return
+	}
 	switch types.Unwrap(t).(type) {
 	case types.SumType, types.KittyType, types.CollarType:
-		return t
+		c.addError(te.Pos(), "the right of | can only be %s, and %s is not: a result is written T | %s whatever kind of failure it holds; make one with %s(...) and any kind of failure is passed on with ?",
+			c.term("furball"), c.typeNameOfExpr(te, t), c.term("furball"), c.term("hiss"))
+	default:
+		c.addError(te.Pos(), "the right of | can only be %s, and %s is not an error type: write T | %s",
+			c.term("furball"), c.typeNameOfExpr(te, t), c.term("furball"))
 	}
-	// A name that did not resolve has been reported already.
-	if _, named := te.(*ast.NamedType); !named || !types.IsAny(t) {
-		c.addError(te.Pos(), "the right of | can only be an error type: %s, or a type you defined for failures (a %s with variants, a %s or a %s); %s is not one",
-			c.term("furball"), c.term("kitty"), c.term("kitty"), c.term("collar"), c.typeNameOfExpr(te, t))
-	}
-	return types.AnyType{}
 }
 
 // typeNameOfExpr names a written type in the program's words, falling back to
@@ -948,8 +1000,8 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		for i, p := range t.Params {
 			params[i] = c.resolveTypeExpr(p)
 		}
-		ret, fail := c.resolveResult(t.Return)
-		return types.FuncType{Params: params, Return: ret, Fail: fail, NoValue: isBareError(t.Return), NoResult: t.Return == nil}
+		ret, mayFail := c.resolveResult(t.Return)
+		return types.FuncType{Params: params, Return: ret, MayFail: mayFail, NoValue: isBareError(t.Return), NoResult: t.Return == nil}
 	case *ast.ResultType:
 		ret, _ := c.resolveResult(t)
 		return ret
@@ -1005,7 +1057,10 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	case *ast.SlinkStmt:
 		c.checkLoopJump(s.Token.Pos, "slink")
 	case *ast.ExprStmt:
-		c.inferExpr(s.Expr)
+		c.rejectDiscarded(s.Expr, c.inferExpr(s.Expr))
+		if c.isFailingCall(s.Expr) {
+			c.refuseFailureStatement(s.Expr)
+		}
 	case *ast.FetchStmt:
 		c.checkFetchStmt(s)
 	case *ast.KittyStmt:
@@ -1091,7 +1146,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		if m.ReturnType == nil && hasReturnStmt(m.Body) {
 			c.addError(m.Token.Pos, "Method %s has %s statements but no return type annotation", m.Name, c.term("bring"))
 		}
-		methodReturnType, methodFail := c.resolveResult(m.ReturnType)
+		methodReturnType, methodMayFail := c.resolveResult(m.ReturnType)
 		if !types.IsAny(methodReturnType) && !blockAlwaysReturns(m.Body) {
 			c.addError(m.Token.Pos, "Method %s declares return type %s but does not return on all paths",
 				m.Name, methodReturnType)
@@ -1106,7 +1161,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		// Type check the method body with self in scope
 		prevReturnType := c.currentReturnType
 		c.currentReturnType = methodReturnType
-		leaveFail := c.enterFailContext(m.Name, m.ReturnType != nil, methodReturnType, methodFail, isBareError(m.ReturnType))
+		leaveFn := c.enterFunc(m.Name, m.ReturnType != nil, methodReturnType, methodMayFail, isBareError(m.ReturnType))
 
 		c.pushScope()
 		// Register self as the target type
@@ -1128,7 +1183,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		}
 		c.popScope()
 		c.currentReturnType = prevReturnType
-		leaveFail()
+		leaveFn()
 
 		// Register the method signature
 		paramTypes := make([]types.Type, len(m.Params))
@@ -1136,10 +1191,9 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			paramTypes[j] = c.resolveTypeExpr(p.TypeAnn)
 		}
 		ft := types.FuncType{
-			Params: paramTypes,
-			Return: methodReturnType,
-			Fail:   methodFail,
-
+			Params:  paramTypes,
+			Return:  methodReturnType,
+			MayFail: methodMayFail,
 			NoValue: isBareError(m.ReturnType),
 		}
 		c.info.LearnImpls[s.TypeName][m.Name] = ft
@@ -1147,19 +1201,9 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 }
 
 func (c *Checker) checkVarStmt(s *ast.VarStmt) {
-	before := len(c.unhandled)
 	valType := c.inferExpr(s.Value)
 	c.rejectNoValue(s.Token.Pos, s.Value)
 	declType := c.resolveTypeExpr(s.TypeAnn)
-	// A binding with a type written says what its value is, so a call that may
-	// fail cannot stand in it unhandled, even outside a function whose own
-	// signature is checked: there is nothing to say the failure flows out.
-	// Whatever form the call takes in the value — alone, in arithmetic, piped
-	// into — it is the same call.
-	if s.TypeAnn != nil && c.failCtx == nil && c.handledDepth == 0 && len(c.unhandled) > before {
-		c.addError(s.Token.Pos, "%s is declared as %s but its value comes from a call that may fail (%s) and is not handled; write %s",
-			s.Name, declType, c.typeName(c.unhandled[before]), c.catchForms())
-	}
 
 	// Reject same-scope redeclaration (shadowing in inner scopes is allowed)
 	if s.Name != "_" {
@@ -1223,10 +1267,12 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	}
 
 	prevReturnType := c.currentReturnType
-	retType, failType := c.resolveResult(fn.ReturnType)
+	retType, mayFail := c.resolveResult(fn.ReturnType)
 	c.currentReturnType = retType
-	defer c.enterFailContext(fn.Name, fn.ReturnType != nil, retType, failType, isBareError(fn.ReturnType))()
-	if fn.Pure && failType != nil {
+	restore := c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))
+	c.fn.decl = fn
+	defer restore()
+	if fn.Pure && mayFail {
 		c.addError(fn.Token.Pos, "pure function %s cannot be declared to fail: a pure function cannot call %s, so state what it needs with %s, or return a sum type that says what went wrong",
 			fn.Name, c.term("hiss"), c.term("beg"))
 	}
@@ -1311,8 +1357,9 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 }
 
 func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
-	c.inContractClause = true
-	defer func() { c.inContractClause = false }()
+	prevIn, prevFn := c.inContractClause, c.contractFn
+	c.inContractClause, c.contractFn = true, c.fn
+	defer func() { c.inContractClause, c.contractFn = prevIn, prevFn }()
 	t := types.Unwrap(c.inferExpr(e))
 	if !types.IsAny(t) {
 		if _, ok := t.(types.BoolType); !ok {
@@ -1456,6 +1503,8 @@ func (c *Checker) checkPurityExpr(fnName string, expr ast.Expr) {
 	case *ast.PipeExpr:
 		c.checkPurityExpr(fnName, e.Left)
 		c.checkPurityExpr(fnName, e.Right)
+	case *ast.TryExpr:
+		c.checkPurityExpr(fnName, e.X)
 	case *ast.CatchExpr:
 		c.checkPurityExpr(fnName, e.Left)
 		c.checkPurityExpr(fnName, e.Fallback())
@@ -1503,7 +1552,7 @@ func (c *Checker) checkPurityCall(fnName string, e *ast.CallExpr) {
 		switch {
 		case c.info.FuncRefs[fn]:
 			// A name reaching a top-level function is that function's to
-			// answer for, whatever else is named that. A `meow gag` takes the
+			// answer for, whatever else is named that. A `meow len` takes the
 			// builtin's name now (#154), so asking the builtin's purity about
 			// this call would be asking about a declaration the call does not
 			// reach — and exempting it as "taken by a binding" would ask
@@ -1635,43 +1684,156 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		}
 		return
 	}
+	nErrs := len(c.errors)
 	rawType := c.inferExpr(s.Value)
-	if ctx := c.failCtx; ctx != nil && !ctx.noValue {
+	if _, isResult := types.Unwrap(rawType).(types.ResultType); isResult && len(c.errors) == nErrs {
+		c.noteMayFail()
+	}
+	ctx := c.fn
+	if c.isFailingCall(s.Value) {
+		c.requireMayFail(s.Value.Pos())
+		// A lambda that returns a failure may fail, as one that passes a
+		// failure on with ? does.
+		if ctx != nil && ctx.lambda {
+			ctx.tried = true
+		}
+	}
+	if ctx != nil && !ctx.noValue {
 		c.rejectNoValue(s.Token.Pos, s.Value)
 	}
-	if ctx := c.failCtx; ctx != nil && ctx.fails != nil && !ctx.inLambda {
-		// A function that may fail returns an error by failing with it, so an
-		// error is no value to hand back. What try gave is not known to be one.
-		valType := rawType
-		switch types.Unwrap(valType).(type) {
-		case types.FurballType:
-			c.info.FailReturns[s] = true
-			c.checkFailKind(s.Token.Pos, ctx, "the error returned", valType)
-			return
-		case types.AnyType:
-			c.info.FailReturns[s] = true
-			return
-		case types.NilType:
-			if ctx.noValue {
-				return
-			}
-		}
-		if ctx.noValue {
-			c.addError(s.Token.Pos, "Function %s returns no value on success, so it can only return an error to fail with it; it returns %s",
-				ctx.name, c.typeName(valType))
+	if ctx != nil && ctx.mayFail && !ctx.lambda {
+		if c.checkFailingReturn(s, ctx, rawType) {
 			return
 		}
 	}
 	valType := c.adaptConst(s.Value, rawType, c.currentReturnType)
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
-			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.poseNote(c.currentReturnType, valType))
+			note := c.poseNote(c.currentReturnType, valType)
+			if ctx != nil && ctx.mayFail && !ctx.lambda {
+				note += c.errorNote(valType)
+			}
+			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, note)
 		}
 	}
 }
 
+// checkFailingReturn checks a value returned from a function that may fail,
+// and reports whether it has dealt with the statement. Such a function returns
+// its success value as it is, and fails by returning an error: one made by
+// err(...), one held as an error value, or a value of a type that gives itself
+// the words of an error (a method message in Whisker, mew in meow), which
+// needs no err(...) around it.
+func (c *Checker) checkFailingReturn(s *ast.ReturnStmt, ctx *fnContext, valType types.Type) bool {
+	switch uv := types.Unwrap(valType).(type) {
+	case types.FurballType:
+		c.info.FailReturns[s] = true
+		return true
+	case types.AnyType:
+		// Nothing is known about it: err(...) answers with this, and so can an
+		// error that came from somewhere untyped.
+		c.info.FailReturns[s] = true
+		return true
+	case types.NilType:
+		if ctx.noValue {
+			return true
+		}
+	case types.ResultType:
+		// The result of another call, handed on: the failure it holds is this
+		// function's too. What it holds on success has to fit.
+		if ctx.noValue {
+			if uv.Value != nil {
+				c.addError(s.Token.Pos, "Function %s returns no value on success, so it cannot hand on a result that holds %s",
+					ctx.name, c.typeName(uv.Value))
+			}
+			return true
+		}
+		if uv.Value != nil && !types.IsAny(ctx.ret) && !types.IsAny(types.Unwrap(uv.Value)) && !c.assignable(ctx.ret, uv.Value) {
+			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s", c.typeName(ctx.ret), c.typeName(uv))
+		}
+		return true
+	}
+	if !ctx.noValue && !types.IsAny(ctx.ret) && c.assignable(ctx.ret, valType) {
+		return false
+	}
+	if c.hasErrorMethod(valType) {
+		c.failWith(s)
+		return true
+	}
+	if ctx.noValue {
+		c.addError(s.Token.Pos, "Function %s returns no value on success, so it can only return an error to fail with it; it returns %s%s",
+			ctx.name, c.typeName(valType), c.errorNote(valType))
+		return true
+	}
+	return false
+}
+
+// hasErrorMethod reports whether a type has the method that gives it the words
+// of an error — message() string, spelled mew() in meow — which is what lets a
+// value of it be returned as a failure with nothing around it.
+func (c *Checker) hasErrorMethod(t types.Type) bool {
+	var name string
+	switch ut := c.completeType(types.Unwrap(t)).(type) {
+	case types.KittyType:
+		name = ut.Name
+	case types.SumType:
+		name = ut.Name
+	case types.CollarType:
+		name = ut.Name
+	default:
+		return false
+	}
+	ft, ok := c.learnSigs[name][c.errorMethod()]
+	if !ok || len(ft.Params) != 0 {
+		return false
+	}
+	ret := types.Unwrap(ft.Return)
+	_, isString := ret.(types.StringType)
+	return isString || types.IsAny(ret)
+}
+
+// errorMethod is the name of the method that gives an error its words, as the
+// program's dialect writes it.
+func (c *Checker) errorMethod() string {
+	if c.dialect == nil {
+		return dialect.Meow.ErrorMethod
+	}
+	return c.dialect.ErrorMethod
+}
+
+// errorNote says how a value of a type of the program's own may be returned as
+// a failure, for a message about returning one that is not one.
+func (c *Checker) errorNote(t types.Type) string {
+	switch types.Unwrap(t).(type) {
+	case types.KittyType, types.SumType, types.CollarType:
+		return fmt.Sprintf("; to fail with it write %s(...), or give its type a method %s() %s so that it can be returned as it is",
+			c.term("hiss"), c.errorMethod(), c.term("string"))
+	}
+	return ""
+}
+
+// failWith turns a returned value that is an error by its type into the same
+// failure err(value) makes: the statement returns err(value). The checker
+// rewrites the tree so that codegen and the interpreter need not know the
+// difference.
+func (c *Checker) failWith(s *ast.ReturnStmt) {
+	if c.probe {
+		c.info.FailReturns[s] = true
+		return
+	}
+	value := s.Value
+	pos := value.Pos().AsToken()
+	fn := &ast.Ident{Token: pos, Name: "hiss"}
+	call := &ast.CallExpr{Token: pos, Fn: fn, Args: []ast.Expr{value}}
+	c.info.BuiltinRefs[fn] = true
+	c.info.ExprTypes[fn] = types.AnyType{}
+	c.info.ExprTypes[call] = types.AnyType{}
+	s.Value = call
+	c.info.FailReturns[s] = true
+}
+
 func (c *Checker) checkIfStmt(s *ast.IfStmt) {
-	condType := types.Unwrap(c.inferExpr(s.Condition))
+	condType := types.Unwrap(c.inferValue(s.Condition))
 	c.rejectNoValue(s.Token.Pos, s.Condition)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
@@ -1695,14 +1857,14 @@ func (c *Checker) checkIfStmt(s *ast.IfStmt) {
 func (c *Checker) checkRangeStmt(s *ast.RangeStmt) {
 	defer c.enterLoop()()
 	if s.Start != nil {
-		startType := types.Unwrap(c.inferExpr(s.Start))
+		startType := types.Unwrap(c.inferValue(s.Start))
 		if !types.IsAny(startType) {
 			if _, ok := startType.(types.IntType); !ok {
 				c.addError(s.Token.Pos, "Range start must be int, got %s", startType)
 			}
 		}
 	}
-	endType := types.Unwrap(c.inferExpr(s.End))
+	endType := types.Unwrap(c.inferValue(s.End))
 	elementwise := s.Start == nil && !s.Inclusive
 	var listType types.ListType
 	var mapType types.MapType
@@ -1848,15 +2010,20 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return c.inferLambda(e)
 	case *ast.ListLit:
 		return c.inferList(e)
+	case *ast.TryExpr:
+		return c.inferTry(e)
 	case *ast.IndexExpr:
-		leftType := c.inferExpr(e.Left)
-		c.inferExpr(e.Index)
+		leftType := c.inferValue(e.Left)
+		c.inferValue(e.Index)
 		if lt, ok := leftType.(types.ListType); ok {
 			return lt.Elem
 		}
 		return types.AnyType{}
 	case *ast.PipeExpr:
-		c.inferExpr(e.Left)
+		leftType := c.inferExpr(e.Left)
+		if b := c.builtinOfPipeStage(e.Right); b != "" && !takesResults[b] {
+			c.requireValue(e.Left, leftType)
+		}
 		c.rejectNoValue(e.Token.Pos, e.Left)
 		// The value on the left is handed to whatever stands on the right, so
 		// a call written there reaches its function with one argument more
@@ -1872,16 +2039,34 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.checkBuiltinArity(right, 1)
 		}
 		rightType := c.inferExpr(e.Right)
-		switch right := e.Right.(type) {
-		case *ast.Ident:
-			c.checkPipedName(e, right, rightType)
-		case *ast.CallExpr:
-			if kind, ok := c.calleeFail[right]; ok {
-				c.pipeFail[e] = kind
+		if id, isIdent := e.Right.(*ast.Ident); isIdent && c.reachesBuiltin(id.Name) && c.canon(id.Name) == "hiss" {
+			n := len(c.errors)
+			c.checkFailureOf(e.Token.Pos, []ast.Expr{e.Left})
+			if len(c.errors) == n {
+				c.noteMayFail()
 			}
 		}
 		if ft, ok := rightType.(types.FuncType); ok {
-			return ft.Return
+			if id, isIdent := e.Right.(*ast.Ident); isIdent && !c.reachesBuiltin(id.Name) && len(ft.Params) > 0 {
+				// A bare name piped into is called with the value on the left,
+				// which has to be what the function takes first.
+				c.checkPipedArg(e, ft, leftType)
+			}
+			if name, isIdent := e.Right.(*ast.Ident); isIdent && ft.MayFail && len(ft.Params) <= 1 {
+				// A bare name piped into is a call of it with the one value,
+				// so it gives the result a call of it gives.
+				c.callees[e] = name.Name
+				return ft.Result()
+			}
+			if ft.MayFail {
+				c.callees[e] = c.callees[e.Right]
+			}
+			return types.FuncType{Params: ft.Params, Return: ft.Return, MayFail: ft.MayFail, NoValue: ft.NoValue}.Result()
+		}
+		if _, isCall := e.Right.(*ast.CallExpr); isCall {
+			if name, ok := c.callees[e.Right]; ok {
+				c.callees[e] = name
+			}
 		}
 		return rightType
 	case *ast.CatchExpr:
@@ -1897,7 +2082,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.inferExpr(k)
 		}
 		for _, v := range e.Vals {
-			c.inferExpr(v)
+			// A basket holds values: a result has to be handled first.
+			c.inferValue(v)
 			c.rejectNoValue(e.Token.Pos, v)
 		}
 		// The value type is left open: a basket routinely holds a mixture, as
@@ -1906,7 +2092,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.MatchExpr:
 		return c.inferMatch(e)
 	case *ast.MemberExpr:
-		objType := c.completeType(types.Unwrap(c.inferExpr(e.Object)))
+		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
 			if e.Member == "value" {
 				return ct.Underlying
@@ -1962,7 +2148,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 }
 
 func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
-	operand := c.inferExpr(e.Right)
+	operand := c.inferValue(e.Right)
 	switch e.Op {
 	case token.MINUS:
 		if types.IsAny(operand) {
@@ -1981,8 +2167,13 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 }
 
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
-	left := c.inferExpr(e.Left)
-	right := c.inferExpr(e.Right)
+	left := c.inferValue(e.Left)
+	var right types.Type
+	if e.Op == token.AND || e.Op == token.OR {
+		right = c.lazily(func() types.Type { return c.inferValue(e.Right) })
+	} else {
+		right = c.inferValue(e.Right)
+	}
 	c.rejectNoValue(e.Token.Pos, e.Left)
 	c.rejectNoValue(e.Token.Pos, e.Right)
 
@@ -2081,38 +2272,25 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	return types.AnyType{}
 }
 
-// handlesFailure reports whether the builtin runs what it is given and takes
-// the failure itself: try hands it back, betray turns it into its own
-// assertion failure. A call inside it is handled there.
-func (c *Checker) handlesFailure(name string) bool {
-	switch c.canon(name) {
-	case "gag", "betray":
-		return true
-	}
-	return false
-}
-
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
-	builtin := c.callsBuiltin(e)
-	if builtin && c.handlesFailure(e.Fn.(*ast.Ident).Name) {
-		c.handledDepth++
-		defer func() { c.handledDepth-- }()
-	}
+	builtin := c.builtinCallee(e)
 	for _, arg := range e.Args {
-		if lam, ok := arg.(*ast.LambdaExpr); ok && builtin && c.failCtx != nil {
-			// A lambda handed straight to a builtin runs as part of the
-			// function around it, so what it does not handle is that
-			// function's to declare.
-			c.info.ExprTypes[lam] = c.inferLambdaInline(lam)
+		// A builtin takes values: a result is refused where it is passed, unless
+		// the builtin is one that exists to look at whatever it is given.
+		if builtin != "" && !takesResults[builtin] {
+			// Said once, here: what is checked of the argument from now on is
+			// the value it would hold.
+			c.info.ExprTypes[arg] = c.inferValue(arg)
 		} else {
 			c.inferExpr(arg)
 		}
 		c.rejectNoValue(e.Token.Pos, arg)
-		if builtin {
-			c.checkCallbackFail(e, arg)
-		}
 	}
 	args := c.callArgs(e)
+	var callbackResult types.Type
+	if builtin != "" && !takesResults[builtin] {
+		callbackResult = c.checkCallbacks(e, builtin)
+	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
 		if target, ok := c.conversionTarget(ident); ok {
@@ -2124,22 +2302,27 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		// Check built-in functions, when the name still reaches one here.
 		if c.reachesBuiltin(ident.Name) {
 			c.noteBuiltin(ident)
+			if callbackResult != nil {
+				return types.ListType{Elem: callbackResult}
+			}
 			if c.canon(ident.Name) == "hiss" {
-				c.checkFailCall(e.Token.Pos, args)
+				n := len(c.errors)
+				c.checkFailureOf(e.Token.Pos, args)
+				if len(c.errors) == n {
+					c.noteMayFail()
+				}
 			}
 			switch c.canon(ident.Name) {
 			case "to_int":
-				return types.IntType{}
+				return c.convertedFrom(e, args, types.IntType{})
 			case "to_float":
-				return types.FloatType{}
+				return c.convertedFrom(e, args, types.FloatType{})
 			case "to_string":
 				return types.StringType{}
 			case "to_bytes":
 				return types.ListType{Elem: types.ByteType{}}
 			case "to_runes":
 				return types.ListType{Elem: types.StringType{}}
-			case "is_furball":
-				return types.BoolType{}
 			case "len":
 				return types.IntType{}
 			case "whiff":
@@ -2161,7 +2344,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// got Int".
 			case "round":
 				return types.AnyType{}
-			case "nya", "hiss", "gag":
+			case "nya", "hiss":
 				return types.AnyType{}
 			// scram does not come back, so it has no result worth a type. It still
 			// answers with a Furball when the status it was given is not one a
@@ -2250,7 +2433,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 	// Handle member call (e.g. c.show())
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
-		objType := types.Unwrap(c.inferExpr(member.Object))
+		objType := types.Unwrap(c.inferValue(member.Object))
 		typeName := ""
 		switch tt := objType.(type) {
 		case types.KittyType:
@@ -2278,8 +2461,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						}
 					}
 				}
-				c.noteFailingCall(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail, NoValue: m.NoValue}, tt.Name+"."+m.Name)
-				return m.ReturnType
+				return c.callResult(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue}, tt.Name+"."+m.Name)
 			}
 			c.addError(e.Token.Pos, "%s has no method %s", tt.Name, e.Fn.(*ast.MemberExpr).Member)
 			return types.AnyType{}
@@ -2350,8 +2532,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						i+1, typeName, member.Member, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 				}
 			}
-			c.noteFailingCall(e, ft, typeName+"."+member.Member)
-			return ft.Return
+			return c.callResult(e, ft, typeName+"."+member.Member)
+		}
+		if res, ok := c.stdPackageResult(member); ok {
+			c.callees[e] = member.Object.(*ast.Ident).Name + "." + member.Member
+			return res
 		}
 		return types.AnyType{}
 	}
@@ -2370,7 +2555,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 // checkFuncCall validates arguments against a FuncType and returns the result type.
 // For partial application (fewer args), it returns a FuncType with the remaining params.
 func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName string) types.Type {
-	c.noteFailingCall(e, ft, calleeName)
 	args := c.callArgs(e)
 	if len(args) > len(ft.Params) {
 		if calleeName != "" {
@@ -2391,9 +2575,23 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	if len(args) < len(ft.Params) {
 		remainingParams := make([]types.Type, len(ft.Params)-len(args))
 		copy(remainingParams, ft.Params[len(args):])
-		return types.FuncType{Params: remainingParams, Return: ft.Return, Fail: ft.Fail, NoValue: ft.NoValue}
+		return types.FuncType{Params: remainingParams, Return: ft.Return, MayFail: ft.MayFail, NoValue: ft.NoValue}
 	}
-	return ft.Return
+	return c.callResult(e, ft, calleeName)
+}
+
+// callResult is the type of a call that has every argument it needs: what the
+// function returns, or, for one that may fail, the result that holds either
+// that or the failure. The call is remembered by its callee's name, for the
+// messages about a result that is not handled.
+func (c *Checker) callResult(e *ast.CallExpr, ft types.FuncType, calleeName string) types.Type {
+	if len(c.callArgs(e)) < len(ft.Params) {
+		return ft.Return
+	}
+	if ft.MayFail {
+		c.callees[e] = calleeName
+	}
+	return ft.Result()
 }
 
 // catchHandlerForm is how a program of this dialect writes the handler form.
@@ -2449,39 +2647,76 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 			}
 		}
 	}
-	// What the left side does is what the catch is for: a call there is
-	// handled, and does not flow out of the function.
-	c.handledDepth++
 	leftType := c.inferExpr(e.Left)
-	c.handledDepth--
+	c.rejectCatchOfNonFailing(e, leftType)
+	// What `catch` hands on is what its left side holds when it succeeds. A
+	// result that holds nothing then leaves no value to hand on.
+	success := types.Success(leftType)
+	_, isResult := types.Unwrap(leftType).(types.ResultType)
+	none := false
+	if r, ok := types.Unwrap(leftType).(types.ResultType); ok && r.Value == nil {
+		none = true
+		c.noValueCalls[e] = c.calleeOf(e.Left)
+	}
 	if e.Handler != nil {
-		c.handlerCarries = nil
-		if kind, isKind := c.failKindOf(e.Left); isKind {
-			if _, anyKind := kind.(types.FurballType); !anyKind {
-				c.handlerCarries = kind
+		handlerType := c.inferHandler(e.Handler)
+		if ft, ok := handlerType.(types.FuncType); ok && ft.MayFail {
+			if rt, ok := c.catchResult(e, success, ft.Result()); ok {
+				return rt
 			}
 		}
-		handlerType := c.inferHandler(e.Handler)
-		if _, none := c.noValueCalls[e.Left]; none {
+		if none {
 			// Nothing on success, so what the catch gives is not the handler's.
 			return types.AnyType{}
 		}
-		if !types.IsAny(leftType) {
-			return leftType
+		if !types.IsAny(success) && (isResult || !types.IsAny(leftType)) {
+			return success
 		}
 		if ft, ok := handlerType.(types.FuncType); ok {
 			return ft.Return
 		}
 		return handlerType
 	}
-	rightType := c.inferExpr(e.Right)
-	if _, none := c.noValueCalls[e.Left]; none {
+	rightType := c.lazily(func() types.Type { return c.inferExpr(e.Right) })
+	if rt, ok := c.catchResult(e, success, rightType); ok {
+		return rt
+	}
+	if none {
 		return types.AnyType{}
 	}
-	if !types.IsAny(leftType) {
-		return leftType
+	if !types.IsAny(success) {
+		return success
 	}
 	return rightType
+}
+
+// rejectCatchOfNonFailing refuses a catch whose left side cannot fail: a
+// literal, or anything else the checker knows is not a result, such as a number
+// read from a typed variable. There is nothing to catch, so the fallback could
+// never be used and would only hide a mistake. What is not known is left alone:
+// it may be a result when it runs.
+func (c *Checker) rejectCatchOfNonFailing(e *ast.CatchExpr, leftType types.Type) {
+	switch e.Left.(type) {
+	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.NilLit, *ast.ListLit, *ast.MapLit:
+		c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to catch; remove the %s", ast.ExprString(e.Left), c.catchWord())
+		return
+	}
+	t := types.Unwrap(leftType)
+	if t == nil || types.IsAny(t) {
+		return
+	}
+	if _, isResult := t.(types.ResultType); !isResult {
+		c.addError(e.Token.Pos, "%s cannot fail (it is %s), so there is nothing to catch; remove the %s", ast.ExprString(e.Left), t, c.catchWord())
+	}
+}
+
+// catchWord is the word that spells the catch operator in the program's
+// dialect.
+func (c *Checker) catchWord() string {
+	if c.dialect != nil && c.dialect.ShortBinding {
+		return "catch"
+	}
+	return "~>"
 }
 
 // inferHandler checks the block of a handler, a lambda of one parameter, with
@@ -2494,58 +2729,17 @@ func (c *Checker) inferLambda(e *ast.LambdaExpr) types.Type {
 	return c.inferLambdaIn(e, false)
 }
 
-// callsBuiltin reports whether a call is of a builtin the name still reaches.
-func (c *Checker) callsBuiltin(e *ast.CallExpr) bool {
-	ident, ok := e.Fn.(*ast.Ident)
-	if !ok || !c.reachesBuiltin(ident.Name) {
-		return false
-	}
-	_, found := builtins.Lookup(c.canon(ident.Name))
-	return found
-}
-
-// checkCallbackFail checks an argument of a builtin that is a function that
-// may fail: the builtin calls it, so the call is a failing one, written here.
-func (c *Checker) checkCallbackFail(e *ast.CallExpr, arg ast.Expr) {
-	ft, ok := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
-	if !ok || ft.Fail == nil {
-		return
-	}
-	callee := "a function"
-	if id, isIdent := arg.(*ast.Ident); isIdent {
-		callee = id.Name
-	}
-	if id, isIdent := e.Fn.(*ast.Ident); isIdent {
-		callee += " given to " + id.Name
-	}
-	c.checkFailing(e.Token.Pos, ft.Fail, callee)
-}
-
-// inferLambdaInline checks a lambda whose body runs as part of the function
-// around it, keeping that function's declared failures in force.
-func (c *Checker) inferLambdaInline(e *ast.LambdaExpr) types.Type {
-	prev := c.failCtx
-	inline := *prev
-	inline.inLambda = true
-	c.failCtx = &inline
-	defer func() { c.failCtx = prev }()
-	c.inlineLambda = true
-	return c.inferLambdaIn(e, false)
-}
-
 func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	// As for a named function: a lambda passed to lick runs per element, and a
 	// bolt inside it has no loop of its own to leave.
 	defer c.leaveLoops()()
-	carries := c.handlerCarries
-	c.handlerCarries = nil
-	inline := c.inlineLambda
-	c.inlineLambda = false
-	if !handler && !inline {
-		// A lambda declares no result type, so nothing it does is checked
-		// against the function around it. A handler's block runs as part of
-		// that function, and what it fails with is the function's to say.
-		defer c.enterFailContext("", false, nil, nil, false)()
+	// A lambda is a function of its own, and `?` in it returns from it. A
+	// handler's block is not: it runs as part of the function around it.
+	var lam *fnContext
+	if !handler {
+		lam = &fnContext{lambda: true}
+		defer func(prev *fnContext) { c.fn = prev }(c.fn)
+		c.fn = lam
 	}
 	c.inHandler = handler
 	c.pushScope()
@@ -2555,14 +2749,34 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 		if handler && p.TypeAnn == nil {
 			// The error a handler is given, so that match can take apart
 			// the value it carries.
-			pt = types.FurballType{Carries: carries}
+			pt = types.FurballType{}
 		}
 		paramTypes[i] = pt
 		c.define(p.Name, pt)
 	}
 	retType := c.inferLambdaBody(e)
 	c.popScope()
-	return types.FuncType{Params: paramTypes, Return: retType}
+	ft := types.FuncType{Params: paramTypes, Return: retType}
+	// A lambda whose body is a result gives a result, and one that passes a
+	// failure on with ? may fail whatever it returns.
+	if r, ok := types.Unwrap(retType).(types.ResultType); ok {
+		ft.Return = types.Success(r)
+		ft.MayFail = true
+		ft.NoValue = r.Value == nil
+	}
+	if lam != nil && lam.tried {
+		ft.MayFail = true
+	}
+	return ft
+}
+
+// requireMayFailInHandler holds the value a handler's block ends with to what
+// the function around it declares, when that value is a failure: the block
+// runs as part of the function, so a failure it makes is the function's.
+func (c *Checker) requireMayFailInHandler(e ast.Expr) {
+	if c.inHandler && c.isFailingCall(e) {
+		c.requireMayFail(e.Pos())
+	}
 }
 
 // inferLambdaBody infers the result type of a lambda. A block body is checked
@@ -2570,7 +2784,9 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 // and is otherwise left open, since `bring` may return from anywhere in it.
 func (c *Checker) inferLambdaBody(e *ast.LambdaExpr) types.Type {
 	if e.Block == nil {
-		return c.inferExpr(e.Body)
+		t := c.inferExpr(e.Body)
+		c.requireMayFailInHandler(e.Body)
+		return t
 	}
 
 	// `bring` inside a block body returns from the lambda, not from any
@@ -2583,6 +2799,7 @@ func (c *Checker) inferLambdaBody(e *ast.LambdaExpr) types.Type {
 	for i, stmt := range e.Block {
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
 			retType = c.inferExpr(exprStmt.Expr)
+			c.requireMayFailInHandler(exprStmt.Expr)
 			continue
 		}
 		c.checkStmt(stmt)
@@ -2594,21 +2811,12 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 	if len(e.Items) == 0 {
 		return types.ListType{Elem: types.AnyType{}}
 	}
-	elemType := c.inferExpr(e.Items[0])
-	c.rejectNoValue(e.Token.Pos, e.Items[0])
-	for _, item := range e.Items[1:] {
-		t := c.inferExpr(item)
+	items := make([]types.Type, len(e.Items))
+	for i, item := range e.Items {
+		items[i] = c.inferExpr(item)
 		c.rejectNoValue(e.Token.Pos, item)
-		if !types.IsAny(elemType) && !types.IsAny(t) && !elemType.Equals(t) {
-			// A litter of mixed things is a litter of anything. This is what
-			// already happened to `[Cat(...), Dog(...)]`; primitives were
-			// singled out for a refusal on top, so `[1, "a"]` was turned down
-			// while the same shape in kitties was waved through, and the
-			// playground ran both.
-			elemType = types.AnyType{}
-		}
 	}
-	return types.ListType{Elem: elemType}
+	return c.listOf(e, items)
 }
 
 // checkWhileStmt checks the conditional form of purr.
@@ -2617,7 +2825,7 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 // whatever `to_int(line)` happened to return would be asking a different
 // question than the one written down.
 func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
-	condType := types.Unwrap(c.inferExpr(s.Cond))
+	condType := types.Unwrap(c.lazily(func() types.Type { return c.inferValue(s.Cond) }))
 	c.rejectNoValue(s.Token.Pos, s.Cond)
 	if !types.IsAny(condType) {
 		if _, ok := condType.(types.BoolType); !ok {
@@ -2681,7 +2889,7 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 		// A pose satisfies another when it declares everything the other does.
 		name, have = st.Name, map[string]types.FuncType{}
 		for _, m := range c.info.TrickTypes[st.Name].Methods {
-			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail, NoValue: m.NoValue}
+			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue}
 		}
 	default:
 		return fmt.Sprintf("%s has no methods", src)
@@ -2706,10 +2914,10 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 			return fmt.Sprintf("%s does not satisfy %s: method %s returns %s, not %s",
 				name, trick.Name, m.Name, ft.Return, m.ReturnType)
 		}
-		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: m.Fail}
+		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail}
 		if !types.FailFits(want, ft) {
 			return fmt.Sprintf("%s does not satisfy %s: method %s may fail, which %s does not allow; declare it as %s",
-				name, trick.Name, m.Name, trick.Name, c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Fail: ft.Fail}))
+				name, trick.Name, m.Name, trick.Name, c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: ft.MayFail}))
 		}
 	}
 	return ""
@@ -2726,7 +2934,14 @@ func (c *Checker) poseNote(dst, src types.Type) string {
 	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
 		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.FailFits(df, sf) {
 			return fmt.Sprintf(" (the function may fail, which %s does not allow; declare the type as %s)",
-				c.typeName(df), c.typeName(types.FuncType{Params: df.Params, Return: df.Return, Fail: sf.Fail}))
+				c.typeName(df), c.typeName(types.FuncType{Params: df.Params, Return: df.Return, MayFail: sf.MayFail}))
+		}
+	}
+	// A result is not the value it may hold: it has to be handled first.
+	if _, isResult := types.Unwrap(src).(types.ResultType); isResult {
+		if _, wantsResult := types.Unwrap(dst).(types.ResultType); !wantsResult && !types.IsAny(types.Unwrap(dst)) {
+			return fmt.Sprintf(" (it may fail, so it is %s and not %s: add ? to pass the failure on, or handle it with %s)",
+				c.typeName(src), c.typeName(dst), c.catchForms())
 		}
 	}
 	if trick, ok := types.Unwrap(dst).(types.TrickType); ok {
@@ -2795,39 +3010,230 @@ func (c *Checker) checkPurityPattern(fnName string, pat ast.Pattern) {
 	}
 }
 
-// failContext is what the function being checked declares about failing.
-type failContext struct {
+// fnContext is what the body being checked is: a function, or a lambda. It
+// decides where `?` and a failing statement are allowed.
+type fnContext struct {
 	// name is the function's name, for messages.
 	name string
+	// declared is set when the function writes a return type. One that does
+	// not is not checked for failing: it is the older, looser kind.
+	declared bool
 	// ret is the type it returns on success, when it declares one.
 	ret types.Type
-	// fails is what it declares it may fail with: nil for nothing, a
-	// FurballType for `| error`, or the one type it fails with.
-	fails types.Type
+	// mayFail is set when it declares that it may fail: `int | error`, or
+	// `error`.
+	mayFail bool
 	// noValue is set for a result of `error` alone: it returns no value on
 	// success.
 	noValue bool
-	// inLambda is set while a lambda handed to a builtin is checked as part of
-	// the function: a failure in it counts against the function, but what it
-	// returns is the lambda's own.
-	inLambda bool
+	// test is set for a test or example function, where a failure fails the
+	// test and so `?` is always allowed.
+	test bool
+	// lambda is set for a lambda: `?` in it returns from it.
+	lambda bool
+	// decl is the declaration of a named function.
+	decl *ast.FuncStmt
+	// tried is set once `?` is used in a lambda: it may fail, whatever its
+	// body gives.
+	tried bool
 }
 
-// enterFailContext starts checking a function body that declares a result
-// type (or none), returning a function that restores what was there. A
-// function that declares no result type is not checked: it may call fail and
-// anything that fails, as it always could.
-func (c *Checker) enterFailContext(name string, declared bool, ret, fail types.Type, bare bool) func() {
-	prev, prevDepth, prevUnhandled := c.failCtx, c.handledDepth, len(c.unhandled)
-	c.handledDepth = 0
-	c.failCtx = nil
-	if declared {
-		c.failCtx = &failContext{name: name, ret: ret, fails: fail, noValue: bare}
+// enterFunc starts checking a function body, returning a function that
+// restores what was there.
+func (c *Checker) enterFunc(name string, declared bool, ret types.Type, mayFail, noValue bool) func() {
+	prev := c.fn
+	c.fn = &fnContext{name: name, declared: declared, ret: ret, mayFail: mayFail, noValue: noValue, test: c.isTestName(name)}
+	return func() { c.fn = prev }
+}
+
+// isTestName reports whether a function's name marks it as a test or an
+// example, in the program's dialect.
+func (c *Checker) isTestName(name string) bool {
+	d := dialect.Meow
+	if c.dialect != nil {
+		d = c.dialect
 	}
-	return func() {
-		c.failCtx, c.handledDepth = prev, prevDepth
-		// What happens inside is not part of the expression around it.
-		c.unhandled = c.unhandled[:prevUnhandled]
+	return strings.HasPrefix(name, d.Prefixes.Test) || strings.HasPrefix(name, d.Prefixes.Output)
+}
+
+// canTry reports whether the code being checked may pass a failure on: the top
+// level, a test, a lambda, a function that declares it may fail, and one that
+// declares no return type at all. A function declared to return something that
+// cannot fail has nowhere to send it.
+func (c *Checker) canTry() bool {
+	f := c.fn
+	return f == nil || f.lambda || f.test || !f.declared || f.mayFail
+}
+
+// mayFailWrite is what a function that may fail should have written: its
+// result type with `| error` after it.
+func (c *Checker) mayFailWrite(f *fnContext) string {
+	if f.ret == nil || types.IsAny(f.ret) {
+		return c.term("furball")
+	}
+	return c.typeName(f.ret) + " | " + c.term("furball")
+}
+
+// inferTry checks `x?`: the value x holds when it succeeds, and when it is a
+// failure, the enclosing function returns it.
+func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
+	n := len(c.errors)
+	t := c.inferExpr(e.X)
+	switch {
+	case c.inContractClause && c.fn == c.contractFn:
+		c.addError(e.Token.Pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
+	case c.lazy > 0:
+		c.addError(e.Token.Pos, "? cannot be used in a part that may not run or that runs again each turn (the right side of a logical operator, the default of a catch, an arm of a match, a loop's condition): work it out on a line of its own first, and use that")
+	case c.inHandler:
+		c.addError(e.Token.Pos, "? is not allowed in the block of %s for now: the block is a function the expression calls, so it would leave the block and not the code around it", c.catchHandlerForm())
+	case !c.canTry():
+		c.addError(e.Token.Pos, "? passes a failure on from function %s, which cannot fail: declare that it may fail by writing %s, or handle the failure here with %s",
+			c.fn.name, c.mayFailWrite(c.fn), c.catchForms())
+	}
+	if c.fn != nil && c.fn.lambda {
+		c.fn.tried = true
+	}
+	r, ok := types.Unwrap(t).(types.ResultType)
+	if len(c.errors) == n && (ok || types.IsAny(types.Unwrap(t))) {
+		c.noteMayFail()
+	}
+	if !ok {
+		// An unknown type may be a result: that is left to the running
+		// program. One that is known and is not, cannot fail.
+		if !types.IsAny(types.Unwrap(t)) {
+			c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to pass on; remove the ?", ast.ExprString(e.X))
+		}
+		return t
+	}
+	if r.Value == nil {
+		c.noValueCalls[e] = c.calleeOf(e.X)
+		return types.AnyType{}
+	}
+	return r.Value
+}
+
+// calleeOf names what an expression that gives a result called, for a message.
+func (c *Checker) calleeOf(e ast.Expr) string {
+	if name, ok := c.callees[e]; ok && name != "" {
+		return name
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		return id.Name
+	}
+	return "the function"
+}
+
+// inferValue infers an expression that is used as a value: operated on,
+// indexed, tested. A result is not one until `?` or `catch` has handled it, so
+// it is reported there, and the value it would hold stands in so that nothing
+// else is said about it.
+func (c *Checker) inferValue(e ast.Expr) types.Type {
+	return c.requireValue(e, c.inferExpr(e))
+}
+
+// describeValue names what a result would be used as, for a message.
+func (c *Checker) describeValue(r types.ResultType) string {
+	if r.Value == nil {
+		return "a value"
+	}
+	return c.typeName(r.Value)
+}
+
+// describeResult names the expression that gives a result, for a message.
+func (c *Checker) describeResult(e ast.Expr) string {
+	if name, ok := c.callees[e]; ok && name != "" {
+		return name
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		return id.Name
+	}
+	return "this call"
+}
+
+// rejectDiscarded reports a statement that is a result and nothing else: its
+// value, or its failure, would be dropped without a word.
+func (c *Checker) rejectDiscarded(e ast.Expr, t types.Type) {
+	if _, ok := types.Unwrap(t).(types.ResultType); !ok {
+		return
+	}
+	c.addError(e.Pos(), "%s may fail, and its result is thrown away here: add ? to pass the failure on, or handle it with %s",
+		c.describeResult(e), c.catchForms())
+}
+
+// requireMayFail checks a statement that fails the function — hiss (Whisker:
+// err) written as a statement or returned — against what the function declares:
+// a function written to return something that cannot fail has nowhere to send
+// the failure.
+func (c *Checker) requireMayFail(pos token.Position) {
+	f := c.fn
+	if f == nil || f.lambda || f.test || !f.declared || f.mayFail {
+		return
+	}
+	c.addError(pos, "Function %s declares return type %s but calls %s, so it may fail; declare it may fail by writing %s",
+		f.name, c.typeName(f.ret), c.term("hiss"), c.mayFailWrite(f))
+}
+
+// refuseFailureStatement refuses hiss (Whisker: err) written as a statement.
+// A failure is a value now, and a statement throws its value away; the function
+// is left with one by returning it (#253). The advice carries the argument
+// that was written.
+func (c *Checker) refuseFailureStatement(e ast.Expr) {
+	var args []ast.Expr
+	switch e := e.(type) {
+	case *ast.CallExpr:
+		args = c.callArgs(e)
+	case *ast.PipeExpr:
+		args = []ast.Expr{e.Left}
+		if call, ok := e.Right.(*ast.CallExpr); ok {
+			args = append(args, call.Args...)
+		}
+	}
+	text := make([]string, len(args))
+	for i, a := range args {
+		text[i] = ast.ExprStringIn(a, c.dialect)
+	}
+	hiss := fmt.Sprintf("%s(%s)", c.term("hiss"), strings.Join(text, ", "))
+	if c.fn == nil {
+		c.addError(e.Pos(), "%s as a statement fails nothing: a failure is a value, and a statement discards it; at the top of the program, make it a value and handle it with %s, or end the program with %s",
+			hiss, c.catchForms(), c.term("scram"))
+		return
+	}
+	c.addError(e.Pos(), "%s as a statement fails nothing: a failure is a value, and a statement discards it; write `%s %s` to fail the function with it",
+		hiss, c.term("bring"), hiss)
+}
+
+// isFailingCall reports whether an expression is a call of hiss (Whisker: err),
+// written directly or after a pipe.
+func (c *Checker) isFailingCall(e ast.Expr) bool {
+	isHiss := func(fn ast.Expr) bool {
+		id, ok := fn.(*ast.Ident)
+		return ok && c.reachesBuiltin(id.Name) && c.canon(id.Name) == "hiss"
+	}
+	switch e := e.(type) {
+	case *ast.CallExpr:
+		return isHiss(e.Fn)
+	case *ast.PipeExpr:
+		if call, ok := e.Right.(*ast.CallExpr); ok {
+			return isHiss(call.Fn)
+		}
+		return isHiss(e.Right)
+	}
+	return false
+}
+
+// checkFailureOf checks what a failure is made from: a message, or a value of a
+// type the program defined — a sum type, a struct or a new type — or an error
+// that is already one. A number, a bool or a list is not a failure.
+func (c *Checker) checkFailureOf(pos token.Position, args []ast.Expr) {
+	if len(args) != 1 {
+		return
+	}
+	t := c.info.ExprTypes[args[0]]
+	switch types.Unwrap(t).(type) {
+	case types.IntType, types.ByteType, types.FloatType, types.NumType, types.BoolType,
+		types.NilType, types.ListType, types.MapType, types.FuncType, types.ResultType:
+		c.addError(pos, "%s cannot make a failure from %s: give it a message, or a value of a type you defined (a %s with variants, a %s or a %s)",
+			c.term("hiss"), c.typeName(t), c.term("kitty"), c.term("kitty"), c.term("collar"))
 	}
 }
 
@@ -2837,80 +3243,9 @@ func isBareError(te ast.TypeExpr) bool {
 	return ok && bt.Name == "furball"
 }
 
-// mayFail is what a function that may fail should have written: its result
-// type with `| error` after it.
-func (c *Checker) mayFail(ctx *failContext) string {
-	if ctx.ret == nil || types.IsAny(ctx.ret) {
-		return c.term("furball")
-	}
-	return c.typeName(ctx.ret) + " | " + c.term("furball")
-}
-
-// checkFailKind checks a value that makes the function fail — an argument of
-// fail, or an error returned — against the one type the function declares
-// it fails with. A function that fails with `error` accepts any, and so does a
-// value whose type is not known.
-func (c *Checker) checkFailKind(pos token.Position, ctx *failContext, what string, valType types.Type) {
-	if ctx.fails == nil {
-		return
-	}
-	if _, anyKind := ctx.fails.(types.FurballType); anyKind {
-		return
-	}
-	if fb, isErr := types.Unwrap(valType).(types.FurballType); isErr {
-		if fb.Carries != nil && fb.Carries.Equals(ctx.fails) {
-			return
-		}
-		c.addError(pos, "Function %s fails with %s only, but %s is an error that is not known to carry a %s; handle it with %s and fail with a %s",
-			ctx.name, c.typeName(ctx.fails), what, c.typeName(ctx.fails), c.catchHandlerForm(), c.typeName(ctx.fails))
-		return
-	}
-	if types.IsAny(types.Unwrap(valType)) {
-		return
-	}
-	if !ctx.fails.Equals(valType) {
-		c.addError(pos, "Function %s fails with %s only, but %s is %s",
-			ctx.name, c.typeName(ctx.fails), what, c.typeName(valType))
-	}
-}
-
-// checkFailCall checks a call of fail (meow: hiss) against what the function
-// being checked declares.
-func (c *Checker) checkFailCall(pos token.Position, args []ast.Expr) {
-	ctx := c.failCtx
-	if ctx == nil || c.handledDepth > 0 {
-		return
-	}
-	if ctx.fails == nil {
-		c.addError(pos, "Function %s declares return type %s but calls %s, so it may fail; declare it may fail by writing %s",
-			ctx.name, c.typeName(ctx.ret), c.term("hiss"), c.mayFail(ctx))
-		return
-	}
-	if len(args) != 1 {
-		c.checkFailKind(pos, ctx, c.term("hiss")+" with "+fmt.Sprint(len(args))+" arguments", types.StringType{})
-		return
-	}
-	c.checkFailKind(pos, ctx, "the value given to "+c.term("hiss"), c.info.ExprTypes[args[0]])
-}
-
-// noteFailingCall records a call whose callee declares it may fail, and checks
-// the call against what the function being checked declares: a failure the
-// call does not handle flows out of the function, so the function has to say
-// it may fail, and with what.
-func (c *Checker) noteFailingCall(e *ast.CallExpr, ft types.FuncType, callee string) {
-	if ft.Fail == nil || len(c.callArgs(e)) < len(ft.Params) {
-		return
-	}
-	c.calleeFail[e] = ft.Fail
-	if ft.NoValue {
-		c.noValueCalls[e] = callee
-	}
-	c.checkFailing(e.Token.Pos, ft.Fail, callee)
-}
-
-// rejectNoValue reports an expression that is a call of a function that
-// returns no value, where a value is wanted: bound, passed, computed with or
-// returned. It is a statement, or something to catch.
+// rejectNoValue reports an expression that holds no value on success — a `?`
+// or a catch of a result that is `error` alone — where a value is wanted:
+// bound, passed, computed with or returned. It is a statement.
 func (c *Checker) rejectNoValue(pos token.Position, e ast.Expr) {
 	callee, ok := c.noValueCalls[e]
 	if !ok {
@@ -2919,66 +3254,53 @@ func (c *Checker) rejectNoValue(pos token.Position, e ast.Expr) {
 	if callee == "" {
 		callee = "the function"
 	}
-	c.addError(pos, "%s returns no value on success, so its call is not a value; write it as a statement, or handle it with %s",
-		callee, c.catchHandlerForm())
+	c.addError(pos, "%s returns no value on success, so what is left once it is handled is not a value; write it as a statement",
+		callee)
 }
 
-// checkPipedName checks a bare name on the right of a pipe, which is a call of
-// it with the one value piped in: a function that may fail there is a failing
-// call, and fail there is a call of fail.
-func (c *Checker) checkPipedName(e *ast.PipeExpr, name *ast.Ident, t types.Type) {
-	if c.reachesBuiltin(name.Name) {
-		if c.canon(name.Name) == "hiss" {
-			c.checkFailCall(e.Token.Pos, []ast.Expr{e.Left})
-		}
-		return
+// stdPackageResult is the type of a call to a function of Meow's own `file` or
+// `http` package. What those read comes from outside the program, so each call
+// is a result: the value, or the failure that reading it met. They are named
+// for what they hand back, where it is known.
+func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
+	obj, ok := m.Object.(*ast.Ident)
+	if !ok || c.bound(obj.Name) {
+		return nil, false
 	}
-	if ft, ok := types.Unwrap(t).(types.FuncType); ok && ft.Fail != nil && len(ft.Params) <= 1 {
-		if ft.NoValue {
-			c.noValueCalls[e] = name.Name
-		}
-		c.pipeFail[e] = ft.Fail
-		c.checkFailing(e.Token.Pos, ft.Fail, name.Name)
+	path, ok := c.info.ImportNames[obj.Name]
+	if !ok || c.goImports[obj.Name] {
+		return nil, false
 	}
-}
-
-// failKindOf reports what a caught expression's callee declares it may fail
-// with. A call says it directly; a pipe is a call of what stands on its right.
-func (c *Checker) failKindOf(e ast.Expr) (types.Type, bool) {
-	switch e := e.(type) {
-	case *ast.CallExpr:
-		kind, ok := c.calleeFail[e]
-		return kind, ok
-	case *ast.PipeExpr:
-		kind, ok := c.pipeFail[e]
-		return kind, ok
+	switch path {
+	case "file":
+		switch m.Member {
+		case "snoop":
+			return types.ResultType{Value: types.StringType{}}, true
+		case "stalk":
+			return types.ResultType{Value: types.ListType{Elem: types.StringType{}}}, true
+		}
+	case "http":
+		return types.ResultType{Value: types.AnyType{}}, true
 	}
 	return nil, false
 }
 
-// checkFailing checks a call that may fail with fail, written at pos and not
-// handled by a catch, against what the function being checked declares.
-func (c *Checker) checkFailing(pos token.Position, fail types.Type, callee string) {
-	if c.handledDepth == 0 {
-		c.unhandled = append(c.unhandled, fail)
+// convertedFrom is the type of to_int or to_float given args: text may not be a
+// number, so converting it gives a result; a number or a bool always converts,
+// so it gives the number. What is not known to be either is left unknown,
+// which neither promises a number nor refuses `?` and `catch`.
+func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
+	if len(args) != 1 {
+		return target
 	}
-	ctx := c.failCtx
-	if ctx == nil || c.handledDepth > 0 {
-		return
-	}
-	if callee == "" {
-		callee = "a function"
-	}
-	if ctx.fails == nil {
-		c.addError(pos, "Function %s declares return type %s but calls %s, which may fail, without handling it; declare it may fail by writing %s, or handle the failure with %s",
-			ctx.name, c.typeName(ctx.ret), callee, c.mayFail(ctx), c.catchHandlerForm())
-		return
-	}
-	if _, anyKind := ctx.fails.(types.FurballType); anyKind {
-		return
-	}
-	if !ctx.fails.Equals(fail) {
-		c.addError(pos, "Function %s fails with %s only, but calls %s, which may fail with %s; convert it with %s and fail with a %s",
-			ctx.name, c.typeName(ctx.fails), callee, c.typeName(fail), c.catchHandlerForm(), c.typeName(ctx.fails))
+	switch at := types.Unwrap(c.info.ExprTypes[args[0]]).(type) {
+	case types.StringType:
+		c.callees[e] = c.canon(e.Fn.(*ast.Ident).Name)
+		return types.ResultType{Value: target}
+	case types.AnyType, nil:
+		return types.AnyType{}
+	default:
+		_ = at
+		return target
 	}
 }

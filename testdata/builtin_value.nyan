@@ -8,7 +8,6 @@ nya(f("hi"))
 # Piped into, and mapped over a list.
 nya("meow" |=| upper)
 nya(lick(["a", "b"], upper))
-nya(picky([1, 2, 3, 4], is_furball))
 
 # One that takes more than one argument.
 nyan j = pad
@@ -26,6 +25,3 @@ meow shadowed() litter {
 nya(shadowed())
 nya(lick(["a", "b"], upper))
 
-# Handed the wrong number of arguments, it says so where it was called.
-nyan g = lower
-nya(g() ~> "wrong count")

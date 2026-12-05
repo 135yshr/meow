@@ -13,7 +13,7 @@
 //   - [NilValue]  nil / catnap
 //   - [Func]      callable function
 //   - [List]      ordered collection of values
-//   - [Furball]   error value (caught by Gag)
+//   - [Furball]   error value (handled by Recover and RecoverWith)
 //
 // # Constructors
 //
@@ -29,10 +29,8 @@
 //
 //   - [Nya]       print values to stdout (like fmt.Println)
 //   - [Hiss]      raise an error with a message
-//   - [Gag]       call a function and recover from panics (returns [Furball] on error)
-//   - [GagOr]     call a function and return a default value on failure (~> value)
-//   - [GagWith]   call a function and run a handler on failure (~> err { ... })
-//   - [IsFurball]  check if a value is a [Furball]
+//   - [Recover]     a default value for a failure (x ~> value)
+//   - [RecoverWith] a handler for a failure (x ~> err { ... })
 //   - [Call]      invoke a Func value
 //   - [Len]       return the length of a String or List
 //   - [ToInt]     convert to Int

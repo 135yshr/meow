@@ -175,6 +175,8 @@ func (w *outerWalker) expr(expr ast.Expr) {
 	case *ast.PipeExpr:
 		w.expr(e.Left)
 		w.expr(e.Right)
+	case *ast.TryExpr:
+		w.expr(e.X)
 	case *ast.CatchExpr:
 		w.expr(e.Left)
 		w.expr(e.Fallback())

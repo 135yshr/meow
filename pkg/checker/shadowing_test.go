@@ -113,8 +113,8 @@ nya(lower("HI"))`)
 // declaration it reaches is what #137 and #138 fixed for functions.
 func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) {
 	src := `trill meow clean(s string) string {
-  nyan gag = paw(x) { bring "safe:" + x }
-  bring gag(s)
+  nyan scram = paw(x) { bring "safe:" + x }
+  bring scram(s)
 }`
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)
@@ -124,12 +124,12 @@ func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) 
 // The impure builtin itself is still refused.
 func TestAPureFunctionStillMayNotCallAnImpureBuiltin(t *testing.T) {
 	_, errs := check(t, `trill meow noisy(s string) string {
-  bring gag(s)
+  bring scram(s)
 }`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
 	}
-	if want := "must not call impure builtin gag"; !strings.Contains(errs[0].Message, want) {
+	if want := "must not call impure builtin scram"; !strings.Contains(errs[0].Message, want) {
 		t.Errorf("says %q, want %q", errs[0].Message, want)
 	}
 }

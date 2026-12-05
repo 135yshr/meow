@@ -15,15 +15,25 @@ func furball(format string, args ...any) meowrt.Value {
 	return &meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)}
 }
 
+// pathOf reads the path a call was given. A path that is not a string, or is a
+// failure nobody handled, is the program's mistake: a defect, not a failure of
+// reading the file.
+func pathOf(name string, path meowrt.Value) *meowrt.String {
+	switch p := path.(type) {
+	case *meowrt.String:
+		return p
+	case *meowrt.Furball:
+		meowrt.Defect("Hiss! %s was given a failure (it said: %s); handle it with ? or ~> first, nya~", name, p.Msg())
+	case nil:
+		meowrt.Defect("Hiss! %s expects a String path, got nothing, nya~", name)
+	}
+	meowrt.Defect("Hiss! %s expects a String path, got %s, nya~", name, path.Type())
+	return nil
+}
+
 // Snoop reads the entire contents of a file and returns it as a String.
 func Snoop(path meowrt.Value) meowrt.Value {
-	if f, ok := path.(*meowrt.Furball); ok {
-		return f
-	}
-	p, ok := path.(*meowrt.String)
-	if !ok {
-		return furball("snoop expects a String path, got %s", path.Type())
-	}
+	p := pathOf("snoop", path)
 	data, err := os.ReadFile(p.Val)
 	if err != nil {
 		return furball("%s", err)
@@ -41,13 +51,7 @@ const maxLineBytes = 1024 * 1024
 
 // Stalk reads a file line by line and returns a List of Strings.
 func Stalk(path meowrt.Value) meowrt.Value {
-	if f, ok := path.(*meowrt.Furball); ok {
-		return f
-	}
-	p, ok := path.(*meowrt.String)
-	if !ok {
-		return furball("stalk expects a String path, got %s", path.Type())
-	}
+	p := pathOf("stalk", path)
 	f, err := os.Open(p.Val)
 	if err != nil {
 		return furball("%s", err)

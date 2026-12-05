@@ -94,9 +94,22 @@ meow distance(x1, y1, x2, y2 int) float { ... }
 
 ## Error Handling Patterns
 
-Meow provides three error-handling mechanisms. Choose the right one for each situation:
+A function that can fail says so in its signature, and a call of it is a value that holds the result or the failure. Handle it where you use it. There are two ways, and `hiss` makes the failure in the first place:
 
-### `~>` — Use for inline recovery with a default value
+### `?` — Use to pass the failure on
+
+Best when the caller is the one who can do something about it:
+
+```meow
+meow load_port(port_str string) int | furball {
+  nyan port = to_int(port_str)?
+  bring port
+}
+```
+
+The function stops at the first failure and returns it. At the top of a program, a `?` that meets a failure ends the program with exit status 1 and says why.
+
+### `~>` — Use for recovery with a default value
 
 Best when you have a sensible fallback:
 
@@ -114,31 +127,20 @@ nyan result = http.pounce(url) ~> err {
 }
 ```
 
-### `gag` / `is_furball` — Use for complex error logic
+### `hiss` — Use to make an error, and say so in the signature
 
-Best when you need to branch on success/failure:
-
-```meow
-nyan result = gag(paw() { parse_data(input) })
-sniff (is_furball(result)) {
-  nya("Parse error:", result)
-  bring catnap
-}
-# continue with result
-```
-
-### `hiss` — Use to raise an error, and say so in the signature
-
-An error is what the outside world can do to a correct program. Raise it with `hiss`, and write `| furball` after the return type so a caller can see the function may fail:
+An error is what the outside world can do to a correct program. Make it with `hiss` and `bring` it, and write `| furball` after the return type so a caller can see the function may fail:
 
 ```meow
 meow require_positive(n int) int | furball {
   sniff (n <= 0) {
-    hiss("expected positive number, got:", to_string(n))
+    bring hiss("expected positive number, got:", to_string(n))
   }
   bring n
 }
 ```
+
+What is not an error is a mistake in the program: a division by zero, an index out of range, a builtin used wrongly. Those are defects, and `~>` does not take them (see below).
 
 ## Pipe Operator Idioms
 
@@ -160,7 +162,7 @@ nya(result)   # => 220 (sum of squares of even numbers)
 ```meow
 nab "file"
 
-file.stalk("input.txt")
+file.stalk("input.txt")?
   |=| picky(paw(line) { len(line) > 0 })
   |=| lick(paw(line) { "=> " + line })
   |=| nya
@@ -324,7 +326,7 @@ trill meow clamp(x int, lo int, hi int) int
 }
 ```
 
-Every clause is checked each time the function runs, and a violation is a defect, not an error: `~>` and `gag` do not catch it, and the program stops with a report and exit status 3, `Yowl! clamp's beg was ignored: lo <= hi, nya~`, after the position of the call that broke it. (`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error.) Write one clause per rule, so the message names the rule that broke.
+Every clause is checked each time the function runs, and a violation is a defect, not an error: `~>` does not catch it, and the program stops with a report and exit status 3, `Yowl! clamp's beg was ignored: lo <= hi, nya~`, after the position of the call that broke it. (`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error.) Write one clause per rule, so the message names the rule that broke.
 
 ### Let the tools use the contract
 
@@ -337,13 +339,13 @@ Every clause is checked each time the function runs, and a violation is a defect
 
 A contract is only tried and proved on a `trill` function. A clause may call other `trill` functions and pure builtins, but not a variable that holds a function, because nothing has checked that function to be pure.
 
-### Check outside input with `hiss`, not a contract
+### Check outside input with an error, not a contract
 
 A contract is for what is true of a correct program. What a user typed, a file held or a server answered can be wrong in a correct program, and nothing can catch a broken contract, so it must not be left to one. Check it where it comes in, as an error, and let the contract guard what is behind the check:
 
 ```meow
 meow clamp_input(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { hiss("lo is above hi") }
+  sniff (lo > hi) { bring hiss("lo is above hi") }
   bring clamp(x, lo, hi)   # clamp has beg lo <= hi
 }
 ```
@@ -392,8 +394,8 @@ meow test_string_operations() {
 
 ```meow
 meow test_division_by_zero() {
-  nyan result = gag(paw() { divide(10, 0) })
-  judge(is_furball(result), "should produce furball")
+  nyan result = divide(10, 0) ~> err { to_string(err) }
+  expect(result, "Hiss! division by zero", "should be a failure")
 }
 ```
 

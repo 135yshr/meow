@@ -165,6 +165,8 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		)
 		e.enumExpr(ex.Left)
 		e.enumExpr(ex.Right)
+	case *ast.TryExpr:
+		e.enumExpr(ex.X)
 	case *ast.CatchExpr:
 		origRight, origHandler := ex.Right, ex.Handler
 		e.add(

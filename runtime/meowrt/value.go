@@ -170,14 +170,9 @@ func (f *Func) Call(args ...Value) Value {
 // Furball represents an error value. Errors raised by hiss(), failed runtime
 // helpers, and propagated values all use *Furball.
 //
-// Handled marks a Furball that has been intentionally surfaced to user code
-// via gag/~> — such Furballs are still reported by is_furball but do NOT
-// trigger codegen's automatic propagation short-circuit. This is the bridge
-// that lets user code inspect a caught error as a plain value without the
-// surrounding statement immediately re-propagating it.
+// It is a value like any other: nothing passes one on by itself, `?` does.
 type Furball struct {
 	Message string
-	Handled bool
 	// Raised marks a Furball the program raised itself (fail): its message is
 	// the program's own words after the runtime's "Hiss!", so only that
 	// "Hiss!" is put in the dialect's voice when it prints.
@@ -208,11 +203,6 @@ func (e *Furball) Msg() string {
 	return e.Message
 }
 
-// AsRaised is e as the panic a typed function raises it with.
-func (e *Furball) AsRaised() Raised {
-	return Raised{Message: e.Message, Payload: e.Payload}
-}
-
 // said is text, a message of e's, in the program's dialect's voice.
 func (e *Furball) said(text string) string {
 	if e.Raised {
@@ -220,7 +210,13 @@ func (e *Furball) said(text string) string {
 	}
 	return Say(text)
 }
-func (e *Furball) IsTruthy() bool { return false }
+
+// IsTruthy is a defect: a failure is neither true nor false, so a program that
+// tests one has not handled it. Handle it with ? or ~> before it is a condition.
+func (e *Furball) IsTruthy() bool {
+	Defect("Hiss! a failure cannot be used as a condition (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+	return false
+}
 
 // List represents a list value.
 type List struct {
@@ -249,11 +245,10 @@ func (l *List) Len() int {
 	return len(l.Items)
 }
 
-// Get returns the item at the given index. Returns a Furball if the index
-// is out of range, propagated as a value through the runtime.
+// Get returns the item at the given index. An index out of range is a defect.
 func (l *List) Get(index int) Value {
 	if index < 0 || index >= len(l.Items) {
-		return &Furball{Message: fmt.Sprintf("Hiss! Index %d out of range, nya~", index)}
+		return Defect("Hiss! Index %d out of range, nya~", index)
 	}
 	return l.Items[index]
 }
@@ -279,11 +274,8 @@ func (k *Kitty) isCollar() bool {
 // the constructed Kitty or a Furball if the argument count does not match
 // the field count (or if any argument is itself a Furball).
 func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
-	if f := propagate(args...); f != nil {
-		return f
-	}
 	if len(args) != len(fieldNames) {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))}
+		return Defect("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))
 	}
 	fields := make(map[string]Value, len(fieldNames))
 	for i, name := range fieldNames {
@@ -329,7 +321,7 @@ func (k *Kitty) String() string {
 func (k *Kitty) GetField(name string) Value {
 	v, ok := k.Fields[name]
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s has no field %s, nya~", k.TypeName, name)}
+		return Defect("Hiss! %s has no field %s, nya~", k.TypeName, name)
 	}
 	return v
 }
@@ -518,11 +510,9 @@ func TryAsBool(v Value) (bool, *Furball) {
 	return false, &Furball{Message: fmt.Sprintf("Hiss! expected bool but got %s, nya~", v.Type())}
 }
 
-// AsInt extracts an int64 from a Value. A Furball input panics with the
-// Hiss message so callers that haven't short-circuited can't silently
-// receive a zero value — Gag's deferred recover converts the panic back
-// into a Furball at the typed-path boundary. Non-Furball type mismatch
-// also panics for the same loud-failure reason.
+// AsInt extracts an int64 from a Value. A Furball input or a type mismatch is
+// a defect, so callers that haven't handled a result can't silently receive a
+// zero value.
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
 	if f != nil {
@@ -531,8 +521,8 @@ func AsInt(v Value) int64 {
 	return n
 }
 
-// AsByte extracts a byte from a Value. Panics on Furball input or type
-// mismatch (see AsInt for the rationale).
+// AsByte extracts a byte from a Value. A Furball or a type mismatch is a
+// defect (see AsInt for the rationale).
 func AsByte(v Value) byte {
 	n, f := TryAsByte(v)
 	if f != nil {
@@ -583,18 +573,15 @@ func AsBool(v Value) bool {
 func BuiltinFunc(name string, arity int, fn func(args ...Value) Value) *Func {
 	return NewFunc(name, func(args ...Value) Value {
 		if arity >= 0 && len(args) != arity {
-			return NewFurball("Hiss! %s requires %d argument(s), got %d, nya~", name, arity, len(args))
+			return Defect("Hiss! %s requires %d argument(s), got %d, nya~", name, arity, len(args))
 		}
 		return fn(args...)
 	})
 }
 
-// panicWith raises f out of a typed function as a Go panic, the bridge back to
-// an error the boundary's recover makes. An error that carries a value panics
-// with it, so the value survives the trip.
+// panicWith ends the program for a value that is not the type it was read as:
+// a result where a value was needed, or the wrong kind of value. It is a
+// defect, which no program can catch.
 func panicWith(f *Furball) {
-	if f.Payload != nil {
-		panic(f.AsRaised())
-	}
-	panic(f.Message)
+	Defect("%s", f.Msg())
 }

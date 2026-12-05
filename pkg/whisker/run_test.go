@@ -235,15 +235,16 @@ func TestEachInterpreterRunsWithItsOwnWords(t *testing.T) {
 		if d == dialect.Whisker {
 			in.SetDialect(d)
 		}
+		// Misuse of a builtin is a defect, which ends the run with its message.
 		if err := in.RunSafe(prog); err != nil {
-			t.Fatalf("%s: %v", d.Name, err)
+			return err.Error()
 		}
 		return buf.String()
 	}
-	if got := run(dialect.Whisker, "d := {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }) catch e { e })\n"); !strings.Contains(got, "map requires") {
+	if got := run(dialect.Whisker, "d := {\"a\": 1}\nprint(map(d[\"a\"], fn(v) { v }))\n"); !strings.Contains(got, "map requires") {
 		t.Errorf("Whisker printed %q, want it to name map", got)
 	}
-	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }) ~> e { e })\n"); !strings.Contains(got, "lick requires") {
+	if got := run(dialect.Meow, "nyan d = {\"a\": 1}\nnya(lick(d[\"a\"], paw(v) { v }))\n"); !strings.Contains(got, "lick requires") {
 		t.Errorf("meow, after a Whisker run, printed %q, want it to name lick", got)
 	}
 }
@@ -343,6 +344,8 @@ var unpaired = map[string]bool{
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
 	// Names Whisker's words at run time, which meow's program would not.
+	// Names the error method in its own words, mew in meow and message here.
+	"message_error.wsk": true,
 	"runtime_words.wsk": true,
 	// Converts by a type's name, which meow spells to_int and to_string.
 	"conversions.wsk": true,
