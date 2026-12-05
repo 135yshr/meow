@@ -137,10 +137,11 @@ func TestTossStringBodyWithHeaders(t *testing.T) {
 }
 
 func TestTossWrongArgCount(t *testing.T) {
-	v := meowhttp.Toss(meowrt.NewString("http://example.com"))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
+	expectDefect(t, func() { meowhttp.Toss(meowrt.NewString("http://example.com")) })
+	expectDefect(t, func() { meowhttp.Pounce() })
+	expectDefect(t, func() {
+		meowhttp.Toss(meowrt.NewString("http://example.com"), meowrt.NewInt(5))
+	})
 }
 
 func TestKnead(t *testing.T) {
@@ -220,14 +221,9 @@ func TestNonPositiveMaxBodyBytes(t *testing.T) {
 	opts := meowrt.NewMap(map[string]meowrt.Value{
 		"maxBodyBytes": meowrt.NewInt(0),
 	})
-	v := meowhttp.Pounce(meowrt.NewString("http://localhost/get"), opts)
-	f, ok := v.(*meowrt.Furball)
-	if !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
-	if !strings.Contains(f.Message, "maxBodyBytes must be positive") {
-		t.Errorf("expected maxBodyBytes validation error, got %q", f.Message)
-	}
+	expectDefectContaining(t, "maxBodyBytes must be positive", func() {
+		meowhttp.Pounce(meowrt.NewString("http://localhost/get"), opts)
+	})
 }
 
 func TestPounceExceedsMaxBodyBytes(t *testing.T) {
@@ -596,11 +592,22 @@ func TestBadOptionsAreRefused(t *testing.T) {
 		"options must be a Map":       meowrt.NewInt(3),
 	}
 	for want, opts := range cases {
-		f, ok := meowhttp.Pounce(url, opts).(*meowrt.Furball)
-		if !ok || !strings.Contains(f.Message, want) {
-			t.Errorf("want Furball containing %q, got %v", want, f)
-		}
+		expectDefectContaining(t, want, func() { meowhttp.Pounce(url, opts) })
 	}
+}
+
+// expectDefectContaining is expectDefect, and the report names what was wrong.
+func expectDefectContaining(t *testing.T, want string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		v, ok := meowrt.AsViolation(r)
+		if !ok || v.Kind != meowrt.KindDefect || !strings.Contains(v.Msg(), want) {
+			t.Errorf("recovered %#v, want a defect containing %q", r, want)
+		}
+	}()
+	fn()
+	t.Errorf("did not end in a defect containing %q", want)
 }
 
 // expectDefect fails the test unless fn ends in a defect: a call made wrongly
