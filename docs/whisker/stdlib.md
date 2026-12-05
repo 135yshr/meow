@@ -35,7 +35,7 @@ error and gives it back as a value; it does not fail anything by itself, so
 a compile error, since its result would be thrown away.
 
 ```whisker
-fn divide(a int, b int) int | error {
+fn divide(a Int, b Int) Int | Error {
   if b == 0 {
     err("division by zero")
   } else {
@@ -43,7 +43,7 @@ fn divide(a int, b int) int | error {
   }
 }
 print(divide(1, 0) catch -1) // -1
-print(divide(1, 0) catch e { string(e) }) // error: division by zero
+print(divide(1, 0) catch e { toString(e) }) // error: division by zero
 ```
 
 A typed function that makes an error still needs a `return` on its other paths.
@@ -60,10 +60,10 @@ to the `_` arm.
 ```whisker
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
-fn parse(s string) int | error {
+fn parse(s String) Int | Error {
   if s == "" { err(Empty) } else {
     if s == "x" { err(BadDigit(s)) } else {
       len(s)
@@ -74,12 +74,12 @@ fn parse(s string) int | error {
 print(parse("x") catch e {
   match e { BadDigit(c) => len(c), _ => 0 }
 }) // 1
-print(parse("x") catch e { string(e) }) // error: BadDigit("x")
+print(parse("x") catch e { toString(e) }) // error: BadDigit("x")
 ```
 
 To pass an error on, write `?` after the call that made it; to turn it into a
 value, write `catch` (see the [specification](spec.md#try)). `e.message()` gives
-the text of an error, as `string(e)` does.
+the text of an error, as `toString(e)` does.
 
 #### `exit([status])`
 
@@ -105,17 +105,17 @@ called and keeps whatever it printed.
 |----------|---------|
 | `len(v)` | Length of a list (elements), string (bytes) or dict (entries); a defect for anything else |
 | `head(list)` | The first element as an `Option`: `Some(first)`, or `None` for an empty list |
-| `find(list, fn)` | The first element for which `fn` answers `true` as an `Option`: `Some(element)`, or `None`; `fn` answers a `bool`, and any other answer is a defect |
+| `find(list, fn)` | The first element for which `fn` answers `true` as an `Option`: `Some(element)`, or `None`; `fn` answers a `Bool`, and any other answer is a defect |
 | `get(dict, key)` | The value under `key` as an `Option`: `Some(value)`, or `None` when the key is not there; indexing a key that is not there is a defect |
-| `unwrap_or(opt, default)` | The value of `Some(value)`, or `default` for `None`; a defect for anything that is not an `Option` |
+| `unwrapOr(opt, default)` | The value of `Some(value)`, or `default` for `None`; a defect for anything that is not an `Option` |
 | `tail(list)` | Everything after the first element; `[]` when there is nothing after it |
 | `append(list, value)` | A new list with `value` added at the end |
 | `map(list, fn)` | A new list of `fn` applied to each element |
-| `filter(list, fn)` | The elements for which `fn` answers `true`; `fn` answers a `bool`, and any other answer is a defect |
+| `filter(list, fn)` | The elements for which `fn` answers `true`; `fn` answers a `Bool`, and any other answer is a defect |
 | `fold(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
-| `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
+| `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `Int` |
 | `each(list, fn)` | Call `fn` on every element, in order, for what it does; it has side effects, and gives back `()` |
-| `flat_map(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
+| `flatMap(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
 | `keys(dict)` | The keys of a dict, sorted; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
 | `reverse(list)` | A copy in the opposite order |
@@ -126,7 +126,7 @@ None of them changes the list it is given.
 nums := [1, 2, 3, 4, 5]
 print(len(nums), head(nums), tail(nums))           // 5 Some(1) [2, 3, 4, 5]
 print(head([]), tail([]))                          // None []
-print(unwrap_or(head(nums), 0), unwrap_or(head([]), 0))   // 1 0
+print(unwrapOr(head(nums), 0), unwrapOr(head([]), 0))   // 1 0
 print(find(nums, fn(x) { x > 3 }))                 // Some(4)
 print(append(nums, 6))                             // [1, 2, 3, 4, 5, 6]
 print(map(nums, fn(x) { x * 2 }))                  // [2, 4, 6, 8, 10]
@@ -149,7 +149,7 @@ whether `1` comes before `"a"`, so `sort` refuses it, as a defect, rather than i
 | `replace(s, old, new)` | Replace every `old` with `new`; an empty `old` is a defect |
 | `pad(s, width)` | Pad with spaces to `width` characters: on the right, or on the left when `width` is negative; a longer string is not cut |
 | `contains(s, sub)` | Whether `s` contains `sub` |
-| `index_of(s, sub)` | Character offset of the first `sub` in `s`, or `-1` |
+| `indexOf(s, sub)` | Character offset of the first `sub` in `s`, or `-1` |
 | `split(s, sep)` | Split `s` around `sep`; `""` splits into characters |
 | `join(list, sep)` | Join a list of strings with `sep` |
 | `slice(s, start, end)` | Characters `start` up to, not including, `end` |
@@ -166,8 +166,8 @@ print(replace("a-b-c", "-", "+"))         // a+b+c
 print("[" + pad("ab", 5) + "]")           // [ab   ]
 print("[" + pad("ab", -5) + "]")          // [   ab]
 print(contains("hello,world", "world"))   // true
-print(index_of("hello,world", "world"))   // 6
-print(index_of("hello,world", "dog"))     // -1
+print(indexOf("hello,world", "world"))   // 6
+print(indexOf("hello,world", "dog"))     // -1
 print(split("a,b,c", ","))                // [a, b, c]
 print(split("abc", ""))                   // [a, b, c]
 print(join(["a", "b", "c"], "-"))         // a-b-c
@@ -178,48 +178,30 @@ print(slice("こんにちは", 1, 3))           // んに
 
 ### Conversions
 
+The core has exactly five conversions:
+
 | Function | Meaning |
 |----------|---------|
-| `int(v)` | An int from a number (a float is truncated), a bool (1 or 0) or a numeric string |
-| `float(v)` | A float from a number or a numeric string |
-| `string(v)` | The value as it prints; a non-empty list from `to_bytes` becomes its text again |
-| `to_bytes(s)` | The UTF-8 bytes of a string, as a list of ints (0 to 255) |
-| `to_runes(s)` | The characters of a string, as a list of one-character strings |
-| `round(x, places)` | `x` rounded to `places` decimal places (0 to 15), half away from zero; an int comes back unchanged |
+| `parseInt(s)` | `Result[Int, Error]` from text, ignoring space around it |
+| `parseFloat(s)` | `Result[Float, Error]` from text, ignoring space around it |
+| `toString(v)` | The value as it prints |
+| `toFloat(n)` | A `Float` from an `Int` |
+| `truncate(x)` | An `Int` from a `Float`, dropping the fraction toward zero |
 
-Every conversion is the target type's name, as
-[the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
-`string(x)`. A
-numeric type reads a string as a number, ignoring space around it, and text
-that is not one is an error, so a conversion of text is a result: pass it on
-with `?` or turn it into a value with `catch`. A conversion of something known
-to be a number, `int(3.7)`, cannot fail and is not a result. Everything a
-program takes from outside — the environment, a file, an HTTP body — arrives as
-text, so this is how a number gets in.
+`int(v)`, `float(v)`, `string(v)`, `int(true)`, `toBytes`, `toRunes` and `round`
+are not in Whisker, and each is a compile error that names what to write. A
+finer conversion goes through a Go package in effect code (`utf8`, `math`,
+`strconv`). Text that is not a number is a failed `Result`: pass it on with `?`
+or turn it into a value with `catch` or `unwrapOr`. Everything a program takes
+from outside, the environment, a file, an HTTP body, arrives as text, so this
+is how a number gets in.
 
 ```whisker
-print(int("42")? + 1)             // 43
-print(int("forty") catch 0)   // 0
-print(int(3.7), int(true))        // 3 1
-print(float(42), float("3.5")?)   // 42 3.5
-print(string(7) + " lives")       // 7 lives
-print(round(3.14159, 2))          // 3.14
-print(round(2.5, 0))              // 3
-```
-
-The elements of a list from `to_bytes` are plain ints from 0 to 255: there is no
-byte type. The list remembers that it was made from bytes, which is how
-`string` turns it back into its text, so `string(to_bytes("hi"))` is `"hi"` and
-`string([104, 105])`, a list you wrote, is `"[104, 105]"`. A `[]byte` that a Go
-function returns is read the same way. The mark does not outlive a new list
-made from it (`tail`, `map`, ...), and an empty list is the exception, so
-`string(to_bytes(""))` is `"[]"`.
-
-```whisker
-print(to_bytes("ABC"))              // [65, 66, 67]
-print(string(to_bytes("hello")))    // hello
-print(to_runes("ABC"))              // [A, B, C]
-print(join(to_runes("abc"), ""))    // abc
+print(unwrapOr(parseInt("42"), 0) + 1)   // 43
+print(parseInt("forty") catch 0)         // 0
+print(truncate(3.7), toFloat(2))         // 3 2
+print(unwrapOr(parseFloat("3.5"), 0.0))  // 3.5
+print(toString(7) + " lives")            // 7 lives
 ```
 
 ### Tests
@@ -227,10 +209,10 @@ print(join(to_runes("abc"), ""))    // abc
 | Function | Meaning |
 |----------|---------|
 | `assert(cond [, msg])` | Fails unless `cond` holds |
-| `assert_eq(got, want [, msg])` | Fails unless `got` and `want` print the same (it compares printed forms, so `assert_eq([1], "[1]")` holds) |
-| `assert_not(cond [, msg])` | Fails if `cond` holds |
-| `assert_violates(fn)` | Passes when calling `fn()` breaks a contract, and answers with the report of the violation (see below); fails when `fn` runs to the end or fails with an ordinary error |
-| `seed(values...)` | One entry of a fuzz corpus, or one example of a `prop_` function |
+| `assertEq(got, want [, msg])` | Fails unless `got` and `want` print the same (it compares printed forms, so `assertEq([1], "[1]")` holds) |
+| `assertNot(cond [, msg])` | Fails if `cond` holds |
+| `assertViolates(fn)` | Passes when calling `fn()` breaks a contract, and answers with the report of the violation (see below); fails when `fn` runs to the end or fails with an ordinary error |
+| `seed(values...)` | One entry of a fuzz corpus, or one example of a `prop` function |
 
 The assertions work anywhere, not only under `whisker test`. One that holds
 answers with `()`; one that fails is not an error a program handles: it fails the
@@ -242,7 +224,7 @@ print(assert(1 == 1, "one is one"))              // ()
 assert(1 == 2, "nope")                          // ends the program here: nope, status 1
 ```
 
-`assert_violates` is the one place a program looks at a defect: a broken
+`assertViolates` is the one place a program looks at a defect: a broken
 contract is not an error, so `catch` does not take it, and a test of a
 contract needs to see it happen. It answers with a value of five fields: `kind`
 (`"requires"` or `"ensures"`), `function`, `clause` and `position` as strings,
@@ -251,7 +233,7 @@ Like `assert` it works anywhere, not only under `whisker test`, but a test is
 where it belongs.
 
 ```whisker
-v := assert_violates(fn() { clamp(1, 5, 2) })
+v := assertViolates(fn() { clamp(1, 5, 2) })
 print(v.kind)     // requires
 print(v.clause)   // lo <= hi
 print(v.values)   // {hi: 2, lo: 5}
@@ -269,18 +251,18 @@ assertions are built-in functions, so a test file needs no `import`.
 A file named `foo_test.wsk` is a test file. `whisker test` reads `foo.wsk`
 alongside it, and runs every function named by one of these prefixes:
 
-- `test_*` takes no parameters, and fails when an assertion fails, when a `?`
+- `testXxx` takes no parameters, and fails when an assertion fails, when a `?`
   meets a failure, or when it ends at a defect.
-- `example_*` takes no parameters, and compares what it prints with the
+- `exampleXxx` takes no parameters, and compares what it prints with the
   `// Output:` comment block written as the last lines of its body.
-- `prop_*` is a property, run on generated inputs (see below).
-- `fuzz_*` is run under `whisker test -fuzz` on inputs the Go fuzzer makes,
+- `propXxx` is a property, run on generated inputs (see below).
+- `fuzzXxx` is run under `whisker test -fuzz` on inputs the Go fuzzer makes,
   starting from its `seed(...)` corpus.
 
-An `example_*` function with no `// Output:` block is an error, and so is one
+An `exampleXxx` function with no `// Output:` block is an error, and so is one
 that takes parameters. A bare `//` line in the block is an empty line, and an
 `// Output:` with nothing under it means the function prints nothing. Like Go's
-`Example` functions, `example_*` is the only prefix that compares output.
+`Example` functions, `exampleXxx` is the only prefix that compares output.
 
 Each pure function in `foo.wsk` with an `ensures` contract is also tried on
 generated inputs, and reported as `contract of <name>`; see
@@ -291,19 +273,19 @@ and is reported with the report of the violation; the tests after it still run,
 and the run ends with status 1 like any run with a failed test.
 
 ```whisker
-fn add(a int, b int) int { a + b }
+fn add(a Int, b Int) Int { a + b }
 
-fn test_add() {
-  assert_eq(add(1, 2), 3, "one and two")
+fn testAdd() {
+  assertEq(add(1, 2), 3, "one and two")
 }
 
-fn example_greeting() {
+fn exampleGreeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!
 }
 
-fn prop_order_is_symmetric(a int, b int) {
+fn propOrderIsSymmetric(a Int, b Int) {
   seed(3, 4)
   assert((a < b) == (b > a))
 }
@@ -313,9 +295,9 @@ fn prop_order_is_symmetric(a int, b int) {
 if any failed:
 
 ```text
-  PASS: test_add
-  PASS: prop_order_is_symmetric (100 cases)
-  PASS: example_greeting
+  PASS: testAdd
+  PASS: propOrderIsSymmetric (100 cases)
+  PASS: exampleGreeting
 
 All 3 tests passed!
 ```
@@ -324,14 +306,14 @@ or, on failure, `5 passed, 2 failed`.
 
 ### Properties
 
-A `prop_` function runs on 100 generated inputs, and an assertion that fails, an
-unhandled `?` or a defect fails it. Every parameter needs a type annotation (`int`, `float`, `bool`, `string`
+A `prop` function runs on 100 generated inputs, and an assertion that fails, an
+unhandled `?` or a defect fails it. Every parameter needs a type annotation (`Int`, `Float`, `Bool`, `String`
 or `list`) and there must be at least one. A failing input is shrunk, and the
 report shows the shrunk input, the original and the seed:
 
 ```text
 $ whisker test -seed 42 -prop-count 500 math_test.wsk
-  FAIL: prop_small - falsified after 5 cases
+  FAIL: propSmall - falsified after 5 cases
     x = 10
     assertion failed: expected true
     original: x = 9223372036854775807
@@ -345,19 +327,19 @@ parameter or a name the body binds at its top level. The specification's
 
 ### `seed(values...)`
 
-Written as a statement directly in the body of a `fuzz_` function, `seed(...)`
+Written as a statement directly in the body of a `fuzz` function, `seed(...)`
 adds one input to the corpus `whisker test -fuzz` starts from; its arguments
 must be literals (an int, float, string or bool, a number optionally negative),
-passed to the parameters in order. In a `prop_` function it adds one example,
+passed to the parameters in order. In a `prop` function it adds one example,
 run first and not counted, and its arguments may be any expression. A `seed`
 nested in a block or used inside an expression is not collected, and anywhere
 else `seed` collects nothing and answers with `()`.
 
 ```whisker
-fn fuzz_add_commutative(a int, b int) {
+fn fuzzAddCommutative(a Int, b Int) {
   seed(1, 2)
   seed(0, 0)
-  assert_eq(a + b, b + a)
+  assertEq(a + b, b + a)
 }
 ```
 
@@ -384,11 +366,11 @@ glad of:
 
 ```whisker
 import go rand "math/rand/v2"
-print(rand.int_n(1) == 0)           // true
+print(rand.intN(1) == 0)           // true
 ```
 
-Go's own spelling works too: `strings.ToUpper` and `strings.to_upper` are the
-same function. A Go function that returns an `error` as its last result gives
+Go's own capitalised spelling, `strings.ToUpper`, is a compile error that names
+`strings.toUpper`. A Go function that returns an `Error` as its last result gives
 an error when it fails, a result to handle with `?` or `catch` like any other.
 A call into a Go package made wrongly, with the wrong kind of value or a method
 it does not have, is a defect.
@@ -397,37 +379,36 @@ it does not have, is a defect.
 
 | To | Import | Write |
 |----|--------|-------|
-| Read a file | `os` | `string(os.read_file(path))` |
-| Read a file's lines | `os`, `strings` | `strings.split(strings.trim_suffix(string(os.read_file(path)), "\n"), "\n")` |
-| Write a file | `os` | `os.write_file(path, to_bytes(text), 420)` (420 is the mode 0644) |
-| Read an environment variable | `os` | `os.getenv(name)`, or `os.lookup_env(name)` for `[value, is_set]` |
-| Read the program's arguments | `os` | `tail(os.Args)`, since the first element is the program itself |
-| Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.RFC3339)` |
-| Wait | `time` | `time.sleep(100 * time.Millisecond)` |
-| Pick a random number | `math/rand/v2` | `rand.int_n(n)` below `n`, `rand.float64()` below 1 |
-| Write JSON | `encoding/json` | `string(json.marshal(value))` |
-| Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.read_all(resp.body)` |
+| Read a file | `os` | `toString(os.readFile(path))` |
+| Read a file's lines | `os`, `strings` | `strings.split(strings.trimSuffix(toString(os.readFile(path)), "\n"), "\n")` |
+| Read an environment variable | `os` | `os.getenv(name)`, or `os.lookupEnv(name)` for `[value, isSet]` |
+| Read the program's arguments | `os` | `tail(os.args)`, since the first element is the program itself |
+| Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.rFC3339)` |
+| Wait | `time` | `time.sleep(100 * time.millisecond)` |
+| Pick a random number | `math/rand/v2` | `rand.intN(n)` below `n`, `rand.float64()` below 1 |
+| Write JSON | `encoding/json` | `toString(json.marshal(value))` |
+| Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.readAll(resp.body)` |
 
 ```whisker
 import go "os"
 import go "strings"
 
-os.write_file("cats.txt", to_bytes("Tama\nMike\nKuro\n"), 420)
-names := strings.split(strings.trim_suffix(string(os.read_file("cats.txt")), "\n"), "\n")
+// cats.txt holds the lines Tama, Mike and Kuro.
+names := strings.split(strings.trimSuffix(toString(os.readFile("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
-print(os.read_file("missing.txt") catch "no such file")   // no such file
+print(os.readFile("missing.txt") catch "no such file")   // no such file
 ```
 
 An HTTP reply is a record: its fields are read with a dot, and its body is held
-by Go and read with `io.read_all`.
+by Go and read with `io.readAll`.
 
 ```whisker
 import go "net/http"
 import go "io"
 
 resp := http.get("https://example.com/")
-print(resp.status_code)                       // 200
-page := string(io.read_all(resp.body))
+print(resp.statusCode)                       // 200
+page := toString(io.readAll(resp.body))
 resp.body.close()
 print(len(page) > 0)                          // true
 ```
@@ -437,7 +418,7 @@ print(len(page) > 0)                          // true
 - **Read JSON into a value.** `json.marshal` and `json.valid` work, but
   `json.unmarshal` fills a Go value that a program has no way to make, so JSON
   text cannot be turned into a dict or list.
-- **Use a Go type as a value.** `time.Second` is a constant and can be
+- **Use a Go type as a value.** `time.second` is a constant and can be
   multiplied, but `time.Duration(90)` names a type, and is a build error.
 - **Run in the playground.** It can load no Go package.
 
@@ -457,7 +438,7 @@ error: "file" is not a Whisker package; use import go "os"
 | `import "clock"` | `import go "time"` |
 | `import "random"` | `import go "math/rand/v2"` |
 | `import "json"` | `import go "encoding/json"` |
-| `import "testing"` | nothing: `assert`, `assert_eq` and `assert_not` need no import |
+| `import "testing"` | nothing: `assert`, `assertEq` and `assertNot` need no import |
 
 ### A library, without a wrapper
 
@@ -470,12 +451,12 @@ the AWS CLI does on the same machine:
 import go cfg "github.com/aws/aws-sdk-go-v2/config"
 import go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-conf := cfg.load_default_config()
-client := sts.new_from_config(conf)
+conf := cfg.loadDefaultConfig()
+client := sts.newFromConfig(conf)
 
 // A failure from the SDK is a result: `?` ends the program here, with the
 // SDK's own words and exit status 1, when there are no credentials.
-me := client.get_caller_identity({})?
+me := client.getCallerIdentity({})?
 print(me["account"])
 print(me["arn"])
 ```

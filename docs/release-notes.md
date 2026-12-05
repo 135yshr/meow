@@ -276,14 +276,14 @@ A function that can fail says so in its result type. In Whisker it is
 `int | error`, in meow `int | furball`; the two mean the same:
 
 ```whisker
-fn divide(a int, b int) int | error {
+fn divide(a Int, b Int) Int | Error {
   if b == 0 { fail("division by zero") }
   return a / b
 }
 
-fn parse(s string) int | ParseError { ... }
+fn parse(s String) Int | ParseError { ... }
 
-fn validate(x int) error {           // returns no value, and may fail
+fn validate(x Int) Error {           // returns no value, and may fail
   if x < 0 { fail("negative") }
 }
 ```
@@ -347,10 +347,10 @@ constructor patterns, kind by kind:
 ```whisker
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
-fn parse(s string) int | error {
+fn parse(s String) Int | Error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)
@@ -446,7 +446,7 @@ and nothing handles it: a program that caught a violation with `~>`, `catch`,
   in with `fail` (meow: `hiss`), and guard what is inside with the contract:
 
   ```whisker
-  fn clamp_input(x int, lo int, hi int) int | error {
+  fn clampInput(x Int, lo Int, hi Int) Int | Error {
     if lo > hi { fail("lo is above hi") }
     return clamp(x, lo, hi)
   }
@@ -462,9 +462,9 @@ parameter `x int` has. `let` is gone, and so is a bare `x = 1` as a binding.
 ```whisker
 count := 0
 size uint8 := 255
-f fn(int) int := fn(x) { x * 2 }
+f fn(Int) Int := fn(x) { x * 2 }
 
-fn shadow() int {
+fn shadow() Int {
   count := 5   // a new binding; the outer count is still 0
   return count
 }
@@ -492,7 +492,7 @@ comment at the end of its body is now named `example_*`, after Go's `Example`
 functions. meow keeps `catwalk_*`.
 
 ```whisker
-fn example_greeting() {
+fn exampleGreeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!

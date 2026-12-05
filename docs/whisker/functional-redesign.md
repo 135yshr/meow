@@ -192,14 +192,14 @@ type Option[T] struct {
 
 type Pair[A, B] struct { first A, second B }
 
-fn map_option[A, B](o Option[A], f fn(A) B) Option[B] {
+fn mapOption[A, B](o Option[A], f fn(A) B) Option[B] {
   match o {
     Some(x) => Some(f(x)),
     None    => None,
   }
 }
 
-fn max_of[T ordered](a T, b T) T { if a > b { a } else { b } }
+fn maxOf[T ordered](a T, b T) T { if a > b { a } else { b } }
 ```
 
 - 型引数は **呼び出し位置で局所的に単一化** して推論する（HM の完全な let 多相ではなく、Go と同程度）。
@@ -213,7 +213,7 @@ fn max_of[T ordered](a T, b T) T { if a > b { a } else { b } }
 ```whisker
 type Result[T, E] struct {
   Ok(value T)
-  Err(error E)
+  Err(Error E)
 }
 ```
 
@@ -238,11 +238,11 @@ type Result[T, E] struct {
 効果付き builtin: `print` `exit` `assert` `assert_eq` `assert_not` `assert_violates` `each`。それ以外の builtin は純粋。
 
 ```whisker
-fn greet(name string) string { "Hello, " + name }        // 純粋
-effect fn main_loop(names list[string]) unit {
+fn greet(name String) String { "Hello, " + name }        // 純粋
+effect fn mainLoop(names List[String]) Unit {
   each(names, fn(n) { print(greet(n)) })                  // ラムダは推論で effect
 }
-fn bad(x int) int { print(x); x }                         // エラー: 純粋関数 bad は効果付きの print を呼べない
+fn bad(x Int) Int { print(x); x }                         // エラー: 純粋関数 bad は効果付きの print を呼べない
 ```
 
 ### Go FFI の境界
@@ -252,8 +252,8 @@ fn bad(x int) int { print(x); x }                         // エラー: 純粋�
 - 返り値は従来どおり動的（`Any`）。純粋なコードに渡す前に、`effect fn` の中で `int(...)` 等の変換か `match` で型を確定させる。
 - （Phase 2）型付き・純粋性を宣言する外部関数宣言を追加する：
   ```whisker
-  extern fn sqrt(x float) float = go "math.Sqrt"          // 純粋と宣言（利用者の責任）
-  extern effect fn now() int  = go "time.Now().UnixNano"
+  extern fn sqrt(x Float) Float = go "math.Sqrt"          // 純粋と宣言（利用者の責任）
+  extern effect fn now() Int  = go "time.Now().UnixNano"
   ```
   Phase 1 ではこれを入れず、「Go は常に effect」で始める。
 
@@ -266,14 +266,14 @@ fn bad(x int) int { print(x); x }                         // エラー: 純粋�
 - **関数本体** はブロック式で、その値が戻り値。宣言した結果型と単一化する。結果型を省略した名前付き関数は `unit`。
 
 ```whisker
-fn classify(n int) string {
+fn classify(n Int) String {
   if n % 15 == 0 { "FizzBuzz" }
   else if n % 3 == 0 { "Fizz" }
   else if n % 5 == 0 { "Buzz" }
-  else { string(n) }
+  else { toString(n) }
 }
 
-fn divide(a int, b int) int | error {
+fn divide(a Int, b Int) Int | Error {
   if b == 0 { err("division by zero") } else { a / b }
 }
 ```
@@ -289,7 +289,7 @@ fn divide(a int, b int) int | error {
 ## 2.6 構造体の非破壊更新
 
 ```whisker
-type User struct { name string, age int }
+type User struct { name String, age Int }
 
 u  := User("tama", 20)
 u2 := { u | age: 21 }            // u は変わらない

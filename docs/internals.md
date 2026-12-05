@@ -532,7 +532,7 @@ Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves 
 In test mode (`GenerateTest`), the codegen:
 1. Auto-imports the testing package
 2. Collects the functions with the dialect's `Test` prefix (`test_`) and wraps them with `meow_testing.Run()`
-3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example_` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
+3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
 4. Collects the functions with the dialect's `Prop` prefix (`prop_`) and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
 5. Wraps each pure function (one not marked `pounce`) that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`

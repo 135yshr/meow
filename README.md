@@ -121,7 +121,7 @@ unsigned integers (`int8` … `uint64`, `float32`). The specification is
 [`docs/whisker/spec.md`](docs/whisker/spec.md).
 
 ```whisker
-fn greet(who string) string {
+fn greet(who String) String {
   return "Hello, " + who + "!"
 }
 
