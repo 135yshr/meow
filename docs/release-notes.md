@@ -4,6 +4,140 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## v0.42.0: a failure is a value — `?`, `err`, and defects — #253
+
+A call of a function that can fail is now a value: the result it returns, or
+the failure. Nothing passes a failure on by itself any more. The program says
+where it goes: `x?` passes it on to the caller, and `x catch fallback` (meow:
+`x ~> fallback`) turns it into a value. A failure is made with `return err(...)`
+(meow: `bring hiss(...)`), and it is stored, put in a list and passed like any
+other value until it is handled. What goes wrong because the program is wrong
+(a division by zero, an index out of range, a builtin used wrongly) is not an
+error but a **defect**, and nothing handles it: the program ends with a report
+and exit status 3.
+
+**There is no migration period**, as in v0.41.0. The old forms are compile
+errors, each with a message that says what to write, and the formatter rewrites
+the mechanical part. See the steps below.
+
+### Updating a program
+
+1. **Run the formatter once**, over every source file of the program and its
+   tests:
+
+   ```sh
+   whisker fmt -w *.wsk
+   meow fmt -w *.nyan
+   ```
+
+   It rewrites:
+
+   - `| ParseError` (any kind after the bar) to `| error` (meow: `| furball`);
+     the kind is no longer part of the type;
+   - a statement that fails the function, `fail(V)` (meow: `hiss(V)`), to
+     `return err(V)` (meow: `bring hiss(V)`), in a function or lambda;
+   - a call of a function the same file declares `| error` (meow: `| furball`),
+     made where a failure used to pass on by itself, to `f(x)?`.
+
+   It leaves as written what it cannot move without risking a change of
+   meaning, and the compiler's message says what to write: a `fail` in a handler
+   block or at the top level, a call of a function declared in another file, and
+   everything in step 2.
+
+2. **Follow the compiler's messages.** `whisker run` and `meow run` (or
+   `whisker build`, `meow build`) stop at what is left, each message naming what
+   to write:
+
+   - `try(fn)` / `gag(fn)` and `is_error(v)` / `is_furball(v)` are gone. Call the
+     function that can fail and handle it where it is called, with
+     `x catch fallback` or `x catch err { ... }` (meow: `x ~> fallback`,
+     `x ~> err { ... }`). A failure can be kept in a variable first, and handled
+     where it is used: `r := divide(1, 0)`, then `r catch err { ... }`.
+   - A call that may fail, used as a number, a condition or an argument, or left
+     as a statement, no longer compiles until it is handled with `?` or `catch`.
+   - `catch` / `~>` on something that cannot fail is an error that says to
+     remove it. This includes a division by zero and an index out of range: they
+     are not errors any more (next step).
+   - A `fail` / `hiss` as a statement is an error, since it no longer fails
+     anything by itself. Write `return err(...)` / `bring hiss(...)`.
+
+3. **Check what the compiler cannot see.**
+   - A program that relied on `catch` / `~>` or `try` / `gag` to take a division
+     by zero, an index out of range, recursion that is too deep or a builtin
+     used wrongly now ends there with exit status 3. Check the input where it
+     comes in and make an error with `err` / `hiss`, as for a broken contract.
+   - A program that relied on a failure passing on by itself, through a function
+     with no declared result type, a lambda or the top level, now holds the
+     failure as a value, and an operation on it is a defect. Add `?` where it
+     should pass on, or handle it.
+   - A failed `assert` / `assert_eq` / `assert_not` (meow: `judge`, `expect`,
+     `refuse`) fails the test it is in, or ends a program with status 1, and
+     nothing catches it.
+
+4. **Compile and test.** `whisker run`, `whisker lint` and `whisker test` (meow:
+   `meow run`, `meow lint`, `meow test`) name anything that is left.
+
+The steps were tried on a v0.41.0 program that used `fail`, `try`, `is_error`,
+`| ParseError` and a caught division by zero: the formatter made the first
+three rewrites, the compiler named `try` / `is_error` and the division, and the
+migrated program printed what the old one did except where the old one caught a
+division by zero.
+
+### Breaking changes
+
+- **A failure is a value.** A call of a function declared `| error` (meow:
+  `| furball`), `error` alone included, has a result type that has to be handled
+  with `?` or `catch`. `x?` passes the failure on and is a compile error where
+  the enclosing function cannot return one; at the top of a program, or in a
+  `test_` / `example_` function, a failure that `?` meets ends the program with
+  exit status 1 (the test fails).
+- **`err(...)`** (meow: `hiss(...)`) makes an error and gives it back; it no
+  longer fails the function. `return err(...)` is how a function fails. A type
+  with a method `message() string` (meow: `mew()`) can be returned directly
+  without `err`.
+- **`fail`, `try`, `is_error`** (meow: `hiss` as a statement, `gag`,
+  `is_furball`) are removed, and `fail` is renamed `err`.
+- **The right of `|` is `error`** (meow: `furball`) and nothing else:
+  `int | ParseError` is a compile error. The kind of a failure is for `match`
+  (meow: `peek`) to tell.
+- **Defects.** A division by zero, an index out of range, recursion that is too
+  deep, a read of a name that is not bound yet, a builtin or a library call made
+  wrongly (the wrong kind of argument, the wrong number, an unknown option), an
+  `exit(256)` / `scram(256)`, and a failure used as a condition, an operand, an
+  index, a builtin's argument or a function to call, are defects. `catch` /
+  `~>` do not take them; the program ends with exit status 3 and a report.
+- **Results from outside.** `int(text)`, `float(text)` and the sized
+  conversions of text (meow: `to_int`, `to_float`), `file.snoop` and
+  `file.stalk`, every call of `http`, and a Go function that returns an `error`
+  are results to handle. A conversion of something known to be a number cannot
+  fail and is not a result. `float` of text reads a plain decimal number only:
+  `"NaN"`, `"Inf"` and `"0x1p3"` are failures.
+- **Assertions.** A failed `assert` and the rest end the test, or the program
+  with status 1; they are not errors a program handles.
+- **`env`, `clock` and `random`** (meow): a call made wrongly is a defect,
+  like every other library call.
+- **`?` and a handler.** `(x catch err { ... })?` needs its parentheses, and a
+  `?` is refused where its operand may not run (the right of `&&` / `||`, the
+  fallback of a `catch`, an arm of a `match`, a loop's condition).
+
+### Known gaps
+
+These are not bugs of the new model, but places where it is not yet as strict
+as it could be:
+
+- The checker does not count the arguments of calls into `file`, `http` or a Go
+  package, so `file.snoop()` is caught when the Go program is built rather than
+  by the checker.
+- `json.unravel` is not typed as a result, so text from outside that is not
+  JSON is a failure the checker does not ask the program to handle.
+- A conversion of a value of unknown type (`Any`) yields an unknown type, so a
+  failure can reach a typed variable that way.
+- `peek` on a failure takes the `_` arm instead of being refused.
+- The depth at which recursion is a defect is not the same in the playground
+  (250,000 calls) as in a compiled program.
+
+---
+
 ## v0.41.0: errors and defects, `catch`, result types, and `:=` in Whisker — #236
 
 This release gives meow and Whisker one error model. An *error* is something
