@@ -71,9 +71,6 @@ func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("judge") + " expects at least 1 argument, nya~"}
 	}
-	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
-		return f
-	}
 	if !args[0].IsTruthy() {
 		msg := "assertion failed: expected truthy value"
 		if len(args) >= 2 {
@@ -88,12 +85,6 @@ func Judge(args ...meowrt.Value) meowrt.Value {
 func Expect(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 2 {
 		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("expect") + " expects at least 2 arguments, nya~"}
-	}
-	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
-		return f
-	}
-	if f, ok := args[1].(*meowrt.Furball); ok && !f.Handled {
-		return f
 	}
 	actual := args[0]
 	expected := args[1]
@@ -122,9 +113,6 @@ func Betray(fn meowrt.Value) (result meowrt.Value) {
 	name := meowrt.Word("betray")
 	f, ok := fn.(*meowrt.Func)
 	if !ok {
-		if fb, ok := fn.(*meowrt.Furball); ok && !fb.Handled {
-			return fb
-		}
 		return assertionFailure(fmt.Sprintf("Hiss! %s expects a function, got %s, nya~", name, fn.Type()))
 	}
 	// A violation is raised from inside the function that broke its contract,
@@ -181,9 +169,6 @@ func bare(msg string) string {
 func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("refuse") + " expects at least 1 argument, nya~"}
-	}
-	if f, ok := args[0].(*meowrt.Furball); ok && !f.Handled {
-		return f
 	}
 	if args[0].IsTruthy() {
 		msg := "assertion failed: expected falsy value"

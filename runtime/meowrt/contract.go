@@ -32,6 +32,11 @@ import (
 const (
 	KindBeg = "beg"
 	KindVow = "vow"
+	// KindDefect is a defect that is not a contract: an operation that cannot
+	// be done (a division by zero, an index out of range) or a builtin that was
+	// misused. It is reported and ends the program the way a broken contract
+	// does, with status 3, and nothing catches it.
+	KindDefect = "defect"
 )
 
 // ExitContract is the status a program that broke a contract ends with. 1 is an
@@ -59,6 +64,8 @@ type Violation struct {
 	// Position is who is answerable: where the function was called from for a
 	// beg, where the function is for a vow.
 	Position string
+	// Message is the whole message of a KindDefect, which has no clause.
+	Message string
 }
 
 func (v *Violation) Error() string { return v.Report() }
@@ -132,6 +139,9 @@ func (v *Violation) KindWord() string { return Word(v.Kind) }
 // beg that was ignored is the caller's, a vow that was broken the function's.
 // A dialect with a plain voice (it renames Yowl!) names the clause instead.
 func (v *Violation) Msg() string {
+	if v.Kind == KindDefect {
+		return v.Message
+	}
 	if plain, ok := words["Yowl!"]; ok && plain != "Yowl!" {
 		return fmt.Sprintf("%s %s %s %s", plain, v.Function, v.KindWord(), v.Clause)
 	}
@@ -359,4 +369,21 @@ func AsViolation(r any) (*Violation, bool) {
 func reportAndExit(v *Violation) {
 	fmt.Fprintln(os.Stderr, v.Report())
 	exit(ExitContract)
+}
+
+// Defect ends the program with a report: an operation that cannot be done, or a
+// builtin used wrongly, is a defect in the program, not an error it can
+// handle. It panics with a *Violation of kind KindDefect, so everything that
+// lets a broken contract through lets this through, and RunMain, the test
+// runner and the playground end at it with status 3. It has a Value result so
+// that a helper can write `return Defect(...)` where it used to return a
+// Furball.
+func Defect(format string, args ...any) Value {
+	panic(&Violation{Kind: KindDefect, Message: fmt.Sprintf(format, args...), Position: Where()})
+}
+
+// defectF is Defect for a helper whose result is a *Furball it hands on.
+func defectF(format string, args ...any) *Furball {
+	Defect(format, args...)
+	return nil
 }

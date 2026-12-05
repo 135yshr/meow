@@ -14,17 +14,15 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// propagateFurball panics with the Furball's message if v is an unhandled
-// Furball, mirroring the codegen short-circuit. RunSafe's deferred recover
-// surfaces this as the program's error result.
-func propagateFurball(v meowrt.Value) {
-	if f, ok := v.(*meowrt.Furball); ok && !f.Handled {
-		if f.Payload != nil {
-			// An error that carries a value keeps it, for a handler to match.
-			panic(f.AsRaised())
-		}
-		panic(f.Message)
+// failTop ends the run with the failure f, which reached the top of the
+// program with nothing to pass it on to. RunSafe's deferred recover surfaces
+// this as the program's error result.
+func failTop(f *meowrt.Furball) {
+	if f.Payload != nil {
+		// An error that carries a value keeps it, for the report.
+		panic(f.AsRaised())
 	}
+	panic(f.Message)
 }
 
 // tailCallSignal carries the arguments of a call a function makes to itself
@@ -230,6 +228,12 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 
 	defer func() {
 		if r := recover(); r != nil {
+			if sig, ok := r.(returnSignal); ok {
+				// A ? at the top of the program has no function to return from.
+				if f, ok := sig.Value.(*meowrt.Furball); ok {
+					failTop(f)
+				}
+			}
 			sig, ok := r.(meowrt.ScramSignal)
 			if !ok {
 				panic(r)
@@ -297,11 +301,9 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	interp.checkStep()
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
-		val := interp.evalExpr(s.Value, env)
-		propagateFurball(val)
-		env.Define(s.Name, val)
+		env.Define(s.Name, interp.evalExpr(s.Value, env))
 	case *ast.ExprStmt:
-		propagateFurball(interp.evalExpr(s.Expr, env))
+		interp.evalExpr(s.Expr, env)
 	case *ast.ReturnStmt:
 		if interp.typeInfo != nil && interp.typeInfo.TailCalls[s] {
 			// Every argument is worked out first, in this call's environment,
@@ -316,11 +318,6 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
-			if interp.typeInfo != nil && interp.typeInfo.FailReturns[s] {
-				// Returning an error from a function that may fail fails
-				// with it, as the compiled program does.
-				val = meowrt.Reraise(val)
-			}
 		} else {
 			val = meowrt.NewNil()
 		}
@@ -830,11 +827,13 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.CatchExpr:
 		return interp.evalCatch(e, env)
 	case *ast.TryExpr:
-		// x? is x, and a failure it holds is raised where it is, not where
-		// the statement around it ends: in a list or a basket the statement
-		// would only ever see the container.
+		// x? is x; a failure it holds is returned from the function that
+		// holds the ?, as bring would return it. At the top of the program
+		// that function is the run itself, which Run ends with the failure.
 		v := interp.evalExpr(e.X, env)
-		propagateFurball(v)
+		if f, ok := v.(*meowrt.Furball); ok {
+			panic(returnSignal{Value: f})
+		}
 		return v
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
@@ -1082,7 +1081,7 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 			}
 		}
 		if e.Block == nil {
-			return interp.evalExpr(e.Body, child)
+			return interp.evalLambdaExpr(e.Body, child)
 		}
 		return interp.evalLambdaBlock(e.Block, child)
 	}
@@ -1097,6 +1096,21 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 		}
 		return evalWithArgs(args)
 	})
+}
+
+// evalLambdaExpr runs a lambda whose body is one expression. A `?` in it
+// returns from the lambda.
+func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (result meowrt.Value) {
+	defer func() {
+		if r := recover(); r != nil {
+			sig, ok := r.(returnSignal)
+			if !ok {
+				panic(r)
+			}
+			result = sig.Value
+		}
+	}()
+	return interp.evalExpr(body, env)
 }
 
 // evalLambdaBlock runs a block-bodied lambda. A trailing expression statement
@@ -1300,16 +1314,13 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 // --- Catch ---
 
 func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.Value {
-	// Wrap left side in a thunk
-	thunk := meowrt.NewFunc("~>", func(args ...meowrt.Value) meowrt.Value {
-		return interp.evalExpr(e.Left, env)
-	})
-	// `x ~> err { ... }` calls the handler with the error. `x ~> value` yields
-	// the value as it stands: a function there is not called.
+	left := interp.evalExpr(e.Left, env)
+	// `x catch e { ... }` calls the handler with the error. `x catch value`
+	// yields the value as it stands: a function there is not called.
 	if e.Handler != nil {
-		return meowrt.GagWith(thunk, interp.evalExpr(e.Handler, env))
+		return meowrt.RecoverWith(left, interp.evalExpr(e.Handler, env))
 	}
-	return meowrt.GagOr(thunk, interp.evalExpr(e.Right, env))
+	return meowrt.Recover(left, interp.evalExpr(e.Right, env))
 }
 
 // --- Pattern Match ---
@@ -1423,7 +1434,6 @@ func (interp *Interpreter) execWhile(s *ast.WhileStmt, env *Environment) {
 	for {
 		interp.checkStep()
 		cond := interp.evalExpr(s.Cond, env)
-		propagateFurball(cond)
 		if !cond.IsTruthy() {
 			return
 		}

@@ -22,7 +22,7 @@ func TestIndexList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowrt.Index(lst, meowrt.NewInt(tt.index))
+			got := defectAsFurball(func() meowrt.Value { return meowrt.Index(lst, meowrt.NewInt(tt.index)) })
 			if got.String() != tt.want {
 				t.Errorf("expected %q, got %q", tt.want, got.String())
 			}
@@ -34,7 +34,7 @@ func TestIndexListOutOfRange(t *testing.T) {
 	lst := meowrt.NewList(meowrt.NewInt(10))
 
 	for _, index := range []int64{-1, 1, 99} {
-		got := meowrt.Index(lst, meowrt.NewInt(index))
+		got := defectAsFurball(func() meowrt.Value { return meowrt.Index(lst, meowrt.NewInt(index)) })
 		f, ok := got.(*meowrt.Furball)
 		if !ok {
 			t.Fatalf("index %d: expected a Furball, got %T", index, got)
@@ -51,7 +51,7 @@ func TestIndexListRejectsOutOfIntRange(t *testing.T) {
 	lst := meowrt.NewList(meowrt.NewInt(10), meowrt.NewInt(20))
 
 	for _, index := range []int64{math.MaxInt32 + 1, math.MaxInt64, math.MinInt64} {
-		got := meowrt.Index(lst, meowrt.NewInt(index))
+		got := defectAsFurball(func() meowrt.Value { return meowrt.Index(lst, meowrt.NewInt(index)) })
 		if _, ok := got.(*meowrt.Furball); !ok {
 			t.Errorf("index %d: expected a Furball, got %s", index, got.String())
 		}
@@ -77,7 +77,7 @@ func TestIndexMap(t *testing.T) {
 func TestIndexMapMissingKeyIsNil(t *testing.T) {
 	m := meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("Nyantyu")})
 
-	got := meowrt.Index(m, meowrt.NewString("collar"))
+	got := defectAsFurball(func() meowrt.Value { return meowrt.Index(m, meowrt.NewString("collar")) })
 	if _, ok := got.(*meowrt.Furball); ok {
 		t.Fatalf("expected a Nil value, got a Furball: %s", got.String())
 	}
@@ -97,7 +97,7 @@ func TestIndexWrongKeyType(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowrt.Index(tt.container, tt.key)
+			got := defectAsFurball(func() meowrt.Value { return meowrt.Index(tt.container, tt.key) })
 			if _, ok := got.(*meowrt.Furball); !ok {
 				t.Errorf("expected a Furball, got %T (%s)", got, got.String())
 			}
@@ -105,8 +105,7 @@ func TestIndexWrongKeyType(t *testing.T) {
 	}
 }
 
-// Indexing something that is not a container reports a Furball rather than
-// panicking, so `~>` can recover from it.
+// Indexing something that is not a container is a defect.
 func TestIndexUnindexable(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -118,7 +117,7 @@ func TestIndexUnindexable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := meowrt.Index(tt.container, meowrt.NewInt(0))
+			got := defectAsFurball(func() meowrt.Value { return meowrt.Index(tt.container, meowrt.NewInt(0)) })
 			f, ok := got.(*meowrt.Furball)
 			if !ok {
 				t.Fatalf("expected a Furball, got %T", got)
@@ -127,19 +126,5 @@ func TestIndexUnindexable(t *testing.T) {
 				t.Errorf("expected a 'cannot index' message, got %q", f.Message)
 			}
 		})
-	}
-}
-
-// A Furball reaching an index expression propagates instead of being reported
-// as a bogus type error against the Furball itself.
-func TestIndexPropagatesFurball(t *testing.T) {
-	boom := meowrt.NewFurball("Hiss! boom, nya~")
-
-	if got := meowrt.Index(boom, meowrt.NewInt(0)); got != meowrt.Value(boom) {
-		t.Errorf("expected the container Furball to propagate, got %s", got.String())
-	}
-	lst := meowrt.NewList(meowrt.NewInt(1))
-	if got := meowrt.Index(lst, boom); got != meowrt.Value(boom) {
-		t.Errorf("expected the index Furball to propagate, got %s", got.String())
 	}
 }

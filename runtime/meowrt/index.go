@@ -16,9 +16,6 @@ import "math"
 //
 // Anything else yields a Furball rather than panicking, so `~>` can recover.
 func Index(container, key Value) Value {
-	if f := propagate(container, key); f != nil {
-		return f
-	}
 	switch obj := container.(type) {
 	case *List:
 		i, f := TryAsInt(key)
@@ -28,7 +25,7 @@ func Index(container, key Value) Value {
 		// int is 32 bits on wasm, which backs the playground, so a large index
 		// would wrap around and silently select a valid element.
 		if i < math.MinInt || i > math.MaxInt {
-			return NewFurball("Hiss! Index %d out of range, nya~", i)
+			return Defect("Hiss! Index %d out of range, nya~", i)
 		}
 		return obj.Get(int(i))
 	case *Map:
@@ -41,8 +38,8 @@ func Index(container, key Value) Value {
 		}
 		return NewNil()
 	case nil:
-		return NewFurball("Hiss! cannot index nil, nya~")
+		return Defect("Hiss! cannot index nil, nya~")
 	default:
-		return NewFurball("Hiss! cannot index %s, nya~", obj.Type())
+		return Defect("Hiss! cannot index %s, nya~", obj.Type())
 	}
 }

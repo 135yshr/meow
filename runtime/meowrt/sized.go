@@ -158,11 +158,6 @@ func AsSized[T Number](v Value) T {
 // Convert converts a number to kind k, as a Go conversion would: an integer
 // keeps its low bits, a float is truncated toward zero.
 func Convert(v Value, k NumKind) Value {
-	// A Furball on its way up passes through; one a program caught and holds
-	// as a value is an error value, which is not a number.
-	if f, ok := AsFurball(v); ok {
-		return f
-	}
 	switch v := v.(type) {
 	case *Sized:
 		if v.Kind == KFloat32 {

@@ -39,7 +39,7 @@ func TestReplace(t *testing.T) {
 // An empty search string would have ReplaceAll insert the replacement between
 // every character, which is never what was meant.
 func TestReplaceRejectsAnEmptySearch(t *testing.T) {
-	if _, ok := Replace(NewString("cat"), NewString(""), NewString("x")).(*Furball); !ok {
+	if _, ok := defectAsFurball(func() Value { return Replace(NewString("cat"), NewString(""), NewString("x")) }).(*Furball); !ok {
 		t.Error("expected a Furball")
 	}
 }
@@ -74,7 +74,7 @@ func TestPad(t *testing.T) {
 // int64 leaves it negative, so checking afterwards would let it through.
 func TestPadRejectsAnAbsurdWidth(t *testing.T) {
 	for _, width := range []int64{math.MaxInt64, math.MinInt64, maxPad + 1, -maxPad - 1} {
-		if _, ok := Pad(NewString("a"), NewInt(width)).(*Furball); !ok {
+		if _, ok := defectAsFurball(func() Value { return Pad(NewString("a"), NewInt(width)) }).(*Furball); !ok {
 			t.Errorf("expected a Furball for a width of %d", width)
 		}
 	}
@@ -143,7 +143,7 @@ func TestSortRefusesWhatItCannotOrder(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := Sort(tt.in).(*Furball); !ok {
+			if _, ok := defectAsFurball(func() Value { return Sort(tt.in) }).(*Furball); !ok {
 				t.Error("expected a Furball")
 			}
 		})
@@ -157,7 +157,7 @@ func TestReverse(t *testing.T) {
 	if got := Reverse(NewList()); got.String() != "[]" {
 		t.Errorf("got %q, want []", got.String())
 	}
-	if _, ok := Reverse(NewString("cat")).(*Furball); !ok {
+	if _, ok := defectAsFurball(func() Value { return Reverse(NewString("cat")) }).(*Furball); !ok {
 		t.Error("expected a Furball for a non-litter")
 	}
 }
@@ -210,14 +210,14 @@ func TestRound(t *testing.T) {
 
 func TestRoundRejectsPlacesOutOfRange(t *testing.T) {
 	for _, places := range []int64{-1, maxRoundPlaces + 1} {
-		if _, ok := Round(NewFloat(1.5), NewInt(places)).(*Furball); !ok {
+		if _, ok := defectAsFurball(func() Value { return Round(NewFloat(1.5), NewInt(places)) }).(*Furball); !ok {
 			t.Errorf("expected a Furball for %d places", places)
 		}
 	}
 }
 
 func TestRoundRejectsANonNumber(t *testing.T) {
-	if _, ok := Round(NewString("cat"), NewInt(2)).(*Furball); !ok {
+	if _, ok := defectAsFurball(func() Value { return Round(NewString("cat"), NewInt(2)) }).(*Furball); !ok {
 		t.Error("expected a Furball")
 	}
 }

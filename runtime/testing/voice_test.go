@@ -40,7 +40,6 @@ func TestAFailingTestKeepsTheProgramsOwnText(t *testing.T) {
 	raised := &meowrt.Furball{Message: "Hiss! hello, nya~", Raised: true}
 	for name, fn := range map[string]*meowrt.Func{
 		"returned": meowrt.NewFunc("test", func(...meowrt.Value) meowrt.Value { return raised }),
-		"panicked": meowrt.NewFunc("test", func(...meowrt.Value) meowrt.Value { return meowrt.Propagate(raised) }),
 	} {
 		buf, _ := setup(t)
 		meowtest.Run(meowrt.NewString("test_"+name), fn)

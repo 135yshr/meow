@@ -75,16 +75,3 @@ func TestReturningAFailureStaysWhereItFailed(t *testing.T) {
 		t.Errorf("after a failure the program is at %q, want where it failed, prog.nyan:3:3", got)
 	}
 }
-
-// A failure that was caught is a value like any other, so the program goes back
-// to the caller as it does for any result.
-func TestReturningACaughtFailureGoesBackToTheCaller(t *testing.T) {
-	atPosition(t, "prog.nyan:3:3")
-
-	caught := NewFurball("Hiss! boom, nya~")
-	caught.Handled = true
-	Returning[Value]("prog.nyan:5:1", caught)
-	if got := Where(); got != "prog.nyan:5:1" {
-		t.Errorf("after a caught failure the program is at %q, want the caller's prog.nyan:5:1", got)
-	}
-}

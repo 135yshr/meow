@@ -23,7 +23,13 @@ func MatchRange(v Value, low, high int64) bool {
 // An error that carries a value is compared by that value, so a variant with no
 // fields (Empty) written as a pattern matches fail(Empty).
 func MatchValue(v, pattern Value) bool {
-	if f, ok := v.(*Furball); ok && f.Payload != nil {
+	if f, ok := v.(*Furball); ok {
+		if f.Payload == nil {
+			// An error that is only a message is equal to another error with
+			// that message, and to nothing else.
+			g, isErr := pattern.(*Furball)
+			return isErr && f.Msg() == g.Msg()
+		}
 		v = f.Payload
 	}
 	return Equal(v, pattern).IsTruthy()
@@ -46,7 +52,7 @@ func MatchConstructor(v Value, name string, arity int) bool {
 func ConstructorField(v Value, i int) Value {
 	k, ok := constructed(v).(*Kitty)
 	if !ok || i < 0 || i >= len(k.FieldNames) {
-		return NewFurball("Hiss! no field %d to match, nya~", i)
+		return Defect("Hiss! no field %d to match, nya~", i)
 	}
 	return k.Fields[k.FieldNames[i]]
 }

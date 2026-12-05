@@ -170,14 +170,9 @@ func (f *Func) Call(args ...Value) Value {
 // Furball represents an error value. Errors raised by hiss(), failed runtime
 // helpers, and propagated values all use *Furball.
 //
-// Handled marks a Furball that has been intentionally surfaced to user code
-// via gag/~> — such Furballs are still reported by is_furball but do NOT
-// trigger codegen's automatic propagation short-circuit. This is the bridge
-// that lets user code inspect a caught error as a plain value without the
-// surrounding statement immediately re-propagating it.
+// It is a value like any other: nothing passes one on by itself, `?` does.
 type Furball struct {
 	Message string
-	Handled bool
 	// Raised marks a Furball the program raised itself (fail): its message is
 	// the program's own words after the runtime's "Hiss!", so only that
 	// "Hiss!" is put in the dialect's voice when it prints.
@@ -279,9 +274,6 @@ func (k *Kitty) isCollar() bool {
 // the constructed Kitty or a Furball if the argument count does not match
 // the field count (or if any argument is itself a Furball).
 func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
-	if f := propagate(args...); f != nil {
-		return f
-	}
 	if len(args) != len(fieldNames) {
 		return &Furball{Message: fmt.Sprintf("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))}
 	}

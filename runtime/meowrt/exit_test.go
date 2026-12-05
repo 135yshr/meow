@@ -101,23 +101,3 @@ func TestScramOrHissEndsOnAGoodStatus(t *testing.T) {
 		t.Errorf("exited with %d, want 3", *got)
 	}
 }
-
-// gag catches failures, and a program asking to end is not one. A compiled
-// program could not catch os.Exit either, so letting the signal past is what
-// keeps the playground in step with it.
-func TestGagDoesNotCatchAProgramEnding(t *testing.T) {
-	defer func() {
-		r := recover()
-		sig, ok := r.(ScramSignal)
-		if !ok {
-			t.Fatalf("got %v, want the scram signal back", r)
-		}
-		if sig.Code != 3 {
-			t.Errorf("status %d, want 3", sig.Code)
-		}
-	}()
-
-	Gag(NewFunc("thunk", func(...Value) Value {
-		panic(ScramSignal{Code: 3})
-	}))
-}
