@@ -2131,7 +2131,17 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
 				return types.AnyType{}
-			case "judge", "expect", "refuse", "betray":
+			case "judge", "refuse":
+				// A condition like any other: there is no truthiness.
+				if len(args) > 0 {
+					if t := types.Unwrap(c.typeOf(args[0])); t != nil && !types.IsAny(t) {
+						if _, ok := t.(types.BoolType); !ok {
+							c.addError(args[0].Pos(), "%s expects a bool condition, got %s", ident.Name, t)
+						}
+					}
+				}
+				return types.AnyType{}
+			case "expect", "betray":
 				return types.AnyType{}
 			}
 		}

@@ -24,7 +24,7 @@ meow test_boolean_variables() {
 
 meow test_unit_variable() {
   nyan n = ()
-  refuse(n)
+  refuse(n != ())
   judge(n == ())
 }
 

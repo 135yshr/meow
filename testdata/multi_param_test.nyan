@@ -22,7 +22,7 @@ meow test_three_param_logic() {
 meow test_empty_function() {
   nyan r = noop()
   judge(r == ())
-  refuse(r)
+  refuse(r != ())
 }
 
 meow test_single_param() {

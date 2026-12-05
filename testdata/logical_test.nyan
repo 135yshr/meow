@@ -31,16 +31,16 @@ meow test_combined_logical() {
 }
 
 meow test_truthy_values() {
-  judge(1)
-  judge(42)
-  judge("hello")
-  judge([1])
+  judge(1 > 0)
+  judge(42 > 0)
+  judge(len("hello") > 0)
+  judge(len([1]) > 0)
   judge(yarn)
 }
 
 meow test_falsy_values() {
-  refuse(0)
-  refuse("")
+  refuse(0 > 0)
+  refuse(len("") > 0)
   refuse(hairball)
-  refuse(())
+  refuse(() != ())
 }

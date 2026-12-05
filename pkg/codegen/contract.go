@@ -199,7 +199,7 @@ func (g *Generator) boxedRequires(fn *ast.FuncStmt) string {
 	for _, e := range fn.Requires {
 		fmt.Fprintf(&b, "\t{\n\t\t__c := %s\n", g.genExpr(e))
 		b.WriteString("\t\tif __f, __ok := meow.AsFurball(__c); __ok {\n\t\t\treturn __f\n\t\t}\n")
-		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, false))
+		fmt.Fprintf(&b, "\t\tif !meow.Cond(__c) {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, false))
 	}
 	return b.String()
 }
@@ -216,7 +216,7 @@ func (g *Generator) boxedEnsures(fn *ast.FuncStmt) string {
 	for _, e := range fn.Ensures {
 		fmt.Fprintf(&b, "\t{\n\t\t__c := %s\n", g.genExpr(e))
 		b.WriteString("\t\tif __f, __ok := meow.AsFurball(__c); __ok {\n\t\t\treturn __f\n\t\t}\n")
-		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, true))
+		fmt.Fprintf(&b, "\t\tif !meow.Cond(__c) {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, true))
 	}
 	return b.String()
 }

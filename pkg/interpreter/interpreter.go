@@ -543,7 +543,7 @@ func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violate
 	if f, ok := meowrt.AsFurball(v); ok {
 		return f
 	}
-	if !v.IsTruthy() {
+	if !meowrt.Cond(v) {
 		violated()
 	}
 	return nil

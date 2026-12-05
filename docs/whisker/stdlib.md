@@ -330,7 +330,7 @@ report shows the shrunk input, the original and the seed:
 $ whisker test -seed 42 -prop-count 500 math_test.wsk
   FAIL: prop_small - falsified after 5 cases
     x = 10
-    assertion failed: expected truthy value
+    assertion failed: expected true
     original: x = 9223372036854775807
     seed: 42
 ```

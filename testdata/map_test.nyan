@@ -4,14 +4,14 @@ meow test_map_creation() {
   nyan cat = {
     "name": "Nyantyu", "age": 3
   }
-  judge(cat)
+  judge(len(keys(cat)) > 0)
 }
 
 meow test_map_is_truthy() {
   nyan a = {
     "x": 1, "y": 2
   }
-  judge(a)
+  judge(len(keys(a)) > 0)
 }
 
 meow test_empty_map() {
@@ -25,7 +25,7 @@ meow test_map_with_various_types() {
   nyan m = {
     "int": 42, "str": "hello", "bool": yarn
   }
-  judge(m)
+  judge(len(keys(m)) > 0)
 }
 
 meow test_nested_map() {
@@ -34,12 +34,12 @@ meow test_nested_map() {
       "value": 1
     }
   }
-  judge(data)
+  judge(len(keys(data)) > 0)
 }
 
 meow test_map_with_list_value() {
   nyan m = {
     "items": [1, 2, 3]
   }
-  judge(m)
+  judge(len(keys(m)) > 0)
 }

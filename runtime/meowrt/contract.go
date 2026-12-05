@@ -388,11 +388,12 @@ func defectF(format string, args ...any) *Furball {
 	return nil
 }
 
-// Holds reads a contract clause that is not a plain Go bool as true or false.
+// Holds reads a contract clause that is not a plain Go bool as true or false;
+// like any condition it must be a bool.
 // A clause that is a failure cannot be read as either, which is a defect.
 func Holds(v Value) bool {
 	if f, ok := v.(*Furball); ok {
 		Defect("Hiss! a contract clause could not be worked out: %s", f.Msg())
 	}
-	return v.IsTruthy()
+	return Cond(v)
 }

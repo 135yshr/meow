@@ -26,11 +26,27 @@ func TestJudgePass(t *testing.T) {
 	}
 }
 
-func TestJudgeTruthyInt(t *testing.T) {
+func TestJudgeTrue(t *testing.T) {
 	setup(t)
-	result := meowtest.Judge(meowrt.NewInt(42))
+	result := meowtest.Judge(meowrt.NewBool(true))
 	if _, ok := result.(*meowrt.UnitValue); !ok {
 		t.Errorf("expected UnitValue, got %T", result)
+	}
+}
+
+// There is no truthiness: a condition that is not a bool is a defect.
+func TestJudgeAndRefuseWantABool(t *testing.T) {
+	setup(t)
+	for name, f := range map[string]func(...meowrt.Value) meowrt.Value{"judge": meowtest.Judge, "refuse": meowtest.Refuse} {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil || !strings.Contains(fmt.Sprint(r), "condition must be bool, got Int") {
+					t.Errorf("%s(42): recovered %v", name, r)
+				}
+			}()
+			f(meowrt.NewInt(42))
+		}()
 	}
 }
 
@@ -119,14 +135,6 @@ func TestExpectNoArgs(t *testing.T) {
 func TestRefusePass(t *testing.T) {
 	setup(t)
 	result := meowtest.Refuse(meowrt.NewBool(false))
-	if _, ok := result.(*meowrt.UnitValue); !ok {
-		t.Errorf("expected UnitValue, got %T", result)
-	}
-}
-
-func TestRefusePassNil(t *testing.T) {
-	setup(t)
-	result := meowtest.Refuse(meowrt.NewUnit())
 	if _, ok := result.(*meowrt.UnitValue); !ok {
 		t.Errorf("expected UnitValue, got %T", result)
 	}

@@ -63,8 +63,8 @@ func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("judge")+" expects at least 1 argument, nya~")
 	}
-	if !args[0].IsTruthy() {
-		msg := "assertion failed: expected truthy value"
+	if !meowrt.Cond(args[0]) {
+		msg := "assertion failed: expected true"
 		if len(args) >= 2 {
 			msg = args[1].String()
 		}
@@ -158,8 +158,8 @@ func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("refuse")+" expects at least 1 argument, nya~")
 	}
-	if args[0].IsTruthy() {
-		msg := "assertion failed: expected falsy value"
+	if meowrt.Cond(args[0]) {
+		msg := "assertion failed: expected false"
 		if len(args) >= 2 {
 			msg = args[1].String()
 		}

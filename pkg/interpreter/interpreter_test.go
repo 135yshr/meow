@@ -939,6 +939,9 @@ func TestAConditionThatIsNotABoolIsADefect(t *testing.T) {
 		{"if", "nyan m = {\"x\": 1}\nsniff (m[\"x\"]) { nya(1) }"},
 		{"guard", "nyan m = {\"x\": 1}\nnya(peek(1) { _ sniff (m[\"x\"]) => 1, _ => 2 })"},
 		{"right of and", "nyan m = {\"x\": 1}\nnya(yarn && m[\"x\"])"},
+		{"judge", "nyan m = {\"x\": 1}\njudge(m[\"x\"])"},
+		{"refuse", "nyan m = {\"x\": 1}\nrefuse(m[\"x\"])"},
+		{"a requires clause", "nyan m = {\"x\": 1}\nmeow f(n int) int\n  beg m[\"x\"]\n{\n  n\n}\nnya(f(1))"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1411,11 +1414,11 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 		call string
 		want string
 	}{
-		{"judge", `judge(hairball)`, "assertion failed: expected truthy value"},
+		{"judge", `judge(hairball)`, "assertion failed: expected true"},
 		{"judge with a message", `judge(hairball, "nope")`, "nope"},
 		{"expect", `expect(1, 2)`, "expected 2, got 1"},
 		{"expect with a message", `expect(1, 2, "counting")`, "counting: expected 2, got 1"},
-		{"refuse", `refuse(yarn)`, "assertion failed: expected falsy value"},
+		{"refuse", `refuse(yarn)`, "assertion failed: expected false"},
 		{"refuse with a message", `refuse(yarn, "should not hold")`, "should not hold"},
 	}
 	for _, tt := range tests {
