@@ -42,12 +42,12 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 27 identifiers are reserved as keywords:
+The following 26 identifiers are reserved as keywords:
 
 ```ebnf
 keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "paw"    | "nya"   | "lick"     | "picky" | "curl"
-        | "peek"   | "hiss"  | "nab"      | "flaunt" | "catnap"
+        | "peek"   | "hiss"  | "nab"      | "flaunt"
         | "yarn"   | "hairball" | "kitty" | "breed"
         | "collar" | "pose"  | "groom"    | "self"  | "pounce"
         | "beg"    | "vow"   | "prey" .
@@ -56,6 +56,8 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
 
 `purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: the loop forms were removed, and writing one is a syntax error that names the functions to iterate with instead. They have no other meaning.
+
+`catnap` is reserved for the same reason. It was the nil literal; there is no nil now, and writing `catnap` is a syntax error that points at `None` (an `Option`, for a missing value) and `()` (the unit value).
 
 `trill` is reserved for the same reason. It used to mark a function as pure; functions are pure by default now, so writing it is a syntax error that says to remove it and to mark side effects with `pounce` instead.
 
@@ -147,8 +149,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | Type | Description |
 |------|-------------|
 | `furball` | Error value carrying a message string; after a `\|` in a signature, "may fail" (see [Result Types](#result-types)) |
-| `catnap` | The nil/null value (singleton) |
-| `unit` | The type of what has no value: an `sniff` with no `scratch`, a call of `nya` or `each`, a function declared `unit`. A function with no declared result type gives `catnap`, which prints as it always has |
+| `unit` | The type of what has no value, with the one value `()`: an `sniff` with no `scratch`, a call of `nya` or `each`, a function with no declared result type. There is no `catnap`: it is reserved, and writing it is a compile error that points at `None` (an `Option`, for a missing value) and `()` |
 
 ### Composite Types
 
@@ -272,7 +273,7 @@ meow divide(a int, b int) int | furball {
 
 The right of `|` is `furball` and nothing else. The *kind* of a failure is not part of the type: a failure that carries a value of a type the program defined (see [Error Model](#error-model)) is still a `furball`, and a receiver that wants to tell kinds apart does so with `peek` on the value it carries. `int | ParseError` is a compile error that points at `int | furball`, as is a second `|`.
 
-`furball` written alone as the return type, `meow validate(x int) furball`, is a function that returns no value when it succeeds and may fail: the `int | furball` with the left side left out. It returns `catnap` on success, and what it gives is a statement to handle, not a value.
+`furball` written alone as the return type, `meow validate(x int) furball`, is a function that returns no value when it succeeds and may fail: the `int | furball` with the left side left out. It returns `()` on success, and what it gives is a statement to handle, not a value.
 
 A result is a value like any other. It can sit in a variable, in a litter or a basket, or be passed as an argument, and nothing happens until it is handled where it is used:
 
@@ -360,7 +361,7 @@ IntLit     = int_lit .
 FloatLit   = float_lit .
 StringLit  = string_lit .
 BoolLit    = "yarn" | "hairball" .
-NilLit     = "catnap" .
+UnitLit    = "(" ")" .
 ListLit    = "[" [ Expr { "," Expr } [ "," ] ] "]" .
 MapLit     = "{" [ MapEntry { "," MapEntry } [ "," ] ] "}" .
 MapEntry   = StringLit ":" Expr .
@@ -395,22 +396,21 @@ Arithmetic operators (`+`, `-`, `*`, `/`, `%`) require operands of the same type
 Comparison operators (`<`, `>`, `<=`, `>=`) work on `int` and `float`.
 
 Equality operators (`==`, `!=`) require operands of the same type — comparing
-two different types, as in `1 == "one"`, is an error. Two things are excepted.
+two different types, as in `1 == "one"`, is an error. One thing is excepted.
 
-The first is `catnap`: either side may be `catnap` whatever the other side is,
-because comparing against it asks "is this missing?", which any value may be
-asked — an unset environment variable and an absent map key both answer with
-it. `catnap` equals only `catnap`.
+`()` is not a missing value and is not compared as one: it equals only `()`. A
+value that came from Go or from JSON may be `()` where a program expected
+something else, and is asked with `== ()`. A value that may be missing is an
+`Option`, and `get(m, key)` and `head(xs)` give one.
 
 ```meow
 nyan token = env.hunt("API_TOKEN")
-sniff (token == catnap) { bring hiss("API_TOKEN is not set") }
-sniff (token == catnap) { nya("API_TOKEN is not set") }
+sniff (token == ()) { bring hiss("API_TOKEN is not set") }
 nyan m = {"a": "A"}
-nya(m["missing"] == catnap)   # => true
+nya(get(m, "missing"))   # => None
 ```
 
-The second is `collar`: any two collars may be compared, even when they are
+The exception is `collar`: any two collars may be compared, even when they are
 not the same collar. A collar exists to keep apart values that share an
 underlying type, so asking whether a temperature is a humidity is a fair
 question with a settled answer — no. Two collars of the same name compare
@@ -486,7 +486,7 @@ value is the result, or a block of statements.
 In a block body, a trailing expression statement is the result — matching the
 way the single-expression form yields its value — and `bring` returns from the
 lambda rather than from any enclosing function. A block that does neither
-evaluates to `catnap`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
+evaluates to `()`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
 
 ```meow
 paw(x int) { x * 2 }
@@ -529,7 +529,7 @@ In a branch used as a value, `bring` is refused, since it would leave the branch
 IndexExpr = Expr "[" Expr "]" .
 ```
 
-Accesses a list element by zero-based index, or the value stored under a key of a `basket`. A basket key that is not present gives `catnap`.
+Accesses a list element by zero-based index, or the value stored under a key of a `basket`. A basket key that is not present is a defect, as an index out of range is; `get(m, key)` asks for an `Option` instead: `Some(value)`, or `None`.
 
 ### Member Expression
 
@@ -887,10 +887,9 @@ constructor in a `peek` over a sum is an error, since it can never match. A
 kitty or a collar taken apart is covered once its fields are (`Box(_)`).
 
 An arm written after the arms that already cover everything can never be
-reached; `meow lint` reports it as `unreachable-arm`. If an arm that has to
-answer "no value" for the values it does not want, say so with `catnap`:
-`_ => catnap`; a `peek` with an arm that answers `catnap` and arms that answer
-anything else is of a type not known until it runs.
+reached; `meow lint` reports it as `unreachable-arm`. An arm that has to
+answer "no value" for the values it does not want says so with `None`, and the
+arms that do have one give `Some(value)`: every arm of a `peek` has the same type.
 
 ## Statements
 
@@ -940,7 +939,7 @@ FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ ResultType ] B
 Block    = "{" { Stmt } "}" .
 ```
 
-Declares a named function. Functions that don't explicitly `bring` a value implicitly return `catnap`. A function that can fail writes `| furball` after its return type (see [Result Types](#result-types)).
+Declares a named function. A function that declares no result type has the result type `unit` and returns `()`. A function that can fail writes `| furball` after its return type (see [Result Types](#result-types)).
 
 A block has a value: its last expression. A function that declares a result type returns the last expression of its body when that is an expression, however many statements come before it, so `bring` may be left out. The last statement may be a `sniff` with a `scratch`, or a `peek`, whose branches give the value. A path that ends in `bring` returns what that gives, and a path that ends in an expression returns it, so the two may be mixed. A body that ends in anything else (a `nyan`, a `meow`) has no value to return, and is refused with `does not return on all paths`. A function that declares no result type returns nothing, whatever its body ends with, and one declared `unit` has no value to give either.
 
@@ -1371,6 +1370,8 @@ nyan parsed = u.parse("https://example.com/a/b")
 nya(parsed["host"])                    # => example.com
 ```
 
+Go has a nil and Meow does not: what Go gives back as nothing (a function with no result, a nil pointer, interface, slice or map) arrives as the unit value `()`, and so does a JSON `null`. A result from Go is dynamic, so a program that expects a value there asks `== ()` or settles the type first.
+
 The package is called by the last element of its path — `url` for `"net/url"` —
 except that a major-version element belongs to the module rather than the
 package, so `"github.com/x/y/v2"` is `y`. Go has such a suffix only from `v2`
@@ -1490,7 +1491,7 @@ so there is nothing to read again: the same handle comes back, and one call can
 follow another.
 
 A method with nothing to say is one with no answer, which is not the same as one
-whose answer is nothing: a search that found nothing still answers `catnap`, and
+whose answer is nothing: a search that found nothing still answers `()`, and
 a method that failed answers with the furball. A trailing `error` is the failure
 rather than an answer, so a method returning only an `error` has nothing to say
 when it does not fail.
@@ -1791,7 +1792,7 @@ kitty Result[T, E] {
 }
 ```
 
-`Option[T]` is a value that may be missing, in place of `catnap`: `head(xs)` and
+`Option[T]` is a value that may be missing, in place of a nil: `head(xs)` and
 `find(xs, f)` give one, and `unwrap_or(opt, default)` takes the value out of it
 (see [Built-in Functions](#built-in-functions)). `Result[T, E]` holds a value or
 an error of type `E`. Both are matched, constructed and inferred as any
@@ -1915,6 +1916,7 @@ nya(run_checks(-1) ~> 0)   # => 0
 | `len` | `len(v)` → int | Length of a string, list, or basket |
 | `head` | `head(list)` → Option | The first element as `Some(first)`, or `None` when the list is empty |
 | `find` | `find(list, fn)` → Option | `Some` of the first element `fn` answers `yarn` for, or `None`; `fn` answers a `bool`, and may not be one that can fail |
+| `get` | `get(basket, key)` → Option | The value under `key` as `Some(value)`, or `None` when the key is not there |
 | `unwrap_or` | `unwrap_or(option, default)` → value | The value in `Some(value)`, or `default` for `None` |
 | `tail` | `tail(list)` → list | All elements except the first (`[]` when there are none) |
 | `append` | `append(list, value)` → list | New list with value appended |
@@ -1958,11 +1960,11 @@ nya(run_checks(-1) ~> 0)   # => 0
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `judge` | `judge(condition [, message])` → catnap | Assert that a condition is truthy; a failed assertion fails the test, or ends a program with status 1 |
-| `expect` | `expect(actual, expected [, message])` → catnap | Assert that two values are equal |
-| `refuse` | `refuse(condition [, message])` → catnap | Assert that a condition is falsy |
+| `judge` | `judge(condition [, message])` → () | Assert that a condition is truthy; a failed assertion fails the test, or ends a program with status 1 |
+| `expect` | `expect(actual, expected [, message])` → () | Assert that two values are equal |
+| `refuse` | `refuse(condition [, message])` → () | Assert that a condition is falsy |
 | `betray` | `betray(fn)` → report | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
-| `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
+| `seed` | `seed(values...)` → () | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
 
 #### Property tests (`prop_`)
 
@@ -2127,5 +2129,5 @@ and one that is not a `bool` is a defect: `Hiss! condition must be bool, got Int
 
 The assertions `judge` and `refuse` are the one place a value stands for a
 condition without being a `bool`: `judge` passes for any value except `hairball`,
-`catnap`, zero, the empty string, an empty litter or basket, and a furball, and
+`()`, zero, the empty string, an empty litter or basket, and a furball, and
 `refuse` passes for exactly those.

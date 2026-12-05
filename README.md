@@ -186,7 +186,7 @@ nyan greeting = "Hello!"
 nyan pi = 3.14
 nyan cats_are_great = yarn      # true
 nyan dogs_rule = hairball       # false
-nyan nothing = catnap           # nil
+nyan nothing = ()               # unit
 ```
 
 ### Functions
@@ -324,7 +324,7 @@ nyan result = peek(score) {
 | `flaunt` | Export *(planned)* | — |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
 | `hairball` | False (boolean literal) | `nyan ng = hairball` |
-| `catnap` | Nil (empty value) | `nyan nothing = catnap` |
+| `()` | Unit (no value) | `nyan nothing = ()` |
 
 ### Operators
 

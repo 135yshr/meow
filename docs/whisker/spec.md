@@ -94,7 +94,7 @@ one for the rest of its scope.
 
 | Kind | Names |
 |------|-------|
-| Constants | `true` `false` `nil` |
+| Constants | `true` `false` |
 | Functions | `print` `err` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
 | Types | `int` `float` `bool` `string` `error` `list` `dict` `Option` `Result` |
 | Constructors | `Some` `None` `Ok` `Err` (the variants of `Option` and `Result`, see [Prelude](#prelude)) |
@@ -218,7 +218,7 @@ are not names of anything: writing one is a compile error that says to write
 | `list` | ordered collection: `[1, 2, 3]` |
 | `dict` | string-keyed dictionary: `{"key": value}` |
 | `fn(T1, T2) R` | a function type |
-| `nil` | the absence of a value |
+| `unit` | the type of what has no value, with the one value `()` |
 
 A list written out with one kind of element in it is a list of that kind, and
 one written with several holds anything: `[1, 2, 3]` holds ints, `[1, "a"]`
@@ -278,7 +278,7 @@ fn divide(a int, b int) int | error {
 
 The right of `|` is `error` and nothing else. The *kind* of a failure is not part of the type: a failure that carries a value of a type the program defined (see [Error Model](#error-model)) is still an `error`, and a receiver that wants to tell kinds apart does so with `match` on the value it carries. `int | ParseError` is a compile error that points at `int | error`, as is a second `|`.
 
-`error` written alone as the result, `fn validate(x int) error`, is a function that returns no value when it succeeds and may fail: the `int | error` with the left side left out. It returns `nil`, or nothing, on success, and what it gives is a statement to handle, not a value.
+`error` written alone as the result, `fn validate(x int) error`, is a function that returns no value when it succeeds and may fail: the `int | error` with the left side left out. It returns `()`, or nothing, on success, and what it gives is a statement to handle, not a value.
 
 A result is a value like any other. It can sit in a variable, in a list or a dict, or be passed as an argument, and nothing happens until it is handled where it is used:
 
@@ -437,10 +437,12 @@ FieldInit = identifier ":" Expr .
 a dict when the next token is `}` or a string followed by `:`; otherwise an
 expression is read, and a `|` after it makes the braces an update.
 
-`true`, `false` and `nil` are the predeclared constants. A name evaluates to
+`true` and `false` are the predeclared constants. A name evaluates to
 the value it is bound to. A dict's keys are string literals.
 
-`print(nil)` prints `nil`, and an error prints its message, such as
+`()` is the unit value: what a call with nothing to say answers with (`print`, `each`, a function with no result type, a block that ends in a binding, an `if` without an `else`). It is the only value of the type `unit`. There is no `nil`: writing it is a compile error that points at `None` (an `Option`, for a missing value) and `()`.
+
+`print(())` prints `()`, and an error prints its message, such as
 `error: division by zero`. A struct prints as `Point{x: 1, y: 2}`, a new type
 as `UserId{value: 42}`, and a variant of a sum type the way it is written,
 `Circle(1.5)`.
@@ -460,9 +462,7 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
   [Integers](#integers)). `+` also joins strings.
 - Ordering (`<`, `>`, `<=`, `>=`) works on numbers of the same type.
 - Equality (`==`, `!=`) needs operands of the same type: `1 == "one"` is an
-  error. There are two exceptions. Either side may be `nil` whatever the other
-  is, since "is this missing?" may be asked of any value; `nil` equals only
-  `nil`. And any two values of [new types](#type-declarations) may be compared:
+  error. There is one exception: any two values of [new types](#type-declarations) may be compared:
   two of the same type compare their underlying values, and two of different
   types are never equal. Two different struct types are not excepted.
 - `&&` and `||` take `bool` operands and give a `bool`, and evaluate the right
@@ -472,7 +472,7 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
 
 ```whisker
 m := {"a": "A"}
-print(m["missing"] == nil)                     // true
+print(get(m, "missing"))                       // None
 
 type Temperature int
 type Humidity int
@@ -570,7 +570,7 @@ A lambda is `fn` without a name, and declares no result type: its result type
 is inferred. A body that is one expression yields that expression. A longer
 body yields what `return` hands back, or, when it ends with an expression
 statement, that expression's value (when that is an `if` with an `else`, the
-value of the branch taken); a body that does neither yields `nil`.
+value of the branch taken); a body that does neither yields `()`.
 `return` in a lambda returns from the lambda, not from the function around it.
 
 ```whisker
@@ -593,7 +593,7 @@ MemberExpr = Expr "." identifier .
 
 An index reaches a list element by zero-based position, or the value stored
 under a key of a dict. A position outside the list is an error; a key that is
-not in the dict gives `nil`.
+not in the dict is a defect too; `get(dict, key)` asks for an `Option` instead: `Some(value)`, or `None`.
 
 A member reaches a field of a struct, the value inside a new type (`.value`),
 a method, or a member of an imported Go package. A member read rather than called
@@ -853,7 +853,7 @@ LitPattern   = PrimaryExpr .
 value is the body of the first arm whose pattern matches and whose guard, if it
 has one, holds. Every `match` must cover what it is given (see
 [Exhaustiveness](#exhaustiveness)), so some arm is always taken: there is no
-value of `nil` for "no arm matched".
+value for "no arm matched".
 
 An arm's body is an expression, or a block. A block runs its statements in a
 scope of its own, and is worth its last expression, as the branch of an `if`
@@ -1000,7 +1000,7 @@ apart is covered once its fields are (`Box(_)`).
 
 An arm written after the arms that already cover everything is never reached;
 `whisker lint` reports it as `unreachable-arm`. An arm that has to answer "no
-value" for the values it does not want says so with `nil`: `_ => nil`.
+value" for the values it does not want says so with `None`, and the arms that do have one give `Some(value)`.
 
 ## Statements
 
@@ -1075,7 +1075,7 @@ Every parameter of a named function needs a type, and a function that returns
 a value needs a result type. A function that can fail writes `| error` after
 the result type (see [Result Types](#result-types)). Grouped parameters share the type that follows
 them: in `fn add(a, b int)`, both are `int`. A function without a result type
-returns `nil`.
+returns `()`: its result type is `unit`.
 
 A block has a value: its last expression. A function that declares a result
 type returns the last expression of its body, however many statements come
@@ -1650,8 +1650,14 @@ print(q)                                 // {x: [1], y: [2]}
 ```
 
 A method with nothing to say is not the same as one whose answer is nothing: a
-search that found nothing answers `nil`, and a method that failed answers with
+search that found nothing answers `()`, and a method that failed answers with
 an error.
+
+Go has a nil and Whisker does not. What Go gives back as nothing (a function
+with no result, a nil pointer, interface, slice or map) arrives as the unit
+value `()`. The result of a Go call is dynamic, so a program that expects a
+value there checks for `()` or settles the type with a conversion or a `match`.
+JSON is read the same way: a `null` is `()`, and `()` is written as `null`.
 
 A Go integer of any width that an `int` can say is read as an `int`, and an `int`
 given to a Go parameter of a narrower or unsigned integer type is checked against
@@ -1941,7 +1947,7 @@ type Result[T, E] struct {
 }
 ```
 
-`Option[T]` is a value that may be missing, in place of `nil`: `head(xs)` and `find(xs, f)` give one, and `unwrap_or(opt, default)` takes the value out of it (see [Built-in Functions](#built-in-functions)). `Result[T, E]` holds a value or an error of type `E`. Both are matched, constructed and inferred as any [generic sum type](#generics): `Some(1)` is an `Option[int]`, `Ok(1)` a `Result[int, _]` and `Err("no")` a `Result[_, string]`, with the unknown part filling in from where they are used, and a `match` must cover every variant.
+`Option[T]` is a value that may be missing, in place of a nil: `head(xs)` and `find(xs, f)` give one, and `unwrap_or(opt, default)` takes the value out of it (see [Built-in Functions](#built-in-functions)). `Result[T, E]` holds a value or an error of type `E`. Both are matched, constructed and inferred as any [generic sum type](#generics): `Some(1)` is an `Option[int]`, `Ok(1)` a `Result[int, _]` and `Err("no")` a `Result[_, string]`, with the unknown part filling in from where they are used, and a `match` must cover every variant.
 
 ```whisker
 fn first_even(xs list[int]) Option[int] {
@@ -2006,6 +2012,7 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `head(list)` | the first element as an `Option`: `Some(first)`, or `None` for an empty list |
 | `tail(list)` | everything after the first element |
 | `find(list, fn)` | the first element `fn` accepts as an `Option`: `Some(element)`, or `None` |
+| `get(dict, key)` | the value under `key` as an `Option`: `Some(value)`, or `None` when the key is not there |
 | `unwrap_or(opt, default)` | the value in `Some(value)`, or `default` for `None` |
 | `append(list, value)` | a new list with `value` at the end |
 | `map(list, fn)` | transform each element |
@@ -2178,7 +2185,7 @@ and one that is not a `bool` is a defect: `error: condition must be bool, got in
 
 The assertions `assert` and `assert_not` are the one
 place a value stands for a condition without being a `bool`: they pass for any
-value except `false`, `nil`, zero, `""`, an empty list or dict, and an error
+value except `false`, `()`, zero, `""`, an empty list or dict, and an error
 (and the reverse).
 
 ## Program Structure

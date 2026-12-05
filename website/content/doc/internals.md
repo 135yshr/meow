@@ -232,7 +232,7 @@ classDiagram
     Expr <|-- FloatLit
     Expr <|-- StringLit
     Expr <|-- BoolLit
-    Expr <|-- NilLit
+    Expr <|-- UnitLit
     Expr <|-- Ident
     Expr <|-- UnaryExpr
     Expr <|-- BinaryExpr
@@ -370,7 +370,7 @@ In untyped mode, all values are boxed as `meow.Value`:
 | `3.14` | `meow.NewFloat(3.14)` |
 | `"hello"` | `meow.NewString("hello")` |
 | `yarn` | `meow.NewBool(true)` |
-| `catnap` | `meow.NewNil()` |
+| `()` | `meow.NewUnit()` |
 | `[1, 2]` | `meow.NewList(meow.NewInt(1), meow.NewInt(2))` |
 
 ### Typed Code Generation
@@ -625,7 +625,7 @@ type Value interface {
 - `Float` — wraps `float64`
 - `String` — wraps `string`
 - `Bool` — wraps `bool`
-- `NilValue` — nil, printed as `catnap`
+- `UnitValue` — the unit value, printed as `()`
 - `Func` — wraps a Go function `func(args ...Value) Value`, with an `Arity` (`-1` = variadic, no currying)
 - `Furball` — a failure: `Message string`, and for a structured error the value it carries
 - `List` — wraps `[]Value` with helper methods
@@ -739,7 +739,7 @@ The interpreter reuses `runtime/meowrt` extensively:
 
 | Category | Reused Functions |
 |----------|-----------------|
-| Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewNil`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
+| Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewUnit`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
 | Builtins | `Hiss`, `Recover`, `RecoverWith`, `AsFurball`, `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |

@@ -56,7 +56,7 @@ nyan age = 3
 nyan weight = 4.2
 nyan is_cute = yarn        # true
 nyan is_grumpy = hairball  # false
-nyan nothing = catnap      # nil
+nyan nothing = ()          # unit
 ```
 
 Meow supports optional type annotations:
@@ -110,7 +110,7 @@ meow multiply(a, b int) int {
 }
 ```
 
-Functions that don't `bring` a value return `catnap` (nil) implicitly.
+Functions that don't `bring` a value return `()` (unit) implicitly.
 
 ## 4. Control Flow
 

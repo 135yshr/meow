@@ -19,7 +19,7 @@ A side-by-side reference for Go developers learning Meow. Meow transpiles to Go,
 | Print | `fmt.Println(x)` | `nya(x)` |
 | True | `true` | `yarn` |
 | False | `false` | `hairball` |
-| Nil | `nil` | `catnap` |
+| Nil | `nil` | `None` (an `Option`), or `()` for no value |
 | Struct | `type Cat struct { ... }` | `kitty Cat { ... }` |
 | Type alias | `type Name = string` | `breed Name = string` |
 | Newtype | `type UserId int` | `collar UserId = int` |

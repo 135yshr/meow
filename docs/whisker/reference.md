@@ -41,7 +41,7 @@ Bound before the program starts, and bindable again.
 | Name | Meaning |
 |------|---------|
 | `true`, `false` | Booleans |
-| `nil` | No value |
+| `()` | The unit value: no value to give |
 | `print`, `err`, `map`, `filter`, `fold`, ... | [Built-in functions](stdlib.md) |
 | `int`, `float`, `string`, `list`, ... | [Types](#types) |
 | `Option`, `Result` and their variants `Some`, `None`, `Ok`, `Err` | The [prelude](#prelude) types, declared for every program |

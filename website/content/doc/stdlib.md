@@ -20,7 +20,7 @@ nya(42)                  # => 42
 nya([1, 2, 3])           # => [1, 2, 3]
 ```
 
-Returns `catnap`.
+Returns `()`.
 
 ### `hiss(args...)`
 
@@ -129,6 +129,18 @@ nya(find([1, 3, 4, 6], paw(x) { x % 2 == 0 }))   # => Some(4)
 nya(find([1, 3], paw(x) { x % 2 == 0 }))         # => None
 ```
 
+### `get(basket, key)`
+
+Return the value under `key` as an `Option`: `Some(value)`, or `None` when the
+key is not there. Indexing a key that is not there, `m["key"]`, is a defect, so
+`get` is how a program asks.
+
+```meow
+nyan m = {"a": 1}
+nya(get(m, "a"))   # => Some(1)
+nya(get(m, "b"))   # => None
+```
+
 ### `unwrap_or(option, default)`
 
 Return the value inside `Some(value)`, or `default` for `None`. Anything that
@@ -198,7 +210,7 @@ nya(range(0, 4))   # => [0, 1, 2, 3]
 
 ### `each(list, fn)`
 
-Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `nil`. `lick`, `picky`, `curl` and `flat_map` take the effect of the function they are given.
+Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `()`. `lick`, `picky`, `curl` and `flat_map` take the effect of the function they are given.
 
 ```meow
 each(range(0, 3), paw(i) { nya(i) })
@@ -642,8 +654,8 @@ what happened" — which is what a reachability or health check needs.
 
 - **method** (string): HTTP method, case-insensitive.
 - **url** (string): Request URL.
-- **body** (map, string or `catnap`, optional): A map is sent as JSON with
-  `Content-Type: application/json`; a string is sent as-is. Pass `catnap` to
+- **body** (map, string or `()`, optional): A map is sent as JSON with
+  `Content-Type: application/json`; a string is sent as-is. Pass `()` to
   send no body. The body is positional rather than trailing so it can never be
   confused with the options map.
 - **options** (map, optional): Options map.
@@ -670,7 +682,7 @@ nya(resp["ok"])       # => false
 http.chase("POST", "https://httpbin.org/post", {"name": "Nyantyu"})?
 
 # With no body, but custom headers
-http.chase("GET", "https://httpbin.org/get", catnap, {
+http.chase("GET", "https://httpbin.org/get", (), {
   "headers": {"Authorization": "Bearer my_token"}
 })?
 ```
@@ -689,11 +701,11 @@ Read an environment variable.
 
 - **name** (string): Variable name.
 - **fallback** (any, optional): Returned when the variable is unset.
-- **Returns**: The value as a string, or `catnap` when unset and no fallback was
+- **Returns**: The value as a string, or `()` when unset and no fallback was
   given.
 - **A defect**: If `name` is not a non-empty string.
 
-An unset variable reads as `catnap` rather than `""`, so it can be told apart
+An unset variable reads as `()` rather than `""`, so it can be told apart
 from one set to the empty string.
 
 ```meow
@@ -701,7 +713,7 @@ nab "env"
 
 pounce meow need_token() string | furball {
   nyan token = env.hunt("API_TOKEN")
-  sniff (token == catnap) { bring hiss("API_TOKEN is not set") }
+  sniff (token == ()) { bring hiss("API_TOKEN is not set") }
   bring token
 }
 
@@ -810,7 +822,7 @@ nya(clock.stamp())   # => 2025-08-15T14:00:00Z
 Pause for the given number of milliseconds.
 
 - **milliseconds** (int): How long to pause. Zero is allowed.
-- **Returns**: `catnap`.
+- **Returns**: `()`.
 - **A defect**: If the argument is not a non-negative int. A negative
   delay is refused rather than treated as zero, since it almost always means
   the caller computed it wrongly.
@@ -966,11 +978,11 @@ meow as_event(e basket) basket {
 }
 
 # An empty page is still a page. CloudWatch can hand back nothing at all and
-# still supply a token, and a Go slice that is nil arrives as catnap rather
+# still supply a token, and a Go slice that is nil arrives as () rather
 # than as an empty litter — which curl will not read.
 meow events_of(page basket) litter {
   nyan events = page["events"]
-  sniff (events == catnap) {
+  sniff (events == ()) {
     bring []
   }
   bring events
@@ -1004,7 +1016,7 @@ meow read_page(group string, pattern string, want int, token string, found litte
   nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
   nyan more = take_events(events_of(page), found, want)
   nyan next = to_string(page["next_token"])
-  sniff (next == "catnap" || next == "") {
+  sniff (next == "()" || next == "") {
     bring more
   }
   bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
@@ -1019,7 +1031,7 @@ own, all of which `aws.dig` did for you:
   pages that did arrive are never mistaken for the whole answer, and whatever
   reads the exit status sees the failure.
 - **An empty page is still a page.** CloudWatch can hand back nothing and still
-  supply a token, and a nil Go slice arrives as `catnap` rather than an empty
+  supply a token, and a nil Go slice arrives as `()` rather than an empty
   litter, which `curl` will not read.
 - **The walk is bounded, and running out of pages is a failure.** The token is
   the server's to hand out, and a run of empty pages leaves `want` where it
@@ -1068,7 +1080,7 @@ Read JSON text.
 
 - **text** (string): The document to read.
 - **Returns**: An object as a `basket`, an array as a `litter`, `null` as
-  `catnap`, and strings, numbers and booleans as themselves.
+  `()`, and strings, numbers and booleans as themselves.
 - Text that is not JSON is a failure, so `json.unravel` of text from outside is something to handle with `?` or `~>`.
 
 ```meow
@@ -1092,7 +1104,7 @@ those read as floats rather than being refused.
 
 Write a value as JSON text.
 
-- **value**: A `basket`, `litter`, string, number, boolean or `catnap`.
+- **value**: A `basket`, `litter`, string, number, boolean or `()` (written as `null`).
 - **Returns**: The JSON text as a string.
 - A value JSON has no shape for — a failure, a `kitty`, a function — is a
   **defect**, rather than text that would read back as something else.
@@ -1128,7 +1140,7 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 
 `judge`, `expect`, `refuse` and `betray` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that
-holds answers with `catnap` (`betray` answers with the report, below). One that fails is not an error a program handles: it
+holds answers with `()` (`betray` answers with the report, below). One that fails is not an error a program handles: it
 fails the enclosing test under `meow test`, and ends any other program with its message and exit status 1; nothing catches it. After `nab "testing"`,
 the same four are also written `testing.judge`, `testing.expect`,
 `testing.refuse` and `testing.betray`; the headings below use that form.
@@ -1136,7 +1148,7 @@ the same four are also written `testing.judge`, `testing.expect`,
 A test that ends at a broken contract (a defect, which nothing catches) fails, and is reported with the report of the violation; the tests after it still run, and the run ends with status 1 like any run with a failed test.
 
 ```meow
-nya(judge(1 == 1, "one is one"))              # => catnap
+nya(judge(1 == 1, "one is one"))              # => ()
 judge(1 == 2, "nope")                         # ends the program here: nope, status 1
 ```
 
@@ -1146,7 +1158,7 @@ Assert that a condition is truthy.
 
 - **condition**: Value to check for truthiness.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the condition is truthy. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the condition is truthy. Otherwise the assertion fails with the message.
 
 ```meow
 judge(1 + 1 == 2)
@@ -1160,7 +1172,7 @@ Assert that two values are equal (compared by string representation).
 - **actual**: The value to check.
 - **expected**: The expected value.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the values are equal. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the values are equal. Otherwise the assertion fails with the message.
 
 ```meow
 expect(1 + 1, 2, "basic addition")
@@ -1173,7 +1185,7 @@ Assert that a condition is falsy.
 
 - **condition**: Value to check for falsiness.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the condition is falsy. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the condition is falsy. Otherwise the assertion fails with the message.
 
 ```meow
 refuse(1 == 2)
@@ -1212,7 +1224,7 @@ not use a parameter or a name the body binds at its top level (a name bound
 only inside a nested block is not in scope there, so the seed means the
 top-level one). Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
-are still evaluated, and it answers with `catnap`.
+are still evaluated, and it answers with `()`.
 
 ```meow
 meow fuzz_add_commutative(a int, b int) {

@@ -22,7 +22,7 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `flaunt` | Export *(reserved)* | --- |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
 | `hairball` | False (boolean literal) | `nyan ng = hairball` |
-| `catnap` | Nil (represents no value) | `nyan nothing = catnap` |
+| `()` | The unit value (represents no value) | `nyan nothing = ()` |
 | `kitty` | Struct (composite type) definition, or a sum type of variants | `kitty Cat { name: string }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
@@ -254,7 +254,7 @@ nyan x = 42
 nyan greeting = "Hello!"
 nyan pi float = 3.14
 nyan cats_are_great = yarn
-nyan nothing = catnap
+nyan nothing = ()
 ```
 
 The `nyan` keyword may be omitted, in which case `x = 42` declares `x` just as

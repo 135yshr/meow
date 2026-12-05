@@ -23,7 +23,7 @@ A side-by-side reference for Go developers learning the Meow Programming Languag
 | Print | `fmt.Println(x)` | `nya(x)` |
 | True | `true` | `yarn` |
 | False | `false` | `hairball` |
-| Nil | `nil` | `catnap` |
+| Nil | `nil` | `None` (an `Option`), or `()` for no value |
 | Struct | `type Cat struct { ... }` | `kitty Cat { ... }` |
 | Import | `import "net/http"` | `nab "http"` |
 | Error | `errors.New("msg")` | `hiss("msg")` |

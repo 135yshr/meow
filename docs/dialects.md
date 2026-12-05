@@ -83,8 +83,7 @@ The runtime's messages go through a word table too, `meowrt.Word`, set with
 `meowrt.UseWords` from `Dialect.RuntimeWords`: each builtin the dialect
 renames, and its terms. A Whisker program's `map` on a non-list says
 `map requires a List`, not `lick`; a function value prints as `<fn name>`;
-an error value's type is `Error`, not `Furball`; and `nil` prints as `nil`,
-not `catnap`. A compiled program gets the
+an error value's type is `Error`, not `Furball`. A compiled program gets the
 table from a `dialect_words.go` the compiler writes beside `main.go` — a file
 of its own, so a Whisker program and its meow equivalent still transpile to
 the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.
@@ -213,7 +212,6 @@ no counterpart.
 | `picky` | `filter` | predeclared |
 | `curl` | `fold` | predeclared |
 | `hiss` | `err` | predeclared |
-| `catnap` | `nil` | predeclared |
 | `yarn` | `true` | predeclared |
 | `hairball` | `false` | predeclared |
 | `int` | `int` | predeclared |

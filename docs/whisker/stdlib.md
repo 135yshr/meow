@@ -5,7 +5,7 @@ written and run, and the Go packages a program reaches. Built-in functions
 need no `import`; Whisker has no packages of its own, and a Go package is
 imported by its path, as `import go "os"`.
 
-`nil` prints as `nil`, and an error prints its message, such as
+`()` prints as `()`, and an error prints its message, such as
 `error: division by zero`.
 
 ## Built-in Functions (no `import` required)
@@ -20,7 +20,7 @@ value, and can be passed to `map` or piped into like any other.
 #### `print(args...)`
 
 Print the values to standard output, separated by spaces, followed by a
-newline. Answers with `nil`.
+newline. Answers with `()`.
 
 ```whisker
 print("Hello", 42, true)   // Hello 42 true
@@ -103,6 +103,7 @@ called and keeps whatever it printed.
 | `len(v)` | Length of a list (elements), string (bytes) or dict (entries); a defect for anything else |
 | `head(list)` | The first element as an `Option`: `Some(first)`, or `None` for an empty list |
 | `find(list, fn)` | The first element for which `fn` answers `true` as an `Option`: `Some(element)`, or `None`; `fn` answers a `bool`, and any other answer is a defect |
+| `get(dict, key)` | The value under `key` as an `Option`: `Some(value)`, or `None` when the key is not there; indexing a key that is not there is a defect |
 | `unwrap_or(opt, default)` | The value of `Some(value)`, or `default` for `None`; a defect for anything that is not an `Option` |
 | `tail(list)` | Everything after the first element; `[]` when there is nothing after it |
 | `append(list, value)` | A new list with `value` added at the end |
@@ -110,7 +111,7 @@ called and keeps whatever it printed.
 | `filter(list, fn)` | The elements for which `fn` answers `true`; `fn` answers a `bool`, and any other answer is a defect |
 | `fold(list, init, fn)` | Fold the list into one value, from `init`; `fn` takes the accumulator and the element |
 | `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
-| `each(list, fn)` | Call `fn` on every element, in order, for what it does; it has side effects, and gives back `nil` |
+| `each(list, fn)` | Call `fn` on every element, in order, for what it does; it has side effects, and gives back `()` |
 | `flat_map(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
 | `keys(dict)` | The keys of a dict, sorted; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
@@ -229,12 +230,12 @@ print(join(to_runes("abc"), ""))    // abc
 | `seed(values...)` | One entry of a fuzz corpus, or one example of a `prop_` function |
 
 The assertions work anywhere, not only under `whisker test`. One that holds
-answers with `nil`; one that fails is not an error a program handles: it fails the
+answers with `()`; one that fails is not an error a program handles: it fails the
 enclosing test under `whisker test`, and ends any other program with its message
 and exit status 1. Nothing catches it.
 
 ```whisker
-print(assert(1 == 1, "one is one"))              // nil
+print(assert(1 == 1, "one is one"))              // ()
 assert(1 == 2, "nope")                          // ends the program here: nope, status 1
 ```
 
@@ -347,7 +348,7 @@ must be literals (an int, float, string or bool, a number optionally negative),
 passed to the parameters in order. In a `prop_` function it adds one example,
 run first and not counted, and its arguments may be any expression. A `seed`
 nested in a block or used inside an expression is not collected, and anywhere
-else `seed` collects nothing and answers with `nil`.
+else `seed` collects nothing and answers with `()`.
 
 ```whisker
 fn fuzz_add_commutative(a int, b int) {
@@ -363,7 +364,8 @@ Whisker has no packages of its own. A program reaches Go's with
 `import go "path"`, and what a package offers is called with Whisker's
 spelling of its names; the specification's
 [Importing a Go package](spec.md#importing-a-go-package) describes how values
-cross between the two.
+cross between the two. Go's nil, and a Go function that returns nothing, arrive
+as the unit value `()`.
 
 ```whisker
 import go "strings"
