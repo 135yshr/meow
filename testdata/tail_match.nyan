@@ -1,0 +1,37 @@
+# A self tail call in an arm of a peek that ends a function is a loop.
+meow count(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+
+nya(count(200000, 0))
+
+meow count_block(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => {
+      nyan next = acc + 1
+      count_block(n - 1, next)
+    }
+  }
+}
+
+nya(count_block(200000, 0))
+
+# An arm that is a basket literal stays one.
+meow lookup(n int) basket {
+  peek(n) {
+    0 => {},
+    1 => { "one": 1 },
+    _ => {
+      nyan d = { "n": n }
+      d
+    }
+  }
+}
+
+nya(lookup(0))
+nya(lookup(1))
+nya(lookup(7))

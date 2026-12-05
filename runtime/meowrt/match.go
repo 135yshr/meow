@@ -129,3 +129,10 @@ func showValue(v Value) string {
 	}
 	return v.String()
 }
+
+// NoArm is what a peek does when no arm matched. The checker makes every peek
+// cover what it can be given, so this is reached only when a value is not of
+// the type the program said it was; it is a defect, as that is.
+func NoArm() Value {
+	return Defect("Hiss! no arm of the %s matched, nya~", Word("peek"))
+}

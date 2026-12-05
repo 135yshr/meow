@@ -27,6 +27,7 @@
 //   - [PipeExpr]    pipe operation (|=|)
 //   - [TryExpr]     postfix ? that passes a failure on (f()?)
 //   - [MatchExpr]   pattern match (peek)
+//   - [BlockExpr]   braced block that is a value, as an arm of a peek
 //
 // # Statements
 //

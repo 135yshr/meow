@@ -29,10 +29,27 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 				}
 			}
 		}
+		if e.Tail {
+			// The arm is statements that return its value, each checked
+			// against what the function returns.
+			c.lazily(func() types.Type {
+				c.checkArmStatements(arm.Tail)
+				return nil
+			})
+			c.popScope()
+			continue
+		}
 		t := c.lazily(func() types.Type { return c.inferExpr(arm.Body) })
 		c.popScope()
 		if armType == nil {
 			armType = t
+			continue
+		}
+		if isNil(armType) != isNil(t) && !types.IsAny(armType) && !types.IsAny(t) {
+			// An arm that answers catnap is how a peek says "no value" for the
+			// values it does not want: it goes with an arm of any type, and
+			// what the peek gives is then not known to be that type.
+			armType = types.AnyType{}
 			continue
 		}
 		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
@@ -69,6 +86,19 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 		return armType
 	}
 	return types.AnyType{}
+}
+
+// checkArmStatements checks the statements of an arm of a peek that a function
+// returns, in the scope the arm has.
+func (c *Checker) checkArmStatements(stmts []ast.Stmt) {
+	for _, stmt := range stmts {
+		if nested, ok := stmt.(*ast.FuncStmt); ok {
+			c.define(nested.Name, c.funcSignatureType(nested))
+		}
+	}
+	for _, stmt := range stmts {
+		c.checkStmt(stmt)
+	}
 }
 
 // checkPattern checks a pattern against the type of what it is matched
@@ -212,12 +242,18 @@ func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type
 
 // --- Exhaustiveness ---
 
-// checkExhaustive reports a peek over a sum kitty that leaves a variant out.
+// checkExhaustive reports a peek that leaves a value out. Every peek has to
+// cover what it is given, so that an arm is always taken.
+//
+// A sum kitty is covered by naming every variant, a bool by naming yarn and
+// hairball, and anything else (an int, a string, a list, a kitty taken apart,
+// a value of no known type) only by an arm that matches whatever it is: a _ or
+// a name. A guard may fail, so an arm that has one covers nothing for certain.
 //
 // The sum is the subject's type when the checker knows it, and otherwise the
 // one the patterns name: Some(x) can only be taken apart from an Option, so a
 // peek written with it is a peek over an Option whatever the subject is known
-// to be. A peek that names no variant at all is not asked, as before.
+// to be.
 func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 	var rows [][]ast.Pattern
 	for _, arm := range e.Arms {
@@ -227,21 +263,22 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		}
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
-	_, subjectIsSum := subjectType.(types.SumType)
-	_, subjectIsError := subjectType.(types.FurballType)
-	if !subjectIsSum && !subjectIsError && !c.namesVariant(e.Arms) {
-		// Only a sum has to be covered, and an error: one that carries nothing
-		// matches no constructor, so whatever the arms name, the rest needs a
-		// _ arm. A kitty or a collar taken apart is a comparison like any
-		// literal pattern, and may leave values out.
+	missing, ok := c.uncovered(rows, []types.Type{subjectType})
+	if !ok {
 		return
 	}
-	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
-		if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
-			missing[0] = shape(ctors[0])
-		}
-		c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
+	if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
+		missing[0] = shape(ctors[0])
 	}
+	if missing[0] == "_" {
+		what := "value"
+		if t := c.completeType(types.Unwrap(subjectType)); t != nil && !types.IsAny(t) {
+			what = c.typeName(t)
+		}
+		c.addError(e.Token.Pos, "%s does not cover every %s; add a _ arm", c.term("peek"), what)
+		return
+	}
+	c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
 }
 
 // namesVariant reports whether an arm's pattern names a variant of a sum.
@@ -470,4 +507,10 @@ func shape(k constructor) string {
 		return k.name
 	}
 	return k.name + "(" + strings.TrimSuffix(strings.Repeat("_, ", k.arity), ", ") + ")"
+}
+
+// isNil reports whether t is the type of catnap.
+func isNil(t types.Type) bool {
+	_, ok := types.Unwrap(t).(types.NilType)
+	return ok
 }

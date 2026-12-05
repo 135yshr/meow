@@ -164,6 +164,8 @@ var unpairedWhisker = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Ten million turns of a loop, kept to the compiled program.
+	"tail_match_deep.wsk": true,
 	// Names Whisker's words at run time, which meow's program would not.
 	// Names the error method in its own words, mew in meow and message here.
 	"message_error.wsk": true,

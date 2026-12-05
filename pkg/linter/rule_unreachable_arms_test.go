@@ -1,0 +1,56 @@
+package linter
+
+import "testing"
+
+const armDecl = "kitty Option { Some(value), None }\n"
+
+func TestUnreachableArm(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want int
+	}{
+		{"an arm after _", "nya(peek(3) { _ => 1, 3 => 2 })", 1},
+		{"_ after every variant", armDecl + "nya(peek(Some(1)) { Some(x) => x, None => 0, _ => 5 })", 1},
+		{"_ after both bools", "nya(peek(yarn) { yarn => 1, hairball => 0, _ => 2 })", 1},
+		{"an arm after _ with a guard on it", "nya(peek(3) { _ => 1, _ sniff (yarn) => 2 })", 1},
+		{"the same variant twice", armDecl + "nya(peek(Some(1)) { Some(x) => x, Some(y) => y, None => 0 })", 1},
+		{"only the first dead arm is said", "nya(peek(3) { _ => 1, 3 => 2, 4 => 5 })", 1},
+		{"a _ that is needed", armDecl + "nya(peek(Some(1)) { Some(x) => x, _ => 0 })", 0},
+		{"a guard covers nothing", armDecl + "nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, Some(y) => y, None => 0 })", 0},
+		{"a narrower arm does not cover its variant", armDecl + "nya(peek(Some(1)) { Some(0) => 0, Some(x) => x, None => 1 })", 0},
+		{"literals then _", "nya(peek(3) { 1 => 1, 2 => 2, _ => 3 })", 0},
+		{"a name that is not a variant is a value", "nyan a = 1\nnya(peek(3) { a => 1, a => 2, _ => 3 })", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := findByRule(lint(t, tt.src), "unreachable-arm")
+			if len(got) != tt.want {
+				t.Fatalf("got %d diagnostics %v, want %d", len(got), got, tt.want)
+			}
+			for _, d := range got {
+				if d.Severity != Warning {
+					t.Errorf("%v is not a warning", d)
+				}
+			}
+		})
+	}
+}
+
+func TestUnreachableArmInWhisker(t *testing.T) {
+	src := "type Option struct {\n  Some(value)\n  None\n}\nx := match Some(1) {\n  Some(v) => v,\n  None => 0,\n  _ => 9\n}\nprint(x)\n"
+	got := findByRule(lintWhisker(t, src), "unreachable-arm")
+	if len(got) != 1 || got[0].Pos.Line != 8 {
+		t.Fatalf("got %v, want one on line 8", got)
+	}
+}
+
+// A name bound in an arm that is a block is the block's own: it is used there
+// or reported there.
+func TestVariablesInAnArmBlockAreChecked(t *testing.T) {
+	src := "meow f(n int) int {\n  peek(n) {\n    0 => 1,\n    _ => {\n      nyan y = n + 1\n      nyan spare = 2\n      y * 2\n    }\n  }\n}\nnya(f(3))\n"
+	got := findByRule(lint(t, src), "unused-var")
+	if len(got) != 1 || got[0].Pos.Line != 6 {
+		t.Fatalf("got %v, want spare reported on line 6", got)
+	}
+}

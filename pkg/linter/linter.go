@@ -63,6 +63,7 @@ func New() *Linter {
 			&SnakeCaseRule{},
 			&UnusedVarRule{},
 			&UnreachableCodeRule{},
+			&UnreachableArmRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
 			&CatchFunctionRule{},

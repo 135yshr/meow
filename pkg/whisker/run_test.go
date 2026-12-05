@@ -320,6 +320,11 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 		if strings.HasSuffix(file, "_test.wsk") {
 			continue
 		}
+		// A program that runs more turns than the interpreter's step limit
+		// allows is checked against the compiled program only.
+		if strings.HasSuffix(file, "_deep.wsk") {
+			continue
+		}
 		golden, err := os.ReadFile(strings.TrimSuffix(file, ".wsk") + ".golden")
 		if err != nil {
 			continue
@@ -346,6 +351,8 @@ var unpaired = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Ten million turns of a loop: the compiled program only.
+	"tail_match_deep.wsk": true,
 	// Names Whisker's words at run time, which meow's program would not.
 	// Names the error method in its own words, mew in meow and message here.
 	"message_error.wsk": true,

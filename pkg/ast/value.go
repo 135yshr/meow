@@ -45,6 +45,9 @@ func returnTail(body []Stmt) []Stmt {
 				return replaceLast(body, ife.withBranches(returnTail(ife.Body), returnTail(ife.ElseBody)))
 			}
 		}
+		if m, ok := s.Expr.(*MatchExpr); ok {
+			return replaceLast(body, &ReturnStmt{Token: s.Token, Value: TailMatch(m)})
+		}
 		return replaceLast(body, &ReturnStmt{Token: s.Token, Value: s.Expr})
 	case *IfStmt:
 		if len(s.ElseBody) == 0 {
@@ -112,4 +115,38 @@ func ReturnOfIf(ret *ReturnStmt) Stmt {
 		return ret
 	}
 	return ife.withBranches(returnTail(ife.Body), returnTail(ife.ElseBody))
+}
+
+// TailMatch reads a match that a function returns as the statements each of
+// its arms returns, so that what an arm ends in is in tail position: a call to
+// the function itself there is a loop, as it is at the end of an if branch.
+//
+// An arm written as a block may not contain a bring, as it may not where a
+// match is a value; such a match is left as it is for the checker to refuse.
+func TailMatch(m *MatchExpr) *MatchExpr {
+	if m.Tail {
+		return m
+	}
+	for _, arm := range m.Arms {
+		if b, ok := arm.Body.(*BlockExpr); ok && ContainsReturn(b.Stmts) {
+			return m
+		}
+	}
+	out := *m
+	out.Tail = true
+	out.Arms = make([]MatchArm, len(m.Arms))
+	for i, arm := range m.Arms {
+		arm.Tail = armReturn(arm.Body)
+		out.Arms[i] = arm
+	}
+	return &out
+}
+
+// armReturn is an arm's body as statements that return its value.
+func armReturn(body Expr) []Stmt {
+	if b, ok := body.(*BlockExpr); ok {
+		return returnTail(b.Stmts)
+	}
+	tok := body.Pos().AsToken()
+	return returnTail([]Stmt{&ExprStmt{Token: tok, Expr: body}})
 }

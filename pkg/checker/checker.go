@@ -1403,6 +1403,11 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		}
 		return
 	}
+	if m, ok := s.Value.(*ast.MatchExpr); ok && m.Tail {
+		// Each arm returns on its own, and is checked as a return is.
+		c.inferMatch(m)
+		return
+	}
 	nErrs := len(c.errors)
 	rawType := c.inferExpr(s.Value)
 	if _, isResult := types.Unwrap(rawType).(types.ResultType); isResult && len(c.errors) == nErrs {
@@ -1713,6 +1718,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return c.inferMatch(e)
 	case *ast.IfStmt:
 		return c.inferIfExpr(e)
+	case *ast.BlockExpr:
+		return c.inferBranch(e.Stmts)
 	case *ast.MemberExpr:
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
@@ -1782,7 +1789,13 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		c.addError(e.Token.Pos, "Cannot negate %s", operand)
 		return types.AnyType{}
 	case token.NOT:
-		// NOT operates on truthiness, so it accepts any type.
+		// There is no truthiness: only a bool can be negated. An operand of
+		// no known type is checked when the program runs.
+		if !types.IsAny(operand) {
+			if _, ok := types.Unwrap(operand).(types.BoolType); !ok {
+				c.addError(e.Token.Pos, "Cannot negate %s with !; it needs a bool", operand)
+			}
+		}
 		return types.BoolType{}
 	}
 	return types.AnyType{}
@@ -1806,7 +1819,16 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	// If either side is AnyType, skip checking
 	if types.IsAny(uleft) || types.IsAny(uright) {
 		switch e.Op {
-		case token.EQ, token.NEQ, token.LT, token.GT, token.LTE, token.GTE, token.AND, token.OR:
+		case token.AND, token.OR:
+			// What is known of one side is checked even when the other is not.
+			for _, side := range []types.Type{uleft, uright} {
+				if _, isBool := side.(types.BoolType); !types.IsAny(side) && !isBool {
+					c.addError(e.Token.Pos, "Logical operator requires bool operands, got %s and %s", left, right)
+					break
+				}
+			}
+			return types.BoolType{}
+		case token.EQ, token.NEQ, token.LT, token.GT, token.LTE, token.GTE:
 			return types.BoolType{}
 		default:
 			return types.AnyType{}
@@ -1893,6 +1915,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	var callbackResult types.Type
 	if builtin != "" && !takesResults[builtin] {
 		callbackResult = c.checkCallbacks(e, builtin)
+		if builtin == "picky" {
+			c.checkPredicate(e)
+		}
 	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
@@ -2564,7 +2589,23 @@ func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 			c.markTailCalls(fn, s.Body)
 			c.markTailCalls(fn, s.ElseBody)
 		}
+		if m := tailMatchOf(stmt); m != nil {
+			for _, arm := range m.Arms {
+				c.markTailCalls(fn, arm.Tail)
+			}
+		}
 	}
+}
+
+// tailMatchOf answers the match a statement returns whose arms return on
+// their own, or nil.
+func tailMatchOf(stmt ast.Stmt) *ast.MatchExpr {
+	if ret, ok := stmt.(*ast.ReturnStmt); ok {
+		if m, ok := ret.Value.(*ast.MatchExpr); ok && m.Tail {
+			return m
+		}
+	}
+	return nil
 }
 
 func (c *Checker) isSelfTailCall(fn *ast.FuncStmt, s *ast.ReturnStmt) bool {
@@ -2897,5 +2938,25 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 			}
 		}
 		return target
+	}
+}
+
+// checkPredicate refuses a function handed to picky that is known to answer
+// with something other than a bool: there is no truthiness, so what it answers
+// has to be true or false. One whose answer is not known is checked as picky
+// runs.
+func (c *Checker) checkPredicate(e *ast.CallExpr) {
+	for _, arg := range e.Args {
+		ft, ok := types.Unwrap(c.info.ExprTypes[arg]).(types.FuncType)
+		if !ok || ft.NoValue || ft.Return == nil || types.IsAny(ft.Return) {
+			continue
+		}
+		if _, isBool := types.Unwrap(ft.Return).(types.BoolType); !isBool {
+			name := "picky"
+			if id, ok := e.Fn.(*ast.Ident); ok {
+				name = id.Name
+			}
+			c.addError(arg.Pos(), "%s needs a function that answers bool, but this one answers %s", name, c.typeName(ft.Return))
+		}
 	}
 }

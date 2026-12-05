@@ -22,3 +22,40 @@ meow countdown(n int, acc int) int {
 }
 
 nya(countdown(10000000, 0))
+
+# A self tail call written as the last expression of a peek arm is a tail call
+# too: the arm is in tail position, whether it is an expression or a block.
+meow count_peek(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count_peek(n - 1, acc + 1)
+  }
+}
+
+nya(count_peek(10000000, 0))
+
+meow count_block(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => {
+      nyan next = acc + 1
+      count_block(n - 1, next)
+    }
+  }
+}
+
+nya(count_block(10000000, 0))
+
+# And so is one in a branch of an sniff that is itself in tail position.
+meow count_nested(n int, acc int) int {
+  sniff (n < 0) { catnap_to_zero() } scratch {
+    peek(n) {
+      0 => acc,
+      _ => count_nested(n - 1, acc + 1)
+    }
+  }
+}
+
+meow catnap_to_zero() int { bring 0 }
+
+nya(count_nested(10000000, 0))

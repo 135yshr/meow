@@ -24,7 +24,10 @@ type Parser struct {
 	stop func()
 	cur  token.Token
 	peek token.Token
-	errs []*ParseError
+	// ahead holds the tokens read past peek, for the few places that look
+	// further than one token on.
+	ahead []token.Token
+	errs  []*ParseError
 	// inEnsures is set while a vow clause is read: prey, the returned value,
 	// means something only there.
 	inEnsures bool
@@ -46,13 +49,33 @@ func New(tokens iter.Seq[token.Token]) *Parser {
 func (p *Parser) advance() token.Token {
 	prev := p.cur
 	p.cur = p.peek
-	tok, ok := p.next()
-	if ok {
-		p.peek = tok
-	} else {
-		p.peek = token.Token{Type: token.EOF}
+	if len(p.ahead) > 0 {
+		p.peek = p.ahead[0]
+		p.ahead = p.ahead[1:]
+		return prev
 	}
+	p.peek = p.read()
 	return prev
+}
+
+// read takes the next token from the stream, or EOF at its end.
+func (p *Parser) read() token.Token {
+	if tok, ok := p.next(); ok {
+		return tok
+	}
+	return token.Token{Type: token.EOF}
+}
+
+// peekAt answers the token n places past the current one, reading ahead as far
+// as it must.
+func (p *Parser) peekAt(n int) token.Token {
+	if n <= 1 {
+		return p.peek
+	}
+	for len(p.ahead) < n-1 {
+		p.ahead = append(p.ahead, p.read())
+	}
+	return p.ahead[n-2]
 }
 
 func (p *Parser) curIs(types ...token.TokenType) bool {
@@ -1179,7 +1202,7 @@ func (p *Parser) parseMatch() ast.Expr {
 			guard = p.parseNested()
 		}
 		p.expect(token.ARROW)
-		body := p.parseNested()
+		body := p.parseArmBody()
 		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
 		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
@@ -1189,6 +1212,39 @@ func (p *Parser) parseMatch() ast.Expr {
 	}
 	p.expect(token.RBRACE)
 	return &ast.MatchExpr{Token: tok, Subject: subject, Arms: arms}
+}
+
+// parseArmBody reads what an arm gives: an expression, or a block whose last
+// expression is its value. A `{` after the arrow opens a block, unless what
+// follows it is a basket literal: `{}`, or a string and a colon, `{ "a":`.
+func (p *Parser) parseArmBody() ast.Expr {
+	if p.cur.Type != token.LBRACE || p.atMapLiteral() {
+		return p.parseNested()
+	}
+	tok := p.cur
+	stmts := ast.ValueBlockAlways(p.parseBlock())
+	return &ast.BlockExpr{Token: tok, Stmts: stmts}
+}
+
+// atMapLiteral reports whether the brace the parser is at opens a basket
+// literal rather than a block: the next token, past line breaks, is the closing
+// brace, or a string followed by a colon.
+func (p *Parser) atMapLiteral() bool {
+	n := 1
+	for {
+		t := p.peekAt(n).Type
+		if t != token.NEWLINE && t != token.COMMENT {
+			break
+		}
+		n++
+	}
+	switch p.peekAt(n).Type {
+	case token.RBRACE:
+		return true
+	case token.STRING:
+		return p.peekAt(n+1).Type == token.COLON
+	}
+	return false
 }
 
 func (p *Parser) parsePattern() ast.Pattern {

@@ -92,15 +92,16 @@ func TestPeekExhaustiveAccepted(t *testing.T) {
 		`nya(peek(Some(Some(1))) { Some(Some(x)) => x, Some(None) => -1, None => -2 })`,
 		`nya(peek(Some(1)) { Some(0) => 0, Some(n) => n, None => -1 })`,
 		`nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, Some(_) => 0, None => 0 })`,
-		// A peek that names no variant is not asked to be exhaustive.
-		`nya(peek(3) { 1 => "one" })`,
+		// A peek that names no variant needs a _ arm to cover what it is given.
+		`nya(peek(3) { 1 => "one", _ => "other" })`,
+		`nya(peek(yarn) { yarn => 1, hairball => 0 })`,
 		// A sum that holds itself is covered like any other, and checking it
 		// ends.
 		"kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { _ => 0 } }`,
 		"kitty Chain { Link(next: Chain), End }\n" + `meow f(o Chain) int { bring peek(o) { Link(Link(_)) => 2, Link(End) => 1, End => 0 } }`,
-		// Nor is one that takes apart only a kitty or a collar.
-		"kitty Box { value: int }\n" + `nya(peek(Box(2)) { Box(1) => 1 })`,
-		"collar Celsius = int\n" + `nya(peek(Celsius(2)) { Celsius(1) => 1 })`,
+		// A kitty or a collar taken apart is covered once its fields are.
+		"kitty Box { value: int }\n" + `nya(peek(Box(2)) { Box(1) => 1, Box(_) => 0 })`,
+		"collar Celsius = int\n" + `nya(peek(Celsius(2)) { Celsius(1) => 1, Celsius(_) => 0 })`,
 		// yarn and hairball together are the whole of bool.
 		"kitty Flag { Set(on: bool), Unset }\n" + `nya(peek(Set(yarn)) { Set(yarn) => 1, Set(hairball) => 0, Unset => -1 })`,
 	} {
@@ -154,5 +155,109 @@ meow get(o Option, d int) int {
 }`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
+	}
+}
+
+// Every peek has to cover what it is given, whatever it takes apart.
+func TestEveryPeekIsExhaustive(t *testing.T) {
+	tests := []struct {
+		name, src, want string
+	}{
+		{"an int", `nya(peek(3) { 1 => "one" })`, "does not cover every int; add a _ arm"},
+		{"a string", `nya(peek("a") { "a" => 1 })`, "does not cover every string; add a _ arm"},
+		{"a float", `nya(peek(1.5) { 1.5 => 1 })`, "does not cover every float; add a _ arm"},
+		{"a range of ints", `nya(peek(3) { 1 .. 5 => 1, 6 .. 9 => 2 })`, "does not cover every int; add a _ arm"},
+		{"a list", `nya(peek([1]) { [1] => 1 })`, "does not cover every"},
+		{"a guarded wildcard", `nya(peek(3) { _ sniff (yarn) => 1 })`, "does not cover every int; add a _ arm"},
+		{"an unknown subject", `nyan f = paw(x) { peek(x) { 1 => 1 } }`, "does not cover every value; add a _ arm"},
+		{"a bool missing hairball", `nya(peek(yarn) { yarn => 1 })`, "does not cover hairball"},
+		{"a bool missing yarn", `meow f(b bool) int { bring peek(b) { hairball => 1 } }`, "does not cover yarn"},
+		{"a bool with a guard", `meow f(b bool) int { bring peek(b) { yarn sniff (yarn) => 1, hairball => 0 } }`, "does not cover yarn"},
+		{"no arms at all", `nya(peek(3) { })`, "does not cover every int; add a _ arm"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, errs := check(t, tt.src)
+			if len(errs) != 1 || !strings.Contains(errs[0].Message, tt.want) {
+				t.Fatalf("expected %q, got %v", tt.want, errs)
+			}
+		})
+	}
+	for _, src := range []string{
+		`nya(peek(3) { 1 => "one", _ => "other" })`,
+		`nya(peek("a") { _ => 1 })`,
+		`nyan f = paw(x) { peek(x) { 1 => 1, _ => 0 } }`,
+		`meow f(b bool) int { bring peek(b) { yarn => 1, hairball => 0 } }`,
+		`meow f(b bool) int { bring peek(b) { hairball => 0, _ => 1 } }`,
+	} {
+		if _, errs := check(t, src); len(errs) > 0 {
+			t.Errorf("%s: unexpected errors: %v", src, errs)
+		}
+	}
+}
+
+// A block arm is worth its last expression, and a function that ends in a peek
+// returns what each arm gives.
+func TestPeekArmBlocksAndTailPeeks(t *testing.T) {
+	for _, src := range []string{
+		"nyan x = peek(3) { 3 => {\n nyan y = 1\n y + 1\n }, _ => 0 }",
+		"meow f(n int, acc int) int {\n  peek(n) {\n    0 => acc,\n    _ => {\n      nyan next = acc + 1\n      f(n - 1, next)\n    }\n  }\n}",
+		optionDecl + "meow g(o Option) int {\n  peek(o) {\n    Some(x) => x,\n    None => 0\n  }\n}",
+	} {
+		if _, errs := check(t, src); len(errs) > 0 {
+			t.Errorf("%s: unexpected errors: %v", src, errs)
+		}
+	}
+	for _, tt := range []struct{ src, want string }{
+		{"meow f(n int) string {\n  peek(n) {\n    0 => \"a\",\n    _ => 1\n  }\n}", "Return type mismatch"},
+		{"meow f(n int) int {\n  peek(n) {\n    0 => 1\n  }\n}", "does not cover every int"},
+		{"nyan x = peek(3) { 3 => {\n nyan y = 1\n }, _ => 0 }", ""},
+	} {
+		_, errs := check(t, tt.src)
+		if tt.want == "" {
+			continue
+		}
+		if len(errs) == 0 || !strings.Contains(errs[0].Message, tt.want) {
+			t.Errorf("%s: expected %q, got %v", tt.src, tt.want, errs)
+		}
+	}
+}
+
+// There is no truthiness: where the type is known, a condition is a bool.
+func TestConditionsAreBools(t *testing.T) {
+	for _, tt := range []struct{ src, want string }{
+		{"nyan x = 1 && yarn", "Logical operator requires bool"},
+		{"nyan x = yarn || \"a\"", "Logical operator requires bool"},
+		{"nyan x = !\"a\"", "needs a bool"},
+		{"sniff (1) { nya(1) }", "Condition must be bool"},
+		{"nya(peek(1) { _ sniff (1) => 1, _ => 0 })", "Guard must be bool"},
+		{"meow id(x int) int { bring x }\nnyan xs = picky([1, 2], id)", "needs a function that answers bool"},
+	} {
+		_, errs := check(t, tt.src)
+		if len(errs) == 0 || !strings.Contains(errs[0].Message, tt.want) {
+			t.Errorf("%s: expected %q, got %v", tt.src, tt.want, errs)
+		}
+	}
+	for _, src := range []string{
+		"nyan x = 1 > 0 && yarn",
+		"meow big(x int) bool { bring x > 1 }\nnyan xs = picky([1, 2], big)",
+		"nyan f = paw(x) { !x }",
+		"nyan f = paw(x) { x || yarn }",
+	} {
+		if _, errs := check(t, src); len(errs) > 0 {
+			t.Errorf("%s: unexpected errors: %v", src, errs)
+		}
+	}
+}
+
+// An arm that answers catnap goes with arms of any type: it is how a peek says
+// there is no value for what it does not want.
+func TestPeekArmOfCatnapGoesWithAnyType(t *testing.T) {
+	src := "nyan x = peek(9) { 1 => 5, _ => catnap }\nnya(x)\nnyan y = peek(9) { 1 => catnap, _ => \"s\" }\nnya(y)"
+	if _, errs := check(t, src); len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if _, errs := check(t, "nyan z = peek(9) { 1 => 5, _ => \"s\" }"); len(errs) == 0 {
+		t.Error("arms of two different types are still refused")
 	}
 }

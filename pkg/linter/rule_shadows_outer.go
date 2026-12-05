@@ -181,6 +181,10 @@ func (w *outerWalker) expr(expr ast.Expr) {
 				w.pop()
 			}
 		}
+	case *ast.IfStmt:
+		w.stmt(e)
+	case *ast.BlockExpr:
+		w.block(e.Stmts)
 	case *ast.MemberExpr:
 		w.expr(e.Object)
 	case *ast.MapLit:

@@ -99,7 +99,7 @@ func Picky(lst, fn Value) Value {
 		if rf, ok := r.(*Furball); ok {
 			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("picky"), rf.Msg())
 		}
-		if r.IsTruthy() {
+		if Cond(r) {
 			result = append(result, v)
 		}
 	}

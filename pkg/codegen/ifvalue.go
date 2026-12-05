@@ -36,7 +36,7 @@ func (g *Generator) writeIfValue(b *strings.Builder, e *ast.IfStmt, typed bool) 
 	if typed && g.condTyped(e) {
 		fmt.Fprintf(b, "if %s {\n", g.genTypedExpr(e.Condition))
 	} else {
-		fmt.Fprintf(b, "if (%s).IsTruthy() {\n", g.genExpr(e.Condition))
+		fmt.Fprintf(b, "if %s {\n", g.condition(e.Condition))
 	}
 	b.WriteString(g.genValueBlock(e.Body, typed))
 	if len(e.ElseBody) > 0 {

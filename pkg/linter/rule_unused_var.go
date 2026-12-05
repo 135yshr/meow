@@ -193,6 +193,16 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 			c.checkExpr(arm.Body)
 			c.popScope()
 		}
+	case *ast.IfStmt:
+		// An if written as a value is the same if.
+		c.checkStmt(e)
+	case *ast.BlockExpr:
+		c.pushScope()
+		for _, stmt := range e.Stmts {
+			c.checkStmt(stmt)
+		}
+		c.reportUnused()
+		c.popScope()
 	case *ast.MemberExpr:
 		c.checkExpr(e.Object)
 	case *ast.MapLit:

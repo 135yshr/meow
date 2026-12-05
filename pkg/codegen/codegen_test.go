@@ -228,7 +228,7 @@ func TestIfElse(t *testing.T) {
 } scratch {
   nya(0)
 }`)
-	if !strings.Contains(code, "if (") {
+	if !strings.Contains(code, "if meow.Cond(") {
 		t.Error("expected if statement")
 	}
 	if !strings.Contains(code, "} else {") {

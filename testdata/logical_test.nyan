@@ -17,10 +17,10 @@ meow test_or_operator() {
 meow test_not_operator() {
   judge(!hairball)
   refuse(!yarn)
-  judge(!0)
-  refuse(!1)
-  judge(!"")
-  refuse(!"hello")
+  judge(!(0 > 1))
+  refuse(!(1 > 0))
+  judge(!("" != ""))
+  refuse(!("hello" != ""))
 }
 
 meow test_combined_logical() {

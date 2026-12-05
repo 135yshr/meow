@@ -82,13 +82,6 @@ func TestALetTakesTheCheckersType(t *testing.T) {
 	}
 }
 
-func TestNotOfAnIntIsRefused(t *testing.T) {
-	r := export(t, "fn f(x int) bool { !x }\n", leanexport.Options{})
-	if !strings.Contains(skipped(r)["f"], "not a bool") {
-		t.Errorf("skipped: %v\n%s", r.Skipped, r.Source)
-	}
-}
-
 func TestANestedMatchIsParenthesised(t *testing.T) {
 	r := export(t, "fn f(a int, b int) int {\n  return match a {\n    0 => match b {\n      0 => 1,\n      _ => 2\n    },\n    _ => 3\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "| 0 => (match b with") {

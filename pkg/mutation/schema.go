@@ -169,8 +169,13 @@ func walkStmtTree(stmt ast.Stmt, fn func(ast.Stmt)) {
 // the body of a block lambda — so that statement mutations reach them.
 func walkExprStmts(expr ast.Expr, fn func(ast.Stmt)) {
 	walkExprTree(expr, func(e ast.Expr) {
-		if lambda, ok := e.(*ast.LambdaExpr); ok {
-			for _, stmt := range lambda.Block {
+		switch n := e.(type) {
+		case *ast.LambdaExpr:
+			for _, stmt := range n.Block {
+				walkStmtTree(stmt, fn)
+			}
+		case *ast.BlockExpr:
+			for _, stmt := range n.Stmts {
 				walkStmtTree(stmt, fn)
 			}
 		}
@@ -254,6 +259,10 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			walkExprTree(v, fn)
+		}
+	case *ast.BlockExpr:
+		for _, stmt := range e.Stmts {
+			walkStmtExprs(stmt, fn)
 		}
 	case *ast.MatchExpr:
 		walkExprTree(e.Subject, fn)

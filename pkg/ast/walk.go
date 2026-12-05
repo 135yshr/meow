@@ -134,6 +134,12 @@ func walk(node Node, yield func(Node) bool) bool {
 				return false
 			}
 		}
+	case *BlockExpr:
+		for _, s := range n.Stmts {
+			if !walk(s, yield) {
+				return false
+			}
+		}
 	case *RangePattern:
 		if !walk(n.Low, yield) {
 			return false

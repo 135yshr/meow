@@ -311,6 +311,10 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 			}
 			panic(tailCallSignal{Args: args})
 		}
+		if m, ok := s.Value.(*ast.MatchExpr); ok && m.Tail {
+			// Each arm returns on its own: whichever is taken ends the call.
+			interp.execTailMatch(m, env)
+		}
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
@@ -344,9 +348,14 @@ func (interp *Interpreter) execBlock(stmts []ast.Stmt, env *Environment) {
 	}
 }
 
+// condition works out a condition, which is a bool: a value of any other kind
+// is a defect.
+func (interp *Interpreter) condition(e ast.Expr, env *Environment) bool {
+	return meowrt.Cond(interp.evalExpr(e, env))
+}
+
 func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
-	cond := interp.evalExpr(s.Condition, env)
-	if cond.IsTruthy() {
+	if interp.condition(s.Condition, env) {
 		child := env.Child()
 		interp.execBlock(s.Body, child)
 	} else if len(s.ElseBody) > 0 {
@@ -359,7 +368,7 @@ func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
 // branch it takes, which is that branch's last expression. An if with no else
 // whose condition fails has none, which is unit, held as catnap.
 func (interp *Interpreter) evalIfValue(s *ast.IfStmt, env *Environment) meowrt.Value {
-	if interp.evalExpr(s.Condition, env).IsTruthy() {
+	if interp.condition(s.Condition, env) {
 		return interp.evalValueBlock(s.Body, env.Child())
 	}
 	if len(s.ElseBody) > 0 {
@@ -770,6 +779,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalMatch(e, env)
 	case *ast.IfStmt:
 		return interp.evalIfValue(e, env)
+	case *ast.BlockExpr:
+		return interp.evalValueBlock(e.Stmts, env.Child())
 	default:
 		panic(meowrt.Defect("Hiss! unsupported expression: %T, nya~", expr))
 	}
@@ -790,18 +801,16 @@ func (interp *Interpreter) evalUnary(e *ast.UnaryExpr, env *Environment) meowrt.
 func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowrt.Value {
 	// Short-circuit for AND/OR
 	if e.Op == token.AND {
-		left := interp.evalExpr(e.Left, env)
-		if !left.IsTruthy() {
-			return left
+		if !interp.condition(e.Left, env) {
+			return meowrt.NewBool(false)
 		}
-		return interp.evalExpr(e.Right, env)
+		return meowrt.NewBool(interp.condition(e.Right, env))
 	}
 	if e.Op == token.OR {
-		left := interp.evalExpr(e.Left, env)
-		if left.IsTruthy() {
-			return left
+		if interp.condition(e.Left, env) {
+			return meowrt.NewBool(true)
 		}
-		return interp.evalExpr(e.Right, env)
+		return meowrt.NewBool(interp.condition(e.Right, env))
 	}
 
 	left := interp.evalExpr(e.Left, env)
@@ -1260,12 +1269,32 @@ func (interp *Interpreter) evalMatch(e *ast.MatchExpr, env *Environment) meowrt.
 		if !interp.matchPattern(subject, arm.Pattern, armEnv) {
 			continue
 		}
-		if arm.Guard != nil && !interp.evalExpr(arm.Guard, armEnv).IsTruthy() {
+		if arm.Guard != nil && !interp.condition(arm.Guard, armEnv) {
 			continue
 		}
 		return interp.evalExpr(arm.Body, armEnv)
 	}
-	return meowrt.NewNil()
+	return meowrt.NoArm()
+}
+
+// execTailMatch runs the arm of a match that a function returns. The arm's
+// statements end in a return, which leaves the function by the signal a return
+// raises, so this comes back only when no arm was taken.
+func (interp *Interpreter) execTailMatch(e *ast.MatchExpr, env *Environment) {
+	subject := interp.evalExpr(e.Subject, env)
+	for _, arm := range e.Arms {
+		armEnv := env.Child()
+		if !interp.matchPattern(subject, arm.Pattern, armEnv) {
+			continue
+		}
+		if arm.Guard != nil && !interp.condition(arm.Guard, armEnv) {
+			continue
+		}
+		interp.execBlock(arm.Tail, armEnv)
+		// The arm's statements end in a return, which has left by now.
+		panic(returnSignal{Value: meowrt.NewNil()})
+	}
+	panic(meowrt.NoArm())
 }
 
 // matchPattern tests subject against a pattern, defining what the pattern

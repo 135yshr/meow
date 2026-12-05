@@ -173,6 +173,10 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		for _, v := range ex.Vals {
 			e.enumExpr(v)
 		}
+	case *ast.BlockExpr:
+		for _, stmt := range ex.Stmts {
+			e.enumStmt(stmt)
+		}
 	case *ast.MatchExpr:
 		e.enumExpr(ex.Subject)
 		for _, arm := range ex.Arms {

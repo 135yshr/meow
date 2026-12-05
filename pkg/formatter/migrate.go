@@ -209,6 +209,8 @@ func children(n ast.Node) []ast.Node {
 		stmts(n.ElseBody)
 	case *ast.ExprStmt:
 		add(n.Expr)
+	case *ast.BlockExpr:
+		stmts(n.Stmts)
 	case *ast.BinaryExpr:
 		add(n.Left, n.Right)
 	case *ast.UnaryExpr:

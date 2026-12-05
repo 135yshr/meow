@@ -830,6 +830,11 @@ func (g *Generator) hasTailCalls(fn *ast.FuncStmt) bool {
 			switch s := stmt.(type) {
 			case *ast.ReturnStmt:
 				found = found || g.typeInfo.TailCalls[s]
+				if m := tailMatchOf(s); m != nil {
+					for _, arm := range m.Arms {
+						visit(arm.Tail)
+					}
+				}
 			case *ast.IfStmt:
 				visit(s.Body)
 				visit(s.ElseBody)
@@ -1022,6 +1027,9 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	if g.isTailCall(s) {
 		return g.genTailCall(s, g.genTypedExpr)
 	}
+	if m := tailMatchOf(s); m != nil {
+		return g.genTailMatch(m, true)
+	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
 	}
@@ -1057,7 +1065,7 @@ func (g *Generator) genTypedIf(s *ast.IfStmt) string {
 	if condType != nil && !types.IsAny(condType) {
 		fmt.Fprintf(&b, "if %s {\n", g.genTypedExpr(s.Condition))
 	} else {
-		fmt.Fprintf(&b, "if (%s).IsTruthy() {\n", g.genExpr(s.Condition))
+		fmt.Fprintf(&b, "if %s {\n", g.condition(s.Condition))
 	}
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	if len(s.ElseBody) > 0 {
@@ -1216,7 +1224,7 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 			} else {
 				fmt.Fprintf(&b, "\treturn %s\n", g.boxValue(arm.Body))
 			}
-			b.WriteString("\treturn meow.NewNil()\n}()")
+			b.WriteString("}()")
 			return b.String()
 		}
 		keyword := "if"
@@ -1230,7 +1238,7 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	if hasCondArm {
 		b.WriteString("\t}\n")
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 
@@ -1252,7 +1260,7 @@ func (g *Generator) genTypedUnary(e *ast.UnaryExpr) string {
 		if _, ok := g.getExprType(e.Right).(types.BoolType); ok {
 			return fmt.Sprintf("(!%s)", g.genTypedExpr(e.Right))
 		}
-		return fmt.Sprintf("(!(%s).IsTruthy())", g.boxValue(e.Right))
+		return fmt.Sprintf("(!meow.Cond(%s))", g.boxValue(e.Right))
 	}
 	return g.genUnary(e)
 }
@@ -1290,16 +1298,16 @@ func (g *Generator) operandKind(expr ast.Expr) (types.Type, bool) {
 // native the other is read as that same type; where neither is, the operator is
 // applied boxed and the result unboxed once.
 func (g *Generator) genTypedOperands(e *ast.BinaryExpr) (left, right string, native bool) {
-	// `&&` and `||` are not bool operators here: they weigh their operands by
-	// truthiness and yield one of them, so `m["x"] && flag` with a string on the
-	// left answers flag. Reading such an operand as the other side's Go type
-	// would demand a bool of it and fail on anything else.
+	// `&&` and `||` take bools. An operand the checker could not type as one
+	// (a value from a basket, say) is left to the boxed operator, which refuses
+	// at run time whatever is not a bool.
 	if e.Op == token.AND || e.Op == token.OR {
-		if _, lok := g.operandKind(e.Left); !lok {
-			return "", "", false
-		}
-		if _, rok := g.operandKind(e.Right); !rok {
-			return "", "", false
+		for _, operand := range []ast.Expr{e.Left, e.Right} {
+			if t, ok := g.operandKind(operand); !ok {
+				return "", "", false
+			} else if _, isBool := t.(types.BoolType); !isBool {
+				return "", "", false
+			}
 		}
 	}
 	lt, lok := g.operandKind(e.Left)
@@ -1327,7 +1335,7 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			if e.Op == token.NEQ {
 				fn = "NotEqual"
 			}
-			return fmt.Sprintf("meow.%s(%s, %s).IsTruthy()", fn, g.boxValue(e.Left), g.boxValue(e.Right))
+			return fmt.Sprintf("meow.%s(%s, %s).(*meow.Bool).Val", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
 	// An int does not wrap around and does not divide by zero: its arithmetic
@@ -1711,6 +1719,9 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		if g.isTailCall(s) {
 			return g.genTailCall(s, g.genExpr)
 		}
+		if m := tailMatchOf(s); m != nil {
+			return g.genTailMatch(m, false)
+		}
 		if s.Value != nil {
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
@@ -1857,7 +1868,7 @@ func (g *Generator) writeGoImports(b *strings.Builder) {
 
 func (g *Generator) genIf(s *ast.IfStmt) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "if (%s).IsTruthy() {\n", g.genExpr(s.Condition))
+	fmt.Fprintf(&b, "if %s {\n", g.condition(s.Condition))
 	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
 	if len(s.ElseBody) > 0 {
 		b.WriteString("} else {\n")
@@ -1917,6 +1928,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genMatch(e)
 	case *ast.IfStmt:
 		return g.genIfValue(e)
+	case *ast.BlockExpr:
+		return "func() meow.Value {\n" + g.genValueBlock(e.Stmts, false) + "}()"
 	case *ast.SelfExpr:
 		return "self"
 	case *ast.ResultExpr:
@@ -2046,22 +2059,23 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	case token.GTE:
 		return fmt.Sprintf("meow.GreaterEqual(%s, %s)", l, r)
 	case token.AND:
-		return shortCircuit(l, r, "!__l.IsTruthy()")
+		return shortCircuit(l, r, "!meow.Cond(__l)", "false")
 	case token.OR:
-		return shortCircuit(l, r, "__l.IsTruthy()")
+		return shortCircuit(l, r, "meow.Cond(__l)", "true")
 	default:
 		return fmt.Sprintf("/* unsupported op: %v */", e.Op)
 	}
 }
 
 // shortCircuit builds a boxed && / || that evaluates the right operand only
-// when the left one does not already decide the result. A failure on the left
-// is not true or false, so testing it is a defect, as it is in meow.And / meow.Or.
-func shortCircuit(l, r, stop string) string {
+// when the left one does not already decide the result, which is then result.
+// Both operands are bools, and a value that is not one is a defect, as it is in
+// meow.And / meow.Or.
+func shortCircuit(l, r, stop, result string) string {
 	// The operands are arguments, not part of the body: the left is evaluated
 	// first, the right only when asked for, and neither is written inside a
 	// scope where a temporary of ours could shadow a name of the program's.
-	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
+	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if %s { return meow.NewBool(%s) }; return meow.NewBool(meow.Cond(__r())) }(%s, func() meow.Value { return %s })", stop, result, l, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
@@ -2455,7 +2469,7 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 			} else {
 				fmt.Fprintf(&b, "\treturn %s\n", g.genExpr(arm.Body))
 			}
-			b.WriteString("\treturn meow.NewNil()\n}()")
+			b.WriteString("}()")
 			return b.String()
 		}
 		keyword := "if"
@@ -2469,7 +2483,7 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	if hasCondArm {
 		b.WriteString("\t}\n")
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 
@@ -2589,7 +2603,7 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 		restore := g.enterNativeScope()
 		code := g.genArmPattern("__subject", arm.Pattern, func() string {
 			if arm.Guard != nil {
-				return fmt.Sprintf("if (%s).IsTruthy() {\nreturn %s\n}\n", g.genExpr(arm.Guard), genBody(arm.Body))
+				return fmt.Sprintf("if %s {\nreturn %s\n}\n", g.condition(arm.Guard), genBody(arm.Body))
 			}
 			return fmt.Sprintf("return %s\n", genBody(arm.Body))
 		})
@@ -2602,7 +2616,7 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 			return b.String()
 		}
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 

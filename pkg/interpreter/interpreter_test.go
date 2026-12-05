@@ -870,28 +870,25 @@ nyan limit = 5`)
 	}
 }
 
-// `&&` and `||` weigh their operands by truthiness and yield one of them, so an
-// operand whose type is unknown has to stay boxed. Reading it as the other
-// side's Go type demanded a bool of it, and the compiler answered
-// "expected bool but got String" where the interpreter answered the flag.
-func TestLogicalOperandsKeepTruthiness(t *testing.T) {
+// `&&` and `||` take bools and give one. An operand whose type is unknown stays
+// boxed rather than being read as the other side's Go type, and what it holds
+// is tested when it is used.
+func TestLogicalOperandsAreBools(t *testing.T) {
 	tests := []struct {
 		name string
 		src  string
 		want string
 	}{
-		{"string on the left of and", `meow either(flag bool) bool {
+		{"comparison on the left of and", `meow either(flag bool) bool {
   nyan m = {"x": "yes"}
-  bring m["x"] && flag
+  bring m["x"] != "" && flag
 }
 nya(either(yarn))`, "true\n"},
-		// `&&` yields the left operand when it is falsy, whatever its type, so
-		// this is asserted where no declared return type is in the way.
-		{"and yields a falsy left operand", `nyan m = {"x": ""}
-nya(m["x"] && yarn)`, "\n"},
-		{"empty string on the left of or", `meow fallback(flag bool) bool {
+		{"and gives a bool", `nyan a = yarn
+nya(a && hairball)`, "false\n"},
+		{"empty string compared on the left of or", `meow fallback(flag bool) bool {
   nyan m = {"x": ""}
-  bring m["x"] || flag
+  bring m["x"] == "" || flag
 }
 nya(fallback(yarn))`, "true\n"},
 	}
@@ -899,6 +896,27 @@ nya(fallback(yarn))`, "true\n"},
 		t.Run(tt.name, func(t *testing.T) {
 			if got := runMeow(t, tt.src); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// Where the checker cannot see what a condition is, the run does not take a
+// string, a number or a list for a bool: it is a defect.
+func TestAConditionThatIsNotABoolIsADefect(t *testing.T) {
+	tests := []struct{ name, src string }{
+		{"and", "nyan m = {\"x\": \"yes\"}\nnya(m[\"x\"] && yarn)"},
+		{"or", "nyan m = {\"x\": 1}\nnya(m[\"x\"] || yarn)"},
+		{"not", "nyan m = {\"x\": 1}\nnya(!m[\"x\"])"},
+		{"if", "nyan m = {\"x\": 1}\nsniff (m[\"x\"]) { nya(1) }"},
+		{"guard", "nyan m = {\"x\": 1}\nnya(peek(1) { _ sniff (m[\"x\"]) => 1, _ => 2 })"},
+		{"right of and", "nyan m = {\"x\": 1}\nnya(yarn && m[\"x\"])"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := runMeowErr(t, tt.src)
+			if err == nil || !strings.Contains(err.Error(), "condition must be bool, got Int") && !strings.Contains(err.Error(), "condition must be bool, got String") {
+				t.Errorf("got %v, want a defect naming the condition", err)
 			}
 		})
 	}
@@ -1767,6 +1785,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"tail_calls",
 		// sniff is an expression, and a block is worth its last expression.
 		"if_expr",
+		// A self tail call in the arm of a peek that ends a function is a loop.
+		"tail_match",
 		// Sum kitties taken apart by peek, with guards and nested patterns.
 		"sum_kitty",
 		// ~> takes a default value or a handler block; a function after it is
@@ -1796,6 +1816,35 @@ func TestTailCallInAnIfValueRunsInConstantDepth(t *testing.T) {
 	prog := parseForTest(t, `
 meow count(n int, acc int) int {
   sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
+}
+nya(count(1000000, 0))
+`)
+	ti, checkErrs := checker.New().Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	interp.SetStepLimit(100_000_000)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if got := buf.String(); got != "1000000\n" {
+		t.Errorf("printed %q", got)
+	}
+}
+
+// A self tail call that ends an arm of a peek that ends a function is a tail
+// call: it runs a million turns, more than the depth limit allows calls,
+// without growing the stack or the depth.
+func TestTailCallInAPeekArmRunsInConstantDepth(t *testing.T) {
+	prog := parseForTest(t, `
+meow count(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
 }
 nya(count(1000000, 0))
 `)

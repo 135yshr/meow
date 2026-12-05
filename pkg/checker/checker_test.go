@@ -441,9 +441,12 @@ func TestListOfOneKindKeepsIt(t *testing.T) {
 	}
 }
 
-func TestNotOnTruthyValue(t *testing.T) {
-	// NOT operates on truthiness, so it accepts any type and returns bool
-	info, errs := check(t, `nyan x = !123`)
+func TestNotNeedsABool(t *testing.T) {
+	// There is no truthiness: `!` negates a bool, and gives one.
+	if _, errs := check(t, `nyan x = !123`); len(errs) == 0 || !strings.Contains(errs[0].Message, "needs a bool") {
+		t.Fatalf("expected !123 to be refused, got %v", errs)
+	}
+	info, errs := check(t, `nyan x = !yarn`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}

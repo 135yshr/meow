@@ -192,6 +192,10 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 			}
 			s.checkExpr(arm.Body)
 		}
+	case *ast.IfStmt:
+		s.checkStmt(e)
+	case *ast.BlockExpr:
+		s.checkBlock(e.Stmts)
 	case *ast.MemberExpr:
 		s.checkExpr(e.Object)
 	case *ast.MapLit:

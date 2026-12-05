@@ -93,9 +93,9 @@ func Negate(v Value) Value {
 	}
 }
 
-// Not performs logical NOT.
+// Not performs logical NOT. Only a bool can be negated.
 func Not(v Value) Value {
-	return NewBool(!v.IsTruthy())
+	return NewBool(!Cond(v))
 }
 
 // Equal checks equality between same-type operands, plus catnap against
@@ -264,18 +264,35 @@ func GreaterEqual(a, b Value) Value {
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
 
-// And performs logical AND (short-circuit).
+// And performs logical AND (short-circuit). Both operands are bools, and the
+// answer is one.
 func And(a, b Value) Value {
-	if !a.IsTruthy() {
-		return a
+	if !Cond(a) {
+		return NewBool(false)
 	}
-	return b
+	return NewBool(Cond(b))
 }
 
-// Or performs logical OR (short-circuit).
+// Or performs logical OR (short-circuit). Both operands are bools, and the
+// answer is one.
 func Or(a, b Value) Value {
-	if a.IsTruthy() {
-		return a
+	if Cond(a) {
+		return NewBool(true)
 	}
-	return b
+	return NewBool(Cond(b))
+}
+
+// Cond reads a condition: the test of an if, a guard, an operand of `&&`, `||`
+// or `!`. There is no truthiness, so only a bool is one; anything else is a
+// defect, which is how a value of a type the checker could not see gets
+// refused where a bool was needed.
+func Cond(v Value) bool {
+	if b, ok := v.(*Bool); ok {
+		return b.Val
+	}
+	if f, ok := v.(*Furball); ok {
+		f.IsTruthy() // a failure has its own report
+	}
+	Defect("Hiss! condition must be bool, got %s, nya~", v.Type())
+	return false
 }

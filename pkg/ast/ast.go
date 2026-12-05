@@ -311,6 +311,11 @@ type MatchExpr struct {
 	Subject Expr
 	// Arms is the list of match arms.
 	Arms []MatchArm
+	// Tail is set when the match is the value a function returns, so that
+	// each arm's Tail statements, which return it, stand in for its Body. A
+	// match written in a function's last position is read this way, so that
+	// a call an arm ends with is a tail call like any other.
+	Tail bool
 }
 
 func (n *MatchExpr) Pos() token.Position { return n.Token.Pos }
@@ -325,9 +330,28 @@ type MatchArm struct {
 	// none. It is tested once the pattern has matched, with the pattern's
 	// bindings in scope, and the arm is taken only when it holds.
 	Guard Expr
-	// Body is the expression to evaluate when matched.
+	// Body is the expression to evaluate when matched. It is a BlockExpr when
+	// the arm is written as a block.
 	Body Expr
+	// Tail is the arm as statements that return its value, set only on the
+	// arms of a match whose Tail is set. It holds what Body holds, so the
+	// two are one arm, read in one of two ways.
+	Tail []Stmt
 }
+
+// BlockExpr is a braced block written where a value is wanted: the arm of a
+// match. It runs its statements and is worth the last of them, which is an
+// expression.
+type BlockExpr struct {
+	// Token is the opening brace.
+	Token token.Token
+	// Stmts is the block's statements; the last is the expression it gives.
+	Stmts []Stmt
+}
+
+func (n *BlockExpr) Pos() token.Position { return n.Token.Pos }
+func (n *BlockExpr) nodeTag()            {}
+func (n *BlockExpr) exprTag()            {}
 
 // Pattern is the interface for match patterns.
 type Pattern interface {
