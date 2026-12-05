@@ -943,14 +943,15 @@ trill meow noisy(a int) int {
 	}
 }
 
+// A failure is a value, so making one is pure.
 func TestPureFuncCallsHiss(t *testing.T) {
 	_, errs := check(t, `
-trill meow boom(a int) int {
+trill meow boom(a int) int | furball {
   bring hiss("bad")
 }
 `)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling hiss, got: %v", errs)
+	if hasPurityError(errs) || len(errs) > 0 {
+		t.Fatalf("a trill function may call hiss, got: %v", errs)
 	}
 }
 

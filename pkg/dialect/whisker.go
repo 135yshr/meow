@@ -59,6 +59,7 @@ var Whisker = newDialect(&Dialect{
 		"peek":    "match",
 		"hiss":    "err",
 		"paw":     "fn",
+		"pounce":  "effect",
 		"kitty":   "struct",
 		"collar":  "new type",
 		"pose":    "interface",

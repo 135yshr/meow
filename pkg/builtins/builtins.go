@@ -80,7 +80,9 @@ func ternary(name, goName string, fn func(a, b, c meow.Value) meow.Value, p Puri
 // by the same helper as the count, so it cannot take a different number.
 var table = index(
 	variadic("nya", "meow.Nya", meow.Nya, Impure),
-	variadic("hiss", "meow.Hiss", meow.Hiss, Impure),
+	// hiss makes an error value: a failure is a value, and making one does
+	// nothing to the world.
+	variadic("hiss", "meow.Hiss", meow.Hiss, Pure),
 	variadic("scram", "meow.Scram", meow.Scram, Impure),
 	// seed marks one entry of a fuzz corpus. `meow test -fuzz` reads the calls
 	// off the AST before a body is generated and everywhere else compiles one

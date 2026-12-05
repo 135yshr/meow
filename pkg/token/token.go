@@ -99,6 +99,10 @@ const (
 
 	// Function modifiers
 	PURE // pure-function modifier (meow: trill)
+	// EFFECT marks a function, method, lambda or function type as one that may
+	// have side effects (meow: pounce). Whisker reads `effect` as a contextual
+	// word before `fn`, so only meow's lexer makes this token.
+	EFFECT
 
 	// Contract clauses, written between a signature and its body. Whisker
 	// reads requires, ensures and result as contextual words, so only meow's

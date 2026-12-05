@@ -131,6 +131,25 @@ func TestGoldenTestFiles(t *testing.T) {
 	}
 }
 
+// MEOW_STRICT_EFFECTS=1 turns the effect rules on, so a function that is not
+// marked pounce cannot print; without it the same program compiles.
+func TestStrictEffectsFromTheEnvironment(t *testing.T) {
+	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nf(1)\n"
+	t.Setenv(compiler.StrictEffectsEnv, "")
+	if _, err := compiler.New(nil).CompileToGo(src, "e.nyan"); err != nil {
+		t.Fatalf("effects are off by default, got: %v", err)
+	}
+	t.Setenv(compiler.StrictEffectsEnv, "1")
+	_, err := compiler.New(nil).CompileToGo(src, "e.nyan")
+	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call nya") {
+		t.Fatalf("expected an effect error, got: %v", err)
+	}
+	const marked = "pounce meow f(x int) int {\n  nya(x)\n  bring x\n}\nf(1)\n"
+	if _, err := compiler.New(nil).CompileToGo(marked, "e.nyan"); err != nil {
+		t.Fatalf("a pounce function may print, got: %v", err)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	c := compiler.New(nil)
 	_, err := c.CompileToGo(`nyan = 42`, "bad.nyan")

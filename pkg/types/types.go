@@ -163,6 +163,10 @@ type FuncType struct {
 	// (`fn(string)`): it declares that the function cannot fail, unlike a type
 	// that is simply not known, such as a lambda's.
 	NoResult bool
+	// Effect is set for a function that may have side effects (meow: pounce
+	// paw, whisker: effect fn). Equals does not look at it: whether one
+	// function may stand for another is not symmetric, see EffectFits.
+	Effect bool
 }
 
 // Result is the type a complete call of the function has: its Return type, or,
@@ -191,10 +195,20 @@ func FailFits(dst, src FuncType) bool {
 	return !dst.NoResult && (dst.Return == nil || IsAny(dst.Return))
 }
 
+// EffectFits reports whether a function of type src, as far as its effect goes,
+// may stand where a function of type dst is wanted. A pure function fits
+// anywhere; one with effects fits only a type that says it has them.
+func EffectFits(dst, src FuncType) bool {
+	return !src.Effect || dst.Effect
+}
+
 // String writes a function type the way a program writes one: paw(int) bool.
 // An unknown return type is left out, as it is written.
 func (f FuncType) String() string {
 	var s strings.Builder
+	if f.Effect {
+		s.WriteString("pounce ")
+	}
 	s.WriteString("paw(")
 	for i, p := range f.Params {
 		if i > 0 {
@@ -349,6 +363,8 @@ type TrickMethodSig struct {
 	MayFail bool
 	// NoValue is set for a method declared with `error` alone.
 	NoValue bool
+	// Effect is set for a method declared with the effect marker.
+	Effect bool
 }
 
 // TrickType represents a trick (interface) definition.
@@ -397,6 +413,10 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
 	case FuncType:
 		var s strings.Builder
+		if t.Effect {
+			s.WriteString(spell("pounce"))
+			s.WriteString(" ")
+		}
 		s.WriteString(spell("paw"))
 		s.WriteString("(")
 		for i, p := range t.Params {

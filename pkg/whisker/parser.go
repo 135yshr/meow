@@ -263,6 +263,9 @@ func (p *Parser) parseStmt() ast.Stmt {
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
 			return p.parsePureFuncStmt()
 		}
+		if p.atEffectMarker() {
+			return p.parseEffectStmt()
+		}
 		// `name := value` and `name T := value` bind a name. The name is read
 		// as a name before anything else can read it as a predeclared
 		// constant: `true := 1` binds true. Two names in a row cannot start
@@ -356,12 +359,42 @@ func typeString(t ast.TypeExpr) string {
 			params[i] = typeString(param)
 		}
 		s := "fn(" + strings.Join(params, ", ") + ")"
+		if t.Effect {
+			s = "effect " + s
+		}
 		if t.Return != nil {
 			s += " " + typeString(t.Return)
 		}
 		return s
 	}
 	return "T"
+}
+
+// atEffectMarker reports whether the current token is `effect` used as the
+// marker: a contextual word, so it is one only directly before fn, and a name
+// like any other everywhere else.
+func (p *Parser) atEffectMarker() bool {
+	return p.curWord("effect") && p.peek().Type == token.FUNC
+}
+
+// parseEffectStmt reads a statement that starts with `effect fn`: a function,
+// a method, or a lambda used as an expression.
+func (p *Parser) parseEffectStmt() ast.Stmt {
+	switch {
+	case p.atMethodDeclAt(1):
+		p.advance() // effect
+		stmt := p.parseMethodDecl()
+		if learn, ok := stmt.(*ast.LearnStmt); ok && len(learn.Methods) > 0 {
+			learn.Methods[0].Effect = true
+		}
+		return stmt
+	case p.peekAt(2).Type == token.IDENT:
+		p.advance() // effect
+		fn := p.parseFuncStmt()
+		fn.Effect = true
+		return fn
+	}
+	return p.parseExprStmtOrAssign()
 }
 
 func (p *Parser) parsePureFuncStmt() ast.Stmt {
@@ -448,12 +481,17 @@ func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
 
 // atMethodDecl reports whether `fn (` opens a method declaration: a receiver
 // of a name and a type, then the method's name.
-func (p *Parser) atMethodDecl() bool {
-	return p.peekAt(1).Type == token.LPAREN &&
-		p.peekAt(2).Type == token.IDENT &&
-		p.peekAt(3).Type == token.IDENT &&
-		p.peekAt(4).Type == token.RPAREN &&
-		p.peekAt(5).Type == token.IDENT
+func (p *Parser) atMethodDecl() bool { return p.atMethodDeclAt(0) }
+
+// atMethodDeclAt is atMethodDecl for an fn that is off tokens ahead, as it is
+// after the `effect` marker.
+func (p *Parser) atMethodDeclAt(off int) bool {
+	return p.peekAt(off).Type == token.FUNC &&
+		p.peekAt(off+1).Type == token.LPAREN &&
+		p.peekAt(off+2).Type == token.IDENT &&
+		p.peekAt(off+3).Type == token.IDENT &&
+		p.peekAt(off+4).Type == token.RPAREN &&
+		p.peekAt(off+5).Type == token.IDENT
 }
 
 // parseMethodDecl reads `fn (r T) name(params) result { body }` as a method
@@ -798,6 +836,13 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 	p.skipNewlines()
 	var methods []ast.TrickMethod
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		// effect marks a method that may have side effects. It is a word like
+		// any other unless a name follows it: `effect(x int)` is a method
+		// called effect.
+		effect := p.curWord("effect") && p.peek().Type == token.IDENT
+		if effect {
+			p.advance()
+		}
 		methodName := p.expect(token.IDENT)
 		p.pushScope()
 		params := p.parseParamList()
@@ -806,7 +851,7 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
 			ret = p.parseResultUnion()
 		}
-		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret})
+		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret, Effect: effect})
 		p.skipNewlines()
 	}
 	p.expect(token.RBRACE)
@@ -833,7 +878,11 @@ var basicTypes = map[string]string{
 // parseType reads a type: a name, or a function type.
 func (p *Parser) parseType() ast.TypeExpr {
 	if p.cur.Type == token.FUNC {
-		return p.parseFuncType()
+		return p.parseFuncType(false)
+	}
+	if p.atEffectMarker() {
+		p.advance() // effect
+		return p.parseFuncType(true)
 	}
 	tok := p.advance()
 	if tok.Type != token.IDENT {
@@ -846,8 +895,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 	return &ast.NamedType{Token: tok, Name: tok.Literal}
 }
 
-// parseFuncType reads `fn(T1, T2) R`; the result may be left out.
-func (p *Parser) parseFuncType() ast.TypeExpr {
+// parseFuncType reads `fn(T1, T2) R`; the result may be left out. effect is
+// set when the `effect` marker was read before it.
+func (p *Parser) parseFuncType(effect bool) ast.TypeExpr {
 	tok := p.advance() // fn
 	p.expect(token.LPAREN)
 	var params []ast.TypeExpr
@@ -863,7 +913,7 @@ func (p *Parser) parseFuncType() ast.TypeExpr {
 	if startsType(p.cur.Type) {
 		ret = p.parseResultUnion()
 	}
-	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret, Effect: effect}
 }
 
 // --- expression statements ---
@@ -1043,6 +1093,12 @@ func (p *Parser) parsePrefix() ast.Expr {
 		}
 		return &ast.StringLit{Token: tok, Value: val}
 	case token.IDENT:
+		if p.atEffectMarker() {
+			p.advance() // effect
+			lambda := p.parseLambda()
+			lambda.(*ast.LambdaExpr).Effect = true
+			return lambda
+		}
 		return p.parseName()
 	case token.LPAREN:
 		p.advance()

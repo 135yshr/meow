@@ -179,6 +179,10 @@ type LambdaExpr struct {
 	// single-expression form yields its value; otherwise the lambda returns
 	// what `bring` returns, or catnap.
 	Block []Stmt
+	// Effect is true when the lambda was written with the effect marker
+	// (meow: pounce paw, whisker: effect fn). A lambda without it is judged
+	// from its body when effects are checked.
+	Effect bool
 }
 
 func (n *LambdaExpr) Pos() token.Position { return n.Token.Pos }
@@ -584,6 +588,10 @@ type FuncStmt struct {
 	Body []Stmt
 	// Pure is true when the function was declared with the trill modifier.
 	Pure bool
+	// Effect is true when the function or method was declared with the effect
+	// marker (meow: pounce meow, whisker: effect fn): it may have side
+	// effects. Without it the function is pure when effects are checked.
+	Effect bool
 	// Requires holds the preconditions written between the signature and the
 	// body (meow: beg, whisker: requires), in the order they were written.
 	Requires []Expr
@@ -707,6 +715,8 @@ type TrickMethod struct {
 	Name       string
 	Params     []Param
 	ReturnType TypeExpr
+	// Effect is true when the signature was written with the effect marker.
+	Effect bool
 }
 
 // TrickStmt represents a pose (interface) definition.

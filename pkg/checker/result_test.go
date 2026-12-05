@@ -157,19 +157,18 @@ func TestAnErrorFunctionMayFailWithAnyKind(t *testing.T) {
 	}
 }
 
-func TestAPureFunctionCannotFail(t *testing.T) {
+// A failure is a value, so a pure function may be declared to return one.
+func TestAPureFunctionMayBeDeclaredToFail(t *testing.T) {
 	for name, src := range map[string]string{
 		"error": "pure fn f(x int) int | error {\n  return x\n}\n",
 		"bare":  "pure fn f(x int) error {\n  return nil\n}\n",
 	} {
-		got := wskErrs(t, src)
-		if !strings.Contains(got, "pure function f cannot be declared to fail") ||
-			!strings.Contains(got, "requires") || !strings.Contains(got, "sum type") {
-			t.Errorf("%s: errors = %q", name, got)
+		if got := wskErrs(t, src); got != "" {
+			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
 	}
-	if got := checkErrors(t, "trill meow f(x int) int | furball {\n  bring x\n}\n"); !strings.Contains(got, "beg") {
-		t.Errorf("meow says %q, want it to name beg", got)
+	if got := checkErrors(t, "trill meow f(x int) int | furball {\n  bring x\n}\n"); got != "" {
+		t.Errorf("meow says %q", got)
 	}
 }
 

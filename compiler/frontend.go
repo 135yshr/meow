@@ -2,6 +2,8 @@ package compiler
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -55,7 +57,18 @@ func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
 	return prog, nil
 }
 
+// StrictEffectsEnv names the environment variable that turns the effect rules
+// on for every program the compiler checks: MEOW_STRICT_EFFECTS=1. They are
+// off by default while programs are migrated to mark their functions.
+const StrictEffectsEnv = "MEOW_STRICT_EFFECTS"
+
+// strictEffects reports whether the environment asks for the effect rules.
+func strictEffects() bool {
+	on, err := strconv.ParseBool(os.Getenv(StrictEffectsEnv))
+	return err == nil && on
+}
+
 // newChecker makes a checker for the compiler's dialect.
 func (c *Compiler) newChecker() *checker.Checker {
-	return checker.NewWithDialect(c.Dialect())
+	return checker.NewWithDialect(c.Dialect()).SetStrictEffects(strictEffects())
 }

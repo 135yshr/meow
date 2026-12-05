@@ -98,6 +98,13 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseFuncStmt()
 	case token.PURE:
 		return p.parsePureFuncStmt()
+	case token.EFFECT:
+		// `pounce meow` declares a function; `pounce paw(...) { ... }` is a
+		// lambda, which is an expression like any other.
+		if p.peek.Type == token.FUNC {
+			return p.parseEffectFuncStmt()
+		}
+		return p.parseExprStmtOrAssign()
 	case token.RETURN:
 		return p.parseReturnStmt()
 	case token.IF:
@@ -205,6 +212,15 @@ func (p *Parser) parsePureFuncStmt() *ast.FuncStmt {
 	return fn
 }
 
+// parseEffectFuncStmt reads `pounce meow name(...) { ... }`: a function that
+// may have side effects.
+func (p *Parser) parseEffectFuncStmt() *ast.FuncStmt {
+	p.advance() // consume pounce
+	fn := p.parseFuncStmt()
+	fn.Effect = true
+	return fn
+}
+
 func (p *Parser) parseTypedParamList() []ast.Param {
 	var params []ast.Param
 	if p.cur.Type == token.RPAREN {
@@ -239,7 +255,15 @@ func (p *Parser) parseParam() ast.Param {
 
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	if p.cur.Type == token.LAMBDA {
-		return p.parseFuncTypeExpr()
+		return p.parseFuncTypeExpr(false)
+	}
+	if p.cur.Type == token.EFFECT {
+		p.advance() // consume pounce
+		if p.cur.Type != token.LAMBDA {
+			p.errs = append(p.errs, newError(p.cur.Pos, "expected paw after pounce in a type but got %s", tokenName(p.cur.Type)))
+			return &ast.BasicType{Token: p.cur, Name: p.cur.Literal}
+		}
+		return p.parseFuncTypeExpr(true)
 	}
 	tok := p.advance()
 	switch tok.Type {
@@ -302,7 +326,10 @@ func (p *Parser) parseResultTypeExpr() ast.TypeExpr {
 //	paw(int) int
 //	paw(string, paw(int) bool) litter
 //	paw()
-func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
+//
+// A function type that may have side effects is written with pounce before
+// it: pounce paw(string).
+func (p *Parser) parseFuncTypeExpr(effect bool) ast.TypeExpr {
 	tok := p.advance() // consume paw
 	p.expect(token.LPAREN)
 	var params []ast.TypeExpr
@@ -318,7 +345,7 @@ func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
 	if p.isReturnTypeToken() {
 		ret = p.parseResultTypeExpr()
 	}
-	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret, Effect: effect}
 }
 
 // isReturnTypeToken reports whether a function type's return type follows
@@ -330,7 +357,7 @@ func (p *Parser) parseFuncTypeExpr() ast.TypeExpr {
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.IDENT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.EFFECT, token.IDENT:
 		return true
 	}
 	return false
@@ -339,7 +366,7 @@ func (p *Parser) isReturnTypeToken() bool {
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.EFFECT:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that
@@ -578,6 +605,10 @@ func (p *Parser) parseTrickStmt() *ast.TrickStmt {
 	p.skipNewlines()
 	var methods []ast.TrickMethod
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		effect := p.cur.Type == token.EFFECT
+		if effect {
+			p.advance() // consume pounce
+		}
 		p.expect(token.FUNC)
 		methodName := p.expect(token.IDENT)
 		p.expect(token.LPAREN)
@@ -591,6 +622,7 @@ func (p *Parser) parseTrickStmt() *ast.TrickStmt {
 			Name:       methodName.Literal,
 			Params:     params,
 			ReturnType: returnType,
+			Effect:     effect,
 		})
 		p.skipNewlines()
 	}
@@ -606,7 +638,12 @@ func (p *Parser) parseLearnStmt() *ast.LearnStmt {
 	p.skipNewlines()
 	var methods []ast.FuncStmt
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		effect := p.cur.Type == token.EFFECT
+		if effect {
+			p.advance() // consume pounce
+		}
 		fn := p.parseFuncStmt()
+		fn.Effect = effect
 		methods = append(methods, *fn)
 		p.skipNewlines()
 	}
@@ -808,7 +845,14 @@ func (p *Parser) parsePrefix() ast.Expr {
 		right := p.parseExpr(precUnary)
 		return &ast.UnaryExpr{Token: tok, Op: tok.Type, Right: right}
 	case token.LAMBDA:
-		return p.parseLambda()
+		return p.parseLambda(false)
+	case token.EFFECT:
+		p.advance() // consume pounce
+		if p.cur.Type != token.LAMBDA {
+			p.errs = append(p.errs, newError(p.cur.Pos, "expected paw after pounce but got %s", tokenName(p.cur.Type)))
+			return &ast.NilLit{Token: p.cur}
+		}
+		return p.parseLambda(true)
 	case token.LBRACKET:
 		return p.parseListLit()
 	case token.LBRACE:
@@ -987,7 +1031,7 @@ func (p *Parser) parseGrouped() ast.Expr {
 	return expr
 }
 
-func (p *Parser) parseLambda() ast.Expr {
+func (p *Parser) parseLambda(effect bool) ast.Expr {
 	tok := p.advance() // consume paw
 	p.expect(token.LPAREN)
 	params := p.parseTypedParamList()
@@ -1005,7 +1049,7 @@ func (p *Parser) parseLambda() ast.Expr {
 	stmts := p.parseBlock()
 	if len(stmts) == 1 {
 		if exprStmt, ok := stmts[0].(*ast.ExprStmt); ok {
-			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr}
+			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr, Effect: effect}
 		}
 	}
 	if stmts == nil {
@@ -1014,7 +1058,7 @@ func (p *Parser) parseLambda() ast.Expr {
 		// catnap.
 		stmts = []ast.Stmt{}
 	}
-	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
+	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts, Effect: effect}
 }
 
 func (p *Parser) parseListLit() ast.Expr {

@@ -167,6 +167,22 @@ type Checker struct {
 	// found it, and records in evidence which functions may fail.
 	probe    bool
 	evidence map[*ast.FuncStmt]bool
+	// strictEffects turns on the effect rules: a function, method or lambda
+	// that is not marked as having effects (meow: pounce, whisker: effect) may
+	// not call anything that has them. It is off by default, so a program
+	// written before the marker existed still checks.
+	strictEffects bool
+	// lambdaEffects holds, for each lambda inferred to have effects, the
+	// first thing in its body that gave it them, for the message about where
+	// it flows.
+	lambdaEffects map[*ast.LambdaExpr]string
+}
+
+// SetStrictEffects turns the effect rules on or off; see Checker.strictEffects.
+// It returns the checker, so that it can be chained onto its constructor.
+func (c *Checker) SetStrictEffects(on bool) *Checker {
+	c.strictEffects = on
+	return c
 }
 
 // enterBody forgets the handler and lazy parts around a function or lambda
@@ -261,6 +277,7 @@ func New() *Checker {
 		noValueCalls:  make(map[ast.Expr]string),
 		inferred:      make(map[*ast.FuncStmt]bool),
 		evidence:      make(map[*ast.FuncStmt]bool),
+		lambdaEffects: make(map[*ast.LambdaExpr]string),
 	}
 	c.pushScope()
 	return c
@@ -753,6 +770,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					ReturnType: ret,
 					MayFail:    mayFail,
 					NoValue:    isBareError(m.ReturnType),
+					Effect:     m.Effect,
 				}
 			}
 			tt := c.info.TrickTypes[ts.Name]
@@ -803,7 +821,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 		for i := range ls.Methods {
 			m := &ls.Methods[i]
-			c.learnSigs[ls.TypeName][m.Name] = c.signatureOf(m.Params, m.ReturnType)
+			c.learnSigs[ls.TypeName][m.Name] = c.methodSignature(m)
 		}
 	}
 
@@ -866,6 +884,7 @@ func (c *Checker) refreshUnderlying(t types.Type) (types.Type, bool) {
 
 func (c *Checker) funcSignatureType(fn *ast.FuncStmt) types.FuncType {
 	ft := c.signatureOf(fn.Params, fn.ReturnType)
+	ft.Effect = c.declEffect(fn)
 	if c.inferred[fn] {
 		// Nothing was written, but the body fails or passes a failure on.
 		ft.MayFail = true
@@ -993,7 +1012,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			params[i] = c.resolveTypeExpr(p)
 		}
 		ret, mayFail := c.resolveResult(t.Return)
-		return types.FuncType{Params: params, Return: ret, MayFail: mayFail, NoValue: isBareError(t.Return), NoResult: t.Return == nil}
+		return types.FuncType{Params: params, Return: ret, MayFail: mayFail, NoValue: isBareError(t.Return), NoResult: t.Return == nil, Effect: t.Effect}
 	case *ast.ResultType:
 		ret, _ := c.resolveResult(t)
 		return ret
@@ -1115,7 +1134,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 	}
 	for i := range s.Methods {
 		m := &s.Methods[i]
-		c.learnSigs[s.TypeName][m.Name] = c.signatureOf(m.Params, m.ReturnType)
+		c.learnSigs[s.TypeName][m.Name] = c.methodSignature(m)
 	}
 
 	for i := range s.Methods {
@@ -1146,6 +1165,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 		prevReturnType := c.currentReturnType
 		c.currentReturnType = methodReturnType
 		leaveFn := c.enterFunc(m.Name, m.ReturnType != nil, methodReturnType, methodMayFail, isBareError(m.ReturnType))
+		c.fn.kind, c.fn.pure = "method", c.strictEffects && !c.declEffect(m)
 
 		c.pushScope()
 		// Register self as the target type
@@ -1179,6 +1199,7 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			Return:  methodReturnType,
 			MayFail: methodMayFail,
 			NoValue: isBareError(m.ReturnType),
+			Effect:  c.declEffect(m),
 		}
 		c.info.LearnImpls[s.TypeName][m.Name] = ft
 	}
@@ -1254,11 +1275,8 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	c.currentReturnType = retType
 	restore := c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))
 	c.fn.decl = fn
+	c.fn.kind, c.fn.pure = "function", c.strictEffects && !c.declEffect(fn)
 	defer restore()
-	if fn.Pure && mayFail {
-		c.addError(fn.Token.Pos, "pure function %s cannot be declared to fail: a pure function cannot call %s, so state what it needs with %s, or return a sum type that says what went wrong",
-			fn.Name, c.term("hiss"), c.term("beg"))
-	}
 
 	// Typed functions must return on all paths
 	if !types.IsAny(c.currentReturnType) && !blockAlwaysReturns(fn.Body) {
@@ -1903,6 +1921,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.checkBuiltinArity(right, 1)
 		}
 		rightType := c.inferExpr(e.Right)
+		c.noteBareCall(e.Right, rightType)
 		if id, isIdent := e.Right.(*ast.Ident); isIdent && c.reachesBuiltin(id.Name) && c.canon(id.Name) == "hiss" {
 			n := len(c.errors)
 			c.checkFailureOf(e.Token.Pos, []ast.Expr{e.Left})
@@ -2144,6 +2163,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		// Check built-in functions, when the name still reaches one here.
 		if c.reachesBuiltin(ident.Name) {
 			c.noteBuiltin(ident)
+			if effectBuiltin(c.canon(ident.Name)) {
+				c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", ident.Name))
+			}
+			c.checkPureCallbacks(e, c.canon(ident.Name), ident.Name)
 			if callbackResult != nil {
 				return types.ListType{Elem: callbackResult}
 			}
@@ -2282,6 +2305,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 	// Handle member call (e.g. c.show())
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
+		if name, ok := c.effectfulMember(member); ok {
+			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
+		}
 		objType := types.Unwrap(c.inferValue(member.Object))
 		typeName := ""
 		switch tt := objType.(type) {
@@ -2310,7 +2336,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						}
 					}
 				}
-				return c.callResult(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue}, tt.Name+"."+m.Name)
+				return c.callResult(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue, Effect: m.Effect}, tt.Name+"."+m.Name)
 			}
 			c.addError(e.Token.Pos, "%s has no method %s", tt.Name, e.Fn.(*ast.MemberExpr).Member)
 			return types.AnyType{}
@@ -2424,7 +2450,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	if len(args) < len(ft.Params) {
 		remainingParams := make([]types.Type, len(ft.Params)-len(args))
 		copy(remainingParams, ft.Params[len(args):])
-		return types.FuncType{Params: remainingParams, Return: ft.Return, MayFail: ft.MayFail, NoValue: ft.NoValue}
+		return types.FuncType{Params: remainingParams, Return: ft.Return, MayFail: ft.MayFail, NoValue: ft.NoValue, Effect: ft.Effect}
 	}
 	return c.callResult(e, ft, calleeName)
 }
@@ -2437,6 +2463,7 @@ func (c *Checker) callResult(e *ast.CallExpr, ft types.FuncType, calleeName stri
 	if len(c.callArgs(e)) < len(ft.Params) {
 		return ft.Return
 	}
+	c.noteCallEffects(e, ft, calleeName)
 	if ft.MayFail {
 		c.callees[e] = calleeName
 	}
@@ -2585,7 +2612,7 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	// handler's block is not: it runs as part of the function around it.
 	var lam *fnContext
 	if !handler {
-		lam = &fnContext{lambda: true}
+		lam = &fnContext{lambda: true, markedEffect: e.Effect}
 		defer func(prev *fnContext) { c.fn = prev }(c.fn)
 		c.fn = lam
 	}
@@ -2604,7 +2631,12 @@ func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
 	}
 	retType := c.inferLambdaBody(e)
 	c.popScope()
-	ft := types.FuncType{Params: paramTypes, Return: retType}
+	ft := types.FuncType{Params: paramTypes, Return: retType, Effect: e.Effect}
+	if lam != nil && lam.effect {
+		// Not marked, but it does something that has effects, so it has them.
+		ft.Effect = true
+		c.lambdaEffects[e] = lam.effectReason
+	}
 	// A lambda whose body is a result gives a result, and one that passes a
 	// failure on with ? may fail whatever it returns.
 	if r, ok := types.Unwrap(retType).(types.ResultType); ok {
@@ -2675,7 +2707,7 @@ func (c *Checker) assignable(dst, src types.Type) bool {
 	if dst.Equals(src) {
 		df, dok := types.Unwrap(dst).(types.FuncType)
 		sf, sok := types.Unwrap(src).(types.FuncType)
-		return !dok || !sok || types.FailFits(df, sf)
+		return !dok || !sok || (types.FailFits(df, sf) && (!c.strictEffects || types.EffectFits(df, sf)))
 	}
 	trick, ok := types.Unwrap(dst).(types.TrickType)
 	if !ok {
@@ -2704,7 +2736,7 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 		// A pose satisfies another when it declares everything the other does.
 		name, have = st.Name, map[string]types.FuncType{}
 		for _, m := range c.info.TrickTypes[st.Name].Methods {
-			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue}
+			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, NoValue: m.NoValue, Effect: m.Effect}
 		}
 	default:
 		return fmt.Sprintf("%s has no methods", src)
@@ -2729,7 +2761,11 @@ func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
 			return fmt.Sprintf("%s does not satisfy %s: method %s returns %s, not %s",
 				name, trick.Name, m.Name, ft.Return, m.ReturnType)
 		}
-		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail}
+		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail, Effect: m.Effect}
+		if c.strictEffects && !types.EffectFits(want, ft) {
+			return fmt.Sprintf("%s does not satisfy %s: method %s has side effects, which %s does not allow; declare it as %s in %s",
+				name, trick.Name, m.Name, trick.Name, c.effectWord()+" "+c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: m.MayFail}), trick.Name)
+		}
 		if !types.FailFits(want, ft) {
 			return fmt.Sprintf("%s does not satisfy %s: method %s may fail, which %s does not allow; declare it as %s",
 				name, trick.Name, m.Name, trick.Name, c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, MayFail: ft.MayFail}))
@@ -2747,6 +2783,9 @@ func (c *Checker) methodSig(name string, ft types.FuncType) string {
 // or a function type.
 func (c *Checker) poseNote(dst, src types.Type) string {
 	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
+		if sf, ok := types.Unwrap(src).(types.FuncType); ok && c.strictEffects && !types.EffectFits(df, sf) {
+			return c.effectNote(df, sf)
+		}
 		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.FailFits(df, sf) {
 			return fmt.Sprintf(" (the function may fail, which %s does not allow; declare the type as %s)",
 				c.typeName(df), c.typeName(types.FuncType{Params: df.Params, Return: df.Return, MayFail: sf.MayFail}))
@@ -2846,6 +2885,19 @@ type fnContext struct {
 	// tried is set once `?` is used in a lambda: it may fail, whatever its
 	// body gives.
 	tried bool
+	// kind is "function" or "method", for messages about effects.
+	kind string
+	// pure is set, under strict effects, for a function or method that may not
+	// call anything with effects: one not marked as having them, and not a
+	// test.
+	pure bool
+	// markedEffect is set for a lambda written with the effect marker.
+	markedEffect bool
+	// effect is set once the body of a lambda that is not marked is found to
+	// call something with effects: the lambda then has them too.
+	effect bool
+	// effectReason is the first such thing, for messages.
+	effectReason string
 }
 
 // enterFunc starts checking a function body, returning a function that

@@ -384,15 +384,15 @@ func TestALambdaThatPassesAFailureOnGivesAResult(t *testing.T) {
 	}
 }
 
-// A pure function cannot be declared to fail.
-func TestAPureFunctionStillCannotFail(t *testing.T) {
+// A pure function may be declared to fail: a failure is a value.
+func TestAPureFunctionMayFail(t *testing.T) {
 	got := wskErrs(t, "pure fn f(x int) int | error {\n  return x\n}\n")
-	if !strings.Contains(got, "pure function f cannot be declared to fail") {
-		t.Errorf("errors = %q", got)
+	if got != "" {
+		t.Errorf("unexpected errors:\n%s", got)
 	}
 	got = wskErrs(t, wskParse+"pure fn g(x int) int {\n  return parse(\"a\")? + x\n}\n")
 	if got == "" {
-		t.Error("a pure function used ?")
+		t.Error("a pure function that cannot fail used ?")
 	}
 }
 

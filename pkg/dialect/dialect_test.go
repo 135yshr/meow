@@ -10,13 +10,14 @@ import (
 
 func TestMeowReservesItsCatWordsUnderNeutralTokens(t *testing.T) {
 	for word, want := range map[string]token.TokenType{
-		"nyan":  token.LET,
-		"meow":  token.FUNC,
-		"bring": token.RETURN,
-		"purr":  token.RETIRED,
-		"paw":   token.LAMBDA,
-		"trill": token.PURE,
-		"int":   token.TYPE_INT,
+		"nyan":   token.LET,
+		"meow":   token.FUNC,
+		"bring":  token.RETURN,
+		"purr":   token.RETIRED,
+		"paw":    token.LAMBDA,
+		"trill":  token.PURE,
+		"pounce": token.EFFECT,
+		"int":    token.TYPE_INT,
 	} {
 		if got := dialect.Meow.Lookup(word); got != want {
 			t.Errorf("Lookup(%q) = %v, want %v", word, got, want)
@@ -33,8 +34,8 @@ func TestMeowDoesNotReserveOtherDialectsWords(t *testing.T) {
 }
 
 func TestMeowHasThirtyFourKeywords(t *testing.T) {
-	if got := len(dialect.Meow.Keywords()); got != 37 {
-		t.Errorf("meow reserves %d words, want 37", got)
+	if got := len(dialect.Meow.Keywords()); got != 38 {
+		t.Errorf("meow reserves %d words, want 38", got)
 	}
 }
 

@@ -38,6 +38,9 @@ type FuncTypeExpr struct {
 	Params []TypeExpr
 	// Return is the return type, or nil when it is left out.
 	Return TypeExpr
+	// Effect is true for a function type written with the effect marker
+	// (meow: pounce paw(int) int, whisker: effect fn(int) int).
+	Effect bool
 }
 
 func (n *FuncTypeExpr) Pos() token.Position { return n.Token.Pos }
