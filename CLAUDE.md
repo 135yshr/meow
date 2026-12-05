@@ -55,6 +55,22 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 
 **Two execution backends.** The CLI transpiles to Go. The **WASM playground** (`cmd/playground/main_wasm.go`) instead uses **`pkg/interpreter`**, a tree-walking evaluator over the same AST — there is no Go toolchain in the browser. A language change that touches semantics generally must be reflected in **both** codegen and the interpreter.
 
+## Naming conventions (decided by the owner — follow them for every new name)
+
+The language is purely functional (design and decisions: `docs/whisker/functional-redesign.md`). When adding anything, prefer the form that is standard in functional languages, and never add a second way to do something the language already does.
+
+| What | meow (`.nyan`) | Whisker (`.wsk`) |
+|---|---|---|
+| Keywords and contextual words | lowercase cat words (`nyan`, `meow`, `sniff`, `peek`, `paw`, `pounce`) | lowercase plain English (`fn`, `if`, `match`, `effect`) |
+| Built-in functions | lowercase **cat words**, like `lick` (map), `picky` (filter), `curl` (fold), `nya` (print). Never add a meow builtin under a plain English name | lowercase `snake_case` English (`map`, `filter`, `fold`, `flat_map`, `unwrap_or`) |
+| Built-in types | lowercase (`int`, `float`, `bool`, `string`, `unit`, `litter[T]`, `basket[V]`, `furball`) | lowercase (`int`, `float`, `bool`, `string`, `unit`, `list[T]`, `dict[V]`, `error`) |
+| Built-in sum types and their constructors | lowercase **cat-word keywords**: `hunt[T]` = `caught(x)` / `missed`, `landing[T, E]` = `landed(v)` / `tumbled(e)` | **PascalCase**: `Option[T]` = `Some(x)` / `None`, `Result[T, E]` = `Ok(v)` / `Err(e)` |
+| Types, variants and constructors a program declares | PascalCase | PascalCase |
+| Type parameters | PascalCase, usually one letter (`T`, `A`, `E`) | same |
+| Functions, bindings, parameters, fields | `snake_case` | `snake_case` |
+
+The canonical name of a builtin (in `pkg/builtins`) is meow's spelling; Whisker's spelling goes in the builtin map of `pkg/dialect/whisker.go`. In a `match` pattern, a capitalised name (or, in meow, a constructor keyword) takes a value apart; a lowercase name is compared with the subject.
+
 ## Testing conventions
 
 - **Golden tests** live in `testdata/` as `.nyan` + `.golden` pairs, driven by `compiler/compiler_test.go`. When you change compiler output intentionally, regenerate with `make test-update` and review the diff.
