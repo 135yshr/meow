@@ -1,3 +1,8 @@
+# [v0.42.0](https://github.com/135yshr/meow/compare/v0.41.0...v0.42.0) (2026-12-05)
+
+## ✨ New Features
+- [`b0a3213`](https://github.com/135yshr/meow/commit/b0a3213)  feat: a failure is a value — ?, err and defects (v0.42.0, #253) (#266) (Issues: [`#253`](https://github.com/135yshr/meow/issues/253) [`#266`](https://github.com/135yshr/meow/issues/266) [`#253`](https://github.com/135yshr/meow/issues/253) [`#254`](https://github.com/135yshr/meow/issues/254) [`#255`](https://github.com/135yshr/meow/issues/255) [`#256`](https://github.com/135yshr/meow/issues/256) [`#257`](https://github.com/135yshr/meow/issues/257) [`#258`](https://github.com/135yshr/meow/issues/258) [`#259`](https://github.com/135yshr/meow/issues/259) [`#260`](https://github.com/135yshr/meow/issues/260) [`#254`](https://github.com/135yshr/meow/issues/254) [`#262`](https://github.com/135yshr/meow/issues/262) [`#255`](https://github.com/135yshr/meow/issues/255) [`#256`](https://github.com/135yshr/meow/issues/256) [`#261`](https://github.com/135yshr/meow/issues/261) [`#258`](https://github.com/135yshr/meow/issues/258) [`#263`](https://github.com/135yshr/meow/issues/263) [`#264`](https://github.com/135yshr/meow/issues/264) [`#257`](https://github.com/135yshr/meow/issues/257) [`#265`](https://github.com/135yshr/meow/issues/265) [`#259`](https://github.com/135yshr/meow/issues/259) [`#264`](https://github.com/135yshr/meow/issues/264))
+
 # [v0.41.0](https://github.com/135yshr/meow/compare/v0.40.1...v0.41.0) (2026-12-04)
 
 ## ✨ New Features
