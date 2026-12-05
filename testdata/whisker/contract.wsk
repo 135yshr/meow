@@ -1,6 +1,6 @@
 // Contracts: requires is a precondition, ensures a postcondition, result the
-// returned value. A violation is a defect, not an error: catch and try let it
-// past and the program ends. assert_violates is how a test looks at one, so it
+// returned value. A violation is a defect, not an error: nothing can handle
+// it, and the program ends. assert_violates is how a test looks at one, so it
 // is how this file does.
 
 // Every type is native, so the check is written in native Go.

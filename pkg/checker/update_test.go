@@ -80,15 +80,13 @@ func TestComposeIsAcceptedAndTyped(t *testing.T) {
 }
 
 func TestComposeErrors(t *testing.T) {
-	pre := "fn inc(x int) int { x + 1 }\nfn show(x int) string { string(x) }\nfn two(a int, b int) int { a + b }\nfn parse(s string) int | error { int(s) }\n"
+	pre := "fn inc(x int) int { x + 1 }\nfn show(x int) string { string(x) }\nfn two(a int, b int) int { a + b }\n"
 	for name, tc := range map[string]struct{ src, want string }{
 		"not a function":    {"h := inc >> 3\n", ">> composes two functions, but 3 is int"},
 		"left not function": {"h := 3 << inc\n", "<< composes two functions, but 3 is int"},
 		"two arguments":     {"h := two >> inc\n", ">> composes functions of one argument, but two takes 2"},
 		"mismatch":          {"h := show >> inc\n", "cannot compose with >>: show gives string, but inc takes int"},
 		"mismatch left":     {"h := inc << show\n", "cannot compose with <<: show gives string, but inc takes int"},
-		"first may fail":    {"h := parse >> inc\n", "parse may fail, so it cannot be composed with >>"},
-		"first may fail <<": {"h := inc << parse\n", "parse may fail, so it cannot be composed with <<"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := wskErrs(t, pre+tc.src); !strings.Contains(got, tc.want) {
@@ -98,13 +96,13 @@ func TestComposeErrors(t *testing.T) {
 	}
 }
 
-func TestComposedFunctionMayFailWhenTheLastOneMay(t *testing.T) {
-	src := "fn inc(x int) int { x + 1 }\nfn parse(n int) int | error { if n > 0 { n } else { err(\"neg\") } }\nh := inc >> parse\nprint(h(1) catch 0)\n"
+func TestComposedFunctionMayGiveAResult(t *testing.T) {
+	src := "fn inc(x int) int { x + 1 }\nfn parse(n int) Result[int, string] { if n > 0 { Ok(n) } else { Err(\"neg\") } }\nh := inc >> parse\nprint(unwrap_or(h(1), 0))\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
-	if got := wskErrs(t, strings.Replace(src, "print(h(1) catch 0)", "print(h(1) + 1)", 1)); !strings.Contains(got, "may fail") {
-		t.Errorf("errors %q, want the unhandled result refused", got)
+	if got := wskErrs(t, strings.Replace(src, "unwrap_or(h(1), 0)", "h(1) + 1", 1)); got == "" {
+		t.Error("a Result added to an int was accepted")
 	}
 }
 

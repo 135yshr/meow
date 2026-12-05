@@ -5,7 +5,6 @@
 # judge, expect and refuse are left out. They need the testing package, which
 # is only imported under `meow test` (#151).
 nya(nya)
-nya(hiss)
 nya(scram)
 nya(seed)
 nya(len)

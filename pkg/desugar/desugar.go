@@ -1,20 +1,44 @@
 // Package desugar rewrites the sugar of the shared AST into the forms the
 // checker, the code generator and the interpreter know.
 //
-// The one piece of sugar is `x?`, the postfix that passes an Err on:
+// The one piece of sugar is `x?`, the postfix that passes an Err on. There is
+// no early return in the language, so it is not a return: it is a bind over
+// the rest of the block it is in. In a block `S1; n := e?; REST` the result is
 //
-//	x?  =  match x { Ok(v) => v, Err(e) => return Err(e) }
+//	S1
+//	match e { Ok(v) => { n := v; REST }, Err(x) => Err(x) }
 //
-// The parsers produce a TryExpr; this pass replaces it, wherever it stands, by
-// that match (ast.MatchExpr with Try set, and the return in its Err arm marked
-// synthetic, so that a rule about writing a return does not apply to it).
+// and a `?` inside a larger statement is first worked out ahead of it:
+//
+//	nya(g(), f(x)? + 1)     // with REST after it
+//
+// becomes
+//
+//	__spill := g()
+//	match f(x) { Ok(v) => { nya(__spill, v + 1); REST }, Err(x) => Err(x) }
+//
+// A sibling that is evaluated before the `?` and could do something (a call)
+// is bound first, so that it still runs first, and several `?` in one
+// statement nest, left to right. The match is a tail match (ast.MatchExpr with
+// Tail and Try set): each arm is the statements that return its value, so a
+// call to the function itself that REST ends in is still a tail call.
+//
+// Only a place that always runs can hold a `?` this way. One in an operand
+// that may not run (the right of && and ||, an arm of a match that is not in
+// tail position, a guard, a contract clause) or in a block that does not end
+// the function is left as a TryExpr, and the checker refuses it.
+//
 // Where there is no function to return from, at the top level of a program and
-// in a test function, the Err arm calls the runtime helper that ends the
-// program (or the test) with the error reported instead:
+// in a test function, an Err ends the program (or the test) with the error
+// reported, and nothing follows it to bind over: the `?` stays where it is, as
 //
-//	x?  =  match x { Ok(v) => v, Err(e) => __try_end(e) }
+//	match e { Ok(v) => v, Err(x) => __try_end(x) }
 //
-// The pass is idempotent: once it has run there is no TryExpr left to rewrite.
+// with Try.Exit set. Bindings made at the top level stay at the top level,
+// where functions can read them.
+//
+// The pass is idempotent: once it has run there is no TryExpr left to rewrite
+// but the ones it refused.
 package desugar
 
 import (
@@ -54,9 +78,9 @@ type rewriter struct {
 	// to; a test function and the top level are not.
 	inFunc bool
 	n      int
-	// memo keeps one replacement for each `?`: a match that is the value a
-	// function returns is held twice, as an expression and as the statements
-	// of its arms, and both hold the same node.
+	// memo keeps one replacement for each exit-form `?`: a match that is the
+	// value a function returns is held twice, as an expression and as the
+	// statements of its arms, and both hold the same node.
 	memo map[*ast.TryExpr]*ast.MatchExpr
 }
 
@@ -65,6 +89,13 @@ func (r *rewriter) isTest(name string) bool {
 	return strings.HasPrefix(name, p.Test) || strings.HasPrefix(name, p.Output)
 }
 
+func (r *rewriter) fresh(prefix string) string {
+	r.n++
+	return fmt.Sprintf("__%s%d", prefix, r.n)
+}
+
+// block walks statements that no `?` can bind over: a `?` in them is left for
+// the checker to refuse (or, where there is no function, rewritten in place).
 func (r *rewriter) block(stmts []ast.Stmt) {
 	for _, s := range stmts {
 		r.stmt(s)
@@ -80,8 +111,119 @@ func (r *rewriter) function(fn *ast.FuncStmt) {
 	for i := range fn.Ensures {
 		fn.Ensures[i] = r.expr(fn.Ensures[i])
 	}
-	r.block(fn.Body)
+	if r.inFunc {
+		fn.Body = r.body(fn.Body, false)
+	} else {
+		r.block(fn.Body)
+	}
 	r.inFunc = prev
+}
+
+func (r *rewriter) lambda(n *ast.LambdaExpr) {
+	prev := r.inFunc
+	r.inFunc = true
+	defer func() { r.inFunc = prev }()
+	if n.Body != nil {
+		if hasTry(n.Body) {
+			ret := &ast.ReturnStmt{Token: n.Token, Value: n.Body}
+			n.Block = r.body([]ast.Stmt{ret}, false)
+			n.Body = nil
+			return
+		}
+		n.Body = r.expr(n.Body)
+		return
+	}
+	for _, s := range n.Block {
+		if slot := headerSlot(s); slot != nil && hasTry(*slot) {
+			// The block's value is its last expression: written as the
+			// return it stands for, so that the rest of the block can be
+			// bound over.
+			n.Block = ast.ImplicitReturn(&ast.BasicType{Name: "any"}, n.Block)
+			break
+		}
+	}
+	n.Block = r.body(n.Block, false)
+}
+
+// body rewrites the `?` in a block that ends the function: each statement is
+// walked, and the first one holding a `?` becomes the match that binds over the
+// statements after it. walked says the first statement has been walked already.
+func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
+	for i, s := range stmts {
+		last := i == len(stmts)-1
+		if i > 0 || !walked {
+			r.tailStmt(s, last)
+		}
+		slot := headerSlot(s)
+		if slot == nil {
+			continue
+		}
+		try, spills := findTry(slot)
+		if try == nil {
+			continue
+		}
+		t := (*try).(*ast.TryExpr)
+		pos := t.Token.Pos
+		use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(pos, name), Name: name} }
+		var out []ast.Stmt
+		out = append(out, stmts[:i]...)
+		for _, sp := range spills {
+			name := r.fresh("spill")
+			out = append(out, &ast.VarStmt{Token: t.Token, Name: name, Value: *sp})
+			*sp = use(name)
+		}
+		v, x := r.fresh("try_v"), r.fresh("try_e")
+		*try = use(v)
+		rest := r.body(append([]ast.Stmt{s}, stmts[i+1:]...), true)
+		errRet := &ast.ReturnStmt{
+			Token:     t.Token,
+			Synthetic: true,
+			Value:     &ast.CallExpr{Token: t.Token, Fn: use(prelude.Err), Args: []ast.Expr{use(x)}},
+		}
+		m := &ast.MatchExpr{
+			Token:   t.Token,
+			Subject: t.X,
+			Tail:    true,
+			Try:     &ast.TryOrigin{Token: t.Token},
+			Arms: []ast.MatchArm{
+				{Pattern: pat(pos, prelude.Ok, v), Body: &ast.BlockExpr{Token: t.Token, Stmts: rest}, Tail: rest},
+				{Pattern: pat(pos, prelude.Err, x), Body: errRet.Value, Tail: []ast.Stmt{errRet}},
+			},
+		}
+		return append(out, &ast.ReturnStmt{Token: t.Token, Synthetic: true, Value: m})
+	}
+	return stmts
+}
+
+// tailStmt walks one statement of a block that ends the function. A branch of
+// an if that ends the block, and an arm of a match that does, end the function
+// too, so a `?` there can bind over what follows it in the branch.
+func (r *rewriter) tailStmt(s ast.Stmt, last bool) {
+	switch s := s.(type) {
+	case *ast.IfStmt:
+		s.Condition = r.expr(s.Condition)
+		if last && len(s.ElseBody) > 0 {
+			s.Body = r.body(s.Body, false)
+			s.ElseBody = r.body(s.ElseBody, false)
+			return
+		}
+		r.block(s.Body)
+		r.block(s.ElseBody)
+	case *ast.ReturnStmt:
+		if m, ok := s.Value.(*ast.MatchExpr); ok && m.Tail && m.Try == nil {
+			m.Subject = r.expr(m.Subject)
+			for i := range m.Arms {
+				arm := &m.Arms[i]
+				r.pattern(arm.Pattern)
+				arm.Guard = r.expr(arm.Guard)
+				arm.Tail = r.body(arm.Tail, false)
+			}
+			return
+		}
+		s.Value = r.expr(s.Value)
+	default:
+		r.stmt(s)
+	}
 }
 
 func (r *rewriter) stmt(s ast.Stmt) {
@@ -111,16 +253,21 @@ func (r *rewriter) exprs(es []ast.Expr) {
 	}
 }
 
+// expr walks an expression for the functions inside it and, where there is no
+// function to return from, rewrites its `?` in place.
 func (r *rewriter) expr(e ast.Expr) ast.Expr {
 	switch n := e.(type) {
 	case nil:
 		return nil
 	case *ast.TryExpr:
+		n.X = r.expr(n.X)
+		if r.inFunc {
+			return e
+		}
 		if m, ok := r.memo[n]; ok {
 			return m
 		}
-		n.X = r.expr(n.X)
-		m := r.match(n)
+		m := r.exit(n)
 		r.memo[n] = m
 		return m
 	case *ast.UnaryExpr:
@@ -132,11 +279,7 @@ func (r *rewriter) expr(e ast.Expr) ast.Expr {
 		n.Fn = r.expr(n.Fn)
 		r.exprs(n.Args)
 	case *ast.LambdaExpr:
-		prev := r.inFunc
-		r.inFunc = true
-		n.Body = r.expr(n.Body)
-		r.block(n.Block)
-		r.inFunc = prev
+		r.lambda(n)
 	case *ast.ListLit:
 		r.exprs(n.Items)
 	case *ast.IndexExpr:
@@ -147,14 +290,15 @@ func (r *rewriter) expr(e ast.Expr) ast.Expr {
 		n.Right = r.expr(n.Right)
 	case *ast.MatchExpr:
 		n.Subject = r.expr(n.Subject)
+		if n.Try != nil {
+			return e
+		}
 		for i := range n.Arms {
 			arm := &n.Arms[i]
-			if n.Try == nil {
-				r.pattern(arm.Pattern)
-				arm.Guard = r.expr(arm.Guard)
-				arm.Body = r.expr(arm.Body)
-				r.block(arm.Tail)
-			}
+			r.pattern(arm.Pattern)
+			arm.Guard = r.expr(arm.Guard)
+			arm.Body = r.expr(arm.Body)
+			r.block(arm.Tail)
 		}
 	case *ast.BlockExpr:
 		r.block(n.Stmts)
@@ -192,39 +336,152 @@ func ident(pos token.Position, name string) token.Token {
 	return token.Token{Type: token.IDENT, Literal: name, Pos: pos}
 }
 
-// match builds the match a `?` is.
-func (r *rewriter) match(t *ast.TryExpr) *ast.MatchExpr {
-	r.n++
+func pat(pos token.Position, ctor, bind string) ast.Pattern {
+	return &ast.ConstructorPattern{
+		Token: ident(pos, ctor),
+		Name:  ctor,
+		Args:  []ast.Pattern{&ast.BindPattern{Token: ident(pos, bind), Name: bind}},
+	}
+}
+
+// exit builds the match a `?` is where there is no function to return from.
+func (r *rewriter) exit(t *ast.TryExpr) *ast.MatchExpr {
 	pos := t.Token.Pos
-	v := fmt.Sprintf("__try_v%d", r.n)
-	x := fmt.Sprintf("__try_e%d", r.n)
+	v, x := r.fresh("try_v"), r.fresh("try_e")
 	use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(pos, name), Name: name} }
-	pat := func(ctor, bind string) ast.Pattern {
-		return &ast.ConstructorPattern{
-			Token: ident(pos, ctor),
-			Name:  ctor,
-			Args:  []ast.Pattern{&ast.BindPattern{Token: ident(pos, bind), Name: bind}},
-		}
-	}
-	exit := !r.inFunc
-	var errBody ast.Expr
-	if exit {
-		errBody = &ast.CallExpr{Token: t.Token, Fn: use(End), Args: []ast.Expr{use(x)}}
-	} else {
-		ret := &ast.ReturnStmt{
-			Token:     t.Token,
-			Synthetic: true,
-			Value:     &ast.CallExpr{Token: t.Token, Fn: use(prelude.Err), Args: []ast.Expr{use(x)}},
-		}
-		errBody = &ast.BlockExpr{Token: t.Token, Stmts: []ast.Stmt{ret}}
-	}
 	return &ast.MatchExpr{
 		Token:   t.Token,
 		Subject: t.X,
-		Try:     &ast.TryOrigin{Token: t.Token, Exit: exit},
+		Try:     &ast.TryOrigin{Token: t.Token, Exit: true},
 		Arms: []ast.MatchArm{
-			{Pattern: pat(prelude.Ok, v), Body: use(v)},
-			{Pattern: pat(prelude.Err, x), Body: errBody},
+			{Pattern: pat(pos, prelude.Ok, v), Body: use(v)},
+			{Pattern: pat(pos, prelude.Err, x), Body: &ast.CallExpr{Token: t.Token, Fn: use(End), Args: []ast.Expr{use(x)}}},
 		},
 	}
+}
+
+// headerSlot is where a statement holds the expression it works out before
+// anything in its body runs, or nil.
+func headerSlot(s ast.Stmt) *ast.Expr {
+	switch s := s.(type) {
+	case *ast.VarStmt:
+		return &s.Value
+	case *ast.ReturnStmt:
+		return &s.Value
+	case *ast.ExprStmt:
+		return &s.Expr
+	case *ast.IfStmt:
+		return &s.Condition
+	}
+	return nil
+}
+
+// hasTry reports whether e holds a `?` that is still to be rewritten, of its
+// own: one in a lambda belongs to the lambda.
+func hasTry(e ast.Expr) bool {
+	if e == nil {
+		return false
+	}
+	slot := e
+	t, _ := findTry(&slot)
+	return t != nil
+}
+
+// findTry answers the slot that holds the first `?` the program evaluates in
+// *slot, an innermost one before the one around it, and the slots of the
+// operands evaluated before it that do something and so have to be worked out
+// first. It is nil when there is none.
+func findTry(slot *ast.Expr) (try *ast.Expr, spills []*ast.Expr) {
+	if *slot == nil {
+		return nil, nil
+	}
+	if t, ok := (*slot).(*ast.TryExpr); ok {
+		if try, spills := findTry(&t.X); try != nil {
+			return try, spills
+		}
+		return slot, nil
+	}
+	children := evalOrder(*slot)
+	for i, c := range children {
+		try, inner := findTry(c)
+		if try == nil {
+			continue
+		}
+		var before []*ast.Expr
+		for _, earlier := range children[:i] {
+			if !stable(*earlier) {
+				before = append(before, earlier)
+			}
+		}
+		return try, append(before, inner...)
+	}
+	return nil, nil
+}
+
+// stable reports whether evaluating e later gives what evaluating it now
+// would: a name or a literal does nothing, and a function value is not run.
+func stable(e ast.Expr) bool {
+	switch e.(type) {
+	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr, *ast.SelfExpr:
+		return true
+	}
+	return false
+}
+
+// evalOrder are the slots of the parts of e that run when e does, in the order
+// they run. The parts that may not run (the right of && and ||, the arms of a
+// match, the branches of an if) are left out, and so is a lambda's body, which
+// runs when it is called.
+func evalOrder(e ast.Expr) []*ast.Expr {
+	switch n := e.(type) {
+	case *ast.UnaryExpr:
+		return []*ast.Expr{&n.Right}
+	case *ast.BinaryExpr:
+		if n.Op == token.AND || n.Op == token.OR {
+			return []*ast.Expr{&n.Left}
+		}
+		return []*ast.Expr{&n.Left, &n.Right}
+	case *ast.CallExpr:
+		var out []*ast.Expr
+		// A method call runs its receiver, then its arguments; the method is
+		// not an expression of its own.
+		if m, ok := n.Fn.(*ast.MemberExpr); ok {
+			out = append(out, &m.Object)
+		} else {
+			out = append(out, &n.Fn)
+		}
+		for i := range n.Args {
+			out = append(out, &n.Args[i])
+		}
+		return out
+	case *ast.ListLit:
+		var out []*ast.Expr
+		for i := range n.Items {
+			out = append(out, &n.Items[i])
+		}
+		return out
+	case *ast.IndexExpr:
+		return []*ast.Expr{&n.Left, &n.Index}
+	case *ast.PipeExpr:
+		return []*ast.Expr{&n.Left, &n.Right}
+	case *ast.MatchExpr:
+		return []*ast.Expr{&n.Subject}
+	case *ast.IfStmt:
+		return []*ast.Expr{&n.Condition}
+	case *ast.MemberExpr:
+		return []*ast.Expr{&n.Object}
+	case *ast.UpdateExpr:
+		out := []*ast.Expr{&n.Base}
+		for i := range n.Fields {
+			out = append(out, &n.Fields[i].Value)
+		}
+		return out
+	case *ast.MapLit:
+		var out []*ast.Expr
+		for i := range n.Keys {
+			out = append(out, &n.Keys[i], &n.Vals[i])
+		}
+		return out
+	}
+	return nil
 }

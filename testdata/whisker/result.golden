@@ -1,0 +1,12 @@
+Ok(2)
+Err(odd)
+Err(odd)
+ok 50
+over 100
+odd
+Ok(12)
+[Ok(1), Err(error: Cannot read "x" as an Int), Ok(3)]
+-1
+4 0
+2 0
+4

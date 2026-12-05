@@ -22,8 +22,8 @@ nya(held(1 == 1, "still one"))
 # Inside a function, an assertion that holds answers with () too. One that
 # fails ends the program (or fails the test it is in): it is not an error that
 # can be caught.
-pounce meow check(n int) furball {
-  bring judge(n > 0, "n must be positive")
+pounce meow check(n int) unit {
+  judge(n > 0, "n must be positive")
 }
 nya(check(1))
 

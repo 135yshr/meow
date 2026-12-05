@@ -17,11 +17,6 @@ import (
 
 // Generator produces Go source code from a Meow AST.
 type Generator struct {
-	// temps names the Go variable that holds an expression already worked out
-	// ahead of its statement, for a `?` and the siblings before it; see
-	// hoistTries. tempCount makes the names unique.
-	temps     map[ast.Expr]string
-	tempCount int
 	funcs     []string
 	topLevel  []string
 	imports   map[string]string // meow pkg name → Go import path
@@ -980,7 +975,7 @@ func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
 	switch stmt.(type) {
 	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt:
 		// Anything else goes through genStmt, which records its own coverage.
-		return g.coverHit(stmt) + g.located(stmt, g.hoistTries(headerExprs(stmt)...)+g.genTypedStmtInner(stmt))
+		return g.coverHit(stmt) + g.located(stmt, g.genTypedStmtInner(stmt))
 	}
 	return g.located(stmt, g.genTypedStmtInner(stmt))
 }
@@ -1078,9 +1073,6 @@ func (g *Generator) getExprType(expr ast.Expr) types.Type {
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
-	if name, ok := g.hoistedName(expr); ok {
-		return unboxIfNative(name, g.getExprType(expr))
-	}
 	if _, ok := expr.(*ast.ResultExpr); ok {
 		if _, native := g.nativeVars[resultVar]; native {
 			return resultVar
@@ -1193,6 +1185,9 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 // genTypedMatch generates a match expression where the subject may be a native type.
 // It boxes the subject to meow.Value and returns the match result as meow.Value.
 func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
+	if e.Try != nil && e.Try.Exit {
+		return g.genTry(g.boxValue(e.Subject))
+	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.boxValue(e.Subject), g.boxValue)
 	}
@@ -1661,8 +1656,7 @@ func (g *Generator) blockAlwaysReturns(stmts []ast.Stmt) bool {
 }
 
 func (g *Generator) genStmt(stmt ast.Stmt) string {
-	pre := g.hoistTries(headerExprs(stmt)...)
-	return g.coverHit(stmt) + g.located(stmt, pre+g.genStmtInner(stmt))
+	return g.coverHit(stmt) + g.located(stmt, g.genStmtInner(stmt))
 }
 
 // coverHit registers stmt as a coverage block and returns the statement that
@@ -1862,9 +1856,6 @@ func (g *Generator) genIf(s *ast.IfStmt) string {
 }
 
 func (g *Generator) genExpr(expr ast.Expr) string {
-	if name, ok := g.temps[expr]; ok {
-		return name
-	}
 	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
 		return g.genMutatedExpr(expr, entries)
 	}
@@ -1903,12 +1894,6 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	case *ast.UpdateExpr:
 		return g.genUpdate(e)
 	case *ast.MatchExpr:
-		if e.Try != nil {
-			// `x?` was worked out before the statement it is in (see
-			// hoistTries), which returned the Err if there was one; what is left
-			// is the value the Ok held.
-			return g.hoisted(e)
-		}
 		return g.genMatch(e)
 	case *ast.IfStmt:
 		return g.genIfValue(e)
@@ -2354,8 +2339,7 @@ func (g *Generator) genLambda(e *ast.LambdaExpr) string {
 // the ordinary statement generator.
 func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 	if e.Block == nil {
-		pre := g.hoistTries(e.Body)
-		return fmt.Sprintf("%s\treturn %s\n", pre, g.genExpr(e.Body))
+		return fmt.Sprintf("\treturn %s\n", g.genExpr(e.Body))
 	}
 	var b strings.Builder
 	b.WriteString(g.hoistNestedFuncs(e.Block))
@@ -2364,8 +2348,7 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		// A trailing expression statement is the lambda's result, mirroring the
 		// single-expression form; genStmt would otherwise discard its value.
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
-			pre := g.hoistTries(exprStmt.Expr)
-			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, pre+"return "+g.genExpr(exprStmt.Expr)))
+			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, "return "+g.genExpr(exprStmt.Expr)))
 			return b.String()
 		}
 		b.WriteString(g.genStmt(stmt))
@@ -2444,7 +2427,17 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
 }
 
+// genTry writes the exit form of `x?`, where there is no function to return
+// from: the value inside an Ok, or the end of the program (or the test) with
+// the error reported.
+func (g *Generator) genTry(subject string) string {
+	return fmt.Sprintf("func() meow.Value {\n\t__try := %s\n\tif meow.TryIsErr(__try) {\n\t\tmeow.TryEnd(meow.TryError(__try))\n\t}\n\treturn meow.TryValue(__try)\n}()", subject)
+}
+
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
+	if e.Try != nil && e.Try.Exit {
+		return g.genTry(g.genExpr(e.Subject))
+	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.genExpr(e.Subject), g.genExpr)
 	}

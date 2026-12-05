@@ -36,16 +36,16 @@ print(abs(-5))
 print(clamp(15, 0, 10))
 report(3)
 
-// A broken contract is a defect, not an error: catch does not take it, and the
+// A broken contract is a defect, not an error: nothing can handle it, and the
 // program ends with a report and status 3. So a condition that depends on what
 // comes from outside (a number a user typed, a file's contents) is not a
-// contract. Check it where it comes in with fail, and let the inside lean on the
-// contract.
-fn checked_clamp(x int, lo int, hi int) int | error {
-  if lo > hi { err("lo is above hi") } else {
-    clamp(x, lo, hi)
+// contract. Check it where it comes in with an Err, and let the inside lean on
+// the contract.
+fn checked_clamp(x int, lo int, hi int) Result[int, string] {
+  if lo > hi { Err("lo is above hi") } else {
+    Ok(clamp(x, lo, hi))
   }
 }
 
 print(checked_clamp(15, 0, 10)?)
-print(checked_clamp(1, 5, 2) catch "caught: lo is above hi")
+print(match checked_clamp(1, 5, 2) { Ok(n) => string(n), Err(e) => "caught: " + e })

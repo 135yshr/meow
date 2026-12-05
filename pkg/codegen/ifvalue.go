@@ -67,12 +67,11 @@ func (g *Generator) genValueBlock(stmts []ast.Stmt, typed bool) string {
 				b.WriteString(nested.String())
 				return b.String()
 			}
-			pre := g.hoistTries(es.Expr)
 			value := g.genExpr(es.Expr)
 			if typed {
 				value = g.typedValue(es.Expr)
 			}
-			fmt.Fprintf(&b, "\t%s\n", g.located(es, pre+"return "+value))
+			fmt.Fprintf(&b, "\t%s\n", g.located(es, "return "+value))
 			return b.String()
 		}
 		b.WriteString("\t")

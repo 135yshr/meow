@@ -8,7 +8,8 @@
 // A program that declares a type of its own with one of those names keeps its
 // own (see generics.wsk).
 
-// head and find answer with an Option; unwrap_or takes the value out of one.
+// head and find answer with an Option; unwrap_or takes the value out of one,
+// and out of a Result as well.
 fn first_even(xs list[int]) Option[int] {
   find(xs, fn(x) { x % 2 == 0 })
 }
@@ -29,21 +30,19 @@ print(unwrap_or(head([]), 0))
 print(head([1, 2]))
 print(head([]))
 
-// `T | error` is Result[T, error]. Ok(v) returns v, Err(e) fails with e, and
-// match takes the result apart with the same two patterns: Ok matches a value
-// that is not a failure and is that value, Err matches a failure and is the
-// error.
-fn safe_div(a int, b int) Result[int, error] {
+// Result is an ordinary sum. Ok(v) holds a value, Err(e) holds an error, and
+// match takes the result apart with the same two patterns.
+fn safe_div(a int, b int) Result[int, string] {
   if b == 0 { Err("division by zero") } else {
     Ok(a / b)
   }
 }
 
-fn describe(r Result[int, error]) string {
+fn describe(r Result[int, string]) string {
   match r {
     Ok(v) if v > 10 => "big " + string(v),
     Ok(v) => "ok " + string(v),
-    Err(e) => "failed: " + string(e)
+    Err(e) => "failed: " + e
   }
 }
 
@@ -51,16 +50,16 @@ print(describe(safe_div(84, 2)))
 print(describe(safe_div(8, 2)))
 print(describe(safe_div(1, 0)))
 
-// ? and catch keep working on it.
-fn twice(a int, b int) int | error {
-  safe_div(a, b)? * 2
+// ? passes an Err on to the caller, and gives the value of an Ok.
+fn twice(a int, b int) Result[int, string] {
+  Ok(safe_div(a, b)? * 2)
 }
 
 print(describe(twice(6, 2)))
 print(describe(twice(6, 0)))
-print(safe_div(1, 0) catch 0)
+print(unwrap_or(safe_div(1, 0), 0))
 
-// With any other error type it is an ordinary sum, taken apart by match.
+// Any type will do for the error, and a sum of its own says which failure it was.
 fn parse_age(s string) Result[int, string] {
   if s == "" { Err("empty") } else {
     Ok(len(s))

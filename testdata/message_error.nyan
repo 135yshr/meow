@@ -1,31 +1,29 @@
-# A value of a kind of the program's own with a mew() method is a failure when
-# it is returned from a function that may fail: returning it is hiss(it).
+# An error of a kind of the program's own: the Err of a Result holds any value,
+# and a sum type of its own says which failure it was.
 
 kitty ParseError {
   Empty
   BadDigit(ch: string)
 }
 
-groom ParseError {
-  meow mew() string {
-    "parse error"
-  }
-}
-
-meow parse(s string) int | furball {
-  sniff (s == "") { Empty } scratch {
-    sniff (s == "x") { BadDigit(s) } scratch {
-      len(s)
+meow parse(s string) Result[int, ParseError] {
+  sniff (s == "") { Err(Empty) } scratch {
+    sniff (s == "x") { Err(BadDigit(s)) } scratch {
+      Ok(len(s))
     }
   }
 }
 
-meow parse_twice(s string) int | furball {
-  parse(s)? * 2
+meow parse_twice(s string) Result[int, ParseError] {
+  Ok(parse(s)? * 2)
 }
 
-nya(parse("abc")?)
-nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse_twice("ab")?)
-nya(parse_twice("") ~> -1)
+meow describe(e ParseError) string {
+  peek(e) { Empty => "empty", BadDigit(c) => c }
+}
+
+nya(unwrap_or(parse("abc"), -1))
+nya(peek(parse("")) { Ok(n) => "ok", Err(e) => describe(e) })
+nya(peek(parse("x")) { Ok(n) => "ok", Err(e) => describe(e) })
+nya(unwrap_or(parse_twice("ab"), -1))
+nya(unwrap_or(parse_twice(""), -1))

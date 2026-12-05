@@ -7,9 +7,9 @@ Some(1)
 None
 big 42
 ok 4
-failed: error: division by zero
+failed: division by zero
 ok 6
-failed: error: division by zero
+failed: division by zero
 0
 age 3
 no age: empty

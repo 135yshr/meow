@@ -16,7 +16,15 @@ import (
 // else. When the arms take apart a sum kitty, the peek must cover every
 // variant of it.
 func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
+	if e.Try != nil && e.Try.Exit {
+		return c.inferTryMatch(e)
+	}
 	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
+	if e.Try != nil {
+		if _, _, ok := c.tryRules(e, subjectType); !ok {
+			return types.AnyType{}
+		}
+	}
 	var armType types.Type
 	for _, arm := range e.Arms {
 		c.pushScope()

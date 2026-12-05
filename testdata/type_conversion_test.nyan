@@ -61,23 +61,23 @@ meow test_to_string_from_list() {
 # from outside itself — the environment, a file, an HTTP body — arrives as text,
 # so this is the only way a number gets in.
 meow test_to_int_from_string() {
-  expect(to_int("42"), 42)
-  expect(to_int("-5"), -5)
-  expect(to_int("  7  "), 7)
+  expect(to_int("42"), Ok(42))
+  expect(to_int("-5"), Ok(-5))
+  expect(to_int("  7  "), Ok(7))
 }
 
 meow test_to_float_from_string() {
-  expect(to_float("3.14"), 3.14)
-  expect(to_float("-0.5"), -0.5)
+  expect(to_float("3.14"), Ok(3.14))
+  expect(to_float("-0.5"), Ok(-0.5))
 }
 
-# Text that does not spell a number is a Furball, not a wrong answer.
+# Text that does not spell a number is an Err, not a wrong answer.
 meow test_to_int_from_unreadable_string() {
-  nyan result = to_int("forty two") ~> "failed"
+  nyan result = peek(to_int("forty two")) { Ok(n) => "read", Err(e) => "failed" }
   expect(result, "failed")
 }
 
 meow test_to_float_from_unreadable_string() {
-  nyan result = to_float("") ~> "failed"
+  nyan result = peek(to_float("")) { Ok(n) => "read", Err(e) => "failed" }
   expect(result, "failed")
 }

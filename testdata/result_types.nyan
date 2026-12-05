@@ -1,6 +1,7 @@
-# A function that may fail says so in its result type: `int | furball`, whatever
-# kind of failure it holds. `furball` alone is a function that returns no value
-# on success and may fail.
+# A function that may fail says so in its result type: Result[int, string],
+# whatever kind of failure it holds. Result is an ordinary sum: Ok(v) holds the
+# value and Err(e) holds the error, and nothing is lifted into one for you.
+# A function with no value on success returns Result[unit, E].
 
 kitty ParseError {
   Empty
@@ -11,71 +12,78 @@ kitty LookupError {
   NotFound
 }
 
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") } scratch {
-    a / b
+meow divide(a int, b int) Result[int, string] {
+  sniff (b == 0) { Err("division by zero") } scratch {
+    Ok(a / b)
   }
 }
 
-# A failure the call does not handle is passed on with ?, to a caller that says
-# it may fail.
-meow half_of_ratio(a int, b int) int | furball {
-  divide(a, b)? / 2
+# An Err the call does not handle is passed on with ?, to a caller that says it
+# may fail.
+meow half_of_ratio(a int, b int) Result[int, string] {
+  Ok(divide(a, b)? / 2)
 }
 
-meow parse(s string) int | furball {
-  sniff (s == "") { hiss(Empty) } scratch {
-    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
-      len(s)
+meow parse(s string) Result[int, ParseError] {
+  sniff (s == "") { Err(Empty) } scratch {
+    sniff (s == "x") { Err(BadDigit(s)) } scratch {
+      Ok(len(s))
     }
   }
 }
 
-meow lookup(s string) string | furball {
-  sniff (s == "") { hiss(NotFound) } scratch {
-    s
+meow lookup(s string) Result[string, LookupError] {
+  sniff (s == "") { Err(NotFound) } scratch {
+    Ok(s)
   }
 }
 
-# Another failure is converted on the way: the handler gives a stand-in and the
-# function fails with its own.
-meow parse_key(s string) int | furball {
-  nyan key = lookup(s) ~> e { "" }
-  sniff (key == "") { hiss(Empty) } scratch {
-    parse(key)?
+# Another failure is converted on the way: the function takes the Err apart and
+# fails with its own.
+meow parse_key(s string) Result[int, ParseError] {
+  nyan key = unwrap_or(lookup(s), "")
+  sniff (key == "") { Err(Empty) } scratch {
+    parse(key)
   }
 }
 
 # No value on success.
-meow validate(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
+meow validate(x int) Result[unit, string] {
+  sniff (x < 0) { Err("negative") } scratch { Ok(()) }
 }
 
-# Returning an error fails with it.
-meow settle(a int, b int) int | furball {
-  nyan r = divide(a, b) ~> err { err }
+# An Err comes back as it is, with no change of type.
+meow settle(a int, b int) Result[int, string] {
+  nyan r = divide(a, b)
   r
 }
 
-# Only furball is special: another type is an ordinary value.
+# An error type of the program's own is an ordinary value.
 meow make() ParseError {
   Empty
 }
 
+meow show(e ParseError) string {
+  peek(e) { Empty => "empty", BadDigit(c) => c }
+}
+
+meow said(r Result[int, ParseError]) string {
+  peek(r) { Ok(n) => to_string(n), Err(e) => show(e) }
+}
+
 nya(divide(10, 2)?)
-nya(divide(10, 0) ~> 0)
+nya(unwrap_or(divide(10, 0), 0))
 nya(half_of_ratio(10, 2)?)
-nya(half_of_ratio(10, 0) ~> err { to_string(err) })
+nya(peek(half_of_ratio(10, 0)) { Ok(n) => "ok", Err(e) => e })
 nya(parse("abc")?)
-nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse_key("") ~> err { peek(err) { Empty => "converted", _ => "other" } })
+nya(said(parse("")))
+nya(said(parse("x")))
+nya(said(parse_key("")))
 nya(parse_key("hello")?)
-validate(1) ~> e { nya("failed") }
-validate(-1) ~> e { nya("failed") }
+nya(peek(validate(1)) { Ok(u) => "fine", Err(e) => "failed" })
+nya(peek(validate(-1)) { Ok(u) => "fine", Err(e) => "failed" })
 nya(settle(8, 2)?)
-nya(settle(8, 0) ~> "settled")
-nya(settle(8, 0) ~> "failed")
+nya(unwrap_or(settle(8, 0), -1))
 nya(peek(make()) { Empty => "plain value", _ => "other" })
-nyan n int = divide(1, 0) ~> -1
+nyan n int = unwrap_or(divide(1, 0), -1)
 nya(n)

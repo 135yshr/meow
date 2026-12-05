@@ -1494,10 +1494,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.ListLit:
 		return c.inferList(e)
 	case *ast.TryExpr:
-		// Rewritten to a match before checking (see pkg/desugar), so one that
-		// is left was not built by a parser.
-		c.addError(e.Token.Pos, "internal error: ? was not rewritten before checking")
-		return types.AnyType{}
+		// The desugar pass rewrites a `?` it can place; one that is left is in
+		// a place it cannot bind over.
+		return c.unplacedTry(e)
 	case *ast.IndexExpr:
 		leftType := c.inferValue(e.Left)
 		c.inferValue(e.Index)
@@ -1550,9 +1549,6 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		// an HTTP response does with its status, body and headers.
 		return types.MapType{Val: types.AnyType{}}
 	case *ast.MatchExpr:
-		if e.Try != nil {
-			return c.inferTryMatch(e)
-		}
 		return c.inferMatch(e)
 	case *ast.IfStmt:
 		return c.inferIfExpr(e)

@@ -8,71 +8,69 @@ import (
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
-// `int | error` is a result type with a value and the one error that may
-// stand in its place (#239).
-func TestResultTypeOnAFunction(t *testing.T) {
-	prog, errs := whisker.Parse(`fn divide(a int, b int) int | error {
-  return a / b
+func parseErrors(src string) string {
+	_, errs := whisker.Parse(src, "prog.wsk")
+	var b strings.Builder
+	for _, e := range errs {
+		b.WriteString(e.Error())
+		b.WriteString("\n")
+	}
+	return b.String()
 }
-fn lookup(s string) string | NotFound {
-  return s
+
+// A result type is the prelude's Result[T, E], an ordinary generic type.
+func TestResultIsAnOrdinaryGenericType(t *testing.T) {
+	prog, errs := whisker.Parse(`fn divide(a int, b int) Result[int, error] {
+  return Ok(a / b)
 }
-fn validate(x int) error {
-  return ()
+fn validate(x int) Result[unit, string] {
+  return Ok(())
 }
 `, "prog.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	fn := func(i int) *ast.FuncStmt { return prog.Stmts[i].(*ast.FuncStmt) }
-	rt, ok := fn(0).ReturnType.(*ast.ResultType)
-	if !ok {
-		t.Fatalf("divide returns %#v, want a result type", fn(0).ReturnType)
-	}
-	if v, isBasic := rt.Value.(*ast.BasicType); !isBasic || v.Name != "int" {
-		t.Errorf("value is %#v, want int", rt.Value)
-	}
-	// Whisker's error is the shared AST's furball.
-	if e, isBasic := rt.Err.(*ast.BasicType); !isBasic || e.Name != "furball" {
-		t.Errorf("error is %#v, want furball", rt.Err)
-	}
-	rt2, ok := fn(1).ReturnType.(*ast.ResultType)
-	if !ok {
-		t.Fatalf("lookup returns %#v, want a result type", fn(1).ReturnType)
-	}
-	if e, isNamed := rt2.Err.(*ast.NamedType); !isNamed || e.Name != "NotFound" {
-		t.Errorf("error is %#v, want NotFound", rt2.Err)
-	}
-	if b, ok := fn(2).ReturnType.(*ast.BasicType); !ok || b.Name != "furball" {
-		t.Errorf("validate keeps a plain error, got %#v", fn(2).ReturnType)
+	for i := range 2 {
+		rt, ok := prog.Stmts[i].(*ast.FuncStmt).ReturnType.(*ast.NamedType)
+		if !ok || rt.Name != "Result" || len(rt.Args) != 2 {
+			t.Errorf("function %d returns %#v, want Result with two arguments", i, prog.Stmts[i].(*ast.FuncStmt).ReturnType)
+		}
 	}
 }
 
-func TestResultTypeInAFunctionTypeAndAMethod(t *testing.T) {
-	prog, errs := whisker.Parse(`type Box struct { n int }
-fn (b Box) get() int | error { return b.n }
-fn parse(s string) int | error { return 1 }
-f fn(string) int | error := parse
-`, "prog.wsk")
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	m := prog.Stmts[1].(*ast.LearnStmt).Methods[0]
-	if _, ok := m.ReturnType.(*ast.ResultType); !ok {
-		t.Errorf("the method returns %#v, want a result type", m.ReturnType)
-	}
-	ft, ok := prog.Stmts[3].(*ast.VarStmt).TypeAnn.(*ast.FuncTypeExpr)
-	if !ok {
-		t.Fatalf("got %#v", prog.Stmts[3].(*ast.VarStmt).TypeAnn)
-	}
-	if _, ok := ft.Return.(*ast.ResultType); !ok {
-		t.Errorf("the function type returns %#v, want a result type", ft.Return)
+// `T | error` is gone, in every place a type is written, and the message says
+// what to write.
+func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
+	for name, src := range map[string]string{
+		"function":      "fn f() int | error {\n  return 1\n}\n",
+		"method":        "type Box struct { n int }\nfn (b Box) get() int | error { return b.n }\n",
+		"function type": "f fn(string) int | error := parse\n",
+		"binding":       "x int | error := 1\n",
+		"parameter":     "fn f(x int | error) int {\n  return 1\n}\n",
+		"field":         "type Box struct { n int | error }\n",
+	} {
+		got := parseErrors(src)
+		if !strings.Contains(got, "write Result[T, error]") {
+			t.Errorf("%s: got %q, want a message that says to write Result[T, error]", name, got)
+		}
 	}
 }
 
-func TestMoreThanOneTypeAfterTheBarIsRefused(t *testing.T) {
-	_, errs := whisker.Parse("fn f() int | ParseError | IOError {\n  return 1\n}\n", "prog.wsk")
-	if len(errs) == 0 || !strings.Contains(errs[0].Error(), "one error type") {
-		t.Errorf("got %v, want a message that the right of | holds one error type", errs)
+func TestAResultTypeOfErrorAloneIsRefused(t *testing.T) {
+	got := parseErrors("fn check(x int) error {\n  return ()\n}\n")
+	if !strings.Contains(got, "Result[unit, error]") {
+		t.Errorf("got %q, want a message that says to write Result[unit, error]", got)
+	}
+	if got := parseErrors("fn show(e error) string {\n  return \"x\"\n}\n"); got != "" {
+		t.Errorf("a parameter of type error was refused: %q", got)
+	}
+}
+
+func TestCatchIsRefusedWithTheReplacement(t *testing.T) {
+	for _, src := range []string{"f() catch 0\n", "f() catch e { g(e) }\n", "x := f() catch 0\n"} {
+		got := parseErrors(src)
+		if !strings.Contains(got, "catch is gone: use unwrap_or(x, fallback), or match on Ok/Err") {
+			t.Errorf("%q: got %q, want the message naming unwrap_or", src, got)
+		}
 	}
 }

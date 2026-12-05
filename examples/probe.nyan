@@ -15,7 +15,7 @@ nab "json"
 
 # The budget is milliseconds in the environment and nanoseconds here, because
 # that is the unit clock.nanos reports.
-nyan budget = to_int(env.hunt("PROBE_BUDGET_MS", "15000")) * 1000000
+nyan budget = unwrap_or(to_int(env.hunt("PROBE_BUDGET_MS", "15000")), 15000) * 1000000
 nyan interval = 1000
 
 # There is no while loop and no break, so "poll until found or out of budget" is
@@ -37,13 +37,13 @@ pounce meow poll(url string, deadline int, attempt int) int {
 # How many records the endpoint holds for the marker, or 0 when the request
 # failed or the reply was not one it could read: either way, ask again.
 pounce meow count_at(url string) int {
-  nyan resp = http.chase("GET", url) ~> ()
+  nyan resp = unwrap_or(http.chase("GET", url), ())
   sniff (resp == ()) {
     0
   } scratch {
     # Read the reply rather than searching it for a word: a marker that happened
     # to appear elsewhere in the payload would answer "found" to a text search.
-    nyan doc = json.unravel(to_string(resp["body"])) ~> ()
+    nyan doc = unwrap_or(json.unravel(to_string(resp["body"])), ())
     sniff (doc == ()) {
       0
     } scratch {
@@ -56,9 +56,12 @@ nyan endpoint = env.hunt("PROBE_ENDPOINT", "http://127.0.0.1:8848")
 nyan marker = "probe-" + random.tuft(8)
 nyan started = clock.nanos()
 
-nyan sent = http.chase("POST", endpoint + "/ingest", {"marker": marker, "ts": clock.nanos()}) ~> err {
-  nya("ingest failed: " + to_string(err))
-  scram(1)
+nyan sent = peek(http.chase("POST", endpoint + "/ingest", {"marker": marker, "ts": clock.nanos()})) {
+  Ok(reply) => reply,
+  Err(e) => {
+    nya("ingest failed: " + to_string(e))
+    scram(1)
+  }
 }
 nya("sent    " + marker + "  (status " + to_string(sent["status"]) + ")")
 

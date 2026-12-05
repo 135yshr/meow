@@ -9,8 +9,8 @@ fn classify(n int) string {
   else { string(n) }
 }
 
-fn divide(a int, b int) int | error {
-  if b == 0 { err("division by zero") } else { a / b }
+fn divide(a int, b int) Result[int, string] {
+  if b == 0 { Err("division by zero") } else { Ok(a / b) }
 }
 
 effect fn noisy(x int) int {
@@ -25,7 +25,7 @@ fn count(n int, acc int) int {
 big := if noisy(3) > 5 { "big" } else { "small" }
 print(big)
 print(classify(15), classify(9), classify(10), classify(7))
-print(divide(10, 2) catch -1, divide(1, 0) catch -1)
+print(unwrap_or(divide(10, 2), -1), unwrap_or(divide(1, 0), -1))
 print(1 + if true { 2 } else { 3 })
 print(map([1, 2, 3, 4], fn(x) { if x % 2 == 0 { x * 10 } else { x } }))
 sign := fn(x int) { if x < 0 { "negative" } else if x == 0 { "zero" } else { "positive" } }

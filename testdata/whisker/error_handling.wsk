@@ -1,34 +1,34 @@
 // equivalent: examples/error_handling.nyan
-// Demonstrates err, the ? postfix, and catch
+// Demonstrates Result, Err, the ? postfix, and unwrap_or
 
-fn divide(a int, b int) int | error {
+fn divide(a int, b int) Result[int, string] {
   if b == 0 {
-    err("division by zero")
+    Err("division by zero")
   } else {
-    a / b
+    Ok(a / b)
   }
 }
 
-// --- return err: fail with an error ---
+// --- Err: fail with an error ---
 // print(divide(10, 0)?)   // would end the program with: Hiss! division by zero
 
-// --- catch with a handler: look at the error ---
-result := divide(10, 0) catch err { "caught: " + string(err) }
+// --- match on Ok and Err: look at the error ---
+result := match divide(10, 0) { Ok(v) => "ok", Err(e) => "caught: " + e }
 print(result)
 
-ok := divide(10, 2) catch err { "error: " + string(err) }
+ok := match divide(10, 2) { Ok(v) => "ok: " + string(v), Err(e) => "error: " + e }
 print("ok:", ok)
 
-// --- catch: concise error recovery ---
+// --- unwrap_or: concise error recovery ---
 
 // fallback to a default value
-safe := divide(10, 0) catch 0
+safe := unwrap_or(divide(10, 0), 0)
 print("safe:", safe)
 
 // no error — original result is returned
-normal := divide(10, 2) catch 0
+normal := unwrap_or(divide(10, 2), 0)
 print("normal:", normal)
 
-// fallback with a handler function
-handled := divide(10, 0) catch err { 42 }
+// a computed value from the error branch
+handled := match divide(10, 0) { Ok(v) => v, Err(e) => 42 }
 print("handled:", handled)

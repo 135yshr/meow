@@ -1,29 +1,29 @@
-// A value of a kind of the program's own with a message() method is a failure
-// when it is returned from a function that may fail: returning it is err(it).
+// An error of a kind of the program's own: the Err of a Result holds any value,
+// and a sum type of its own says which failure it was.
 
 type ParseError struct {
   Empty
   BadDigit(ch string)
 }
 
-fn (e ParseError) message() string {
-  "parse error"
-}
-
-fn parse(s string) int | error {
-  if s == "" { Empty } else {
-    if s == "x" { BadDigit(s) } else {
-      len(s)
+fn parse(s string) Result[int, ParseError] {
+  if s == "" { Err(Empty) } else {
+    if s == "x" { Err(BadDigit(s)) } else {
+      Ok(len(s))
     }
   }
 }
 
-fn parse_twice(s string) int | error {
-  parse(s)? * 2
+fn parse_twice(s string) Result[int, ParseError] {
+  Ok(parse(s)? * 2)
 }
 
-print(parse("abc")?)
-print(parse("") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-print(parse("x") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-print(parse_twice("ab")?)
-print(parse_twice("") catch -1)
+fn describe(e ParseError) string {
+  match e { Empty => "empty", BadDigit(c) => c }
+}
+
+print(unwrap_or(parse("abc"), -1))
+print(match parse("") { Ok(n) => "ok", Err(e) => describe(e) })
+print(match parse("x") { Ok(n) => "ok", Err(e) => describe(e) })
+print(unwrap_or(parse_twice("ab"), -1))
+print(unwrap_or(parse_twice(""), -1))

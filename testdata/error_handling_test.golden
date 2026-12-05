@@ -1,17 +1,18 @@
-  PASS: test_handler_catches_error
-  PASS: test_handler_returns_value_when_no_error
-  PASS: test_handler_is_given_the_error
+  PASS: test_peek_takes_the_error_apart
+  PASS: test_peek_returns_value_when_no_error
+  PASS: test_peek_is_given_the_error
   PASS: test_error_recovery_with_literal
   PASS: test_error_recovery_no_error
-  PASS: test_error_recovery_with_handler
-  PASS: test_error_recovery_handler_no_error
+  PASS: test_error_recovery_with_a_computed_value
+  PASS: test_error_recovery_computed_no_error
   PASS: test_chained_error_recovery
   PASS: test_divide_by_one
   PASS: test_risky_chain_zero
   PASS: test_risky_chain_positive_values
-  PASS: test_divide_error_is_caught
-  PASS: test_risky_chain_negative_is_caught
+  PASS: test_divide_error_is_unwrapped
+  PASS: test_risky_chain_negative_is_unwrapped
   PASS: test_divide_error_message
   PASS: test_risky_chain_error_message
+  PASS: test_divide_is_an_ok
 
-All 15 tests passed, nya~!
+All 16 tests passed, nya~!

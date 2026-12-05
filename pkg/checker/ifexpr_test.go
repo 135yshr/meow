@@ -31,12 +31,12 @@ func TestBranchesOfDifferentTypesAreRefused(t *testing.T) {
 }
 
 func TestABranchThatMayFailMakesAResult(t *testing.T) {
-	src := `fn parse(s string) int | error { return int(s) }
-fn pick(c bool) int | error {
-  if c { parse("1") } else { 2 }
+	src := `fn parse(s string) Result[int, string] { return Ok(1) }
+fn pick(c bool) Result[int, string] {
+  if c { parse("1") } else { Ok(2) }
 }
-fn viaBinding(c bool) int | error {
-  r := if c { parse("1") } else { 2 }
+fn viaBinding(c bool) Result[int, string] {
+  r := if c { parse("1") } else { Ok(2) }
   return r
 }
 `
@@ -44,7 +44,7 @@ fn viaBinding(c bool) int | error {
 		t.Errorf("errors %q, want none", got)
 	}
 	// The value is a result, so it is not an int until it is handled.
-	got := wskErrs(t, "fn parse(s string) int | error { return int(s) }\nx int := if true { parse(\"1\") } else { 2 }\nprint(x)\n")
+	got := wskErrs(t, "fn parse(s string) Result[int, string] { return Ok(1) }\nx int := if true { parse(\"1\") } else { Ok(2) }\nprint(x)\n")
 	if !strings.Contains(got, "declared as int") {
 		t.Errorf("errors %q, want the result refused as an int", got)
 	}
@@ -84,8 +84,8 @@ func TestBringIsRefusedInAnIfThatIsAValue(t *testing.T) {
 }
 
 func TestATryIsRefusedInABranchOfAnIfValue(t *testing.T) {
-	src := "fn parse(s string) int | error { return int(s) }\nfn f(c bool) int | error {\n  x := if c { parse(\"1\")? } else { 2 }\n  x\n}\n"
-	if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used in a part that may not run") {
+	src := "fn parse(s string) Result[int, string] { return Ok(1) }\nfn f(c bool) Result[int, string] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
+	if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used here") {
 		t.Errorf("errors %q, want ? refused in a branch", got)
 	}
 }

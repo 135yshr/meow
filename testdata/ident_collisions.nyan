@@ -16,11 +16,11 @@ meow meow_kw_type(x int) int {
 }
 nya(type(1), meow_kw_type(1))
 nyan z = 4
-meow inverse(n int) int | furball {
+meow inverse(n int) Result[int, string] {
   sniff (n == 0) {
-    hiss("Division by zero")
+    Err("Division by zero")
   } scratch {
-    1 / n
+    Ok(1 / n)
   }
 }
-nya(inverse(z - 4) ~> err { err })
+nya(peek(inverse(z - 4)) { Ok(v) => to_string(v), Err(e) => e })

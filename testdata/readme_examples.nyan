@@ -32,16 +32,16 @@ nya(lick(nums, paw(v) { v * 2 }))
 nya(picky(nums, paw(v) { v % 2 == 0 }))
 nya(curl(nums, 0, paw(acc, v) { acc + v }))
 
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") } scratch {
-    a / b
+meow divide(a int, b int) Result[int, string] {
+  sniff (b == 0) { Err("division by zero") } scratch {
+    Ok(a / b)
   }
 }
-nyan val = divide(10, 0) ~> 0
+nyan val = unwrap_or(divide(10, 0), 0)
 nya(val)
-nyan val2 = divide(10, 0) ~> err { 42 }
+nyan val2 = peek(divide(10, 0)) { Ok(v) => v, Err(e) => 42 }
 nya(val2)
-nyan result = divide(10, 0) ~> err { "caught: " + to_string(err) }
+nyan result = peek(divide(10, 0)) { Ok(v) => to_string(v), Err(e) => "caught: " + e }
 nya(result)
 
 nyan score = 5

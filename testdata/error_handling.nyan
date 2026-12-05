@@ -1,17 +1,17 @@
 # Error handling functions
 
-meow divide(a int, b int) int | furball {
+meow divide(a int, b int) Result[int, string] {
   sniff (b == 0) {
-    hiss("division by zero")
+    Err("division by zero")
   } scratch {
-    a / b
+    Ok(a / b)
   }
 }
 
-meow risky_chain(x int) int | furball {
+meow risky_chain(x int) Result[int, string] {
   sniff (x < 0) {
-    hiss("negative input")
+    Err("negative input")
   } scratch {
-    x * 2
+    Ok(x * 2)
   }
 }

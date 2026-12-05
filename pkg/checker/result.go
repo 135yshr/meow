@@ -45,71 +45,85 @@ func (c *Checker) describe(e ast.Expr) string {
 	return "this expression"
 }
 
-// inferTryMatch checks the match a `?` was rewritten to (see pkg/desugar):
-//
-//	e?  =  match e { Ok(v) => v, Err(x) => return Err(x) }
-//
-// The subject has to be a Result[T, E]; the value is the T. Unless it ends the
-// program (the top level and a test), the function around it has to return a
-// Result[U, E2] with E assignable to E2, since the Err is returned as it is.
+// inferTryMatch checks the exit form of a `?` (see pkg/desugar): where there is
+// no function to return from, an Err ends the program, and the value of the
+// match is the one the Ok holds.
 func (c *Checker) inferTryMatch(e *ast.MatchExpr) types.Type {
-	pos := e.Try.Token.Pos
 	t := c.inferExpr(e.Subject)
-	switch {
-	case c.inContractClause && c.fn == c.contractFn:
+	value, _, ok := c.tryRules(e, t)
+	if !ok {
+		return types.AnyType{}
+	}
+	return value
+}
+
+// tryRules holds a `?` to its rules: what it is applied to is a Result[T, E],
+// and, where it returns the Err, the function around it returns a Result[U, E2]
+// with the E assignable to E2. It answers the T, and the E.
+func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value, errType types.Type, ok bool) {
+	pos := e.Try.Token.Pos
+	if c.inContractClause && c.fn == c.contractFn {
 		c.addError(pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
-	case c.lazy > 0:
-		c.addError(pos, "? cannot be used in a part that may not run (the right side of a logical operator, an arm of a match, a branch of an if used as a value): work it out on a line of its own first, and use that")
 	}
 	if !c.isPredeclared(prelude.Ok) || !c.isPredeclared(prelude.Err) {
 		c.addError(pos, "? needs the predeclared Result, and this program declares its own Ok or Err")
-		return types.AnyType{}
+		return nil, nil, false
 	}
-	var value, errType types.Type = types.AnyType{}, types.AnyType{}
+	value, errType = types.AnyType{}, types.AnyType{}
 	if u := types.Unwrap(t); !types.IsAny(u) {
-		v, er, ok := c.resultOf(u)
-		if !ok {
+		v, er, isResult := c.resultOf(u)
+		if !isResult {
 			c.addError(pos, "? takes a Result[T, E], but %s is %s: ? passes an Err on, and only a Result has one", ast.ExprStringIn(e.Subject, c.dialect), c.typeName(t))
-			return types.AnyType{}
+			return nil, nil, false
 		}
 		value, errType = v, er
 	}
-	if !e.Try.Exit {
-		c.checkTryReturn(e, errType)
+	if !e.Try.Exit && !c.checkTryReturn(e, errType) {
+		return nil, nil, false
 	}
-	return value
+	return value, errType, true
+}
+
+// unplacedTry is the refusal of a `?` the desugar pass could not bind over the
+// rest of its block.
+func (c *Checker) unplacedTry(e *ast.TryExpr) types.Type {
+	c.addError(e.Token.Pos, "? cannot be used here: it passes an Err on and carries on with the rest of the block, so it has to be in a statement of the function's own body, or of a branch or an arm that ends it, and not in a part that may not run (the right side of && or ||, a guard, a contract clause) or in a block that something follows: work it out on a line of its own first")
+	c.inferExpr(e.X)
+	return types.AnyType{}
 }
 
 // checkTryReturn holds the function around a `?` to the rule that makes the
 // return in its Err arm well typed: the function returns a Result[U, E2], and
 // the E of what `?` was applied to is assignable to E2.
-func (c *Checker) checkTryReturn(e *ast.MatchExpr, errType types.Type) {
+func (c *Checker) checkTryReturn(e *ast.MatchExpr, errType types.Type) bool {
 	f := c.fn
 	if f == nil || f.lambda {
 		// A lambda declares no result type, so what it returns is left to the
 		// running program, as everything about a lambda is.
-		return
+		return true
 	}
 	pos := e.Try.Token.Pos
 	if !f.declared {
 		c.addError(pos, "? returns an Err from function %s, which declares no result type: declare it as Result[T, E], with the E of what ? is applied to", f.name)
-		return
+		return false
 	}
 	if types.IsAny(f.ret) {
-		return
+		return true
 	}
 	_, want, ok := c.resultOf(f.ret)
 	if !ok {
 		c.addError(pos, "? returns an Err from function %s, which returns %s and not a Result: declare its result type as Result[T, E], with the E of what ? is applied to", f.name, c.typeName(f.ret))
-		return
+		return false
 	}
 	if types.IsAny(errType) || types.IsAny(types.Unwrap(want)) {
-		return
+		return true
 	}
 	if !c.assignable(want, errType) {
 		c.addError(pos, "? returns the Err of %s from function %s as it is, so its error type %s has to be assignable to the error type %s of the Result the function returns",
 			ast.ExprStringIn(e.Subject, c.dialect), f.name, c.typeName(errType), c.typeName(want))
+		return false
 	}
+	return true
 }
 
 // listOf is the type of a list of the types of its items: one type when they

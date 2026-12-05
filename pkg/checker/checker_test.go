@@ -947,14 +947,14 @@ meow noisy(a int) int {
 }
 
 // A failure is a value, so making one is pure.
-func TestPureFuncCallsHiss(t *testing.T) {
+func TestPureFuncMakesAnErr(t *testing.T) {
 	_, errs := check(t, `
-meow boom(a int) int | furball {
-  bring hiss("bad")
+meow boom(a int) Result[int, string] {
+  bring Err("bad")
 }
 `)
 	if hasPurityError(errs) || len(errs) > 0 {
-		t.Fatalf("a pure function may call hiss, got: %v", errs)
+		t.Fatalf("a pure function may make an Err, got: %v", errs)
 	}
 }
 
@@ -988,7 +988,7 @@ meow user(a int) int {
 func TestPureFuncCallsImportedPackage(t *testing.T) {
 	_, errs := check(t, `
 nab "http"
-meow grab(url string) furball {
+meow grab(url string) Result[any, furball] {
   bring http.pounce(url)
 }
 `)

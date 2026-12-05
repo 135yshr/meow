@@ -1,80 +1,87 @@
-# Error handling test (hiss, ~>)
+# Error handling test (Result, Ok, Err, unwrap_or)
 
-meow test_handler_catches_error() {
-  nyan result = divide(10, 0) ~> err { "caught" }
+meow message(r Result[int, string]) string {
+  peek(r) { Ok(v) => "ok", Err(e) => e }
+}
+
+meow test_peek_takes_the_error_apart() {
+  nyan result = peek(divide(10, 0)) { Ok(v) => "ok", Err(e) => "caught" }
   expect(result, "caught")
 }
 
-meow test_handler_returns_value_when_no_error() {
-  nyan result = divide(10, 2) ~> err { "caught" }
+meow test_peek_returns_value_when_no_error() {
+  nyan result = peek(divide(10, 2)) { Ok(v) => v, Err(e) => 0 }
   expect(result, 5)
 }
 
-meow test_handler_is_given_the_error() {
-  nyan result = divide(10, 0) ~> err { to_string(err) }
-  expect(result, "Hiss! division by zero")
+meow test_peek_is_given_the_error() {
+  nyan result = peek(divide(10, 0)) { Ok(v) => "ok", Err(e) => e }
+  expect(result, "division by zero")
 }
 
 meow test_error_recovery_with_literal() {
-  nyan safe = divide(10, 0) ~> 0
+  nyan safe = unwrap_or(divide(10, 0), 0)
   expect(safe, 0)
 }
 
 meow test_error_recovery_no_error() {
-  nyan result = divide(10, 2) ~> 0
+  nyan result = unwrap_or(divide(10, 2), 0)
   expect(result, 5)
 }
 
-meow test_error_recovery_with_handler() {
-  nyan result = divide(10, 0) ~> err { 42 }
+meow test_error_recovery_with_a_computed_value() {
+  nyan result = peek(divide(10, 0)) { Ok(v) => v, Err(e) => 42 }
   expect(result, 42)
 }
 
-meow test_error_recovery_handler_no_error() {
-  nyan result = divide(10, 5) ~> err { 42 }
+meow test_error_recovery_computed_no_error() {
+  nyan result = peek(divide(10, 5)) { Ok(v) => v, Err(e) => 42 }
   expect(result, 2)
 }
 
 meow test_chained_error_recovery() {
-  nyan a = risky_chain(-1) ~> 0
-  nyan b = risky_chain(a) ~> -1
+  nyan a = unwrap_or(risky_chain(-1), 0)
+  nyan b = unwrap_or(risky_chain(a), -1)
   expect(a, 0)
   expect(b, 0)
 }
 
 meow test_divide_by_one() {
-  expect(divide(10, 1), 10)
-  expect(divide(0, 1), 0)
-  expect(divide(100, 1), 100)
+  expect(unwrap_or(divide(10, 1), -1), 10)
+  expect(unwrap_or(divide(0, 1), -1), 0)
+  expect(unwrap_or(divide(100, 1), -1), 100)
 }
 
 meow test_risky_chain_zero() {
-  expect(risky_chain(0), 0)
+  expect(unwrap_or(risky_chain(0), -1), 0)
 }
 
 meow test_risky_chain_positive_values() {
-  expect(risky_chain(5), 10)
-  expect(risky_chain(1), 2)
-  expect(risky_chain(3), 6)
-  expect(risky_chain(10), 20)
+  expect(unwrap_or(risky_chain(5), -1), 10)
+  expect(unwrap_or(risky_chain(1), -1), 2)
+  expect(unwrap_or(risky_chain(3), -1), 6)
+  expect(unwrap_or(risky_chain(10), -1), 20)
 }
 
-meow test_divide_error_is_caught() {
-  expect(divide(10, 0) ~> "caught", "caught")
-  expect(divide(5, 0) ~> "caught", "caught")
+meow test_divide_error_is_unwrapped() {
+  expect(unwrap_or(divide(10, 0), -1), -1)
+  expect(unwrap_or(divide(5, 0), -1), -1)
 }
 
-meow test_risky_chain_negative_is_caught() {
-  expect(risky_chain(-1) ~> "caught", "caught")
-  expect(risky_chain(-100) ~> "caught", "caught")
+meow test_risky_chain_negative_is_unwrapped() {
+  expect(unwrap_or(risky_chain(-1), -1), -1)
+  expect(unwrap_or(risky_chain(-100), -1), -1)
 }
 
 meow test_divide_error_message() {
-  nyan caught = divide(10, 0) ~> err { to_string(err) }
-  expect(caught, "Hiss! division by zero")
+  expect(message(divide(10, 0)), "division by zero")
 }
 
 meow test_risky_chain_error_message() {
-  nyan caught = risky_chain(-1) ~> err { to_string(err) }
-  expect(caught, "Hiss! negative input")
+  expect(message(risky_chain(-1)), "negative input")
+}
+
+meow test_divide_is_an_ok() {
+  expect(divide(9, 3), Ok(3))
+  expect(divide(9, 0), Err("division by zero"))
 }

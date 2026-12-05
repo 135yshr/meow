@@ -93,9 +93,9 @@ func TestStrictEffectsCalls(t *testing.T) {
 		{name: "a test is an effect without the marker",
 			wsk:  "fn test_a() {\n  assert(1 == 1)\n  print(1)\n}\nfn example_b() {\n  print(1)\n}\n",
 			meow: "meow test_a() {\n  judge(1 == 1)\n  nya(1)\n}\nmeow catwalk_b() {\n  nya(1)\n}\n"},
-		{name: "err makes a value and is pure",
-			wsk:  "fn f(x int) int | error {\n  return err(\"no\")\n}\n",
-			meow: "meow f(x int) int | furball {\n  bring hiss(\"no\")\n}\n"},
+		{name: "Err makes a value and is pure",
+			wsk:  "fn f(x int) Result[int, string] {\n  return Err(\"no\")\n}\n",
+			meow: "meow f(x int) Result[int, string] {\n  bring Err(\"no\")\n}\n"},
 		{name: "a pure function cannot call an effect function",
 			wsk:      "effect fn show(x int) {\n  print(x)\n}\nfn f(x int) {\n  show(x)\n}\n",
 			meow:     "pounce meow show(x int) {\n  nya(x)\n}\nmeow f(x int) {\n  show(x)\n}\n",
@@ -259,9 +259,9 @@ func TestStrictEffectsLambdas(t *testing.T) {
 		{name: "a pure function may be given where an effect function is wanted",
 			wsk:  "effect fn run(f effect fn(int) int) {\n  print(f(1))\n}\nrun(fn(x int) { x })\n",
 			meow: "pounce meow run(f pounce paw(int) int) {\n  nya(f(1))\n}\nrun(paw(x int) { x })\n"},
-		{name: "a handler is part of the function around it",
-			wsk:      "fn f(s string) int | error {\n  return err(\"x\")\n}\nfn g(s string) int {\n  return f(s) catch e { print(e)\n 0 }\n}\n",
-			meow:     "meow f(s string) int | furball {\n  bring hiss(\"x\")\n}\nmeow g(s string) int {\n  bring f(s) ~> e { nya(e)\n 0 }\n}\n",
+		{name: "an arm is part of the function around it",
+			wsk:      "fn f(s string) Result[int, string] {\n  return Err(\"x\")\n}\nfn g(s string) int {\n  return match f(s) {\n    Ok(v) => v,\n    Err(e) => { print(e)\n 0 }\n  }\n}\n",
+			meow:     "meow f(s string) Result[int, string] {\n  bring Err(\"x\")\n}\nmeow g(s string) int {\n  bring peek(f(s)) {\n    Ok(v) => v,\n    Err(e) => { nya(e)\n 0 }\n  }\n}\n",
 			wantWsk:  "function g is pure, so it cannot call print",
 			wantMeow: "function g is pure, so it cannot call nya"},
 	})
@@ -298,7 +298,7 @@ func TestStrictEffectsContracts(t *testing.T) {
 // A failure is a value, so a pure function may be declared to fail and may
 // make one.
 func TestAPureFunctionMayFailUnderStrictEffects(t *testing.T) {
-	if got := effectErrs(t, dialect.Whisker, "fn f(x int) int | error {\n  if x < 0 { return err(\"neg\") }\n  return x\n}\n"); got != "" {
+	if got := effectErrs(t, dialect.Whisker, "fn f(x int) Result[int, string] {\n  if x < 0 { return Err(\"neg\") }\n  return Ok(x)\n}\n"); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
 }

@@ -715,7 +715,7 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.PipeExpr:
 		return interp.evalPipe(e, env)
 	case *ast.MatchExpr:
-		if e.Try != nil {
+		if e.Try != nil && e.Try.Exit {
 			return interp.evalTry(e, env)
 		}
 		return interp.evalMatch(e, env)
@@ -1206,19 +1206,15 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 
 // --- Try ---
 
-// evalTry works out `x?`: the value inside the Ok x holds, or, when x is an
-// Err, the Err returned from the function that holds the `?`, as bring would
-// return it. Where there is no function (the top level, a test) the program or
-// the test ends with the error reported.
+// evalTry works out the exit form of `x?`: the value inside the Ok x holds, or,
+// when x is an Err, the end of the program (or the test) with the error
+// reported. A `?` in a function is an ordinary match (see pkg/desugar).
 func (interp *Interpreter) evalTry(e *ast.MatchExpr, env *Environment) meowrt.Value {
 	v := interp.evalExpr(e.Subject, env)
-	if !meowrt.TryIsErr(v) {
-		return meowrt.TryValue(v)
-	}
-	if e.Try.Exit {
+	if meowrt.TryIsErr(v) {
 		meowrt.TryEnd(meowrt.TryError(v))
 	}
-	panic(returnSignal{Value: v})
+	return meowrt.TryValue(v)
 }
 
 // --- Pattern Match ---

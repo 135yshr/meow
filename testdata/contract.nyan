@@ -1,5 +1,5 @@
 # Contracts: beg is a precondition, vow a postcondition, prey the returned value.
-# A violation is a defect, not an error: ~> and gag let it past and the program
+# A violation is a defect, not an error: nothing can handle it, and the program
 # ends. betray is how a test looks at one, so it is how this file does.
 
 # Every type is native, so the check is written in native Go.

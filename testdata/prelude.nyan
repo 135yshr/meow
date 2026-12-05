@@ -7,7 +7,8 @@
 # A program that declares a type of its own with one of those names keeps its
 # own (see generics.nyan).
 
-# head and find answer with an Option; unwrap_or takes the value out of one.
+# head and find answer with an Option; unwrap_or takes the value out of one,
+# and out of a Result as well.
 meow first_even(xs litter[int]) Option[int] {
   find(xs, paw(x) { x % 2 == 0 })
 }
@@ -28,21 +29,19 @@ nya(unwrap_or(head([]), 0))
 nya(head([1, 2]))
 nya(head([]))
 
-# `T | furball` is Result[T, furball]. Ok(v) returns v, Err(e) fails with e, and
-# peek takes the result apart with the same two patterns: Ok matches a value
-# that is not a failure and is that value, Err matches a failure and is the
-# error.
-meow safe_div(a int, b int) Result[int, furball] {
+# Result is an ordinary sum. Ok(v) holds a value, Err(e) holds an error, and
+# peek takes the result apart with the same two patterns.
+meow safe_div(a int, b int) Result[int, string] {
   sniff (b == 0) { Err("division by zero") } scratch {
     Ok(a / b)
   }
 }
 
-meow describe(r Result[int, furball]) string {
+meow describe(r Result[int, string]) string {
   peek(r) {
     Ok(v) sniff (v > 10) => "big " + to_string(v),
     Ok(v) => "ok " + to_string(v),
-    Err(e) => "failed: " + to_string(e)
+    Err(e) => "failed: " + e
   }
 }
 
@@ -50,16 +49,16 @@ nya(describe(safe_div(84, 2)))
 nya(describe(safe_div(8, 2)))
 nya(describe(safe_div(1, 0)))
 
-# ? and ~> keep working on it.
-meow twice(a int, b int) int | furball {
-  safe_div(a, b)? * 2
+# ? passes an Err on to the caller, and gives the value of an Ok.
+meow twice(a int, b int) Result[int, string] {
+  Ok(safe_div(a, b)? * 2)
 }
 
 nya(describe(twice(6, 2)))
 nya(describe(twice(6, 0)))
-nya(safe_div(1, 0) ~> 0)
+nya(unwrap_or(safe_div(1, 0), 0))
 
-# With any other error type it is an ordinary sum, taken apart by peek.
+# Any type will do for the error, and a sum of its own says which failure it was.
 meow parse_age(s string) Result[int, string] {
   sniff (s == "") { Err("empty") } scratch {
     Ok(len(s))

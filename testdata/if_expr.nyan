@@ -8,8 +8,8 @@ meow classify(n int) string {
   scratch { to_string(n) }
 }
 
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") } scratch { a / b }
+meow divide(a int, b int) Result[int, string] {
+  sniff (b == 0) { Err("division by zero") } scratch { Ok(a / b) }
 }
 
 pounce meow noisy(x int) int {
@@ -24,7 +24,7 @@ meow count(n int, acc int) int {
 nyan big = sniff (noisy(3) > 5) { "big" } scratch { "small" }
 nya(big)
 nya(classify(15), classify(9), classify(10), classify(7))
-nya(divide(10, 2) ~> -1, divide(1, 0) ~> -1)
+nya(unwrap_or(divide(10, 2), -1), unwrap_or(divide(1, 0), -1))
 nya(1 + sniff (yarn) { 2 } scratch { 3 })
 nya(lick([1, 2, 3, 4], paw(x) { sniff (x % 2 == 0) { x * 10 } scratch { x } }))
 nyan sign = paw(x int) { sniff (x < 0) { "negative" } scratch sniff (x == 0) { "zero" } scratch { "positive" } }

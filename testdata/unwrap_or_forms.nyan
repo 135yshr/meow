@@ -1,0 +1,54 @@
+meow risky(n int) Result[int, string] {
+  sniff (n == 0) {
+    Err("Division by zero")
+  } scratch {
+    Ok(10 / n)
+  }
+}
+
+meow name_it(e string) string {
+  "named"
+}
+
+# a default value
+nya(unwrap_or(risky(0), 0))
+nya(unwrap_or(risky(2), 0))
+
+# taking the error apart: peek on Ok and Err
+nya(peek(risky(0)) { Ok(v) => v, Err(e) => 42 })
+nya(peek(risky(5)) { Ok(v) => v, Err(e) => 42 })
+
+# the error is a value, and can be looked at
+nya(peek(risky(0)) { Ok(v) => "ok", Err(e) => e })
+
+# a value that is not a failure is the same as it was
+nya(unwrap_or(Some(7), 0))
+nya(unwrap_or(None, 0))
+
+# an unwrapped result can go on down a pipe
+nya(unwrap_or(risky(0), 0) |=| to_string())
+
+# a function is a value: it is not called
+nyan fallback = name_it
+nya(unwrap_or(Err("x"), fallback))
+
+nyan unwrap_or_name = 7
+nya(unwrap_or_name)
+
+meow ok(n int) Result[bool, string] {
+  sniff (n == 0) {
+    Err("Division by zero")
+  } scratch {
+    Ok(1 / n == 1)
+  }
+}
+
+sniff (unwrap_or(ok(0), hairball)) {
+  nya("yes")
+} scratch {
+  nya("no")
+}
+
+sniff (peek(ok(0)) { Ok(v) => v, Err(e) => yarn }) {
+  nya("handled")
+}

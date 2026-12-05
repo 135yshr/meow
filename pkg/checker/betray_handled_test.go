@@ -1,27 +1,13 @@
 package checker_test
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-// betray / assert_violates turn an error inside the block into their own
-// assertion failure, so a may-fail call there is handled.
-func TestBetrayHandlesAFailureInsideItsBlock(t *testing.T) {
-	meow := "meow safe(s string) string | furball {\n  sniff (s == \"\") { bring hiss(\"empty\") }\n  bring s\n}\n" +
-		"pounce meow helper() string {\n  betray(paw() { safe(\"\") })\n  bring \"ok\"\n}\n"
+// betray / assert_violates turn a defect inside the block into their own
+// assertion failure; a Result inside it is an ordinary value.
+func TestBetrayTakesAResultInsideItsBlock(t *testing.T) {
+	meow := "meow safe(s string) Result[string, string] {\n  sniff (s == \"\") { bring Err(\"empty\") }\n  bring Ok(s)\n}\n" +
+		"pounce meow helper() string {\n  betray(paw() { unwrap_or(safe(\"\"), \"x\") })\n  bring \"ok\"\n}\n"
 	if got := checkErrors(t, meow); got != "" {
 		t.Errorf("meow: unexpected errors:\n%s", got)
-	}
-	wsk := "fn safe(s string) string | error {\n  if s == \"\" { return err(\"empty\") }\n  return s\n}\n" +
-		"effect fn helper() string {\n  assert_violates(fn() { safe(\"\") })\n  return \"ok\"\n}\n"
-	if got := wskErrs(t, wsk); got != "" {
-		t.Errorf("whisker: unexpected errors:\n%s", got)
-	}
-	// Outside the block it is still unhandled.
-	bad := "fn safe(s string) string | error {\n  if s == \"\" { return err(\"empty\") }\n  return s\n}\n" +
-		"effect fn helper() string {\n  assert_violates(fn() { safe(\"\") })\n  return safe(\"x\")\n}\n"
-	if got := wskErrs(t, bad); !strings.Contains(got, "it may fail") {
-		t.Errorf("errors = %q, want the call outside the block refused", got)
 	}
 }

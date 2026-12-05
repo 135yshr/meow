@@ -1,7 +1,6 @@
 // equivalent: testdata/structured_error.nyan
-// fail(V) with one value of a type you defined makes an error that carries V.
-// A handler takes it apart with match, kind by kind. Any other fail is a
-// message, and a message-only error falls to the _ arm.
+// An error is any value a program defines: the Err of a Result carries it, and
+// the caller takes it apart with match, kind by kind.
 
 type ParseError struct {
   Empty
@@ -16,15 +15,21 @@ type ParseFailed struct {
 
 type Code int
 
-fn parse(s string) string | error {
-  if s == "" { err(Empty) } else {
-    if s == "x" { err(BadDigit("x")) } else {
-      if s == "at" { err(ParseFailed(3, 7)) } else {
-        if s == "code" { err(Code(404)) } else {
-          if s == "msg" { err("just words") } else {
-            if s == "two" { err("two", "words") } else {
-              "ok " + s
-            }
+// Several kinds of error in one sum.
+type Problem struct {
+  Syntax(why ParseError)
+  Located(where ParseFailed)
+  Status(code Code)
+  Words(text string)
+}
+
+fn parse(s string) Result[string, Problem] {
+  if s == "" { Err(Syntax(Empty)) } else {
+    if s == "x" { Err(Syntax(BadDigit("x"))) } else {
+      if s == "at" { Err(Located(ParseFailed(3, 7))) } else {
+        if s == "code" { Err(Status(Code(404))) } else {
+          if s == "msg" { Err(Words("just words")) } else {
+            Ok("ok " + s)
           }
         }
       }
@@ -33,14 +38,14 @@ fn parse(s string) string | error {
 }
 
 fn kind(s string) string {
-  parse(s) catch err {
-    match err {
-      BadDigit(c) => "bad digit " + c,
-      ParseFailed(l, c) => "failed at " + string(l) + ":" + string(c),
-      Code(n) => "code " + string(n),
-      Empty => "empty",
-      _ => "other: " + string(err)
-    }
+  match parse(s) {
+    Ok(v) => v,
+    Err(Syntax(BadDigit(c))) => "bad digit " + c,
+    Err(Syntax(Empty)) => "empty",
+    Err(Located(ParseFailed(l, c))) => "failed at " + string(l) + ":" + string(c),
+    Err(Status(Code(n))) => "code " + string(n),
+    Err(Words(t)) => "other: " + t,
+    Err(_) => "unknown"
   }
 }
 
@@ -49,20 +54,13 @@ print(kind(""))
 print(kind("at"))
 print(kind("code"))
 print(kind("msg"))
-print(kind("two"))
 print(kind("abc"))
 
 // The error reads as the value it carries.
-print(parse("x") catch err {
-  print(err)
-  "unused"
-})
+print(match parse("x") { Ok(v) => "fine", Err(e) => string(e) })
 
-// What a handler is given still matches, whichever way it is written.
-print(parse("x") catch err { match err { BadDigit(c) => c, _ => "no" } })
-
-// Failing with the error again keeps what it carries.
-fn again(s string) string | error {
-  parse(s) catch e { err(e) }
+// An error is passed on whole, and keeps what it carries.
+fn again(s string) Result[string, Problem] {
+  Ok(parse(s)? + "!")
 }
-print(again("at") catch err { match err { ParseFailed(l, c) => string(l * c), _ => "0" } })
+print(match again("at") { Err(Located(ParseFailed(l, c))) => string(l * c), _ => "0" })

@@ -10,16 +10,16 @@ meow prop_length_is_not_negative(xs litter) {
   judge(len(xs) >= 0)
 }
 
-meow refuse_zero(x int) int | furball {
+meow refuse_zero(x int) Result[int, string] {
   sniff (x == 0) {
-    hiss("zero")
+    Err("zero")
   } scratch {
-    x
+    Ok(x)
   }
 }
 
 meow prop_recovered(x int) {
-  nyan r = refuse_zero(0) ~> 0
+  nyan r = unwrap_or(refuse_zero(0), 0)
   judge(r == 0)
 }
 

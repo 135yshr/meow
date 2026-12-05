@@ -1,32 +1,32 @@
-# x? passes a failure on and gives the value of a success.
+# x? passes an Err on and gives the value of an Ok.
 
-meow parse(s string) int | furball {
-  sniff (s == "") { hiss("empty") } scratch {
-    len(s)
+meow parse(s string) Result[int, string] {
+  sniff (s == "") { Err("empty") } scratch {
+    Ok(len(s))
   }
 }
 
-meow double(s string) int | furball {
+meow double(s string) Result[int, string] {
   nyan n = parse(s)?
-  n * 2
+  Ok(n * 2)
 }
 
-meow total(a string, b string) int | furball {
-  parse(a)? + parse(b)?
+meow total(a string, b string) Result[int, string] {
+  Ok(parse(a)? + parse(b)?)
 }
 
-meow check(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
+meow check(x int) Result[unit, string] {
+  sniff (x < 0) { Err("negative") } scratch { Ok(()) }
 }
 
-meow checked(x int) int | furball {
+meow checked(x int) Result[int, string] {
   check(x)?
-  x
+  Ok(x)
 }
 
 nya(double("abc")?)
-nya(double("") ~> 0)
+nya(unwrap_or(double(""), 0))
 nya(total("ab", "cde")?)
-nya(total("ab", "") ~> -1)
+nya(unwrap_or(total("ab", ""), -1))
 nya(checked(3)?)
-nya(checked(-3) ~> err { to_string(err) })
+nya(peek(checked(-3)) { Ok(n) => "ok", Err(e) => e })
