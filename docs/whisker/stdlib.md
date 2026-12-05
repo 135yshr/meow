@@ -101,7 +101,9 @@ called and keeps whatever it printed.
 | Function | Meaning |
 |----------|---------|
 | `len(v)` | Length of a list (elements), string (bytes) or dict (entries); a defect for anything else |
-| `head(list)` | First element, or `nil` for an empty list |
+| `head(list)` | The first element as an `Option`: `Some(first)`, or `None` for an empty list |
+| `find(list, fn)` | The first element for which `fn` answers `true` as an `Option`: `Some(element)`, or `None`; `fn` answers a `bool`, and any other answer is a defect |
+| `unwrap_or(opt, default)` | The value of `Some(value)`, or `default` for `None`; a defect for anything that is not an `Option` |
 | `tail(list)` | Everything after the first element; `[]` when there is nothing after it |
 | `append(list, value)` | A new list with `value` added at the end |
 | `map(list, fn)` | A new list of `fn` applied to each element |
@@ -118,8 +120,10 @@ None of them changes the list it is given.
 
 ```whisker
 nums := [1, 2, 3, 4, 5]
-print(len(nums), head(nums), tail(nums))           // 5 1 [2, 3, 4, 5]
-print(head([]), tail([]))                          // nil []
+print(len(nums), head(nums), tail(nums))           // 5 Some(1) [2, 3, 4, 5]
+print(head([]), tail([]))                          // None []
+print(unwrap_or(head(nums), 0), unwrap_or(head([]), 0))   // 1 0
+print(find(nums, fn(x) { x > 3 }))                 // Some(4)
 print(append(nums, 6))                             // [1, 2, 3, 4, 5, 6]
 print(map(nums, fn(x) { x * 2 }))                  // [2, 4, 6, 8, 10]
 print(filter(nums, fn(x) { x % 2 == 0 }))          // [2, 4]

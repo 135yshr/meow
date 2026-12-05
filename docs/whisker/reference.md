@@ -44,6 +44,7 @@ Bound before the program starts, and bindable again.
 | `nil` | No value |
 | `print`, `err`, `map`, `filter`, `fold`, ... | [Built-in functions](stdlib.md) |
 | `int`, `float`, `string`, `list`, ... | [Types](#types) |
+| `Option`, `Result` and their variants `Some`, `None`, `Ok`, `Err` | The [prelude](#prelude) types, declared for every program |
 
 ## Types
 
@@ -58,6 +59,8 @@ Bound before the program starts, and bindable again.
 | `list`, `list[T]` | List of values, optionally of one type | `nums list[int] := [1, 2, 3]` |
 | `dict`, `dict[V]` | Map from string keys to values | `ages dict[int] := {"hoge": 3}` |
 | `Name[T, ...]` | A generic type with its type arguments | `o Option[int] := Some(1)` |
+| `Option[T]` | A value that may be missing: `Some(value)` or `None`; predeclared | `o Option[int] := head(xs)` |
+| `Result[T, E]` | `Ok(value)` or `Err(error)`; predeclared. `Result[T, error]` is `T \| error` | `r Result[int, string] := Ok(1)` |
 | `fn(T, ...) R` | Function | `f fn(int) int := fn(x) { x * 2 }` |
 
 Annotations are optional on bindings and lambda parameters. A named function's
@@ -86,6 +89,17 @@ the failure. Handle it where it is used: `divide(10, 2)?` passes a failure on to
 the caller, and `divide(10, 0) catch 0` turns it into a value. A function with a
 result type that makes an error with `err`, or passes one on with `?`, must
 itself be declared `| error`. See the [spec](spec.md#result-types).
+
+`Result[T, error]` is the same type as `T | error`, and can stand where `| error` cannot (a parameter, a binding, a field). `return Ok(v)` returns `v` and `return Err(e)` fails with `e`, and `match` takes a result apart with `Ok(v)` and `Err(e)`:
+
+```whisker
+fn show(r Result[int, error]) string {
+  match r {
+    Ok(v) => string(v),
+    Err(e) => "failed",
+  }
+}
+```
 
 ### Integers
 
@@ -406,6 +420,25 @@ has no operators unless it is `comparable` (`==`, `!=`) or `ordered` (also `<`,
 `>`, `<=`, `>=`; `int` and `float`). A method of a generic type names the
 parameters in its receiver, `fn (o Option[T]) or(d T) T`, and cannot declare any
 of its own. See the [spec](spec.md#generics).
+
+### Prelude
+
+`Option[T]` and `Result[T, E]` are declared for every program, as if it began
+with these two types. A program that declares a type of the same name (or a
+variant of one of the names `Some` `None` `Ok` `Err`) uses its own instead.
+
+```whisker
+type Option[T] struct { Some(value T), None }
+type Result[T, E] struct { Ok(value T), Err(error E) }
+
+print(head([4, 5]))                       // Some(4)
+print(unwrap_or(find([1, 3], fn(x) { x % 2 == 0 }), 0))   // 0
+```
+
+`head(list)` and `find(list, fn)` give an `Option`, and `unwrap_or(opt, default)`
+takes the value out of one. With an error type other than `error`, `Result` is
+an ordinary sum that `match` takes apart; `?` does not apply to it. See the
+[spec](spec.md#prelude).
 
 ### Methods
 

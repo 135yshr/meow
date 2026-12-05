@@ -111,6 +111,17 @@ caller, and `divide(10, 0) ~> 0` turns it into a value. A function with a
 declared return type that makes an error with `hiss`, or passes one on with `?`,
 must itself be declared `| furball`. See the [spec](spec.md#result-types).
 
+`Result[T, furball]` is the same type as `T | furball`, and can stand where `| furball` cannot (a parameter, a binding, a field):
+
+```meow
+meow show(r Result[int, furball]) string {
+  bring peek(r) {
+    Ok(v) => to_string(v),
+    Err(e) => "failed"
+  }
+}
+```
+
 Function types — `paw(param types) return type`, the way a lambda's head is written:
 
 ```meow
@@ -393,6 +404,30 @@ value is exactly one of the variants. Each variant is its own constructor
 (`Some(5)`); one without fields is a value (`None`). The kitty's name
 (`Option`) is the type. Take a variant apart with a constructor pattern in
 `peek`, which must cover every variant.
+
+### Option and Result (predeclared)
+
+`Option[T]` and `Result[T, E]` are declared for every program, as if it began with
+
+```meow
+kitty Option[T] { Some(value: T), None }
+kitty Result[T, E] { Ok(value: T), Err(error: E) }
+```
+
+`head(list)` and `find(list, fn)` give an `Option`, and `unwrap_or(option, default)`
+takes the value out of one:
+
+```meow
+nya(head([4, 5]))                                          # => Some(4)
+nya(unwrap_or(find([1, 3], paw(x) { x % 2 == 0 }), 0))     # => 0
+```
+
+A program that declares a type of the same name, or a variant named `Some`,
+`None`, `Ok` or `Err` in a type of its own, uses its own instead. With `furball`
+as the error type, `Result[T, furball]` is the type `T | furball`: `bring Ok(v)`
+returns `v`, `bring Err(e)` fails with `e`, and `peek` takes a result apart with
+`Ok(v)` and `Err(e)`. With any other error type it is an ordinary sum kitty, and
+`?` does not apply to it. See the [spec](spec.md#prelude).
 
 ### Type Alias (Breed)
 

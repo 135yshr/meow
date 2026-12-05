@@ -96,7 +96,8 @@ one for the rest of its scope.
 |------|-------|
 | Constants | `true` `false` `nil` |
 | Functions | `print` `err` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
-| Types | `int` `float` `bool` `string` `error` `list` `dict` |
+| Types | `int` `float` `bool` `string` `error` `list` `dict` `Option` `Result` |
+| Constructors | `Some` `None` `Ok` `Err` (the variants of `Option` and `Result`, see [Prelude](#prelude)) |
 
 ```whisker
 print := 1      // valid: print is now an int in this scope
@@ -314,6 +315,31 @@ fn mk(ok bool) Parser | error {
 A function declared with `error` alone returns no value on success, so a call of it is a statement that has to be handled (`validate(x)?` or `validate(x) catch ...`); it is a compile error to bind it, pass it, compute with it, put it in a list or dict literal, use it as a condition, or `return` it from a function that returns a value (`validate returns no value on success`). Leaving the result of any call that may fail unhandled, as a statement of its own, is a compile error too.
 
 What a declaration obliges the checker to enforce is described under [Error Model](#error-model).
+
+**`Result[T, error]` is `int | error`.** The predeclared `Result[T, E]` (see [Prelude](#prelude)) with `error` as its error type is the type `T | error` written another way: `fn divide(a int, b int) Result[int, error]` declares the same function as `int | error`, and `Result[int, error]` may stand where a result is a parameter's, a binding's or a field's type, which `int | error` may not (a `|` belongs to the result type of a function). A value of that type is *not* a variant: it is the value on success, or a failure, exactly as before. `Ok(v)` and `Err(e)` are how it is built and taken apart:
+
+- `return Ok(v)` from a function that may fail returns `v`, and `return Err(e)` fails with `e`, as `return err(e)` does (an `e` that is already an error is failed with again, and any other value is treated as `err` treats it). The same holds for a branch of an `if` or an arm of a `match` that ends the function. The checker holds `v` to the type the function returns, and refuses `Err` of a value `err` could not make an error from, such as an `int`.
+- `match r { Ok(v) => ..., Err(e) => ... }` over such a value takes the arm of `Ok` when `r` is not a failure, with `v` bound to `r` itself, and the arm of `Err` when it is, with `e` bound to the error. `Ok` and `Err` together cover it, so the `match` is exhaustive without a `_` arm; a guard, or one of them alone, is not enough. The subject of such a `match` is a result and is not refused as one, as it would be anywhere else.
+- `?` and `catch` work on it as on any `T | error`.
+
+```whisker
+fn parse(s string) Result[int, error] {
+  if s == "" { return Err("empty") }
+  return Ok(len(s))
+}
+
+fn show(r Result[int, error]) string {
+  return match r {
+    Ok(n) => "length " + string(n),
+    Err(e) => "failed: " + string(e),
+  }
+}
+
+print(show(parse("abc")))    // length 3
+print(show(parse("")))       // failed: error: empty
+```
+
+`Ok(v)` and `Err(e)` are the failure form only in those two places, the `return` of a function declared to fail and the patterns of a `match` over a result. Anywhere else, in a binding or an argument or a function that is not declared to fail, they are the variants of an ordinary `Result` (see [Prelude](#prelude)), and are not a `T | error`.
 
 ## Integers
 
@@ -1896,8 +1922,56 @@ by `verify`; both say it is skipped, and why.
 The list functions have generic signatures that the checker uses for their
 results: `map(xs, f)` is a `list[B]` for an `f` from `A` to `B`, `filter` and
 `tail`, `append`, `reverse` and `sort` give a `list[A]` back, `fold` gives what
-its accumulator is, and `head` gives an element of the list (`nil` for an empty
-one, until it returns an `Option`).
+its accumulator is, `head` and `find` give an `Option[A]`, and `unwrap_or` gives
+the `A` of an `Option[A]`.
+
+### Prelude
+
+Two types are predeclared, which a program uses without importing or declaring them. They are written here as the sum types a program could declare itself, and the checker, the code generator and the interpreter know them as they know any other:
+
+```whisker
+type Option[T] struct {
+  Some(value T)
+  None
+}
+
+type Result[T, E] struct {
+  Ok(value T)
+  Err(error E)
+}
+```
+
+`Option[T]` is a value that may be missing, in place of `nil`: `head(xs)` and `find(xs, f)` give one, and `unwrap_or(opt, default)` takes the value out of it (see [Built-in Functions](#built-in-functions)). `Result[T, E]` holds a value or an error of type `E`. Both are matched, constructed and inferred as any [generic sum type](#generics): `Some(1)` is an `Option[int]`, `Ok(1)` a `Result[int, _]` and `Err("no")` a `Result[_, string]`, with the unknown part filling in from where they are used, and a `match` must cover every variant.
+
+```whisker
+fn first_even(xs list[int]) Option[int] {
+  find(xs, fn(x) { x % 2 == 0 })
+}
+
+print(match first_even([1, 3, 4]) { Some(n) => n, None => -1 })   // 4
+print(unwrap_or(head([]), 0))                                      // 0
+print(head([7, 8]))                                                // Some(7)
+```
+
+**One result type.** `Result[T, error]` is the type `T | error`, and is the one case where `Result` is not an ordinary sum: its values are not variants, so failures keep the representation they had. `Ok(v)` returned from a function that may fail is `v`, `Err(e)` is the failure of `e`, and `Ok(p)` and `Err(p)` as patterns match a value that is not a failure and a failure (see [Result Types](#result-types)). For any other `E` (`Result[int, string]`, `Result[Config, ParseError]`), the type is an ordinary sum: `Ok(v)` and `Err(e)` are values built with the constructors, and `match` takes them apart. `?` does not work on such a value, and the checker says so, naming `match`: to pass an `Err` on, write the arm that does it.
+
+```whisker
+fn parse_age(s string) Result[int, string] {
+  if s == "" { return Err("empty") }
+  return Ok(len(s))
+}
+
+fn describe(r Result[int, string]) string {
+  match r {
+    Ok(n) => "age " + string(n),
+    Err(why) => "no age: " + why,
+  }
+}
+```
+
+**Taking a name over.** The predeclared names are not reserved. A program that declares a type of the same name, or a variant of the same name, uses its own and not the predeclared one: `type Option struct { Some(value) None }` is the program's `Option` and `Some` is its variant, and the same for `Result`. Each of the two is taken over whole: a program that declares a type with a variant `None` has taken `Option` over, so `Some` is no longer predeclared either, and one that declares a type with a variant `Ok` has taken `Result` over. `head` and `find` still answer with values built from the variants named `Some` and `None`, which a program's own `Option` of those names takes apart, though the program's declaration is what the checker holds them to.
+
+**What is not covered.** `Ok(v)` and `Err(e)` are the failure form only in the `return` of a function declared to fail and as patterns over a result; a function with no declared result type is never given the failure form by them. A `Result[T, error]` is a result, so it is not an operand and has to be handled with `?`, `catch` or `match` before it is used as a `T`.
 
 ### Expression Statement
 
@@ -1929,7 +2003,10 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `err(args...)` | make an error: a message, or one value of a type of your own (see [Error Model](#error-model)). It is a value; `return err(...)` is how a function fails |
 | `exit([status])` | end the program |
 | `len(v)` | length of a string, list or dict |
-| `head(list)`, `tail(list)` | first element; everything after it |
+| `head(list)` | the first element as an `Option`: `Some(first)`, or `None` for an empty list |
+| `tail(list)` | everything after the first element |
+| `find(list, fn)` | the first element `fn` accepts as an `Option`: `Some(element)`, or `None` |
+| `unwrap_or(opt, default)` | the value in `Some(value)`, or `default` for `None` |
 | `append(list, value)` | a new list with `value` at the end |
 | `map(list, fn)` | transform each element |
 | `filter(list, fn)` | keep the elements `fn` accepts |
@@ -1986,6 +2063,8 @@ The rest of this section follows an error from where it is made to where it is h
 
 `err("message")` makes an error with the message `error: message`. It makes it: it is a value, and `return err("message")` is how a function fails. Calling `err` alone as a statement does not fail the function, so it is a compile error (the result is thrown away). Several arguments are joined with spaces.
 
+`Err(e)` returned from a function declared `Result[T, error]` or `T | error` makes the same error as `err(e)`, and `Ok(v)` returns `v`; see [Result Types](#result-types). A result is taken apart with `match` and the patterns `Ok(v)` and `Err(e)`.
+
 `err(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum type, a struct, or a new type) makes a *structured error*: an error that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type. Any other call, whether it has two or more arguments or only strings, numbers and the like, makes an error with a message alone.
 
 A type that says how it reads as an error, by a method `message() string`, is shown by what that returns. A value of such a type may be returned directly, without `err`: `return Empty` fails the function when `Empty` is a variant of a type with `message()`. A type without `message()` is shown as it is written, and has to go through `err(V)`, so that a mistyped return does not turn into a failure by accident.
@@ -2035,7 +2114,7 @@ Two forms deal with an error, `?` to pass it on and `catch` to turn it into a va
 - `expr catch fallback` evaluates `expr`; if it is an error, the result is `fallback` instead, as it stands (a function is not called).
 - `expr catch e { ... }` evaluates `expr`; if it is an error, runs the block with the error bound to `e`, and the block's value is the result. The block may end with another failure, which is then the result. See [Catch](#catch) for the grammar.
 
-`catch` and `?` are the only two. There is no way to ask whether a value is a failure: the question is answered by handling it where it is used.
+`catch` and `?` are the only two forms that turn a result into a value or pass it on, and `match` with `Ok(v)` and `Err(e)` is the third way to look at one: it takes the result apart and runs the arm that fits, with the value or the error bound. There is still no test of whether a value is a failure apart from handling it where it is used.
 
 ```whisker
 fn divide(a int, b int) int | error {

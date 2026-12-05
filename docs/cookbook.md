@@ -327,7 +327,7 @@ nya(to_string(boiling) + " C = " + to_string(to_fahrenheit(boiling)) + " F")
 
 ```meow
 meow find_max(nums litter) int {
-  bring curl(tail(nums), head(nums), paw(max, x) {
+  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(max, x) {
     peek(x > max) {
       yarn => x,
       _ => max
@@ -343,7 +343,7 @@ Find minimum using the same pattern:
 
 ```meow
 meow find_min(nums litter) int {
-  bring curl(tail(nums), head(nums), paw(min, x) {
+  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(min, x) {
     peek(x < min) {
       yarn => x,
       _ => min

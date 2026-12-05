@@ -157,7 +157,8 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | `litter` | Ordered collection of values; `litter[T]` names the element type | `[1, 2, 3]` |
 | `basket` | String-keyed dictionary — keys are string literals | `{"key": value}` |
 | `kitty` | User-defined struct | `kitty Name { field: type }` |
-| sum `kitty` | One of several variants | `kitty Option { Some(value), None }` |
+| sum `kitty` | One of several variants | `kitty Shape { Circle(r: float), Dot }` |
+| `Option[T]`, `Result[T, E]` | Predeclared sum kitties (see [Prelude](#prelude)) | `Some(1)`, `Ok(1)`, `Err("no")` |
 | generic `kitty` | A struct or sum with type parameters | `kitty Option[T] { Some(value: T), None }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
@@ -283,6 +284,31 @@ nya(rs[0] ~> -1, rs[1] ~> -1)        # => 2 -1
 ```
 
 To use it as the `int` it may hold, handle it where it is used: `x?` passes the failure on to the caller, and `x ~> fallback` or `x ~> err { ... }` turns it into a value (see [Try Expression](#try-expression) and [Catch Expression](#catch-expression)). Using a result as an `int` without either is a compile error: `divide(10, 2) + 1` says that `divide` may fail and names the two ways to handle it. A function of no declared type is not checked: a failure that reaches an operation there is a defect (see [Defects](#defects)).
+
+**`Result[T, furball]` is `int | furball`.** The predeclared `Result[T, E]` (see [Prelude](#prelude)) with `furball` as its error type is the type `T | furball` written another way: `meow divide(a int, b int) Result[int, furball]` declares the same function as `int | furball`, and `Result[int, furball]` may stand where a result is a parameter's, a binding's or a `kitty` field's type, which `int | furball` may not (a `|` belongs to the return type of a function). A value of that type is *not* a variant: it is the value on success, or a failure, exactly as before. `Ok(v)` and `Err(e)` build and take it apart:
+
+- `bring Ok(v)` from a function that may fail returns `v`, and `bring Err(e)` fails with `e`, as `bring hiss(e)` does (an `e` that is already a `furball` is failed with again, and any other value is treated as `hiss` treats it). The same holds for a branch of a `sniff` or an arm of a `peek` that ends the function. The checker holds `v` to the type the function returns, and refuses `Err` of a value `hiss` could not make an error from, such as an `int`.
+- `peek r { Ok(v) => ..., Err(e) => ... }` over such a value takes the arm of `Ok` when `r` is not a failure, with `v` bound to `r` itself, and the arm of `Err` when it is, with `e` bound to the `furball`. `Ok` and `Err` together cover it, so the `peek` is exhaustive without a `_` arm; a guard, or one of them alone, is not enough. The subject of such a `peek` is a result and is not refused as one, as it would be anywhere else.
+- `?` and `~>` work on it as on any `T | furball`.
+
+```meow
+meow parse(s string) Result[int, furball] {
+  sniff (s == "") { bring Err("empty") }
+  bring Ok(len(s))
+}
+
+meow show(r Result[int, furball]) string {
+  bring peek(r) {
+    Ok(n) => "length " + to_string(n),
+    Err(e) => "failed: " + to_string(e)
+  }
+}
+
+nya(show(parse("abc")))   # => length 3
+nya(show(parse("")))      # => failed: Hiss! empty
+```
+
+`Ok(v)` and `Err(e)` are the failure form only in those two places, the `bring` of a function declared to fail and the patterns of a `peek` over a result. Anywhere else, in a binding or an argument or a function that is not declared to fail, they are the variants of an ordinary `Result` (see [Prelude](#prelude)), and are not a `T | furball`.
 
 `lick(xs, parse)` with a function that may fail is a litter of results, one for each element, and each is handled where it is used. `picky` wants a function that gives a `bool`: a predicate that may fail is a compile error, and `curl` is the same.
 
@@ -1744,8 +1770,86 @@ verify` skip a generic function, and say so.
 
 `lick`, `picky`, `curl`, `flat_map`, `tail`, `append`, `reverse` and `sort` give
 results the checker types from their arguments: `lick(xs, f)` is a `litter[B]`
-for an `f` from `A` to `B`, `curl` gives its accumulator's type, and `head` the
-element type (`catnap` for an empty litter, until it returns an `Option`).
+for an `f` from `A` to `B`, `curl` gives its accumulator's type, `head` and
+`find` an `Option[A]`, and `unwrap_or` the `A` of an `Option[A]`.
+
+### Prelude
+
+Two types are predeclared, which a program uses without declaring them. They are
+the sum kitties a program could declare itself, and the checker, the code
+generator and the interpreter know them as they know any other:
+
+```meow
+kitty Option[T] {
+  Some(value: T)
+  None
+}
+
+kitty Result[T, E] {
+  Ok(value: T)
+  Err(error: E)
+}
+```
+
+`Option[T]` is a value that may be missing, in place of `catnap`: `head(xs)` and
+`find(xs, f)` give one, and `unwrap_or(opt, default)` takes the value out of it
+(see [Built-in Functions](#built-in-functions)). `Result[T, E]` holds a value or
+an error of type `E`. Both are matched, constructed and inferred as any
+[generic sum kitty](#generics): `Some(1)` is an `Option[int]`, `Ok(1)` a
+`Result[int, _]` and `Err("no")` a `Result[_, string]`, with the unknown part
+filling in from where they are used, and a `peek` must cover every variant.
+
+```meow
+meow first_even(xs litter[int]) Option[int] {
+  bring find(xs, paw(x) { x % 2 == 0 })
+}
+
+nya(peek(first_even([1, 3, 4])) { Some(n) => n, None => -1 })   # => 4
+nya(unwrap_or(head([]), 0))                                      # => 0
+nya(head([7, 8]))                                                # => Some(7)
+```
+
+**One result type.** `Result[T, furball]` is the type `T | furball`, and is the
+one case where `Result` is not an ordinary sum: its values are not variants, so
+failures keep the representation they had. `Ok(v)` returned from a function that
+may fail is `v`, `Err(e)` is the failure of `e`, and `Ok(p)` and `Err(p)` as
+patterns match a value that is not a failure and a failure (see [Result
+Types](#result-types)). For any other `E` (`Result[int, string]`,
+`Result[Config, ParseError]`), the type is an ordinary sum: `Ok(v)` and `Err(e)`
+are values built with the constructors, and `peek` takes them apart. `?` does
+not work on such a value, and the checker says so, naming `peek`: to pass an
+`Err` on, write the arm that does it.
+
+```meow
+meow parse_age(s string) Result[int, string] {
+  sniff (s == "") { bring Err("empty") }
+  bring Ok(len(s))
+}
+
+meow describe(r Result[int, string]) string {
+  bring peek(r) {
+    Ok(n) => "age " + to_string(n),
+    Err(why) => "no age: " + why
+  }
+}
+```
+
+**Taking a name over.** The predeclared names are not reserved. A program that
+declares a type of the same name, or a variant of the same name, uses its own and
+not the predeclared one: `kitty Option { Some(value), None }` is the program's
+`Option` and `Some` is its variant, and the same for `Result`. Each of the two
+is taken over whole: a program that declares a type with a variant `None` has
+taken `Option` over, so `Some` is no longer predeclared either, and one that
+declares a type with a variant `Ok` has taken `Result` over. `head` and `find`
+still answer with values built from the variants named `Some` and `None`, which
+a program's own `Option` of those names takes apart, though the program's
+declaration is what the checker holds them to.
+
+**What is not covered.** `Ok(v)` and `Err(e)` are the failure form only in the
+`bring` of a function declared to fail and as patterns over a result; a function
+with no declared return type is never given the failure form by them. A
+`Result[T, furball]` is a result, so it is not an operand and has to be handled
+with `?`, `~>` or `peek` before it is used as a `T`.
 
 ### Self Expression
 
@@ -1809,7 +1913,9 @@ nya(run_checks(-1) ~> 0)   # => 0
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `len` | `len(v)` → int | Length of a string, list, or basket |
-| `head` | `head(list)` → value | First element of a list, or `catnap` when the list is empty |
+| `head` | `head(list)` → Option | The first element as `Some(first)`, or `None` when the list is empty |
+| `find` | `find(list, fn)` → Option | `Some` of the first element `fn` answers `yarn` for, or `None`; `fn` answers a `bool`, and may not be one that can fail |
+| `unwrap_or` | `unwrap_or(option, default)` → value | The value in `Some(value)`, or `default` for `None` |
 | `tail` | `tail(list)` → list | All elements except the first (`[]` when there are none) |
 | `append` | `append(list, value)` → list | New list with value appended |
 | `sort` | `sort(list)` → list | Elements in ascending order; a defect when they are not all one comparable kind |
@@ -1888,6 +1994,8 @@ The rest of this section follows an error from where it is made to where it is h
 
 `hiss("message")` makes an error with the message `"Hiss! message"`. It makes it: it is a value, and `bring hiss("message")` is how a function fails. Calling `hiss` alone as a statement does not fail the function, so it is a compile error (the result is thrown away). Several arguments are joined with spaces; `hiss` adds no `", nya~"`, so the message appears exactly as the program wrote it.
 
+`Err(e)` returned from a function declared `Result[T, furball]` or `T | furball` makes the same error as `hiss(e)`, and `Ok(v)` returns `v`; see [Result Types](#result-types).
+
 `hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) makes a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. Any other call, whether it has two or more arguments or only strings, numbers and the like, makes an error with a message alone.
 
 A type that says how it reads as an error, by a method `mew() string`, is shown by what that returns. A value of such a type may be returned directly, without `hiss`: `bring Empty` fails the function when `Empty` is a variant of a type with `mew()`. A type without `mew()` is shown as it is written, and has to go through `hiss(V)`, so that a mistyped return does not turn into a failure by accident.
@@ -1936,7 +2044,7 @@ Two forms deal with an error, `?` to pass it on and `~>` to turn it into a value
 - `expr ~> fallback` evaluates `expr`; if it is an error, the result is `fallback` instead, as it stands (a function is not called).
 - `expr ~> err { ... }` evaluates `expr`; if it is an error, runs the block with the `Furball` bound to `err`, and the block's value is the result. The block may end with another failure, which is then the result. See [Catch Expression](#catch-expression) for the grammar.
 
-`~>` and `?` are the only two. There is no way to ask whether a value is a failure: the question is answered by handling it where it is used.
+`~>` and `?` are the only two forms that turn a result into a value or pass it on, and `peek` with `Ok(v)` and `Err(e)` is the third way to look at one: it takes the result apart and runs the arm that fits, with the value or the error bound. There is still no test of whether a value is a failure apart from handling it where it is used.
 
 ```meow
 meow divide(a int, b int) int | furball {

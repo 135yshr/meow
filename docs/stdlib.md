@@ -103,14 +103,37 @@ Anything else is a defect.
 
 ### `head(list)`
 
-Return the first element of a list.
+Return the first element of a list as an `Option`: `Some(first)`, or `None`
+for an empty list. `Option` is predeclared (see the [spec](spec.md#prelude)).
 
 ```meow
-nya(head([10, 20, 30]))   # => 10
-nya(head([]))             # => catnap
+nya(head([10, 20, 30]))   # => Some(10)
+nya(head([]))             # => None
+nya(peek(head([10, 20])) { Some(x) => x, None => 0 })   # => 10
 ```
 
-An empty list gives `catnap`; it does not panic.
+An empty list gives `None`; it does not panic.
+
+### `find(list, fn)`
+
+Return the first element for which `fn` answers `yarn`, as an `Option`:
+`Some(element)`, or `None` when there is none. `fn` answers a `bool`; any other
+answer is a defect, and a `fn` that may fail is a compile error.
+
+```meow
+nya(find([1, 3, 4, 6], paw(x) { x % 2 == 0 }))   # => Some(4)
+nya(find([1, 3], paw(x) { x % 2 == 0 }))         # => None
+```
+
+### `unwrap_or(option, default)`
+
+Return the value inside `Some(value)`, or `default` for `None`. Anything that
+is not an `Option` is a defect. The result has the type the `Option` holds.
+
+```meow
+nya(unwrap_or(head([10, 20]), 0))   # => 10
+nya(unwrap_or(head([]), 0))         # => 0
+```
 
 ### `tail(list)`
 
@@ -712,7 +735,7 @@ sniff (len(given) == 0) {
   nya("usage: check <targets file>")
   scram(2)
 }
-nyan targets = head(given)
+nyan targets = unwrap_or(head(given), "")
 ```
 
 Everything typed after the `.nyan` file belongs to the program, so
@@ -955,7 +978,7 @@ meow take_events(events litter, found litter, room int) litter {
   sniff (room <= 0 || len(events) == 0) {
     bring found
   }
-  bring take_events(tail(events), append(found, as_event(head(events))), room - 1)
+  bring take_events(tail(events), append(found, as_event(unwrap_or(head(events), {}))), room - 1)
 }
 
 # pages bounds the walk. The token is the server's to hand out, and a run of

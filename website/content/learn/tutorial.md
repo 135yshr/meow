@@ -175,7 +175,7 @@ nyan nums = [1, 2, 3, 4, 5]
 nya(nums)           # => [1, 2, 3, 4, 5]
 nya(len(nums))      # => 5
 nya(nums[0])        # => 1
-nya(head(nums))     # => 1
+nya(head(nums))     # => Some(1)
 nya(tail(nums))     # => [2, 3, 4, 5]
 ```
 
