@@ -281,6 +281,7 @@ var oneCharOperators = map[rune]token.TokenType{
 	',': token.COMMA,
 	':': token.COLON,
 	'|': token.BAR,
+	'?': token.QUESTION,
 }
 
 // readOperator reads an operator or a delimiter. A character that is neither

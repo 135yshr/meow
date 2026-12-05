@@ -8,7 +8,7 @@ meow find_max(nums litter) int | furball {
     bring head(nums)
   }
   nyan first = head(nums)
-  nyan rest_max = find_max(tail(nums))
+  nyan rest_max = find_max(tail(nums))?
   sniff (first > rest_max) {
     bring first
   }

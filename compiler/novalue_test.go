@@ -18,18 +18,18 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	}{
 		{
 			"as a statement",
-			"meow f(x int) int | furball {\n  validate(x)\n  bring 1\n}\nnya(f(1))\nnya(f(-1) ~> 9)\n",
+			"meow f(x int) int | furball {\n  validate(x)?\n  bring 1\n}\nnya(f(1))\nnya(f(-1) ~> 9)\n",
 			"1\n9\n",
 		},
 		{
 			"returned from a function with no value",
-			"meow g(x int) furball {\n  bring validate(x)\n}\nnya(g(1) ~> \"bad\")\nnya(g(-1) ~> \"bad\")\n",
-			"catnap\nbad\n",
+			"meow g(x int) furball {\n  bring validate(x)\n}\ng(1) ~> err { nya(\"bad\") }\ng(-1) ~> err { nya(\"bad\") }\n",
+			"bad\n",
 		},
 		{
 			"with a fallback, as an argument",
-			"meow h(x int) string {\n  nya(validate(x) ~> \"bad\")\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
-			"catnap\ndone\nbad\ndone\n",
+			"meow h(x int) string {\n  validate(x) ~> err { nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
+			"done\nbad\ndone\n",
 		},
 		{
 			"a statement in a function that cannot fail goes on handled",

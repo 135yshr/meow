@@ -1156,16 +1156,32 @@ func (g *Generator) getExprType(expr ast.Expr) types.Type {
 	if g.typeInfo == nil {
 		return nil
 	}
-	return g.typeInfo.ExprTypes[expr]
+	// A call of a function that may fail has a result type, which holds what
+	// the function returns or the failure. The runtime still raises a failure
+	// where the call is, so the code is generated for the value it holds.
+	return types.Success(g.typeInfo.ExprTypes[expr])
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
+	if te, ok := expr.(*ast.TryExpr); ok {
+		return g.genTypedTry(te)
+	}
 	if _, ok := expr.(*ast.ResultExpr); ok {
 		if _, native := g.nativeVars[resultVar]; native {
 			return resultVar
 		}
 	}
 	t := g.getExprType(expr)
+	// An expression a mutant replaces is made as a meow.Value, whose branches
+	// choose by the running mutant; what the typed code wants is unboxed from
+	// it. Without this no mutant would be switched on in a typed function.
+	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
+		code := g.genExpr(expr)
+		if t != nil && !types.IsAny(t) && isNativeType(t) {
+			return unboxToNative(code, t)
+		}
+		return code
+	}
 	// Handle match expressions specially: they always produce meow.Value
 	// but may contain typed variables that need boxing.
 	if _, isMatch := expr.(*ast.MatchExpr); isMatch {
@@ -2079,6 +2095,11 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genPipe(e)
 	case *ast.CatchExpr:
 		return g.genCatch(e)
+	case *ast.TryExpr:
+		// x? is x, and a failure it holds is raised where it is, not where the
+		// statement around it ends: in a list or a basket the check every
+		// statement of untyped code makes would only ever see the container.
+		return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(e.X))
 	case *ast.MapLit:
 		return g.genMap(e)
 	case *ast.MatchExpr:
@@ -2395,7 +2416,7 @@ func (g *Generator) resolveTypeName(expr ast.Expr) string {
 	if g.typeInfo == nil {
 		return ""
 	}
-	t := g.typeInfo.ExprTypes[expr]
+	t := types.Success(g.typeInfo.ExprTypes[expr])
 	if t == nil {
 		return ""
 	}
@@ -2597,6 +2618,17 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	}
 
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
+}
+
+// genTypedTry generates `x?` in typed code, which returns a native type and
+// has no way to hand a failure back: what x holds is unboxed where the checker
+// knows it is a native type, and raised otherwise, as a statement's value is.
+func (g *Generator) genTypedTry(e *ast.TryExpr) string {
+	t := g.getExprType(e)
+	if t != nil && !types.IsAny(t) && isNativeType(t) {
+		return g.genTypedExpr(e.X)
+	}
+	return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(e.X))
 }
 
 func (g *Generator) genCatch(e *ast.CatchExpr) string {

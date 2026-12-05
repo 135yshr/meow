@@ -439,6 +439,11 @@ func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
 	if ret == nil || len(body) != 1 {
 		return body
 	}
+	// A function of `error` alone returns no value: its last expression is not
+	// one to return, and reaching the end of it succeeds.
+	if bt, ok := ret.(*ast.BasicType); ok && bt.Name == "furball" {
+		return body
+	}
 	es, ok := body[0].(*ast.ExprStmt)
 	if !ok {
 		return body
@@ -988,7 +993,10 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback, Recover: true}
 				continue
 			}
-			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
+			// A ? after a stage is for the whole pipe so far: `x |> f?` is
+			// `(x |> f)?`, where a value is piped in and its result is handled.
+			stage, tries := ast.SplitTries(right)
+			left = ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 		case token.TILDEARROW:
 			p.errorf(tok.Pos, "Whisker has no ~>; write x catch fallback, or x catch err { ... } to handle the error")
 			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
@@ -1206,8 +1214,8 @@ func (p *Parser) parseMapLit() ast.Expr {
 	return &ast.MapLit{Token: tok, Keys: keys, Vals: vals}
 }
 
-// parsePostfix applies calls, subscripts and members, in whatever order they
-// are written.
+// parsePostfix applies calls, subscripts, members and the postfix ?, in whatever
+// order they are written.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
 		switch p.cur.Type {
@@ -1243,6 +1251,8 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				continue
 			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
+		case token.QUESTION:
+			left = &ast.TryExpr{Token: p.advance(), X: left}
 		default:
 			return left
 		}

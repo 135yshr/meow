@@ -51,7 +51,7 @@ func TestACatchAroundAContractedCallIsReportedInWhisker(t *testing.T) {
 			if len(diags) != 1 {
 				t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
 			}
-			for _, want := range []string{"clamp has a contract (requires / ensures)", tt.around, "with fail"} {
+			for _, want := range []string{"clamp has a contract (requires / ensures)", tt.around, "with err"} {
 				if !strings.Contains(diags[0].Message, want) {
 					t.Errorf("says %q, want it to contain %q", diags[0].Message, want)
 				}

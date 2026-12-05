@@ -29,8 +29,8 @@ nya(held(1 == 1, "still one"))
 meow check(n int) furball {
   bring judge(n > 0, "n must be positive")
 }
-nya(check(1) ~> "unreachable")
-nya(check(-1) ~> "caught from a function")
+check(1) ~> err { nya("unreachable") }
+check(-1) ~> err { nya("caught from a function") }
 
 # seed states one entry of a fuzz corpus. Only `meow test -fuzz` has anything to
 # do with one, and everywhere else it answers with catnap — but its arguments

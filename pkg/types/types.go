@@ -45,16 +45,67 @@ type NilType struct{}
 func (NilType) String() string     { return "nil" }
 func (NilType) Equals(t Type) bool { _, ok := Unwrap(t).(NilType); return ok }
 
-// FurballType represents an error (Furball) type.
-//
-// Carries, when set, is the type of the value the error is known to carry: the
-// error a handler is given for a call to a function that fails with only a
-// ParseError carries a ParseError. It is nil for an error nothing is known
-// about, which is every other error — a message, or a runtime fault.
-type FurballType struct{ Carries Type }
+// FurballType represents an error (Furball) type: the built-in interface every
+// failure value satisfies, whatever it carries.
+type FurballType struct{}
 
 func (FurballType) String() string     { return "furball" }
 func (FurballType) Equals(t Type) bool { _, ok := Unwrap(t).(FurballType); return ok }
+
+// ResultType is what a call of a function that may fail is: either the value
+// the function returns on success, or the failure. `int | error` is a
+// ResultType whose Value is int.
+//
+// A result is a value in its own right: it can be bound, put in a list and
+// passed on, and is turned into the value or the failure it holds by `?` or by
+// `catch`. It cannot be used as the value before that.
+//
+// Value is nil for a function that returns nothing on success, written `error`
+// alone.
+type ResultType struct{ Value Type }
+
+func (r ResultType) String() string {
+	if r.Value == nil {
+		return "furball"
+	}
+	return r.Value.String() + " | furball"
+}
+
+func (r ResultType) Equals(t Type) bool {
+	o, ok := Unwrap(t).(ResultType)
+	if !ok {
+		return false
+	}
+	if r.Value == nil || o.Value == nil {
+		return r.Value == nil && o.Value == nil
+	}
+	return gradualEquals(r.Value, o.Value)
+}
+
+// Success is the type of the value a result holds when it succeeds: what `?`
+// and `catch` make of it. A type that is not a result is its own success, and
+// a result with no value on success is a value of no known type.
+//
+// A list or basket of results is a list or basket of values of no known type:
+// the back ends have no type for a result, so what they see of one is erased.
+func Success(t Type) Type {
+	switch t := t.(type) {
+	case ResultType:
+		if t.Value == nil {
+			return AnyType{}
+		}
+		return t.Value
+	case ListType:
+		if _, nested := t.Elem.(ResultType); nested {
+			return ListType{Elem: AnyType{}}
+		}
+	case MapType:
+		if _, nested := t.Val.(ResultType); nested {
+			return MapType{Val: AnyType{}}
+		}
+	}
+	return t
+}
 
 // AnyType is an internal fallback type for built-in operations whose types
 // cannot be statically determined (e.g. head, tail, gag). User code must
@@ -104,18 +155,16 @@ func (m MapType) Equals(t Type) bool {
 type FuncType struct {
 	Params []Type
 	// Return is the type of the value returned on success. A function that
-	// fails and returns no value on success (`fn validate(x int) error`) has an
-	// unknown Return and a Fail.
+	// returns no value on success (`fn validate(x int) error`) has an unknown
+	// Return and NoValue.
 	Return Type
-	// Fail is what the function declares it may fail with: nil when it declares
-	// nothing, a FurballType (with no Carries) for `| error`, and the type
-	// itself for `| ParseError`. Equals does not look at it, because whether
-	// one function may stand for another is not symmetric: see FailFits. The
-	// check on what a call may do with a failure is made where the call is
-	// written.
-	Fail Type
+	// MayFail is set for a function declared to fail, `int | error` or `error`:
+	// a call of it gives a ResultType. Equals does not look at it, because
+	// whether one function may stand for another is not symmetric: see FailFits.
+	MayFail bool
 	// NoValue is set for a function declared with `error` alone: it returns
-	// nothing on success, so a call of it is a statement and not a value.
+	// nothing on success, so a call of it has a result with no value, and what
+	// `?` and `catch` make of that is not a value.
 	NoValue bool
 	// NoResult is set for a function type written with no result at all
 	// (`fn(string)`): it declares that the function cannot fail, unlike a type
@@ -123,32 +172,30 @@ type FuncType struct {
 	NoResult bool
 }
 
-// Fails reports whether the function declares that it may fail.
-func (f FuncType) Fails() bool { return f.Fail != nil }
+// Result is the type a complete call of the function has: its Return type, or,
+// for a function that may fail, a ResultType holding it.
+func (f FuncType) Result() Type {
+	if !f.MayFail {
+		return f.Return
+	}
+	if f.NoValue {
+		return ResultType{}
+	}
+	return ResultType{Value: f.Return}
+}
 
-// FailFits reports whether a function of type src, as far as what it declares
-// it may fail with goes, may stand where a function of type dst is wanted. A
-// function that cannot fail fits anywhere, and so does one with no declared
-// result (it is not checked, as a lambda is not). A function that may fail
-// fits only a type that says it may, and with a kind of error it covers:
-// `| ParseError` fits `| error` and `| ParseError`, `| error` fits only
-// `| error`.
+// FailFits reports whether a function of type src, as far as whether it may
+// fail goes, may stand where a function of type dst is wanted. A function that
+// cannot fail fits anywhere. One that may fail fits a type that says it may,
+// and one with no declared result (it is not checked, as a lambda is not), and
+// nothing else.
 func FailFits(dst, src FuncType) bool {
-	if src.Fail == nil {
+	if !src.MayFail || dst.MayFail {
 		return true
 	}
-	if dst.Fail == nil {
-		// A type written with no result says it cannot fail. One that was
-		// never written is the unknown one.
-		return !dst.NoResult && (dst.Return == nil || IsAny(dst.Return))
-	}
-	if _, anyKind := dst.Fail.(FurballType); anyKind {
-		return true
-	}
-	if _, anyKind := src.Fail.(FurballType); anyKind {
-		return false
-	}
-	return Unwrap(dst.Fail).Equals(Unwrap(src.Fail))
+	// A type written with no result says it cannot fail. One that was never
+	// written is the unknown one.
+	return !dst.NoResult && (dst.Return == nil || IsAny(dst.Return))
 }
 
 // String writes a function type the way a program writes one: paw(int) bool.
@@ -163,25 +210,25 @@ func (f FuncType) String() string {
 		s.WriteString(p.String())
 	}
 	s.WriteString(")")
-	writeResult(&s, f.Return, f.Fail, Type.String)
+	writeResult(&s, f.Return, f.MayFail, Type.String, "furball")
 	return s.String()
 }
 
 // writeResult writes the result of a function type: its return type, then
-// `| error` (or the type it fails with) when it may fail. A function that
-// fails and returns no value writes the error alone.
-func writeResult(s *strings.Builder, ret, fail Type, spell func(Type) string) {
+// `| error` after it when it may fail. A function that may fail and returns no
+// value writes the error alone.
+func writeResult(s *strings.Builder, ret Type, mayFail bool, spell func(Type) string, errWord string) {
 	hasRet := ret != nil && !IsAny(ret)
 	if hasRet {
 		s.WriteString(" ")
 		s.WriteString(spell(ret))
 	}
-	if fail != nil {
+	if mayFail {
 		if hasRet {
 			s.WriteString(" |")
 		}
 		s.WriteString(" ")
-		s.WriteString(spell(fail))
+		s.WriteString(errWord)
 	}
 }
 
@@ -305,8 +352,8 @@ type TrickMethodSig struct {
 	Name       string
 	ParamTypes []Type
 	ReturnType Type
-	// Fail is what the method declares it may fail with; see FuncType.Fail.
-	Fail Type
+	// MayFail is set for a method declared to fail; see FuncType.MayFail.
+	MayFail bool
 	// NoValue is set for a method declared with `error` alone.
 	NoValue bool
 }
@@ -347,6 +394,11 @@ func Spell(t Type, spell func(string) string) string {
 	switch t := t.(type) {
 	case FurballType:
 		return spell("furball")
+	case ResultType:
+		if t.Value == nil {
+			return spell("furball")
+		}
+		return Spell(t.Value, spell) + " | " + spell("furball")
 	case ListType:
 		return "list[" + Spell(t.Elem, spell) + "]"
 	case MapType:
@@ -362,7 +414,7 @@ func Spell(t Type, spell func(string) string) string {
 			s.WriteString(Spell(p, spell))
 		}
 		s.WriteString(")")
-		writeResult(&s, t.Return, t.Fail, func(x Type) string { return Spell(x, spell) })
+		writeResult(&s, t.Return, t.MayFail, func(x Type) string { return Spell(x, spell) }, spell("furball"))
 		return s.String()
 	}
 	return t.String()

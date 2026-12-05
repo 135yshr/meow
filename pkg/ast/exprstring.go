@@ -185,6 +185,8 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 		return x.callee(e.Fn, precPostfix) + "(" + strings.Join(args, ", ") + ")"
 	case *MemberExpr:
 		return exprString(e.Object, precPostfix, x) + "." + e.Member
+	case *TryExpr:
+		return exprString(e.X, precPostfix, x) + "?"
 	case *IndexExpr:
 		return exprString(e.Left, precPostfix, x) + "[" + exprString(e.Index, 0, x) + "]"
 	case *ListLit:

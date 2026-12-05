@@ -25,6 +25,7 @@
 //   - [ListLit]     list literal ([1, 2, 3])
 //   - [IndexExpr]   index access (list[0])
 //   - [PipeExpr]    pipe operation (|=|)
+//   - [TryExpr]     postfix ? that passes a failure on (f()?)
 //   - [MatchExpr]   pattern match (peek)
 //
 // # Statements

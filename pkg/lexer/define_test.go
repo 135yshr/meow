@@ -55,3 +55,17 @@ func TestLoneBarIsOneToken(t *testing.T) {
 		}
 	}
 }
+
+// ? is one token, in both dialects (#254).
+func TestQuestionMarkIsOneToken(t *testing.T) {
+	for _, d := range []*dialect.Dialect{dialect.Meow, dialect.Whisker} {
+		var got []token.TokenType
+		for _, tok := range collect(lexer.NewWithDialect("f()?", "t", d)) {
+			got = append(got, tok.Type)
+		}
+		want := []token.TokenType{token.IDENT, token.LPAREN, token.RPAREN, token.QUESTION, token.EOF}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: f()? lexes to %v, want %v", d.Name, got, want)
+		}
+	}
+}

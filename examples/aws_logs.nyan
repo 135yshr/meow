@@ -103,4 +103,4 @@ meow read_page(group string, pattern string, want int, token string, found litte
   bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
 }
 
-nya(len(read_page("/aws/lambda/nyan", "ERROR", 50, "", [], 1000)))
+nya(len(read_page("/aws/lambda/nyan", "ERROR", 50, "", [], 1000)?))

@@ -1,0 +1,27 @@
+// A value of a kind of the program's own with a message() method is a failure
+// when it is returned from a function that may fail: returning it is err(it).
+
+type ParseError struct {
+  Empty
+  BadDigit(ch string)
+}
+
+fn (e ParseError) message() string {
+  return "parse error"
+}
+
+fn parse(s string) int | error {
+  if s == "" { return Empty }
+  if s == "x" { return BadDigit(s) }
+  return len(s)
+}
+
+fn parse_twice(s string) int | error {
+  return parse(s)? * 2
+}
+
+print(parse("abc"))
+print(parse("") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+print(parse("x") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+print(parse_twice("ab"))
+print(parse_twice("") catch -1)

@@ -2,32 +2,20 @@ package checker_test
 
 import "testing"
 
-// A handler knows what its error carries from the call it catches. A call
-// reached through a pipe is the same call, so the handler must know as much:
-// `raw |> parse catch err { fail(err) }` in a `| ParseError` function passes
-// the ParseError on, exactly as `parse(raw) catch err { fail(err) }` does.
-func TestHandlerKnowsTheKindOfAPipedCall(t *testing.T) {
-	prelude := "type ParseError struct {\n  Empty\n  BadDigit(ch string)\n}\n" +
-		"fn parse(s string) int | ParseError {\n  if s == \"\" { fail(Empty) }\n  return 1\n}\n"
+// A handler on a call reached through a pipe is the same as a handler on the
+// call written out: `raw |> parse catch err { err(err) }` passes the failure on
+// exactly as `parse(raw) catch err { err(err) }` does. (The kind of failure is
+// no longer part of a function's type, #254.)
+func TestHandlerOfAPipedCallIsLikeTheCall(t *testing.T) {
+	prelude := "fn parse(s string) int | error {\n  if s == \"\" { return err(\"empty\") }\n  return 1\n}\n"
 	for name, body := range map[string]string{
-		"direct":     "return parse(raw) catch err { fail(err) }",
-		"piped name": "return raw |> parse catch err { fail(err) }",
-		"piped call": "return raw |> parse() catch err { fail(err) }",
+		"direct":     "return parse(raw) catch e { err(e) }",
+		"piped name": "return raw |> parse catch e { err(e) }",
+		"piped call": "return raw |> parse() catch e { err(e) }",
 	} {
-		src := prelude + "fn again(raw string) int | ParseError {\n  " + body + "\n}\n"
-		if got := recoverErrors(t, src); got != "" {
+		src := prelude + "fn again(raw string) int | error {\n  " + body + "\n}\n"
+		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}
-	}
-}
-
-// The kind still has to match: an error from a function that fails with any
-// error is not known to carry a ParseError, piped or not.
-func TestHandlerOfAPipedCallStillChecksTheKind(t *testing.T) {
-	src := "type ParseError struct {\n  Empty\n}\n" +
-		"fn loose(s string) int | error {\n  fail(\"e\")\n}\n" +
-		"fn again(raw string) int | ParseError {\n  return raw |> loose catch err { fail(err) }\n}\n"
-	if got := recoverErrors(t, src); got == "" {
-		t.Error("an error of any kind was passed on as a ParseError without complaint")
 	}
 }

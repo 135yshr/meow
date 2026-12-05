@@ -13,7 +13,7 @@ meow parse(s string) int | furball {
   sniff (s == "") { hiss("empty") }
   bring 1
 }
-meow strict(s string) int | ParseError {
+meow strict(s string) int | furball {
   sniff (s == "") { hiss(Empty) }
   sniff (s == "x") { hiss(BadDigit("x")) }
   bring 2
@@ -30,8 +30,8 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		output  string
 		failure string
 	}{
-		{"flows to the caller", "meow f(s string) int | furball {\n  bring parse(s) + 1\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\n", "2\n0\n", ""},
-		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s) + 1\n}\nnya(f(\"\"))\n", "", "prog.nyan:6:7: Hiss! empty"},
+		{"flows to the caller", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"a\"))\nnya(f(\"\") ~> 0)\n", "2\n0\n", ""},
+		{"flows out unhandled", "meow f(s string) int | furball {\n  bring parse(s)? + 1\n}\nnya(f(\"\"))\n", "", "prog.nyan:6:7: Hiss! empty"},
 		{"a typed binding with a default", "nyan n int = parse(\"\") ~> 7\nnya(n)\n", "7\n", ""},
 		{
 			"an error got from gag is failed with when returned",
@@ -55,12 +55,12 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		},
 		{
 			"no value on success",
-			"meow check(x int) furball {\n  sniff (x < 0) { hiss(\"negative\") }\n}\nnya(check(1) ~> \"bad\")\nnya(check(-1) ~> \"bad\")\nnya(is_furball(gag(paw() { check(-1) })))\n",
-			"catnap\nbad\ntrue\n", "",
+			"meow check(x int) furball {\n  sniff (x < 0) { hiss(\"negative\") }\n}\ncheck(1) ~> err { nya(\"bad\") }\ncheck(-1) ~> err { nya(\"bad\") }\nnya(is_furball(gag(paw() { check(-1) })))\n",
+			"bad\ntrue\n", "",
 		},
 		{
 			"no value, returning an error",
-			"meow check(x int) furball {\n  nyan r = gag(paw() { parse(\"\") })\n  bring r\n}\nnya(check(1) ~> \"bad\")\n",
+			"meow check(x int) furball {\n  nyan r = gag(paw() { parse(\"\") })\n  bring r\n}\ncheck(1) ~> err { nya(\"bad\") }\n",
 			"bad\n", "",
 		},
 		{
@@ -72,7 +72,7 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		},
 		{
 			"converted to the one kind",
-			"meow conv(s string) int | ParseError {\n  bring parse(s) ~> err { hiss(Empty) }\n}\nnya(conv(\"\") ~> err { peek(err) { Empty => \"converted\", _ => \"other\" } })\nnya(conv(\"a\"))\n",
+			"meow conv(s string) int | furball {\n  bring parse(s) ~> err { hiss(Empty) }\n}\nnya(conv(\"\") ~> err { peek(err) { Empty => \"converted\", _ => \"other\" } })\nnya(conv(\"a\"))\n",
 			"converted\n1\n", "",
 		},
 		{

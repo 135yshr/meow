@@ -11,7 +11,6 @@ func TestABareNameAfterAPipeIsCheckedLikeACall(t *testing.T) {
 	rejected := map[string]string{
 		"may-fail function": wskParse + "fn piped(s string) int { return s |> parse }\n",
 		"fail":              "fn f(s string) int {\n  \"boom\" |> fail\n  return 1\n}\n",
-		"wrong kind":        wskKinds + "fn f(s string) int | ParseError {\n  \"text\" |> fail\n  return 1\n}\n",
 		"typed binding":     wskParse + "k int := \"\" |> parse\n",
 	}
 	for name, src := range rejected {
@@ -28,7 +27,7 @@ func TestABareNameAfterAPipeIsCheckedLikeACall(t *testing.T) {
 	for name, src := range map[string]string{
 		"declared":  wskParse + "fn piped(s string) int | error { return s |> parse }\n",
 		"handled":   wskParse + "fn piped(s string) int { return s |> parse catch 0 }\n",
-		"fail kind": wskKinds + "fn f(s string) int | ParseError {\n  Empty |> fail\n  return 1\n}\n",
+		"fail kind": wskKinds + "fn f(s string) int | error {\n  Empty |> fail\n  return 1\n}\n",
 	} {
 		if got := wskErrs(t, src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
@@ -46,7 +45,7 @@ func TestAMeowBareNameAfterAPipeIsChecked(t *testing.T) {
 // The argument of fail is the value piped into it, so a piped value is not "0
 // arguments" (#239).
 func TestFailWithAPipedArgumentIsNotCountedAsNone(t *testing.T) {
-	src := wskKinds + "fn f(s string) int | ParseError {\n  Empty |> fail()\n  return 1\n}\n"
+	src := wskKinds + "fn f(s string) int | error {\n  Empty |> fail()\n  return 1\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}

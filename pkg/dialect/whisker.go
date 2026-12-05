@@ -9,13 +9,14 @@ import "github.com/135yshr/meow/pkg/token"
 // true, false, nil and the type names are not reserved: they are predeclared
 // identifiers a program may bind again, so the lexer leaves them as IDENT and
 // the parser decides what each one means where it is written.
-var Whisker = newDialect(&Dialect{
+var Whisker = withAliases(newDialect(&Dialect{
 	Name:        "whisker",
 	Ext:         ".wsk",
 	LineComment: "//",
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
+	ErrorMethod: "message",
 	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
 	ShortBinding: true,
 	Prefixes:     Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"},
@@ -58,7 +59,7 @@ var Whisker = newDialect(&Dialect{
 		"peek":    "match",
 		"bolt":    "break",
 		"slink":   "continue",
-		"hiss":    "fail",
+		"hiss":    "err",
 		"paw":     "fn",
 		"kitty":   "struct",
 		"collar":  "new type",
@@ -116,7 +117,7 @@ var Whisker = newDialect(&Dialect{
 	},
 }, map[string]string{
 	"nya":        "print",
-	"hiss":       "fail",
+	"hiss":       "err",
 	"lick":       "map",
 	"picky":      "filter",
 	"curl":       "reduce",
@@ -139,4 +140,8 @@ var Whisker = newDialect(&Dialect{
 	"to_int":    "int",
 	"to_float":  "float",
 	"to_string": "string",
+}), map[string]string{
+	// fail was Whisker's word for hiss until err replaced it (#254). It is still
+	// read, until it is retired.
+	"fail": "hiss",
 })

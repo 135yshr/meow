@@ -187,6 +187,8 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 	case *ast.PipeExpr:
 		c.checkExpr(e.Left)
 		c.checkExpr(e.Right)
+	case *ast.TryExpr:
+		c.checkExpr(e.X)
 	case *ast.CatchExpr:
 		c.checkExpr(e.Left)
 		c.checkExpr(e.Fallback())
