@@ -17,7 +17,7 @@ func checkErrors(t *testing.T, src string) string {
 }
 
 // A name the program never bound used to reach the Go compiler untouched, so a
-// misspelled builtin surfaced as `undefined: keys` — generated Go leaking
+// misspelled builtin surfaced as `undefined: values` — generated Go leaking
 // through, with no Meow source position and no mention of the Meow name.
 func TestUndefinedNamesAreReported(t *testing.T) {
 	tests := []struct {
@@ -26,7 +26,7 @@ func TestUndefinedNamesAreReported(t *testing.T) {
 		want string
 	}{
 		{"unknown variable", `nya(nosuchvar)`, "undefined variable nosuchvar"},
-		{"unknown function", `nya(keys({"a": 1}))`, "undefined variable keys"},
+		{"unknown function", `nya(values({"a": 1}))`, "undefined variable values"},
 		{"a Go builtin is not a Meow one", `nya(min(1, 2))`, "undefined variable min"},
 		{"misspelled builtin", `nya(lenn("ab"))`, "undefined variable lenn"},
 		{"unknown name inside a function", `meow f(n int) int { bring n + missing }

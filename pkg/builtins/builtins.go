@@ -110,6 +110,8 @@ var table = index(
 	unary("trim", "meow.Trim", meow.Trim, Pure),
 	unary("sort", "meow.Sort", meow.Sort, Pure),
 	unary("reverse", "meow.Reverse", meow.Reverse, Pure),
+	// keys lists a basket's keys in sorted order, the one way to walk a basket.
+	unary("keys", "meow.Keys", meow.Keys, Pure),
 
 	binary("append", "meow.Append", meow.Append, Pure),
 	binary("range", "meow.Range", meow.Range, Pure),

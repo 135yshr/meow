@@ -57,3 +57,16 @@ func TestEachCallsInOrder(t *testing.T) {
 		t.Errorf("each called with %v", seen)
 	}
 }
+
+func TestKeys(t *testing.T) {
+	m := NewMap(map[string]Value{"b": NewInt(2), "a": NewInt(1), "c": NewInt(3)})
+	if got := Keys(m).String(); got != "[a, b, c]" {
+		t.Errorf("keys = %s", got)
+	}
+	if l, ok := Keys(NewMap(nil)).(*List); !ok || l.Len() != 0 {
+		t.Errorf("keys of an empty basket = %v, want an empty list", l)
+	}
+	if _, ok := defectAsFurball(func() Value { return Keys(NewInt(1)) }).(*Furball); !ok {
+		t.Error("keys(1) should be a defect")
+	}
+}

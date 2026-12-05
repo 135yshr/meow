@@ -2,7 +2,37 @@ package meowrt
 
 import (
 	"iter"
+	"sort"
 )
+
+// sortedKeys returns a basket's keys in order.
+//
+// Go randomizes map iteration, so walking a basket in its own order would make
+// a program's output differ run to run. Sorting costs a little and buys a
+// program that can be tested.
+func sortedKeys(m *Map) []string {
+	keys := make([]string, 0, len(m.Items))
+	for k := range m.Items {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Keys lists a basket's keys as strings, in sorted order, so that a program
+// walks a basket the same way twice. The value of a key is one lookup away.
+func Keys(v Value) Value {
+	m, ok := v.(*Map)
+	if !ok {
+		return defectF("Hiss! %s requires a Basket, got %s, nya~", Word("keys"), v.Type())
+	}
+	keys := sortedKeys(m)
+	out := make([]Value, len(keys))
+	for i, k := range keys {
+		out[i] = NewString(k)
+	}
+	return NewList(out...)
+}
 
 // Iter returns an iterator over the list items.
 func (l *List) Iter() iter.Seq[Value] {

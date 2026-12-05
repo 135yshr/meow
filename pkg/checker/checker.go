@@ -2339,6 +2339,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.StringType{}
 			case "sort", "reverse":
 				return types.ListType{Elem: types.AnyType{}}
+			case "keys":
+				return types.ListType{Elem: types.StringType{}}
 			// round answers with the same kind of number it was handed, so that
 			// round(42, 2) still prints as 42 rather than 42.0. That leaves it
 			// without one static type to promise: calling it float made a typed

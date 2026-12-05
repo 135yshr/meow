@@ -12,7 +12,7 @@ func TestKnownAnswersForABuiltinAndNothingElse(t *testing.T) {
 			t.Errorf("%s is a builtin, want Known to say so", name)
 		}
 	}
-	for _, name := range []string{"", "keys", "Len", "file.snoop"} {
+	for _, name := range []string{"", "values", "Len", "file.snoop"} {
 		if builtins.Known(name) {
 			t.Errorf("%s is not a builtin, want Known to say so", name)
 		}
@@ -35,8 +35,8 @@ func TestArityAnswersTheCountAndWhetherThereIsOne(t *testing.T) {
 			t.Errorf("%s takes %d, want %d", name, got, want)
 		}
 	}
-	if _, ok := builtins.Arity("keys"); ok {
-		t.Error("keys is not a builtin, want no arity for it")
+	if _, ok := builtins.Arity("values"); ok {
+		t.Error("values is not a builtin, want no arity for it")
 	}
 }
 
@@ -56,7 +56,7 @@ func TestWrongRefusesOnlyACountItCanJudge(t *testing.T) {
 		{"nya", 7, builtins.Variadic, false},
 		// Neither has a name that is no builtin: refusing it is not this
 		// table's to do, and something else has already said it is undefined.
-		{"keys", 2, 0, false},
+		{"values", 2, 0, false},
 	}
 	for _, c := range cases {
 		want, wrong := builtins.Wrong(c.name, c.got)

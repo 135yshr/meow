@@ -2,22 +2,7 @@ package meowrt
 
 import (
 	"iter"
-	"sort"
 )
-
-// sortedKeys returns a basket's keys in order.
-//
-// Go randomizes map iteration, so walking a basket in its own order would make
-// a program's output differ run to run. Sorting costs a little and buys a
-// program that can be tested.
-func sortedKeys(m *Map) []string {
-	keys := make([]string, 0, len(m.Items))
-	for k := range m.Items {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
 
 // RangeSolo yields what the one-variable `purr x (v)` binds on each turn:
 // a litter's elements, a basket's keys, or the numbers counted up to.

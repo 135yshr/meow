@@ -1503,7 +1503,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
 		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map",
 		"whiff", "track", "shred", "tangle", "nibble",
-		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "round":
+		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "keys", "round":
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
 			"to_string": types.StringType{},
