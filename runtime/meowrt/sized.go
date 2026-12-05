@@ -257,7 +257,7 @@ func sizedOperands(verb string, a, b Value) (x, y *Sized, fb *Furball, ok bool) 
 		sb, bok = adoptKind(b, sa.Kind)
 	}
 	if !aok || !bok || sa.Kind != sb.Kind {
-		return nil, nil, &Furball{Message: fmt.Sprintf("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type())}, true
+		return nil, nil, defectF("Hiss! Cannot %s %s and %s, nya~", verb, a.Type(), b.Type()), true
 	}
 	return sa, sb, nil, true
 }
@@ -297,7 +297,7 @@ func sizedArith(op byte, x, y *Sized) Value {
 			}
 			r = a / b
 		default:
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot modulo %s and %s, nya~", k, k)}
+			return Defect("Hiss! Cannot modulo %s and %s, nya~", k, k)
 		}
 		return NewSized(k, r)
 	}

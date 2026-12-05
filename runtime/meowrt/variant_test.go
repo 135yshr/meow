@@ -19,8 +19,8 @@ func TestVariantStringsReadAsWritten(t *testing.T) {
 }
 
 func TestVariantArityIsChecked(t *testing.T) {
-	if _, ok := NewVariant("Option", "Some", []string{"value"}).(*Furball); !ok {
-		t.Error("a variant built with too few arguments should be a Furball")
+	if _, ok := defectAsFurball(func() Value { return NewVariant("Option", "Some", []string{"value"}) }).(*Furball); !ok {
+		t.Error("a variant built with too few arguments should be a defect")
 	}
 }
 

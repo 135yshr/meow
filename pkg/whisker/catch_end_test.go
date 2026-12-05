@@ -37,12 +37,12 @@ func TestAHandlerEndsTheCatchExpression(t *testing.T) {
 		}
 	}
 	for src, want := range map[string]string{
-		"print((1 / 0 catch e { 1 }) + 100)\n":     "101\n",
-		"print(1 / 0 catch e { 1 / 0 } catch 5)\n": "5\n",
-		"print(1 / 0 catch 1 + 100)\n":             "101\n",
-		"print(1 / 0 catch e { 4 })\nprint(2)\n":   "4\n2\n",
+		"print((boom() catch e { 1 }) + 100)\n":      "101\n",
+		"print(boom() catch e { boom() } catch 5)\n": "5\n",
+		"print(boom() catch 1 + 100)\n":              "101\n",
+		"print(boom() catch e { 4 })\nprint(2)\n":    "4\n2\n",
 	} {
-		if got := interpret(t, dialect.Whisker, src); got != want {
+		if got := interpret(t, dialect.Whisker, boomPrelude+src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}
 	}
@@ -85,3 +85,6 @@ func TestCatchInAContractClauseReadsADefaultValue(t *testing.T) {
 		t.Errorf("%q: %s", src, got)
 	}
 }
+
+// boomPrelude gives a source a call that fails, to handle.
+const boomPrelude = "fn boom() int | error { return err(\"Division by zero\") }\nfn flaky() bool | error { return err(\"flaky\") }\n"

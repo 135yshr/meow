@@ -45,9 +45,6 @@ nya(kind("msg"))
 nya(kind("two"))
 nya(kind("abc"))
 
-# An error the runtime raises is not one of your types.
-nya(to_string(1 / 0) ~> err { peek(err) { Empty => "empty", _ => "runtime" } })
-
 # The error reads as the value it carries.
 nya(parse("x") ~> err {
   nya(err)

@@ -248,7 +248,7 @@ func (l *List) Len() int {
 // is out of range, propagated as a value through the runtime.
 func (l *List) Get(index int) Value {
 	if index < 0 || index >= len(l.Items) {
-		return &Furball{Message: fmt.Sprintf("Hiss! Index %d out of range, nya~", index)}
+		return Defect("Hiss! Index %d out of range, nya~", index)
 	}
 	return l.Items[index]
 }
@@ -275,7 +275,7 @@ func (k *Kitty) isCollar() bool {
 // the field count (or if any argument is itself a Furball).
 func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
 	if len(args) != len(fieldNames) {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))}
+		return Defect("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))
 	}
 	fields := make(map[string]Value, len(fieldNames))
 	for i, name := range fieldNames {
@@ -321,7 +321,7 @@ func (k *Kitty) String() string {
 func (k *Kitty) GetField(name string) Value {
 	v, ok := k.Fields[name]
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s has no field %s, nya~", k.TypeName, name)}
+		return Defect("Hiss! %s has no field %s, nya~", k.TypeName, name)
 	}
 	return v
 }
@@ -575,7 +575,7 @@ func AsBool(v Value) bool {
 func BuiltinFunc(name string, arity int, fn func(args ...Value) Value) *Func {
 	return NewFunc(name, func(args ...Value) Value {
 		if arity >= 0 && len(args) != arity {
-			return NewFurball("Hiss! %s requires %d argument(s), got %d, nya~", name, arity, len(args))
+			return Defect("Hiss! %s requires %d argument(s), got %d, nya~", name, arity, len(args))
 		}
 		return fn(args...)
 	})

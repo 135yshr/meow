@@ -31,21 +31,6 @@ func Scram(args ...Value) Value {
 	return NewNil()
 }
 
-// ScramOrHiss ends the program, or raises the reason the status was refused.
-//
-// It is what a fully typed function calls, because such a function returns a
-// native Go type and has no way to hand back a Furball. Raising it is the same
-// bridge hiss uses there: gag's deferred recover turns it back into a Furball
-// at the boundary. Called as a bare statement the returned Furball would simply
-// be dropped, and a refused status would vanish.
-func ScramOrHiss(args ...Value) Value {
-	v := Scram(args...)
-	if f, ok := v.(*Furball); ok {
-		panic(f.Msg())
-	}
-	return v
-}
-
 // ScramSignal is raised by the playground interpreter, which has no process to
 // end, to unwind to the top of the run.
 //
@@ -64,7 +49,7 @@ type ScramSignal struct {
 // rather than growing its own idea of what a status may be.
 func ScramCode(args ...Value) (int, Value) {
 	if len(args) > 1 {
-		return 0, NewFurball("Hiss! %s expects 0 or 1 arguments, got %d, nya~", Word("scram"), len(args))
+		return 0, defectF("Hiss! %s expects 0 or 1 arguments, got %d, nya~", Word("scram"), len(args))
 	}
 	code := int64(0)
 	if len(args) == 1 {
@@ -75,7 +60,7 @@ func ScramCode(args ...Value) (int, Value) {
 		code = n
 	}
 	if code < 0 || code > maxExitCode {
-		return 0, NewFurball("Hiss! %s expects a status of 0 to %d, got %d, nya~", Word("scram"), maxExitCode, code)
+		return 0, defectF("Hiss! %s expects a status of 0 to %d, got %d, nya~", Word("scram"), maxExitCode, code)
 	}
 	return int(code), nil
 }

@@ -38,6 +38,23 @@ func runMeow(t *testing.T, source string) string {
 	return buf.String()
 }
 
+// runMeowErr runs source and answers with what it printed and the error it
+// ended with, if any.
+func runMeowErr(t *testing.T, source string) (string, error) {
+	t.Helper()
+	prog := parseForTest(t, source)
+	c := checker.New()
+	ti, checkErrs := c.Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	err := interp.RunSafe(prog)
+	return buf.String(), err
+}
+
 func runMeowError(t *testing.T, source string) string {
 	t.Helper()
 	l := lexer.New(source, "test.nyan")
@@ -543,7 +560,7 @@ nya(c.add(5))
 }
 
 func TestHissError(t *testing.T) {
-	errMsg := runMeowError(t, `hiss("something went wrong")`)
+	errMsg := runMeowError(t, `hiss("something went wrong")?`)
 	if !strings.Contains(errMsg, "Hiss!") {
 		t.Errorf("expected Hiss! error, got %q", errMsg)
 	}
@@ -1123,16 +1140,19 @@ func TestScramReportsItsStatus(t *testing.T) {
 	}
 }
 
-// A status no process could report is a Furball, exactly as it is in a compiled
-// program — and nothing ends, because nothing was asked for that could be done.
+// A status no process could report is a misuse of scram, a defect, exactly as
+// it is in a compiled program — and nothing ends the way it asked to.
 func TestScramRefusesAStatusAProcessCannotReport(t *testing.T) {
-	got := runMeow(t, `
+	out, err := runMeowErr(t, `
+nya("before")
 nya(scram(300) ~> "status out of range")
 nya("still running")
 `)
-	want := "status out of range\nstill running\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+	if out != "before\n" {
+		t.Errorf("printed %q", out)
+	}
+	if err == nil || !strings.Contains(err.Error(), "scram expects a status of 0 to 255") {
+		t.Errorf("err = %v, want the defect", err)
 	}
 }
 
@@ -1174,11 +1194,11 @@ func TestScramIsNotCaught(t *testing.T) {
 // to the position — the same note, made in the same place, read by the same
 // runtime.
 func TestAFailureSaysWhereItHappened(t *testing.T) {
-	source := "nya(\"starting\")\nnyan raw = \"not a number\"\nnya(to_string(to_float(raw)))\n"
+	source := "meow read(s string) float | furball {\n  bring hiss(\"Cannot read \\\"\" + s + \"\\\" as a Float\")\n}\nnya(\"starting\")\nnya(to_string(read(\"not a number\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:3:1: Hiss! Cannot read \"not a number\" as a Float, nya~"
+	want := "test.nyan:2:3: Hiss! Cannot read \"not a number\" as a Float"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1187,7 +1207,7 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 // A failure is not something to print. Printing it would put the message in the
 // program's output and let the program run on, where a compiled one stops.
 func TestNyaDoesNotPrintAFailure(t *testing.T) {
-	source := "nya(\"before\")\nnya(to_float(\"not a number\"))\nnya(\"after\")\n"
+	source := "meow read(s string) float | furball {\n  bring hiss(s)\n}\nnya(\"before\")\nnya(read(\"not a number\")?)\nnya(\"after\")\n"
 
 	var buf bytes.Buffer
 	prog := parseForTest(t, source)
@@ -1229,11 +1249,11 @@ func parseForTest(t *testing.T, source string) *ast.Program {
 // used to leave it inside the function it returned from, so a failure later in
 // the same statement was blamed on the callee's last line — code that worked.
 func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
-	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(to_float(\"bad\")))\n"
+	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nmeow bad(n int) int | furball {\n  bring hiss(\"bad\")\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(bad(1)?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:6:1: Hiss! Cannot read \"bad\" as a Float, nya~"
+	want := "test.nyan:6:3: Hiss! bad"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1241,11 +1261,11 @@ func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
 
 // A failure inside the call keeps the callee's line: that is where it happened.
 func TestAFailureInsideACallBlamesTheCallee(t *testing.T) {
-	source := "meow bad(s string) float {\n  nya(\"converting\")\n  bring to_float(s)\n}\nnya(to_string(bad(\"nope\")))\n"
+	source := "meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring hiss(s)\n}\nnya(to_string(bad(\"nope\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~"
+	want := "test.nyan:3:3: Hiss! nope"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1376,24 +1396,23 @@ nya(double(21))
 	}
 }
 
-// A statement inside a typed function discards its value, and a Furball that
-// value holds is raised where the statement is written — for a statement that
-// is not a call as much as for one that is. The compiler had dropped these,
-// so this pins down the answer the playground has always given and the one the
-// generated code now gives too.
-func TestATypedStatementRaisesTheFurballItDiscards(t *testing.T) {
+// An operation that cannot be done is a defect: nothing catches it, in a typed
+// function or an untyped one, and the program ends with status 3 where it
+// stands (#255).
+func TestAnOperationThatCannotBeDoneIsADefect(t *testing.T) {
 	tests := []struct {
 		name string
 		stmt string
+		want string
 	}{
-		{name: "call", stmt: `boom(["oops"])`},
-		{name: "pipe", stmt: `["oops"] |=| boom`},
-		{name: "index", stmt: `[1, 2][9]`},
-		{name: "arithmetic", stmt: `n / 0`},
+		{name: "call", stmt: `boom(["oops"])`, want: "Cannot add String and Int"},
+		{name: "pipe", stmt: `["oops"] |=| boom`, want: "Cannot add String and Int"},
+		{name: "index", stmt: `[1, 2][9]`, want: "out of range"},
+		{name: "arithmetic", stmt: `n / 0`, want: "Division by zero"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := runMeow(t, `
+			prog := parseForTest(t, `
 meow boom(xs litter) string { bring xs[0] + 1 }
 meow caller(n int) int {
   `+tt.stmt+`
@@ -1402,28 +1421,19 @@ meow caller(n int) int {
 }
 nya(to_string(caller(5)) ~> "recovered")
 `)
-			if got != "recovered\n" {
-				t.Errorf("got %q, want %q", got, "recovered\n")
+			var buf bytes.Buffer
+			interp := New(&buf)
+			err := interp.RunSafe(prog)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want a defect saying %q", err, tt.want)
+			}
+			if buf.String() != "" {
+				t.Errorf("printed %q, want nothing after the defect", buf.String())
+			}
+			if interp.ExitCode() != 3 {
+				t.Errorf("exit code %d, want 3", interp.ExitCode())
 			}
 		})
-	}
-}
-
-// A failure already caught is not raised a second time: ~> marks it handled,
-// so a statement holding it carries on.
-func TestATypedStatementKeepsGoingOnACaughtFailure(t *testing.T) {
-	got := runMeow(t, `
-meow boom(xs litter) string { bring xs[0] + 1 }
-meow caller(n int) int {
-  boom(["oops"]) ~> err { err }
-  nya("kept going")
-  bring n
-}
-nya(to_string(caller(5)))
-`)
-	want := "kept going\n5\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -1507,16 +1517,19 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 	}
 }
 
-// A failed assertion is an ordinary Furball, so everything that already handles
-// one handles this: ~> catches it.
-func TestAFailedAssertionIsAFurball(t *testing.T) {
-	got := runMeow(t, `
-nya(judge(hairball, "nope") ~> "caught")
-nya(judge(yarn) ~> "unreachable")
+// A failed assertion ends the program, or the test it is in; nothing catches
+// it. One that holds answers with catnap.
+func TestAFailedAssertionEndsTheRun(t *testing.T) {
+	out, err := runMeowErr(t, `
+nya(judge(yarn))
+nya(judge(hairball, "nope"))
+nya("unreachable")
 `)
-	want := "caught\ncatnap\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+	if out != "catnap\n" {
+		t.Errorf("printed %q", out)
+	}
+	if err == nil || !strings.Contains(err.Error(), "nope") {
+		t.Errorf("err = %v, want the assertion's message", err)
 	}
 }
 
@@ -1842,12 +1855,6 @@ func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedBeforeRunning(t *te
 // held as a value answers with the same sentence, from the runtime, when it is
 // called through the name holding it.
 func TestTheArityWordingIsTheRuntimesOwn(t *testing.T) {
-	got := runMeow(t, `nyan g = lower
-nya(g() ~> "caught")`)
-	if got != "caught\n" {
-		t.Fatalf("got %q, want the Furball to be catchable", got)
-	}
-
 	said := runMeowError(t, `nyan g = lower
 nya(g())`)
 	if !strings.Contains(said, "lower requires 1 argument(s), got 0") {

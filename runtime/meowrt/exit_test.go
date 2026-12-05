@@ -1,7 +1,6 @@
 package meowrt
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -60,44 +59,12 @@ func TestScramRefusesAStatusAProcessCannotReport(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := withFakeExit(t)
 
-			if _, ok := Scram(tt.args...).(*Furball); !ok {
-				t.Error("expected a Furball")
+			if _, ok := defectAsFurball(func() Value { return Scram(tt.args...) }).(*Furball); !ok {
+				t.Error("expected a defect")
 			}
 			if *got != -1 {
 				t.Errorf("exited with %d, want no exit at all", *got)
 			}
 		})
-	}
-}
-
-// A typed function returns a native Go type and cannot pass a Furball back, so
-// a refused status is raised there instead — the same bridge hiss uses. A bare
-// call would drop it and the program would carry on as if nothing was asked.
-func TestScramOrHissRaisesARefusedStatus(t *testing.T) {
-	got := withFakeExit(t)
-
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected a panic")
-		}
-		if msg, ok := r.(string); !ok || !strings.Contains(msg, "0 to 255") {
-			t.Errorf("panicked with %v, want the reason the status was refused", r)
-		}
-		if *got != -1 {
-			t.Errorf("exited with %d, want no exit at all", *got)
-		}
-	}()
-
-	ScramOrHiss(NewInt(300))
-}
-
-func TestScramOrHissEndsOnAGoodStatus(t *testing.T) {
-	got := withFakeExit(t)
-
-	ScramOrHiss(NewInt(3))
-
-	if *got != 3 {
-		t.Errorf("exited with %d, want 3", *got)
 	}
 }

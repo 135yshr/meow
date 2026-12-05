@@ -149,6 +149,8 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 					err = fmt.Errorf("%s", meowrt.Located(v))
 				case meowrt.Raised:
 					err = fmt.Errorf("%s", meowrt.Located(v.Msg()))
+				case meowrt.AssertionFailure:
+					err = fmt.Errorf("%s", meowrt.Located(v.Message))
 				default:
 					err = fmt.Errorf("internal error: %v", r)
 				}
@@ -479,7 +481,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	}
 
 	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
-		return meowrt.NewFurball("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
+		return meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
 	}
 	interp.depth++
 	defer func() { interp.depth-- }()
@@ -1308,7 +1310,7 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 	if !interp.topLevelBindings[name] {
 		return nil, false
 	}
-	return meowrt.NewFurball("Hiss! %s is used before it is bound, nya~", name), true
+	return meowrt.Defect("Hiss! %s is used before it is bound, nya~", name), true
 }
 
 // --- Catch ---
@@ -1403,14 +1405,6 @@ func (interp *Interpreter) variantValue(name string) (meowrt.Value, bool) {
 // --- Builtin nya (output capture) ---
 
 func (interp *Interpreter) builtinNya(args []meowrt.Value) meowrt.Value {
-	// A failure is not something to print. Printing it would put the message in
-	// the program's output and let the program run on, where a compiled one
-	// stops — meow.Nya hands the Furball back for exactly that reason.
-	for _, a := range args {
-		if f, ok := meowrt.AsFurball(a); ok {
-			return f
-		}
-	}
 	parts := make([]string, len(args))
 	for i, v := range args {
 		parts[i] = v.String()

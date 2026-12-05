@@ -38,4 +38,3 @@ meow parse(s string) int {
   bring to_int(s)
 }
 nya(parse("123"))
-nya(parse("nope") ~> "recovered")

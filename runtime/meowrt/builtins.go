@@ -73,21 +73,16 @@ func Call(fn Value, args ...Value) Value {
 	if f, ok := fn.(*Furball); ok {
 		return f
 	}
-	for _, a := range args {
-		if f, ok := a.(*Furball); ok {
-			return f
-		}
-	}
 	f, ok := fn.(*Func)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! %s is not callable, nya~", fn.Type())}
+		return Defect("Hiss! %s is not callable, nya~", fn.Type())
 	}
 	if f.Arity > 0 {
 		if len(args) < f.Arity {
 			return PartialApply(f, args...)
 		}
 		if len(args) > f.Arity {
-			return &Furball{Message: fmt.Sprintf("Hiss! %s expects %d arguments but got %d, nya~", f.Name, f.Arity, len(args))}
+			return Defect("Hiss! %s expects %d arguments but got %d, nya~", f.Name, f.Arity, len(args))
 		}
 	}
 	// A call that comes back leaves the program where the call was made, not
@@ -114,7 +109,7 @@ func Len(v Value) Value {
 	case *Map:
 		return NewInt(int64(len(v.Items)))
 	default:
-		return &Furball{Message: fmt.Sprintf("Hiss! Cannot get length of %s, nya~", v.Type())}
+		return Defect("Hiss! Cannot get length of %s, nya~", v.Type())
 	}
 }
 

@@ -26,7 +26,6 @@ collar Code = int
 		`nya(hiss(Code(404)) ~> err { peek(err) { Code(n) => n, _ => 0 } })`:                                                     "404",
 		`nya(hiss("words") ~> err { peek(err) { Empty => "e", _ => "message" } })`:                                               "message",
 		`nya(hiss("a", "b") ~> err { to_string(err) })`:                                                                          "Hiss! a b",
-		`nya(to_string(1 / 0) ~> err { peek(err) { Empty => "e", _ => "runtime" } })`:                                            "runtime",
 		`nya(hiss(BadDigit("x")) ~> err { to_string(err) })`:                                                                     `Hiss! BadDigit("x")`,
 		`nya(hiss(BadDigit("x")) ~> err { hiss(err) } ~> err { peek(err) { BadDigit(c) => c, _ => "no" } })`:                     "x",
 		"meow f() int | furball {\n  bring hiss(BadDigit(\"t\"))\n}\nnya(f() ~> err { peek(err) { BadDigit(c) => 9, _ => 0 } })": "9",

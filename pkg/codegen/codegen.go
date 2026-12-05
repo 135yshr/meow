@@ -1020,13 +1020,13 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
 		value := g.genTypedExpr(s.Value)
-		code := fmt.Sprintf("var %s %s = %s", goIdent(s.Name), goTypeString(t), value)
+		code := fmt.Sprintf("var %s %s = %s\n_ = %s", goIdent(s.Name), goTypeString(t), value, goIdent(s.Name))
 		g.bindNativeVar(s.Name, t)
 		return code
 	}
 	// A boxed value may be a result. It is a value like any other: only `?`
 	// passes a failure on.
-	code := fmt.Sprintf("var %s meow.Value = %s", goIdent(s.Name), g.genExpr(s.Value))
+	code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 	g.bindNativeVar(s.Name, nil)
 	return code
 }
@@ -1470,17 +1470,13 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow.Nya(%s)", strings.Join(args, ", "))
-	// A status a process can report never comes back, but a refused one is a
-	// Furball — and a typed function returns a native Go type, so it has no way
-	// to pass one on. ScramOrHiss raises it instead, the same bridge hiss uses
-	// here; emitting a bare call would drop it and carry on as if the program
-	// had asked for nothing.
+	// A status a process cannot report is a defect, raised by Scram itself.
 	case "scram":
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
 			args[i] = g.boxValue(a)
 		}
-		return fmt.Sprintf("meow.ScramOrHiss(%s)", strings.Join(args, ", "))
+		return fmt.Sprintf("meow.Scram(%s)", strings.Join(args, ", "))
 	case "hiss":
 		// In typed contexts a function returns a native Go type (int64, etc.)
 		// and cannot return a Furball value. Panic so that `gag`'s deferred
@@ -1736,11 +1732,10 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		// A top-level binding is declared at package level instead, so that
 		// functions can read it; only the assignment stays here, keeping both
 		// the source order of the program and this Furball check.
-		bind := "var %s meow.Value = %s"
+		code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		if s == g.hoistedVar {
-			bind = "%s = %s"
+			code = fmt.Sprintf("%s = %s", goIdent(s.Name), g.genExpr(s.Value))
 		}
-		code := fmt.Sprintf(bind, goIdent(s.Name), g.genExpr(s.Value))
 		g.bindNativeVar(s.Name, nil)
 		return code
 	case *ast.ReturnStmt:

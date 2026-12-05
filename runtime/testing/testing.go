@@ -10,19 +10,11 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// testFailure was previously used as a panic sentinel for assertion failures.
-// After the panic-to-Furball migration, assertions return *meowrt.Furball
-// values that propagate via the codegen's short-circuit. The type is kept
-// for any remaining recover() compatibility but is no longer raised.
-type testFailure struct {
-	message string
-}
-
-// assertionFailure constructs a Furball that represents a test assertion
-// failure. Generated code's statement-level short-circuit returns it from
-// the enclosing test function, where Run inspects it.
+// assertionFailure ends the test (or the program) with the failure of an
+// assertion: it panics, and Run, Catwalk and the property runner are where it
+// is met.
 func assertionFailure(msg string) meowrt.Value {
-	return &meowrt.Furball{Message: msg}
+	return meowrt.AssertionFailed(msg)
 }
 
 // panicSaid is a panic that ended a test, in the program's voice. A broken
@@ -69,7 +61,7 @@ func Reset(w io.Writer, exit func(int)) {
 // to Run/Catwalk. Returns NewNil on success.
 func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
-		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("judge") + " expects at least 1 argument, nya~"}
+		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("judge")+" expects at least 1 argument, nya~")
 	}
 	if !args[0].IsTruthy() {
 		msg := "assertion failed: expected truthy value"
@@ -84,7 +76,7 @@ func Judge(args ...meowrt.Value) meowrt.Value {
 // Expect asserts that two values are equal (by String representation).
 func Expect(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 2 {
-		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("expect") + " expects at least 2 arguments, nya~"}
+		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("expect")+" expects at least 2 arguments, nya~")
 	}
 	actual := args[0]
 	expected := args[1]
@@ -168,7 +160,7 @@ func bare(msg string) string {
 // Refuse asserts that a condition is falsy.
 func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
-		return &meowrt.Furball{Message: "Hiss! " + meowrt.Word("refuse") + " expects at least 1 argument, nya~"}
+		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("refuse")+" expects at least 1 argument, nya~")
 	}
 	if args[0].IsTruthy() {
 		msg := "assertion failed: expected falsy value"
@@ -185,15 +177,15 @@ func Refuse(args ...meowrt.Value) meowrt.Value {
 // or any panic is treated as a failure.
 func Run(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 2 {
-		return &meowrt.Furball{Message: "Hiss! run expects 2 arguments (name, fn), nya~"}
+		return meowrt.Defect("%s", "Hiss! run expects 2 arguments (name, fn), nya~")
 	}
 	name, ok := args[0].(*meowrt.String)
 	if !ok {
-		return &meowrt.Furball{Message: fmt.Sprintf("Hiss! run expects a String name, got %s, nya~", args[0].Type())}
+		return meowrt.Defect("%s", fmt.Sprintf("Hiss! run expects a String name, got %s, nya~", args[0].Type()))
 	}
 	fn, ok := args[1].(*meowrt.Func)
 	if !ok {
-		return &meowrt.Furball{Message: fmt.Sprintf("Hiss! run expects a Func, got %s, nya~", args[1].Type())}
+		return meowrt.Defect("%s", fmt.Sprintf("Hiss! run expects a Func, got %s, nya~", args[1].Type()))
 	}
 
 	passed := true
@@ -202,8 +194,8 @@ func Run(args ...meowrt.Value) meowrt.Value {
 		defer func() {
 			if r := recover(); r != nil {
 				passed = false
-				if tf, ok := r.(testFailure); ok {
-					msg = meowrt.Say(tf.message)
+				if af, ok := r.(meowrt.AssertionFailure); ok {
+					msg = (&meowrt.Furball{Message: af.Message}).String()
 				} else {
 					msg = panicSaid(r)
 				}
@@ -235,19 +227,19 @@ func Run(args ...meowrt.Value) meowrt.Value {
 // inside the function counts as a failure.
 func Catwalk(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 3 {
-		return &meowrt.Furball{Message: "Hiss! catwalk expects 3 arguments (name, fn, expected), nya~"}
+		return meowrt.Defect("%s", "Hiss! catwalk expects 3 arguments (name, fn, expected), nya~")
 	}
 	name, ok := args[0].(*meowrt.String)
 	if !ok {
-		return &meowrt.Furball{Message: fmt.Sprintf("Hiss! catwalk expects a String name, got %s, nya~", args[0].Type())}
+		return meowrt.Defect("%s", fmt.Sprintf("Hiss! catwalk expects a String name, got %s, nya~", args[0].Type()))
 	}
 	fn, ok := args[1].(*meowrt.Func)
 	if !ok {
-		return &meowrt.Furball{Message: fmt.Sprintf("Hiss! catwalk expects a Func, got %s, nya~", args[1].Type())}
+		return meowrt.Defect("%s", fmt.Sprintf("Hiss! catwalk expects a Func, got %s, nya~", args[1].Type()))
 	}
 	expected, ok := args[2].(*meowrt.String)
 	if !ok {
-		return &meowrt.Furball{Message: fmt.Sprintf("Hiss! catwalk expects a String expected, got %s, nya~", args[2].Type())}
+		return meowrt.Defect("%s", fmt.Sprintf("Hiss! catwalk expects a String expected, got %s, nya~", args[2].Type()))
 	}
 
 	// Capture stdout using os.Pipe.
@@ -272,8 +264,8 @@ func Catwalk(args ...meowrt.Value) meowrt.Value {
 		defer func() {
 			if rec := recover(); rec != nil {
 				passed = false
-				if tf, ok := rec.(testFailure); ok {
-					msg = meowrt.Say(tf.message)
+				if af, ok := rec.(meowrt.AssertionFailure); ok {
+					msg = (&meowrt.Furball{Message: af.Message}).String()
 				} else if _, ok := meowrt.AsViolation(rec); ok {
 					msg = panicSaid(rec)
 				} else {

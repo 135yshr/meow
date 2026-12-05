@@ -42,7 +42,7 @@ func RecoverWith(left, handler Value) Value {
 	}
 	fn, ok := handler.(*Func)
 	if !ok {
-		return &Furball{Message: fmt.Sprintf("Hiss! ~> expects a handler, got %s, nya~", handler.Type())}
+		return Defect("Hiss! ~> expects a handler, got %s, nya~", handler.Type())
 	}
 	return callWithArity("~>", fn, f)
 }
@@ -67,6 +67,10 @@ func RunMain(fn func() Value) {
 		if r := recover(); r != nil {
 			if v, ok := r.(*Violation); ok {
 				reportAndExit(v)
+				return
+			}
+			if a, ok := r.(AssertionFailure); ok {
+				ExitOnFurball(&Furball{Message: a.Message})
 				return
 			}
 			if raised, ok := r.(Raised); ok {

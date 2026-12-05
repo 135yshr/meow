@@ -30,7 +30,9 @@ func TestBetrayPassesWhenAContractBreaksAndReturnsTheReport(t *testing.T) {
 
 func TestBetrayFailsWhenTheFunctionRunsToTheEnd(t *testing.T) {
 	setup(t)
-	v := meowtest.Betray(meowrt.NewFunc("ok", func(...meowrt.Value) meowrt.Value { return meowrt.NewInt(1) }))
+	v := failing(func() meowrt.Value {
+		return meowtest.Betray(meowrt.NewFunc("ok", func(...meowrt.Value) meowrt.Value { return meowrt.NewInt(1) }))
+	})
 	f, ok := v.(*meowrt.Furball)
 	if !ok || !strings.Contains(f.Msg(), "ran to the end") {
 		t.Errorf("got %v", v)
@@ -43,7 +45,7 @@ func TestBetrayFailsOnAnOrdinaryError(t *testing.T) {
 		"a returned furball": meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { return meowrt.NewFurball("Hiss! boom, nya~") }),
 		"a raised error":     meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("boom"))) }),
 	} {
-		v := meowtest.Betray(fn)
+		v := failing(func() meowrt.Value { return meowtest.Betray(fn) })
 		f, ok := v.(*meowrt.Furball)
 		if !ok || !strings.Contains(f.Msg(), "failed with an error") {
 			t.Errorf("%s: got %v", name, v)
@@ -140,7 +142,7 @@ func TestBetrayFailureReadsCleanlyOnceInEachVoice(t *testing.T) {
 		"a raised error": {meowrt.NewFunc("e", func(...meowrt.Value) meowrt.Value { panic(meowrt.Raise(meowrt.NewString("boom"))) }),
 			"Hiss! betray expected the function to break a contract, but it failed with an error: boom, nya~"},
 	} {
-		f, ok := meowtest.Betray(tt.fn).(*meowrt.Furball)
+		f, ok := failing(func() meowrt.Value { return meowtest.Betray(tt.fn) }).(*meowrt.Furball)
 		if !ok {
 			t.Fatalf("%s: not a failure", name)
 		}
@@ -151,7 +153,7 @@ func TestBetrayFailureReadsCleanlyOnceInEachVoice(t *testing.T) {
 
 	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": "", "betray": "assert_violates"})
 	t.Cleanup(func() { meowrt.UseWords(nil) })
-	f, _ := meowtest.Betray(fails(meowrt.NewFurball("Hiss! Division by zero, nya~"))).(*meowrt.Furball)
+	f, _ := failing(func() meowrt.Value { return meowtest.Betray(fails(meowrt.NewFurball("Hiss! Division by zero, nya~"))) }).(*meowrt.Furball)
 	if want := "error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"; f.String() != want {
 		t.Errorf("whisker says %q, want %q", f.String(), want)
 	}
