@@ -107,14 +107,14 @@ Operators:
   +    -    *    /    %
   =    ==   !=   <    >    <=   >=
   &&   ||   !
-  |=|  ~>   .    ..   =>
+  |=|  ~>   ?    .    ..   =>
 
 Delimiters:
   (    )    {    }    [    ]    ,    :    |
 ```
 
-`|` is written in one place: between a function's return type and the error
-type it may fail with (see [Result Types](#result-types)).
+`|` is written in one place: between a function's return type and `furball`, the
+word that says it may fail (see [Result Types](#result-types)).
 
 ## Types
 
@@ -206,8 +206,7 @@ type of the next parameter that has one.
 ```ebnf
 TypeExpr     = type_keyword | identifier | FuncTypeExpr .
 FuncTypeExpr = "paw" "(" [ TypeExpr { "," TypeExpr } ] ")" [ ResultType ] .
-ResultType   = TypeExpr [ "|" ErrorType ] .
-ErrorType    = "furball" | identifier .
+ResultType   = TypeExpr [ "|" "furball" ] .
 ```
 
 A function type is written the way a lambda's head is: `paw`, the parameter
@@ -239,96 +238,54 @@ error. A kitty field of a function type is called the way a method is,
 
 #### Result Types
 
-A function that can fail says so in its return type. `int | furball` is an
-`int` when the function succeeds and a `furball` (an error) when it fails:
+A call of a function that can fail is a value of a *result type*: either what the function returns, or a failure. A function says that it can fail in its return type. `int | furball` is an `int` when the function succeeds and a `furball` (a failure) when it does not:
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") }
+  sniff (b == 0) { bring hiss("division by zero") }
   bring a / b
 }
-
-meow parse(s string) int | ParseError { ... }
 ```
 
-The right of `|` holds exactly one error type, and only an error type:
-`furball`, which accepts a failure of any kind, or a type the program defined
-for failures, such as a sum `kitty` (`int | ParseError`), a `kitty` or a
-`collar`. `int | string` is a compile error, as is a second `|`: `int |
-ParseError | IOError`. To fail with more than one kind, define a sum `kitty`
-with a variant for each and write that on the right.
+The right of `|` is `furball` and nothing else. The *kind* of a failure is not part of the type: a failure that carries a value of a type the program defined (see [Error Model](#error-model)) is still a `furball`, and a receiver that wants to tell kinds apart does so with `peek` on the value it carries. `int | ParseError` is a compile error that points at `int | furball`, as is a second `|`.
 
-`furball` written alone as the return type, `meow validate(x int) furball`, is a
-function that returns no value when it succeeds and may fail: the `int |
-furball` with the left side left out. It can call `hiss`, and it returns
-`catnap` on success.
+`furball` written alone as the return type, `meow validate(x int) furball`, is a function that returns no value when it succeeds and may fail: the `int | furball` with the left side left out. It returns `catnap` on success, and what it gives is a statement to handle, not a value.
 
-Only `furball` is special. `meow make() ParseError { bring Empty }` returns a
-`ParseError` as an ordinary value, and a caller need not handle anything.
+A result is a value like any other. It can sit in a variable, in a litter or a basket, or be passed as an argument, and nothing happens until it is handled where it is used:
 
-A result type can be written in a function type too, where it says the same of
-the functions that satisfy it:
+```meow
+nyan r = divide(10, 0)               # r holds the failure; nothing has failed yet
+nyan rs = [divide(6, 3), divide(1, 0)]
+nya(len(rs))                         # => 2
+nya(rs[0] ~> -1, rs[1] ~> -1)        # => 2 -1
+```
+
+To use it as the `int` it may hold, handle it where it is used: `x?` passes the failure on to the caller, and `x ~> fallback` or `x ~> err { ... }` turns it into a value (see [Try Expression](#try-expression) and [Catch Expression](#catch-expression)). Using a result as an `int` without either is a compile error: `divide(10, 2) + 1` says that `divide` may fail and names the two ways to handle it. A function of no declared type is not checked: a failure that reaches an operation there is a defect (see [Defects](#defects)).
+
+`lick(xs, parse)` with a function that may fail is a litter of results, one for each element, and each is handled where it is used. `picky` wants a function that gives a `bool`: a predicate that may fail is a compile error, and `curl` is the same.
+
+A result type can be written in a function type too, where it says the same of the functions that satisfy it:
 
 ```meow
 nyan f paw(string) int | furball = parse
 ```
 
-Whether a function may stand where a function type is expected depends on what
-each says about failing. A function that can fail is accepted only where the
-type says it may, whether it is an argument, a binding, a returned value, a
-`kitty` field or the method of a `trick`. A parameter written `paw(string) int`
-does not take `parse`, because its caller would not know to handle a failure;
-declare it `paw(string) int | furball`. A function that cannot fail is accepted
-anywhere, including where `| furball` is written. Between kinds, `| ParseError`
-is accepted where `| furball` or `| ParseError` is written, not where
-`| IOError` is, and `| furball` is not accepted where `| ParseError` is written.
-A function with no declared return type, and a `paw` that declares none, say
-nothing about failing and are accepted anywhere, as the gradual typing of the
-rest of the language has it; a failure from one flows at run time as it always
-did. A function type written with no return type at all, `paw(string)`, says the
-function cannot fail, so it does not take `parse` either; write `paw(string)
-furball` for a function that may fail and returns no value. A function value of
-unknown type is accepted anywhere.
+Whether a function may stand where a function type is expected depends on what each says about failing. A function that can fail is accepted only where the type says it may, whether it is an argument, a binding, a returned value, a `kitty` field or the method of a `trick`. A parameter written `paw(string) int` does not take `parse`, because its caller would not know to handle a failure; declare it `paw(string) int | furball`. A function that cannot fail is accepted anywhere, including where `| furball` is written. A function with no declared return type, and a `paw` that declares none, say nothing about failing and are accepted anywhere, as the gradual typing of the rest of the language has it. A function type written with no return type at all, `paw(string)`, says the function cannot fail, so it does not take `parse` either; write `paw(string) furball` for a function that may fail and returns no value. A function value of unknown type is accepted anywhere.
 
-A function that may fail and is handed to a builtin, as in `lick(xs, parse)`, is
-called there, so the call counts as a failing one at that point: the enclosing
-function that declares a return type has to declare the failure, or handle it
-with `~>` or `gag`. A `paw` written directly as an argument to a builtin is
-checked as part of the enclosing function, so a failing call it makes without
-handling it counts against that function. A `paw` anywhere else is not checked.
-What is not tracked is a function inside a litter or a basket: `[parse]` given
-to a `litter` parameter is accepted, and a call of a function taken back out of
-it is not known to fail.
-
-The `| furball` at the end of a function type binds to that type's own result.
-`meow mk() paw(string) int | furball` is a function `mk` that returns a function
-of type `paw(string) int | furball`, one that may fail; `mk` itself cannot. There
-are no parentheses in a type, so a function that may fail and returns a function
-is written with a name for the function type, made with a `breed`:
+The `| furball` at the end of a function type binds to that type's own result. `meow mk() paw(string) int | furball` is a function `mk` that returns a function of type `paw(string) int | furball`, one that may fail; `mk` itself cannot. There are no parentheses in a type, so a function that may fail and returns a function is written with a name for the function type, made with a `breed`:
 
 ```meow
 breed Parser = paw(string) int
 
-meow mk(ok yarn) Parser | furball {
-  sniff (!ok) { hiss("no parser") }
+meow mk(ok bool) Parser | furball {
+  sniff (!ok) { bring hiss("no parser") }
   bring paw(s) { 2 }
 }
 ```
 
-The strictness of `| ParseError` is checked on the values the checker knows the
-type of. A value of unknown type, such as what `gag` returned, passed to `hiss`
-or brought from such a function is not checked, at compile time or at run time:
-the function fails with whatever error the value holds, so a receiver's `peek`
-on it needs a `_` arm.
+A function declared with `furball` alone returns no value on success, so a call of it is a statement that has to be handled (`validate(x)?` or `validate(x) ~> ...`); it is a compile error to bind it, pass it, compute with it, put it in a litter or basket literal, use it as a condition, or `bring` it from a function that returns a value (`validate returns no value on success`). Leaving the result of any call that may fail unhandled, as a statement of its own, is a compile error too.
 
-A function declared with `furball` alone returns no value on success, so a call
-of it is a statement, or something to handle with `~>`; it is a compile error
-to bind it, pass it, compute with it, put it in a litter or basket literal, use
-it as a condition, or `bring` it from a function that returns a value
-(`validate returns no value on success`).
-
-What a declaration obliges the checker to enforce is described under [Error
-Model](#error-model).
+What a declaration obliges the checker to enforce is described under [Error Model](#error-model).
 
 Variable declaration with type:
 
@@ -399,8 +356,8 @@ it. `catnap` equals only `catnap`.
 
 ```meow
 nyan token = env.hunt("API_TOKEN")
-sniff (token == catnap) { hiss("API_TOKEN is not set") }
-
+sniff (token == catnap) { bring hiss("API_TOKEN is not set") }
+sniff (token == catnap) { nya("API_TOKEN is not set") }
 nyan m = {"a": "A"}
 nya(m["missing"] == catnap)   # => true
 ```
@@ -435,7 +392,8 @@ Calls a function, lambda, or built-in. Also used to construct `kitty` instances 
 Recursion depth: a compiled program recurses as deep as Go's stack allows. The
 interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
-deep), nya~`, a Furball that `~>` or `gag` can catch like any other. The limit
+deep), nya~`, which is a defect: it ends the program with exit status 3 and
+nothing catches it. The limit
 is 250000 calls for the interpreter by default and 10000 in the playground, so
 a deeply recursive program can succeed when compiled and fail there.
 
@@ -619,6 +577,24 @@ A handler block ends the expression. Only another `~>` may follow it; anything e
 
 The older handler `x ~> paw(err) { ... }`, which called the function, is a compile error that points at `x ~> err { ... }`; `meow fmt` rewrites it. A handler that is a variable, `x ~> handler`, used to be called and is not now, so `meow lint` flags it: write `x ~> err { handler(err) }`.
 
+### Try Expression
+
+```ebnf
+TryExpr = PostfixExpr "?" .
+```
+
+`x?` is `x` when `x` succeeds. When `x` fails, the enclosing function stops there and returns that failure to its caller, which now holds it as a result. Nothing else passes a failure on: a function that calls one that can fail and wants to fail with it writes `?`.
+
+```meow
+meow halve(a int, b int) int | furball {
+  bring divide(a, b)? / 2        # divide fails: halve fails with the same failure
+}
+```
+
+`?` is a postfix form like a call, a subscript and a member, so it binds tighter than any operator. It is a compile error where the enclosing function cannot return a failure: a function whose declared type does not say `| furball`, and a `?` on something that cannot fail. A function with no declared return type may use it and then counts as one that can fail. Inside a lambda it returns from the lambda. At the top level of a program, and in a `test_` or `example_` function, a failure that `?` meets ends the program with exit status 1 (the test fails), and the failure is reported as an error nothing handled.
+
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the default of a `~>`, in the condition of a `purr`, or in the guard or the body of a `peek` arm. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+
 ### Match Expression
 
 ```ebnf
@@ -757,7 +733,7 @@ nya(early())                    # => Hiss! later is used before it is bound
 nyan later = "too late"
 ```
 
-That failure is a Furball like any other, so `~>` can catch it. A name that is
+That is a defect: the program ends with exit status 3 and nothing catches it. A name that is
 bound nowhere at all is refused before the program runs, as an undefined
 variable.
 
@@ -792,7 +768,7 @@ nya(lick([1, 2, 3], double))   # => [2, 4, 6]
 
 A builtin named rather than called is the builtin itself, in the same way. The
 number of arguments it takes travels with it, so one called through the name
-that holds it answers with a `Furball` when handed the wrong number:
+that holds it is a defect when handed the wrong number:
 
 ```meow
 nyan f = upper
@@ -873,9 +849,9 @@ meow outer(x int) int {
 
 #### Pure Functions (trill)
 
-Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `is_furball`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `upper`,
+Prefixing a declaration with `trill` opts the function into a compile-time purity check. Inside a `trill` function the body may only call other `trill` functions and side-effect-free builtins (arithmetic/comparison operators, `len`, `to_int`, `to_float`, `to_string`, `to_bytes`, `to_runes`, `head`, `tail`, `append`, `lick`, `picky`, `curl`, `upper`,
 `lower`, `trim`, `replace`, `pad`, `sort`, `reverse`, `round`, `whiff`, `track`, `shred`,
-`tangle`, `nibble`). Calling `nya`, `hiss`, `gag`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
+`tangle`, `nibble`). Calling `nya`, `hiss`, an imported-package member, or a non-`trill` user function is a compile error. Lambda bodies are scanned recursively, so an impure lambda passed to `lick`/`picky`/`curl` is also rejected.
 
 ```meow
 trill meow add(a int, b int) int {
@@ -927,9 +903,9 @@ trill meow abs(x int) int
 
 Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
 
-A clause that does not hold is a *defect*, not an error. A contract is the program's own promise about itself: a `beg` that does not hold means a function was called wrongly, a `vow` that does not hold means it answered wrongly, and a correct program never meets either. So nothing in the language handles one. `~>` and `gag` do not catch it, `is_furball` never sees it, and there is no form that turns it into a value. The program stops, writes a report to standard error and ends with exit status 3. (1 stays the status of an error nothing handled. 2 is never used: the Go runtime ends a program with 2 for a panic of its own, which a report could not be told from.) There is no transition period; a program that used to catch a violation now ends at it, and the report says where.
+A clause that does not hold is a *defect*, not an error. A contract is the program's own promise about itself: a `beg` that does not hold means a function was called wrongly, a `vow` that does not hold means it answered wrongly, and a correct program never meets either. So nothing in the language handles one. `~>` does not catch it, and there is no form that turns it into a value. The program stops, writes a report to standard error and ends with exit status 3. (1 stays the status of an error nothing handled at the top of the program. 2 is never used: the Go runtime ends a program with 2 for a panic of its own, which a report could not be told from.) There is no transition period; a program that used to catch a violation now ends at it, and the report says where.
 
-`meow lint` flags a `~>` or a `gag` around a call to a function that has a contract, since its handler can never see a violation. It leaves alone a handler that has more to catch than the contract: one around a function that is also declared to fail (`| furball`), or around an expression that holds another call that may fail. The linter has no types, so a failure it cannot see by name, a division by zero or an index out of range, does not count.
+`meow lint` flags a `~>` around a call to a function that has a contract, since its handler can never see a violation. It leaves alone a handler that has more to catch than the contract: one around a function that is also declared to fail (`| furball`), or around an expression that holds another call that may fail. The linter has no types, so a failure it cannot see by name, a division by zero or an index out of range, does not count.
 
 The report has five fields:
 
@@ -975,7 +951,7 @@ main.nyan:8:5: Yowl! first_note's beg was ignored: len(tags) == 0, nya~
 
 A value longer than 80 characters is cut there, a string that was cut is closed with its quote, and `…` ends it. Only as much of a long value is written out as the line needs. The `values` field holds the whole value, as it is.
 
-A clause that is itself a Furball (a function it called failed) is an ordinary error, passed on as it is.
+A clause that is itself an error (a function it called failed) is a defect: a contract clause is a condition, and an error is not one.
 
 #### Contracts or errors
 
@@ -993,7 +969,7 @@ meow clamp(x int, lo int, hi int) int
 
 # The door: the range comes from outside, so it is checked as an error.
 meow clamp_input(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { hiss("lo is above hi") }
+  sniff (lo > hi) { bring hiss("lo is above hi") }
   bring clamp(x, lo, hi)
 }
 
@@ -1016,10 +992,10 @@ meow percent(part int, whole int) int
 # The entrance: both numbers arrive as text from outside, so every way they
 # can be wrong is an error the caller can handle.
 meow percent_of_text(part string, whole string) int | furball {
-  nyan p = to_int(part)
-  nyan w = to_int(whole)
-  sniff (w <= 0) { hiss("whole must be above zero") }
-  sniff (p < 0) { hiss("part must not be negative") }
+  nyan p = to_int(part)?
+  nyan w = to_int(whole)?
+  sniff (w <= 0) { bring hiss("whole must be above zero") }
+  sniff (p < 0) { bring hiss("part must not be negative") }
   bring percent(p, w)
 }
 
@@ -1048,7 +1024,7 @@ meow test_clamp_rejects_inverted_range() {
 }
 ```
 
-A `betray` that fails is an ordinary assertion failure, like a failed `judge` or `expect`: it is an error, not a defect, so a `~>` or `gag` around it takes it and the test passes without having seen anything. Leave it unwrapped. Its message says the error it met once: `Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~`.
+A `betray` that fails is an ordinary assertion failure, like a failed `judge` or `expect`: it fails the test it is in, as a failed assertion does. Leave it unwrapped. Its message says the error it met once: `Hiss! betray expected the function to break a contract, but it failed with an error: Division by zero, nya~`.
 
 `betray` is a builtin like `judge` and works wherever a program is written, not only in a test file, but a program that wants to carry on after a broken contract has no other way to say so: a test is where it belongs.
 
@@ -1084,7 +1060,7 @@ ReturnStmt = "bring" [ Expr ] newline .
 
 Returns a value from the enclosing function.
 
-In a function declared `| furball` or `furball`, returning an error value (the `err` a `~>` handler was given, or what `gag` returned) fails the function with that error, as in Go. Such a function cannot return an error as an ordinary value.
+In a function declared `| furball` or `furball`, returning an error value (the `err` a `~>` handler was given, or one held in a variable) fails the function with that error. Such a function cannot return an error as an ordinary value; to hand one on as a value, return a `litter` or a `basket` that holds it.
 
 ### Conditional Statement
 
@@ -1525,20 +1501,22 @@ Refers to the current instance within a `groom` block. Only valid inside method 
 ExprStmt = Expr newline .
 ```
 
-Any expression can appear as a statement. Its value is discarded; an unhandled
-`Furball` that value holds is not. The failure is raised where the statement is
-written, so `gag` or `~>` catches it at the enclosing boundary. A `Furball`
-already handled — the one `gag` hands back — is an ordinary value, and a
-statement holding it carries on.
+Any expression can appear as a statement. Its value is discarded. A call that may fail is the exception: its result is not thrown away, so the compiler asks for it to be handled with `?` or `~>`.
 
 ```meow
-meow at_nine(xs litter) int {
-    xs[9]                  # answers with a Furball, which is raised here
-    nya("not reached")
-    bring 0
+meow check(x int) int | furball {
+  sniff (x < 0) { bring hiss("negative") }
+  bring x
 }
 
-nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
+meow run_checks(x int) int | furball {
+  check(x)?                # a failure ends run_checks here
+  nya("checked")
+  bring x
+}
+
+nya(run_checks(1) ~> 0)    # prints checked, then 1
+nya(run_checks(-1) ~> 0)   # => 0
 ```
 
 ## Built-in Functions
@@ -1548,22 +1526,20 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `nya` | `nya(args...)` | Print values (space-separated) with trailing newline |
-| `scram` | `scram([status])` | End the program with `status` (0–255, default 0); `Furball` outside that range |
+| `scram` | `scram([status])` | End the program with `status` (0–255, default 0); a status outside that range is a defect |
 
 ### Error Handling
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `hiss` | `hiss(args...)` | Raise an error: a message (`"Hiss! ..."`), or one value of a type of your own (see [Error Model](#error-model)) |
-| `gag` | `gag(fn)` → value \| furball | Call `fn()`; answer with a `Furball` if it fails. A broken contract is a defect and is not caught |
-| `is_furball` | `is_furball(v)` → bool | Check if `v` is a `Furball` error value |
+| `hiss` | `hiss(args...)` → furball | Make an error: a message (`"Hiss! ..."`), or one value of a type of your own (see [Error Model](#error-model)). It is a value; `bring hiss(...)` is how a function fails |
 
 ### Type Conversion
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int (a string must hold a whole number) |
-| `to_float` | `to_float(v)` → float | Convert int to float |
+| `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int. A string must hold a whole number, and what it holds is a result: `to_int("42") ~> 0`. A float with no integer to give (NaN, infinite, too large) is a defect |
+| `to_float` | `to_float(v)` → float | Convert int, float or string to float. A string must be a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`), and what it holds is a result |
 | `to_string` | `to_string(v)` → string | Convert any value to its string representation |
 | `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of byte values |
 | `to_runes` | `to_runes(s)` → list | List of the one-character strings in a string |
@@ -1576,15 +1552,15 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 | `head` | `head(list)` → value | First element of a list, or `catnap` when the list is empty |
 | `tail` | `tail(list)` → list | All elements except the first (`[]` when there are none) |
 | `append` | `append(list, value)` → list | New list with value appended |
-| `sort` | `sort(list)` → list | Elements in ascending order; a Furball when they are not all one comparable kind |
+| `sort` | `sort(list)` → list | Elements in ascending order; a defect when they are not all one comparable kind |
 | `reverse` | `reverse(list)` → list | Elements in the opposite order |
 
 ### Functional Operations
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `lick` | `lick(list, fn)` → list | Map: apply `fn` to each element |
-| `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy |
+| `lick` | `lick(list, fn)` → list | Map: apply `fn` to each element. A `fn` that may fail gives a litter of results |
+| `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy; `fn` may not be one that can fail |
 | `curl` | `curl(list, init, fn)` → value | Reduce: fold list with accumulator |
 
 ### Strings
@@ -1612,10 +1588,10 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `judge` | `judge(condition [, message])` → catnap or furball | Assert that a condition is truthy |
-| `expect` | `expect(actual, expected [, message])` → catnap or furball | Assert that two values are equal |
-| `refuse` | `refuse(condition [, message])` → catnap or furball | Assert that a condition is falsy |
-| `betray` | `betray(fn)` → report or furball | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
+| `judge` | `judge(condition [, message])` → catnap | Assert that a condition is truthy; a failed assertion fails the test, or ends a program with status 1 |
+| `expect` | `expect(actual, expected [, message])` → catnap | Assert that two values are equal |
+| `refuse` | `refuse(condition [, message])` → catnap | Assert that a condition is falsy |
+| `betray` | `betray(fn)` → report | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
 | `seed` | `seed(values...)` → catnap | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
 
 #### Property tests (`prop_`)
@@ -1623,7 +1599,7 @@ nya(to_string(at_nine([1, 2])) ~> "caught")   # => caught
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
 - Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). A sized integer type (`int8` … `uint64`) is generated over its whole range.
-- The property passes for an input when its body returns without an unhandled `Furball` (a failed `judge`/`expect`/`refuse`, or any other error that propagates). A `Furball` that `~>` or `gag` catches does not fail it. A panic is a failure too.
+- The property passes for an input when its body returns without an unhandled `Furball` (a failed `judge`/`expect`/`refuse`, or any other error that propagates). An error that `~>` handles does not fail it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
 - A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
@@ -1640,81 +1616,111 @@ meow prop_add_commutative(a int, b int) {
 
 A program meets two kinds of failure, and the language treats them differently.
 
-An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle (a `Furball`), and a function that can fail says so in its signature. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. The two have a cry each. `Hiss!` opens the report of an error, which a program may handle; `Yowl!` opens the report of a defect, which ends the program.
+An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle (a `Furball`), and a function that can fail says so in its signature. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, an operation that cannot be done, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. `Hiss!` opens the report of an error, which a program may handle; `Yowl!` opens the report of a contract defect, which ends the program.
 
-The rest of this section follows an error from where it is raised to where it is handled, and ends with the defects, which are not errors.
+The rest of this section follows an error from where it is made to where it is handled, and ends with the defects, which are not errors.
 
-### Raising errors
+### Making errors
 
-`hiss("message")` raises an error with the message `"Hiss! message"`. Messages are suffixed with `", nya~"` when raised from runtime functions; `hiss` adds no suffix, so its message appears exactly as the program wrote it. Several arguments are joined with spaces.
+`hiss("message")` makes an error with the message `"Hiss! message"`. It makes it: it is a value, and `bring hiss("message")` is how a function fails. Calling `hiss` alone as a statement does not fail the function, so it is a compile error (the result is thrown away). Several arguments are joined with spaces; `hiss` adds no `", nya~"`, so the message appears exactly as the program wrote it.
 
-`hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) raises a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. (`nya` of the value itself writes a string without its quotes.) Any other call, whether it has two or more arguments or only strings, numbers and the like, raises an error with a message alone.
+`hiss(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar) makes a *structured error*: a `Furball` that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. Any other call, whether it has two or more arguments or only strings, numbers and the like, makes an error with a message alone.
 
-The runtime raises errors of its own: a division by zero, an index out of range, recursion that is too deep, a failed `judge` or `expect`. They are errors like any other and carry a message alone.
+A type that says how it reads as an error, by a method `mew() string`, is shown by what that returns. A value of such a type may be returned directly, without `hiss`: `bring Empty` fails the function when `Empty` is a variant of a type with `mew()`. A type without `mew()` is shown as it is written, and has to go through `hiss(V)`, so that a mistyped return does not turn into a failure by accident.
+
+```meow
+kitty ParseError {
+  Empty,
+  BadDigit(c: string)
+}
+
+groom ParseError {
+  meow mew() string {
+    bring "could not parse"
+  }
+}
+
+meow parse(s string) int | furball {
+  sniff (s == "") { bring Empty }
+  sniff (s == "x") { bring hiss(BadDigit("x")) }
+  bring to_int(s)?
+}
+
+nya(parse("") ~> err { to_string(err) })     # => Hiss! could not parse
+nya(parse("x") ~> err {
+  peek (err) { BadDigit(c) => "bad " + c, _ => "other" }
+})                                            # => bad x
+```
+
+What comes from outside the program is a result as well: `to_int("42")` and `to_float` of text, `file.snoop` and `file.stalk`, every call of `http`, and a Go function that returns an `error`. A conversion of something known to be a number, `to_int(3.7)`, cannot fail and is not a result.
 
 ### Declaring errors
 
-A function that can fail says so with `| furball` (see [Result Types](#result-types)). The checker holds a function that declares a return type to it: if its body calls `hiss`, or calls a function that can fail without handling the call with `~>` or `gag`, the function must itself be declared `| furball` (or `furball` alone), and it is a compile error otherwise. A failure the function does not handle flows to its caller, so a function declared `| furball` calls another without a `~>`. Only these two ways of failing are counted: a failure an operation causes, such as a division by zero or an index out of range, is not, and flows at run time as before. A function with no return type, a lambda (other than a `paw` written directly as an argument to a builtin) and the top level are not checked.
-
-`int | ParseError` is stricter: only a `ParseError` value may be passed to `hiss` there, and a call to a function that can fail with another kind (or with `furball`) has to be handled, converting it with a handler:
-
-```meow
-meow load(s string) int | ParseError {
-  bring lookup(s) ~> err { hiss(Empty) }
-}
-```
-
-In the handler of a call to a function declared `| ParseError`, `err` is known to carry a `ParseError`, so `hiss(err)` may pass it on. A `peek` on it still needs a `_` arm, because an error the runtime raises can arrive there too.
+A function that can fail says so with `| furball` (see [Result Types](#result-types)). The checker holds a function that declares a return type to it: if its body makes an error with `hiss` or a `mew()` value, or passes one on with `?`, the function must itself be declared `| furball` (or `furball` alone), and it is a compile error otherwise. A function with no return type, a lambda and the top level are not held to a declaration, but `?` works in them all. A failure an operation causes, such as a division by zero or an index out of range, is not an error: it is a defect.
 
 ### Error values
 
-When a failure is handled, it becomes a `Furball`: a value that carries the error message string and, for a structured error, the value it was raised with. Until something handles it, an error travels up through the callers as a panic, and the function that ends up holding it is the one that fails.
+An error is a `Furball`, a value that carries the message string and, for a structured error, the value it was made with. It travels like any other value: it can be returned, put in a litter, bound to a name, passed on. It fails nothing until it is handled or passed on. A `peek` on an error, in a `~>` handler, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`. An error with a message alone matches no constructor, so a `peek` that names constructors needs a `_` arm.
 
-`is_furball(v)` returns `yarn` if `v` is a `Furball`, `hairball` otherwise. It is `yarn` for a structured error too. A `peek` on an error, in a `~>` handler or on what `gag` returned, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`, and `ParseFailed(l, c)` matches `hiss(ParseFailed(3, 7))` for a kitty. An error with a message alone, and every error the runtime raises, matches no constructor, so a `peek` that names constructors needs a `_` arm.
+An error is not a condition and not an operand: a `sniff` or `purr` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `~>`.
 
 ### Handling errors
 
-There are three ways to handle an error, none of which handles a defect (see [Defects](#defects)):
+Two forms deal with an error, `?` to pass it on and `~>` to turn it into a value:
 
-- `expr ~> fallback` evaluates `expr`; if it fails, the result is `fallback` instead, as it stands (a function is not called).
-- `expr ~> err { ... }` evaluates `expr`; if it fails, runs the block with the `Furball` bound to `err`, and the block's value is the result. See [Catch Expression](#catch-expression) for the grammar.
-- `gag(fn)` calls `fn()` and answers with a `Furball` instead of failing; `is_furball` tells the two outcomes apart.
+- `expr?` passes it on: the enclosing function returns it to its caller (see [Try Expression](#try-expression)).
+- `expr ~> fallback` evaluates `expr`; if it is an error, the result is `fallback` instead, as it stands (a function is not called).
+- `expr ~> err { ... }` evaluates `expr`; if it is an error, runs the block with the `Furball` bound to `err`, and the block's value is the result. The block may end with another failure, which is then the result. See [Catch Expression](#catch-expression) for the grammar.
+
+`~>` and `?` are the only two. There is no way to ask whether a value is a failure: the question is answered by handling it where it is used.
 
 ```meow
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") }
+  sniff (b == 0) { bring hiss("division by zero") }
   bring a / b
 }
 
 nya(divide(10, 0) ~> 0)                      # => 0
 nya(divide(10, 0) ~> err { "no: " + to_string(err) })
                                              # => no: Hiss! division by zero
-nya(is_furball(gag(paw() { divide(10, 0) })))   # => true
+meow twice(a int, b int) int | furball {
+  bring divide(a, b)? * 2
+}
+nya(twice(8, 2) ~> 0)                        # => 8
+nya(twice(8, 0) ~> -1)                       # => -1
 ```
 
 ### Reporting errors
 
-An error nothing handles ends the program, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
+An error that nothing handles and that reaches the top of the program ends it, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
 ```text
 probe.nyan:12:3: Hiss! Cannot read "3 " as an Int, nya~
 ```
 
-The prefix is on the report only. A `Furball` handled with `gag` or `~>` carries the message alone, so a program that prints or matches one sees what it always did. A structured error reports the value it carries: an unhandled `hiss(BadDigit("x"))` is reported as `Hiss! BadDigit("x")`.
+The prefix is on the report only. A `Furball` handled with `~>` carries the message alone, so a program that prints or matches one sees it as it was made. A structured error reports the value it carries, or what its `mew()` says.
 
 ### Defects
 
-A *defect* is a mistake in the program itself, which a correct program does not make. A broken `beg` or `vow` is the one defect the language reports (see [Contracts](#contracts-beg-and-vow)). It is not a `Furball`: `~>`, `gag` and `is_furball` do not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report that says whose mistake it was, opened by `Yowl!`. Division by zero, an index out of range, recursion that is too deep, and a failed `judge` or `expect` stay errors. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process.
+A *defect* is a mistake in the program itself, which a correct program does not make. It is not a `Furball`: `~>` does not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process. The defects are:
 
-What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked with `hiss`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
+- a broken `beg` or `vow` (see [Contracts](#contracts-beg-and-vow)), reported with `Yowl!` and a report that says whose mistake it was;
+- an operation that cannot be done: a division by zero, an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
+- a builtin used wrongly: `len(42)`, a `sort` of mixed kinds, `replace` with an empty `old`, a call into a Go package made with the wrong kind of value or a method it does not have;
+- an error used as something it is not: a condition, an operand, an index, an argument to a builtin, a function to call;
+- a name read before it is bound.
+
+A failed `judge`, `expect` or `refuse` is not a defect: it fails the test it is in, and ends a program with status 1.
+
+What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked and made an error with `hiss`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
 
 A program's exit status says how it ended:
 
 | Status | Meaning |
 |--------|---------|
 | 0 | ran to the end, or `scram(0)` |
-| 1 | an error nothing handled, a build that failed, or a test run with a failure |
-| 3 | a contract was broken (a defect) |
+| 1 | an error nothing handled (a `?` at the top of the program, a failed `judge`), a build that failed, or a test run with a failure |
+| 3 | a defect: a contract was broken, an operation could not be done, a builtin was misused |
 | any other 0 to 255 | what the program gave to `scram` |
 | 2 | never used by meow: the Go runtime ends a program with 2 for a panic of its own, for example one in a goroutine of a package taken in with `nab go` |
 
