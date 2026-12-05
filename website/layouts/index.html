@@ -129,13 +129,13 @@
           </div>
           <pre class="code-body"><code><span class="kw">meow</span> <span class="fn">fizzbuzz</span>(n <span class="type">int</span>) <span class="type">string</span> {
   <span class="kw">sniff</span> (n % <span class="num">15</span> == <span class="num">0</span>) {
-    <span class="kw">bring</span> <span class="str">"FizzBuzz"</span>
+    <span class="str">"FizzBuzz"</span>
   } <span class="kw">scratch</span> <span class="kw">sniff</span> (n % <span class="num">3</span> == <span class="num">0</span>) {
-    <span class="kw">bring</span> <span class="str">"Fizz"</span>
+    <span class="str">"Fizz"</span>
   } <span class="kw">scratch</span> <span class="kw">sniff</span> (n % <span class="num">5</span> == <span class="num">0</span>) {
-    <span class="kw">bring</span> <span class="str">"Buzz"</span>
+    <span class="str">"Buzz"</span>
   } <span class="kw">scratch</span> {
-    <span class="kw">bring</span> <span class="fn">to_string</span>(n)
+    <span class="fn">to_string</span>(n)
   }
 }
 
@@ -161,9 +161,10 @@
           </div>
           <pre class="code-body"><code><span class="kw">meow</span> <span class="fn">fib</span>(n <span class="type">int</span>) <span class="type">int</span> {
   <span class="kw">sniff</span> (n <= <span class="num">1</span>) {
-    <span class="kw">bring</span> n
+    n
+  } <span class="kw">scratch</span> {
+    <span class="fn">fib</span>(n - <span class="num">1</span>) + <span class="fn">fib</span>(n - <span class="num">2</span>)
   }
-  <span class="kw">bring</span> <span class="fn">fib</span>(n - <span class="num">1</span>) + <span class="fn">fib</span>(n - <span class="num">2</span>)
 }
 
 <span class="fn">each</span>(<span class="fn">range</span>(<span class="num">0</span>, <span class="num">10</span>), <span class="kw">paw</span>(i) {

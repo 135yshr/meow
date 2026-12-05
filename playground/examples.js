@@ -9,9 +9,10 @@ const MEOW_EXAMPLES = [
         name: "Fibonacci",
         code: `meow fib(n int) int {
     sniff (n <= 1) {
-        bring n
+        n
+    } scratch {
+        fib(n - 1) + fib(n - 2)
     }
-    bring fib(n - 1) + fib(n - 2)
 }
 
 each(range(0, 11), paw(i) {
@@ -63,11 +64,11 @@ nya("Piped:", result)`
 
 groom Nyantyu {
     meow greet() string {
-        bring "Meow! I am " + self.name
+        "Meow! I am " + self.name
     }
 
     meow is_kitten() bool {
-        bring self.age < 2
+        self.age < 2
     }
 }
 
@@ -82,7 +83,7 @@ nya("Chibi is kitten:", chibi.is_kitten())`
     {
         name: "Pattern Matching",
         code: `meow classify(n int) string {
-    bring peek(n) {
+    peek(n) {
         0 => "zero"
         1..9 => "single digit"
         10..99 => "double digit"
@@ -104,7 +105,7 @@ each(range(0, 6), paw(i) {
 }
 
 meow area(s Shape) float {
-    bring peek(s) {
+    peek(s) {
         Circle(r) => 3.14 * r * r
         Rect(w, h) => w * h
         Dot => 0.0
@@ -117,7 +118,7 @@ kitty Option {
 }
 
 meow describe(o Option) string {
-    bring peek(o) {
+    peek(o) {
         Some(n) sniff (n > 10) => "big " + to_string(n)
         Some(n) => "small " + to_string(n)
         None => "nothing"
@@ -130,18 +131,25 @@ nya(describe(None))`
     },
     {
         name: "Error Handling",
-        code: `# gag catches errors and returns Furball
-nyan result = gag(paw() { hiss("something broke") })
-nya("Result:", result)
-nya("Is error?", is_furball(result))
+        code: `# A function that may fail says so with | furball, and hiss fails it.
+meow divide(a int, b int) int | furball {
+    sniff (b == 0) {
+        hiss("division by zero")
+    } scratch {
+        a / b
+    }
+}
 
-# ~> operator provides fallback
-nyan safe = hiss("oops") ~> 42
+# ~> with a handler block looks at the error
+nyan result = divide(10, 0) ~> err { "caught: " + to_string(err) }
+nya("Result:", result)
+
+# ~> operator provides a fallback
+nyan safe = divide(10, 0) ~> 42
 nya("Safe value:", safe)
 
-# ~> with a handler block
-nyan handled = hiss("fail") ~> err { "recovered" }
-nya("Handled:", handled)`
+# no failure: the value comes through as it is
+nya("Ok:", divide(10, 2) ~> 0)`
     },
     {
         name: "Collar (Newtype)",
@@ -161,16 +169,16 @@ nya("Email:", email.value)`
 # A function that has side effects is marked with pounce.
 
 meow inc(a int) int {
-    bring a + 1
+    a + 1
 }
 
 # Pure functions may call other pure functions and pure builtins.
 meow bump_all(xs litter) litter {
-    bring lick(xs, paw(x int) { inc(x) })
+    lick(xs, paw(x int) { inc(x) })
 }
 
 meow area(width int, height int) int {
-    bring width * height
+    width * height
 }
 
 # pounce marks a function that has side effects, such as printing.
@@ -184,7 +192,7 @@ show("Area:", area(4, 5))
 # Uncomment to see the checker reject a call with side effects:
 # meow noisy(a int) int {
 #     nya(a)
-#     bring a
+#     a
 # }`
     }
 ];
