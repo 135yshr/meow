@@ -71,6 +71,6 @@ meow row(name string, count int, total int) string {
   nyan pct = round(100.0 * to_float(count) / to_float(total), 1)
   bring pad(name, 8) + pad(to_string(count), 0 - 4) + "  " + to_string(pct) + "%"
 }
-purr level (sort(["ERROR", "WARN", "INFO"])) {
+each(sort(["ERROR", "WARN", "INFO"]), paw(level) {
   nya(row(level, 2, 6))
-}
+})

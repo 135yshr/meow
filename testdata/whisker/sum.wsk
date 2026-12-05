@@ -23,9 +23,8 @@ type Option struct {
 }
 
 fn find_even(xs list) Option {
-  for x in xs {
-    if x % 2 == 0 { return Some(x) }
-  }
+  evens := filter(xs, fn(x) { x % 2 == 0 })
+  if len(evens) > 0 { return Some(head(evens)) }
   return None
 }
 

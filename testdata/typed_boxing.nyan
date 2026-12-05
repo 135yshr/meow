@@ -10,11 +10,9 @@ meow describe(s string) string {
 }
 nya(describe("meow"))
 
-# purr loop variable arithmetic inside a typed function
+# each-lambda parameter arithmetic inside a typed function
 meow count_up(n int) int {
-  purr i (n) {
-    nya(i + 1)
-  }
+  each(range(0, n), paw(i) { nya(i + 1) })
   bring n
 }
 nya(count_up(3))
@@ -32,13 +30,11 @@ meow scale(n int) int {
 }
 nya(scale(21))
 
-# nested purr loop variables in arithmetic
+# nested each-lambda parameters in arithmetic
 meow grid(n int) int {
-  purr i (n) {
-    purr j (n) {
-      nya(i + j)
-    }
-  }
+  each(range(0, n), paw(i) {
+    each(range(0, n), paw(j) { nya(i + j) })
+  })
   bring n
 }
 nya(grid(2))

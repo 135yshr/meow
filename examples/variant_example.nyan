@@ -23,9 +23,8 @@ kitty Option {
 }
 
 meow find_even(xs litter) Option {
-  purr x (xs) {
-    sniff (x % 2 == 0) { bring Some(x) }
-  }
+  nyan evens = picky(xs, paw(x) { x % 2 == 0 })
+  sniff (len(evens) > 0) { bring Some(head(evens)) }
   bring None
 }
 

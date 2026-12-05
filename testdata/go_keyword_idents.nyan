@@ -30,12 +30,9 @@ nya(f(1))
 nyan twice = go
 nya(twice(5))
 
-purr select (1..2) {
-  nya(select)
-}
-purr case (map) {
-  nya(case * 2)
-}
+# `range` is a binding here, so the list is written out rather than built.
+each([1, 2], paw(select) { nya(select) })
+each(map, paw(case) { nya(case * 2) })
 
 meow outer() int {
   meow struct(x int) int {

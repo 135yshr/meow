@@ -10,6 +10,4 @@ meow fizzbuzz(n int) string {
   }
 }
 
-purr i (1..20) {
-  nya(fizzbuzz(i))
-}
+each(range(1, 21), paw(i) { nya(fizzbuzz(i)) })

@@ -5,6 +5,4 @@ meow fib(n int) int {
   bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}
+each(range(0, 10), paw(i) { nya(fib(i)) })

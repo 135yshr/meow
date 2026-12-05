@@ -52,7 +52,7 @@ meow target_file(given litter) string {
 nyan targets = file.stalk(target_file(env.haul()))?
 nyan lines = lick(targets, paw(u) { line(u) })
 
-purr l (sort(lines)) { nya(l) }
+each(sort(lines), paw(l) { nya(l) })
 nya("---")
 
 nyan down = down_count(lines)

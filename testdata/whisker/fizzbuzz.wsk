@@ -11,6 +11,4 @@ fn fizzbuzz(n int) string {
   }
 }
 
-for i in 1..20 {
-  print(fizzbuzz(i))
-}
+each(range(1, 21), fn(i) { print(fizzbuzz(i)) })

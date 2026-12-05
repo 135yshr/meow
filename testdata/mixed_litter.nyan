@@ -11,9 +11,7 @@ nya("first " + to_string(mixed[0]))
 nya("second " + mixed[1])
 
 # Walked like any other litter.
-purr x (mixed) {
-  nya("saw " + to_string(x))
-}
+each(mixed, paw(x) { nya("saw " + to_string(x)) })
 
 # One kind all the way through still says which kind it is, so this stays
 # arithmetic rather than becoming a boxed guess.
