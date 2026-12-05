@@ -371,3 +371,31 @@ HOF（`map` `filter` `fold` `flat_map` `any` `all`）は **純粋な関数だけ
 | P8 | 式の末尾位置での TCO + `return` の非推奨 lint |
 
 各 Phase は単独で `go test ./...` が通る状態でコミットする。`.wsk` / `.nyan`・golden・ドキュメントの移行は、各 Phase の中で該当する変更と同時に行う。
+
+## 実装状況
+
+P1〜P8 を実装済み。各項目は実装を確認したうえで書いている（確認は `whisker run` / `whisker export lean` とソースの grep による）。
+
+| Phase | 実装したこと |
+|---|---|
+| P1 | `range` `each` `flat_map` を追加。Whisker の `reduce` は `fold` に改名し、旧名はチェッカがエラーで案内する。`whisker fmt` が `reduce` を `fold` に書き換える（プログラムが同名を宣言していない場合のみ）。 |
+| P2 | `for`/`break`/`continue`、`purr`/`bolt`/`slink` を削除。予約語のまま残し、パーサが置き換え先を案内する。 |
+| P3 | `int` は 64bit 符号付きのチェック付き。オーバーフローは defect。サイズ付き整数型を削除。 |
+| P4 | 関数は既定で純粋。副作用は `effect fn`（meow は `pounce meow`）で明示し、チェッカ（`pkg/checker/effects.go`）が検査する。`pure`/`in`/`trill` は削除。`whisker fmt`/`meow fmt` が `pure`（`fn` の前）と `trill` を自動で取り除く。 |
+| P5 | `if` 式、ブロックの値、`unit`、関数本体・`if`/`else`・`match` アームが最後の式を値として返す。条件は `bool` のみ。`judge`/`refuse`（Whisker は `assert`/`assert_not`）と契約節（`requires`/`ensures`、meow は `beg`/`vow`）も `bool` のみを受け付け、静的に非 bool と分かればチェッカエラー、そうでなければ実行時に defect `condition must be bool, got X`。 |
+| P6 | レコード更新構文 `{ r \| field: v }`、合成演算子 `>>` / `<<`。 |
+| P7 | ジェネリクス（型消去）、`Option`/`Result` プレリュード、`T \| error` = `Result[T, error]`、`ordered`/`comparable` 制約。 |
+| P8 | 自己末尾呼び出しの TCO（`if`・`match` を貫通）、契約付き関数も対象。`return`/`bring` を非推奨にし、lint ルール `no-return` で警告。`fmt` が機械的に外せる範囲を書き換える: (a) 本体末尾の `return e`、(b) 末尾の `if`/`else`（else-if 連鎖）・`match` アームの各 `return`、(c) 関数本体直下の早期脱出 `if c { return a }` + 残り → `if c { a } else { 残り }`、(d) 戻り値を持たない関数（`unit`/`error`/結果型なし）末尾の裸の `return`。契約付き関数、lambda・handler 内の return、関数全体を安全に書き換えられない場合は触らない。サンプル・テストプログラムを移行し、playground とサイトの例を修正。 |
+
+### 既知の制限と先送り項目
+
+- **段階的型付けの抜け道**: 型が不明（gradual `any`）な値の呼び出しは効果検査されない（`effects.go` に明記）。また、効果を持つ組み込み関数を値として純粋型の引数へ渡す場合（例: `fn run(f fn(int) unit, ...)` に `print` を渡す）は検出されない。
+- **`verify` / `export lean`**: `int` を（ラップアラウンドする）固定幅整数としてモデル化しており、実行時のオーバーフロー defect とは異なる。ジェネリック関数はスキップし、`if` 式（束縛などの値位置にある `if`）は翻訳しない（`skipped: ... is not supported`）。
+- **`?`** は `T | error` にのみ使える。`Result[T, E]`（`E` が `error` 以外）には使えず、`match` の `Ok`/`Err` で分解する。
+- **`Ok`/`Err` の失敗形**は `return` と `match` パターンの中でのみ有効。
+- **直和型**（variant を持つ struct）はレコード更新できない。
+- **`ordered`** 制約を満たすのは `int` と `float` のみ（`string` は `comparable` のみ）。
+- **let 多相はない**: 多相は宣言した型パラメータ付きの関数だけ。束縛した lambda は一般化されない。
+- **相互再帰の TCO はない**（自己末尾呼び出しのみ）。§2.9 で予定した `non-tail-recursion` lint も未実装。
+- **`return` はまだ削除していない**: 非推奨（lint 警告 + `fmt` 書き換え）の段階で、削除は後のリリース。`fmt` が書き換えない形（式の途中や束縛内の return、契約付き関数など）は手で直す。
+- **未使用値のエラーなし**: 最後でない式文の値を捨てても（`x + 1` だけの行など）エラーにならない。
