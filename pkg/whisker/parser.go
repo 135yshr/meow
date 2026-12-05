@@ -408,7 +408,7 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	params := p.parseParamList()
 	ret := p.parseResultType()
 	requires, ensures := p.parseContracts()
-	body := implicitReturn(ret, p.parseBlock())
+	body := ast.ImplicitReturn(ret, p.parseBlock())
 	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body,
 		Requires: requires, Ensures: ensures}
 }
@@ -451,29 +451,6 @@ func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
 	return requires, ensures
 }
 
-// implicitReturn lets a function or method that declares a result type, and
-// whose body is one expression, return that expression without writing
-// return, as a lambda does (#200). One expression statement, not one line: a
-// pipe that spans lines still counts. A function without a result type keeps
-// its body as it is, so a call it ends with is not returned by accident. The
-// body becomes `return expr`, so the checker, codegen and the interpreter see
-// what an explicit return would give them.
-func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
-	if ret == nil || len(body) != 1 {
-		return body
-	}
-	// A function of `error` alone returns no value: its last expression is not
-	// one to return, and reaching the end of it succeeds.
-	if bt, ok := ret.(*ast.BasicType); ok && bt.Name == "furball" {
-		return body
-	}
-	es, ok := body[0].(*ast.ExprStmt)
-	if !ok {
-		return body
-	}
-	return []ast.Stmt{&ast.ReturnStmt{Token: es.Token, Value: es.Expr}}
-}
-
 // atMethodDecl reports whether `fn (` opens a method declaration: a receiver
 // of a name and a type, then the method's name.
 func (p *Parser) atMethodDecl() bool { return p.atMethodDeclAt(0) }
@@ -507,7 +484,7 @@ func (p *Parser) parseMethodDecl() ast.Stmt {
 	params := p.parseParamList()
 	ret := p.parseResultType()
 	requires, ensures := p.parseContracts()
-	body := implicitReturn(ret, p.parseBlock())
+	body := ast.ImplicitReturn(ret, p.parseBlock())
 	p.popScope()
 	p.receiver = prev
 
@@ -612,10 +589,17 @@ func (p *Parser) parseReturnStmt() ast.Stmt {
 		value = p.parseExpr(precNone)
 	}
 	p.consumeTerminator()
-	return &ast.ReturnStmt{Token: tok, Value: value}
+	return ast.ReturnOfIf(&ast.ReturnStmt{Token: tok, Value: value})
 }
 
 func (p *Parser) parseIfStmt() *ast.IfStmt {
+	return p.parseIf(false)
+}
+
+// parseIf reads an if. Where a value is wanted, each branch is a block that
+// gives its last expression, and a branch that ends in an if has that if as its
+// value.
+func (p *Parser) parseIf(value bool) *ast.IfStmt {
 	tok := p.advance() // if
 	cond := p.parseHeaderExpr()
 	body := p.parseBlock()
@@ -624,10 +608,13 @@ func (p *Parser) parseIfStmt() *ast.IfStmt {
 		p.skipNewlines()
 		p.advance() // else
 		if p.cur.Type == token.IF {
-			elseBody = []ast.Stmt{p.parseIfStmt()}
+			elseBody = []ast.Stmt{p.parseIf(value)}
 		} else {
 			elseBody = p.parseBlock()
 		}
+	}
+	if value {
+		body, elseBody = ast.ValueBlockAlways(body), ast.ValueBlockAlways(elseBody)
 	}
 	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
 }
@@ -868,6 +855,7 @@ var basicTypes = map[string]string{
 	"error":  "furball",
 	"list":   "litter",
 	"dict":   "basket",
+	"unit":   "unit",
 }
 
 // parseType reads a type: a name, or a function type.
@@ -1023,7 +1011,7 @@ func (p *Parser) parseCatch(left ast.Expr) ast.Expr {
 		nameTok := p.advance()
 		p.pushScope()
 		p.bind(nameTok.Literal)
-		stmts := p.parseBlock()
+		stmts := ast.ValueBlock(p.parseBlock())
 		p.popScope()
 		return &ast.CatchExpr{Token: tok, Left: left, Handler: parser.HandlerLambda(tok, nameTok, stmts)}
 	}
@@ -1112,6 +1100,8 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseMapLit()
 	case token.MATCH:
 		return p.parseMatch()
+	case token.IF:
+		return p.parseIf(true)
 	case token.PIPE:
 		tok := p.advance()
 		p.errorf(tok.Pos, "|> has nothing on its left; a chain continues across lines only when |> opens the line directly below the expression it continues")
@@ -1170,7 +1160,7 @@ func (p *Parser) parseLambda() ast.Expr {
 		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", p.cur.Literal)
 		p.parseContracts() // read past the clauses so one mistake is one error
 	}
-	stmts := p.parseBlock()
+	stmts := ast.ValueBlock(p.parseBlock())
 	if len(stmts) == 1 {
 		if es, ok := stmts[0].(*ast.ExprStmt); ok {
 			return &ast.LambdaExpr{Token: tok, Params: params, Body: es.Expr}

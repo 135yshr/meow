@@ -1,0 +1,34 @@
+# sniff is an expression: it is the value of the branch it takes, and a block
+# is worth its last expression.
+
+meow classify(n int) string {
+  sniff (n % 15 == 0) { "FizzBuzz" }
+  scratch sniff (n % 3 == 0) { "Fizz" }
+  scratch sniff (n % 5 == 0) { "Buzz" }
+  scratch { to_string(n) }
+}
+
+meow divide(a int, b int) int | furball {
+  sniff (b == 0) { hiss("division by zero") } scratch { a / b }
+}
+
+pounce meow noisy(x int) int {
+  nya("noisy", x)
+  x * 2
+}
+
+meow count(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
+}
+
+nyan big = sniff (noisy(3) > 5) { "big" } scratch { "small" }
+nya(big)
+nya(classify(15), classify(9), classify(10), classify(7))
+nya(divide(10, 2) ~> -1, divide(1, 0) ~> -1)
+nya(1 + sniff (yarn) { 2 } scratch { 3 })
+nya(lick([1, 2, 3, 4], paw(x) { sniff (x % 2 == 0) { x * 10 } scratch { x } }))
+nyan sign = paw(x int) { sniff (x < 0) { "negative" } scratch sniff (x == 0) { "zero" } scratch { "positive" } }
+nya(sign(-4), sign(0), sign(9))
+nya(peek(3) { 3 => sniff (yarn) { "three" } scratch { "not three" }, _ => "other" })
+sniff (big == "big") { nya("statement form still works") }
+nya(count(100000, 0))

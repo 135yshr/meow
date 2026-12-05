@@ -52,6 +52,7 @@ Bound before the program starts, and bindable again.
 | `float` | 64-bit floating point, the only floating-point type | `pi float := 3.14` |
 | `string` | UTF-8 string | `name string := "Hoge"` |
 | `bool` | Boolean | `ok bool := true` |
+| `unit` | What has no value: the type of `print(...)`, of an `if` with no `else`, and of a function declared `unit` | `effect fn log(s string) unit { print(s) }` |
 | `error` | Error value; after a `\|` in a signature, "may fail" | `fn(err error) { ... }`, `fn f() int \| error` |
 | `list` | List of values | `nums list := [1, 2, 3]` |
 | `dict` | Map from string keys to values | `ages dict := {"hoge": 3}` |
@@ -171,6 +172,27 @@ if n % 15 == 0 {
   print("Fizz")           // printed: 9 is a multiple of 3
 } else {
   print(n)
+}
+```
+
+`if` is also an expression: it is the value of the branch it takes, and a block is worth its last expression. Both branches are needed when a value is wanted; an `if` with no `else` has no value (its type is `unit`).
+
+```whisker
+size := if n > 10 { "big" } else { "small" }
+
+fn classify(n int) string {
+  if n % 15 == 0 { "FizzBuzz" }
+  else if n % 3 == 0 { "Fizz" }
+  else { string(n) }
+}
+```
+
+A function that declares a result type returns the last expression of its body, so `return` may be left out; a path that ends in `return` still returns.
+
+```whisker
+effect fn shout(name string) string {
+  print("shouting at", name)
+  upper(name) + "!"
 }
 ```
 

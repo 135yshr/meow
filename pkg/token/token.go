@@ -96,6 +96,7 @@ const (
 	TYPE_ERROR  // error value type (meow: furball)
 	TYPE_LIST   // list type (meow: litter)
 	TYPE_MAP    // map type (meow: basket)
+	TYPE_UNIT   // unit: the type of what has no value
 
 	// Function modifiers
 	// EFFECT marks a function, method, lambda or function type as one that may

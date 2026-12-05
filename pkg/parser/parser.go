@@ -150,7 +150,7 @@ func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 		returnType = p.parseResultTypeExpr()
 	}
 	requires, ensures := p.parseContracts()
-	body := p.parseBlock()
+	body := ast.ImplicitReturn(returnType, p.parseBlock())
 	return &ast.FuncStmt{Token: tok, Name: name.Literal, Params: params, ReturnType: returnType, Body: body,
 		Requires: requires, Ensures: ensures}
 }
@@ -264,6 +264,8 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: "litter"}
 	case token.TYPE_MAP:
 		return &ast.BasicType{Token: tok, Name: "basket"}
+	case token.TYPE_UNIT:
+		return &ast.BasicType{Token: tok, Name: "unit"}
 	case token.IDENT:
 		return &ast.NamedType{Token: tok, Name: tok.Literal}
 	default:
@@ -340,7 +342,7 @@ func (p *Parser) parseFuncTypeExpr(effect bool) ast.TypeExpr {
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.EFFECT, token.IDENT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.IDENT:
 		return true
 	}
 	return false
@@ -349,7 +351,7 @@ func (p *Parser) isReturnTypeToken() bool {
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.LAMBDA, token.EFFECT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that
@@ -382,31 +384,51 @@ func (p *Parser) parseBlock() []ast.Stmt {
 	return stmts
 }
 
-func (p *Parser) parseReturnStmt() *ast.ReturnStmt {
+func (p *Parser) parseReturnStmt() ast.Stmt {
 	tok := p.advance() // consume bring
 	var value ast.Expr
 	if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF) {
 		value = p.parseExpr(0)
 	}
 	p.consumeTerminator()
-	return &ast.ReturnStmt{Token: tok, Value: value}
+	return ast.ReturnOfIf(&ast.ReturnStmt{Token: tok, Value: value})
 }
 
 func (p *Parser) parseIfStmt() *ast.IfStmt {
+	return p.parseIf(false)
+}
+
+// parseIfExpr reads a sniff where a value is wanted. Its branches are blocks
+// that give their last expression, and it takes a scratch only on the line
+// the branch closes on or the next, since a line break past a value ends it.
+func (p *Parser) parseIfExpr() ast.Expr {
+	return p.parseIf(true)
+}
+
+func (p *Parser) parseIf(value bool) *ast.IfStmt {
 	tok := p.advance() // consume sniff
 	p.expect(token.LPAREN)
 	cond := p.parseExpr(0)
 	p.expect(token.RPAREN)
 	body := p.parseBlock()
 	var elseBody []ast.Stmt
-	p.skipNewlines()
+	if value {
+		if p.cur.Type == token.NEWLINE && p.peek.Type == token.ELSE {
+			p.advance()
+		}
+	} else {
+		p.skipNewlines()
+	}
 	if p.cur.Type == token.ELSE {
 		p.advance()
 		if p.cur.Type == token.IF {
-			elseBody = []ast.Stmt{p.parseIfStmt()}
+			elseBody = []ast.Stmt{p.parseIf(value)}
 		} else {
 			elseBody = p.parseBlock()
 		}
+	}
+	if value {
+		body, elseBody = ast.ValueBlockAlways(body), ast.ValueBlockAlways(elseBody)
 	}
 	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
 }
@@ -848,6 +870,8 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseMapLit()
 	case token.MATCH:
 		return p.parseMatch()
+	case token.IF:
+		return p.parseIfExpr()
 	case token.PIPE:
 		// A pipe where a value belongs is a chain that lost its left side. It is
 		// nearly always a continuation the parser could not join up: the rule
@@ -880,7 +904,7 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 		// name here is never the start of a body.
 		if !p.inContract && p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
 			name := p.advance()
-			stmts := p.parseBlock()
+			stmts := ast.ValueBlock(p.parseBlock())
 			return &ast.CatchExpr{Token: tok, Left: left, Handler: HandlerLambda(tok, name, stmts)}
 		}
 		right := p.parseExpr(prec)
@@ -1035,7 +1059,7 @@ func (p *Parser) parseLambda(effect bool) ast.Expr {
 	// The common single-expression form (paw(x) { x * 2 }) parses as a block
 	// holding one expression statement, and is collapsed back to the expression
 	// form so it keeps yielding that expression's value.
-	stmts := p.parseBlock()
+	stmts := ast.ValueBlock(p.parseBlock())
 	if len(stmts) == 1 {
 		if exprStmt, ok := stmts[0].(*ast.ExprStmt); ok {
 			return &ast.LambdaExpr{Token: tok, Params: params, Body: exprStmt.Expr, Effect: effect}

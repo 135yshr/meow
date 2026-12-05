@@ -614,7 +614,14 @@ func (n *ReturnStmt) Pos() token.Position { return n.Token.Pos }
 func (n *ReturnStmt) nodeTag()            {}
 func (n *ReturnStmt) stmtTag()            {}
 
-// IfStmt represents a conditional statement (sniff/scratch).
+// IfStmt represents a conditional (sniff/scratch, whisker: if/else).
+//
+// It is both a statement and an expression. Written where a statement is, it
+// runs for what it does; written where a value is wanted (a binding, an
+// argument, a lambda body, a return value, a branch of another if) it is the
+// value of the branch taken, which is the value of that branch's last
+// expression. Parsers wrap an if that ends a block whose value is wanted in an
+// ExprStmt, so that the block's last statement is the expression it gives.
 type IfStmt struct {
 	// Token is the sniff keyword token.
 	Token token.Token
@@ -629,6 +636,7 @@ type IfStmt struct {
 func (n *IfStmt) Pos() token.Position { return n.Token.Pos }
 func (n *IfStmt) nodeTag()            {}
 func (n *IfStmt) stmtTag()            {}
+func (n *IfStmt) exprTag()            {}
 
 // KittyField represents a field in a kitty (struct) definition.
 type KittyField struct {

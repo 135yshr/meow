@@ -160,6 +160,9 @@ func subExprs(e ast.Expr) []ast.Expr {
 		return []ast.Expr{n.Left}
 	case *ast.MatchExpr:
 		return []ast.Expr{n.Subject}
+	case *ast.IfStmt:
+		// Only the condition always runs; a branch may be skipped.
+		return []ast.Expr{n.Condition}
 	case *ast.MemberExpr:
 		return []ast.Expr{n.Object}
 	case *ast.MapLit:

@@ -59,10 +59,10 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 
 ### Type Keywords
 
-The following 7 identifiers are reserved as type keywords:
+The following 8 identifiers are reserved as type keywords:
 
 ```ebnf
-type_keyword = "int" | "float" | "string" | "bool" | "furball" | "litter" | "basket" .
+type_keyword = "int" | "float" | "string" | "bool" | "furball" | "litter" | "basket" | "unit" .
 ```
 
 ### Identifiers
@@ -137,6 +137,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 |------|-------------|
 | `furball` | Error value carrying a message string; after a `\|` in a signature, "may fail" (see [Result Types](#result-types)) |
 | `catnap` | The nil/null value (singleton) |
+| `unit` | The type of what has no value: an `sniff` with no `scratch`, a call of `nya` or `each`, a function declared `unit`. A function with no declared result type gives `catnap`, which prints as it always has |
 
 ### Composite Types
 
@@ -439,7 +440,7 @@ value is the result, or a block of statements.
 In a block body, a trailing expression statement is the result — matching the
 way the single-expression form yields its value — and `bring` returns from the
 lambda rather than from any enclosing function. A block that does neither
-evaluates to `catnap`.
+evaluates to `catnap`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
 
 ```meow
 paw(x int) { x * 2 }
@@ -451,6 +452,30 @@ paw(w, h) {
   a + 1
 }
 ```
+
+### If Expression
+
+```ebnf
+IfExpr = "sniff" "(" Expr ")" Block "scratch" ( IfExpr | Block ) .
+```
+
+`sniff` is an expression: wherever a value is wanted (a binding, an argument, an operand, a lambda body, an arm of a `peek`, a returned value) it is the value of the branch taken, and a branch is a block worth its last expression. Both branches are then needed, and an `else if` chain is written with `scratch sniff`.
+
+```meow
+nyan size = sniff (n > 10) { "big" } scratch { "small" }
+
+meow classify(n int) string {
+  sniff (n % 15 == 0) { "FizzBuzz" }
+  scratch sniff (n % 3 == 0) { "Fizz" }
+  scratch { to_string(n) }
+}
+```
+
+The type of the expression is the type the two branches share; branches of different types are refused with `Branches of the sniff have inconsistent types`. A branch that may fail and a branch that gives the value make a result (`int | furball`), as two `bring`s of them would, and the result has to be handled before it is used as the value.
+
+A `sniff` with no `scratch` has no value. Its type is `unit`, so its branch must give nothing too: `nyan x = sniff (c) { 1 }` is refused with `sniff without scratch has no value; add a scratch branch`. Written as a statement (where a statement is expected, with nothing to its left) it is the [Conditional Statement](#conditional-statement), and needs no `scratch`.
+
+In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it, and so is `?`, since the branch may not run. Give each branch its value as its last expression, and handle a failure before the `sniff`. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
 
 ### Index Expression
 
@@ -748,9 +773,16 @@ Block    = "{" { Stmt } "}" .
 
 Declares a named function. Functions that don't explicitly `bring` a value implicitly return `catnap`. A function that can fail writes `| furball` after its return type (see [Result Types](#result-types)).
 
+A block has a value: its last expression. A function that declares a result type returns the last expression of its body when that is an expression, however many statements come before it, so `bring` may be left out. The last statement may be a `sniff` with a `scratch`, or a `peek`, whose branches give the value. A path that ends in `bring` returns what that gives, and a path that ends in an expression returns it, so the two may be mixed. A body that ends in anything else (a `nyan`, a `meow`) has no value to return, and is refused with `does not return on all paths`. A function that declares no result type returns nothing, whatever its body ends with, and one declared `unit` has no value to give either.
+
 ```meow
 meow greet(name string) string {
   bring "Hello, " + name + "!"
+}
+
+pounce meow shout(name string) string {
+  nya("shouting at", name)
+  upper(name) + "!"
 }
 ```
 
@@ -1117,6 +1149,8 @@ Returns a value from the enclosing function.
 In a function declared `| furball` or `furball`, returning an error value (the `err` a `~>` handler was given, or one held in a variable) fails the function with that error. Such a function cannot return an error as an ordinary value; to hand one on as a value, return a `litter` or a `basket` that holds it.
 
 ### Conditional Statement
+
+A `sniff` that starts a statement is run for what it does; its branches' last expressions are values only when the `sniff` is the last statement of a function body that declares a result type, or is written where a value is wanted (see [If Expression](#if-expression)).
 
 ```ebnf
 IfStmt = "sniff" "(" Expr ")" Block [ "scratch" ( IfStmt | Block ) ] .

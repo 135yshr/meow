@@ -486,3 +486,44 @@ func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
 		t.Errorf("formatted a receiver holding a comment as %q, want it unchanged", got)
 	}
 }
+
+// An if written as a value keeps the shape it was written in, on one line or
+// over several, and a chain of one-line branches keeps its else lines.
+func TestFormatIfExpressions(t *testing.T) {
+	cases := []struct {
+		name  string
+		d     *dialect.Dialect
+		input string
+		want  string
+	}{
+		{"whisker one line", dialect.Whisker,
+			"x := if c {1} else {2}\n",
+			"x := if c { 1 } else { 2 }\n"},
+		{"whisker an argument", dialect.Whisker,
+			"print(if c {1} else {2}, 3)\n",
+			"print(if c { 1 } else { 2 }, 3)\n"},
+		{"whisker opened out", dialect.Whisker,
+			"x := if c {\nprint(1)\n1\n} else {\n2\n}\n",
+			"x := if c {\n  print(1)\n  1\n} else {\n  2\n}\n"},
+		{"whisker a chain", dialect.Whisker,
+			"fn f(n int) string {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n",
+			"fn f(n int) string {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n"},
+		{"meow one line", dialect.Meow,
+			"nyan x = sniff (c) {1} scratch {2}\n",
+			"nyan x = sniff (c) { 1 } scratch { 2 }\n"},
+		{"meow a lambda body", dialect.Meow,
+			"nyan f = paw(c) { sniff (c) {1} scratch {2} }\n",
+			"nyan f = paw(c) { sniff (c) { 1 } scratch { 2 } }\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := FormatSourceIn(tc.d, tc.input, "t")
+			if got != tc.want {
+				t.Errorf("formatted\n%s\nwant\n%s", got, tc.want)
+			}
+			if again := FormatSourceIn(tc.d, got, "t"); again != got {
+				t.Errorf("not idempotent:\n%s\nthen\n%s", got, again)
+			}
+		})
+	}
+}

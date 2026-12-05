@@ -46,6 +46,7 @@ var Meow = newDialect(&Dialect{
 		"furball":  token.TYPE_ERROR,
 		"litter":   token.TYPE_LIST,
 		"basket":   token.TYPE_MAP,
+		"unit":     token.TYPE_UNIT,
 		"trill":    token.RETIRED, // functions are pure by default; the parser says so
 		"pounce":   token.EFFECT,
 		"beg":      token.REQUIRES,
@@ -86,5 +87,6 @@ var Meow = newDialect(&Dialect{
 		token.TYPE_ERROR: "TYPE_FURBALL",
 		token.TYPE_LIST:  "TYPE_LITTER",
 		token.TYPE_MAP:   "TYPE_BASKET",
+		token.TYPE_UNIT:  "TYPE_UNIT",
 	},
 }, nil)

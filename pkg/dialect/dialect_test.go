@@ -33,9 +33,9 @@ func TestMeowDoesNotReserveOtherDialectsWords(t *testing.T) {
 	}
 }
 
-func TestMeowHasThirtyFourKeywords(t *testing.T) {
-	if got := len(dialect.Meow.Keywords()); got != 38 {
-		t.Errorf("meow reserves %d words, want 38", got)
+func TestMeowHasThirtyNineKeywords(t *testing.T) {
+	if got := len(dialect.Meow.Keywords()); got != 39 {
+		t.Errorf("meow reserves %d words, want 39", got)
 	}
 }
 

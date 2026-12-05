@@ -355,6 +355,34 @@ func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
 	}
 }
 
+// evalIfValue is an if written where a value is wanted: the value of the
+// branch it takes, which is that branch's last expression. An if with no else
+// whose condition fails has none, which is unit, held as catnap.
+func (interp *Interpreter) evalIfValue(s *ast.IfStmt, env *Environment) meowrt.Value {
+	if interp.evalExpr(s.Condition, env).IsTruthy() {
+		return interp.evalValueBlock(s.Body, env.Child())
+	}
+	if len(s.ElseBody) > 0 {
+		return interp.evalValueBlock(s.ElseBody, env.Child())
+	}
+	return meowrt.NewNil()
+}
+
+// evalValueBlock runs a block and gives its last expression.
+func (interp *Interpreter) evalValueBlock(stmts []ast.Stmt, env *Environment) meowrt.Value {
+	for i, stmt := range stmts {
+		if es, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
+			if pos := es.Pos(); pos.Line != 0 {
+				meowrt.Here(pos.String())
+			}
+			interp.checkStep()
+			return interp.evalExpr(es.Expr, env)
+		}
+		interp.execStmt(stmt, env)
+	}
+	return meowrt.NewNil()
+}
+
 // --- Function Registration ---
 
 func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
@@ -740,6 +768,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return v
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
+	case *ast.IfStmt:
+		return interp.evalIfValue(e, env)
 	default:
 		panic(meowrt.Defect("Hiss! unsupported expression: %T, nya~", expr))
 	}

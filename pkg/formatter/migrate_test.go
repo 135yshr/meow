@@ -70,7 +70,7 @@ func TestFormatReturnsAFailureWrittenAsAStatement(t *testing.T) {
 			"f := fn(x) {\n  print(x)\n  return err(\"later\")\n}\n"},
 		"whisker a method": {dialect.Whisker,
 			"fn (b Box) get() int | error {\n  print(b)\n  fail(\"empty\")\n}\n",
-			"fn (b Box) get() int | error {\n  print(b)\n  return err(\"empty\")\n}\n"},
+			"fn (b Box) get() int | error {\n  print(b)\n  err(\"empty\")\n}\n"},
 		"whisker a body of one expression": {dialect.Whisker,
 			"fn f() int | error { fail(\"x\") }\n",
 			"fn f() int | error { err(\"x\") }\n"},

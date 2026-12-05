@@ -1,0 +1,35 @@
+// equivalent: testdata/if_expr.nyan
+// if is an expression: it is the value of the branch it takes, and a block is
+// worth its last expression.
+
+fn classify(n int) string {
+  if n % 15 == 0 { "FizzBuzz" }
+  else if n % 3 == 0 { "Fizz" }
+  else if n % 5 == 0 { "Buzz" }
+  else { string(n) }
+}
+
+fn divide(a int, b int) int | error {
+  if b == 0 { err("division by zero") } else { a / b }
+}
+
+effect fn noisy(x int) int {
+  print("noisy", x)
+  x * 2
+}
+
+fn count(n int, acc int) int {
+  if n == 0 { acc } else { count(n - 1, acc + 1) }
+}
+
+big := if noisy(3) > 5 { "big" } else { "small" }
+print(big)
+print(classify(15), classify(9), classify(10), classify(7))
+print(divide(10, 2) catch -1, divide(1, 0) catch -1)
+print(1 + if true { 2 } else { 3 })
+print(map([1, 2, 3, 4], fn(x) { if x % 2 == 0 { x * 10 } else { x } }))
+sign := fn(x int) { if x < 0 { "negative" } else if x == 0 { "zero" } else { "positive" } }
+print(sign(-4), sign(0), sign(9))
+print(match 3 { 3 => if true { "three" } else { "not three" }, _ => "other" })
+if big == "big" { print("statement form still works") }
+print(count(100000, 0))

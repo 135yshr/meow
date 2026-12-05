@@ -1765,6 +1765,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"func_types",
 		// A self tail call runs past the depth limit without growing it.
 		"tail_calls",
+		// sniff is an expression, and a block is worth its last expression.
+		"if_expr",
 		// Sum kitties taken apart by peek, with guards and nested patterns.
 		"sum_kitty",
 		// ~> takes a default value or a handler block; a function after it is
@@ -1784,5 +1786,31 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 				t.Errorf("the interpreter prints\n%s\nthe compiled program prints\n%s", got, want)
 			}
 		})
+	}
+}
+
+// A self tail call that is the value of a sniff branch is still a tail call: it
+// runs a million turns, more than the depth limit allows calls, without
+// growing the stack or the depth.
+func TestTailCallInAnIfValueRunsInConstantDepth(t *testing.T) {
+	prog := parseForTest(t, `
+meow count(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
+}
+nya(count(1000000, 0))
+`)
+	ti, checkErrs := checker.New().Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	interp.SetStepLimit(100_000_000)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if got := buf.String(); got != "1000000\n" {
+		t.Errorf("printed %q", got)
 	}
 }

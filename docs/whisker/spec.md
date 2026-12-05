@@ -195,6 +195,7 @@ the parameters of a named function and on its result when it returns a value.
 | `float` | IEEE 754 binary64; the only floating-point type |
 | `bool` | `true` or `false` |
 | `string` | UTF-8 text |
+| `unit` | the type of what has no value |
 
 There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
 `uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
@@ -523,7 +524,8 @@ LambdaExpr = "fn" "(" [ ParamList ] ")" Block .
 A lambda is `fn` without a name, and declares no result type: its result type
 is inferred. A body that is one expression yields that expression. A longer
 body yields what `return` hands back, or, when it ends with an expression
-statement, that expression's value; a body that does neither yields `nil`.
+statement, that expression's value (when that is an `if` with an `else`, the
+value of the branch taken); a body that does neither yields `nil`.
 `return` in a lambda returns from the lambda, not from the function around it.
 
 ```whisker
@@ -907,12 +909,24 @@ the result type (see [Result Types](#result-types)). Grouped parameters share th
 them: in `fn add(a, b int)`, both are `int`. A function without a result type
 returns `nil`.
 
-A function that declares a result type and whose body is exactly one
-expression statement returns that expression, as a lambda does: `return` may
-be left out. What counts is one expression, not one line, so a pipe that spans
-lines qualifies. A body of more than one statement still needs `return` on
-every path, and a function without a result type returns nothing, whatever its
-body ends with. The same holds for methods.
+A block has a value: its last expression. A function that declares a result
+type returns the last expression of its body, however many statements come
+before it, so `return` may be left out. What counts is one expression, not one
+line, so a pipe that spans lines qualifies. The last statement may be an `if`
+with an `else`, or a `match`, whose branches give the value. A path that ends
+in `return` returns what that gives and a path that ends in an expression
+returns it, so the two may be mixed. A body that ends in anything else (a
+binding, a function) has no value to return, and is refused with `does not
+return on all paths`. A function without a result type returns nothing,
+whatever its body ends with, and one declared `unit` has no value to give
+either. The same holds for methods.
+
+```whisker
+effect fn shout(name string) string {
+  print("shouting at", name)
+  upper(name) + "!"      // the value of the body
+}
+```
 
 ```whisker
 fn greet(name string) string {
@@ -1317,15 +1331,42 @@ function fails. An error held in a binding is returned the same way, and the
 caller holds it as a result, to handle with `?` or `catch`; `return f()?`
 passes on a failure of `f` and returns its value otherwise (see [Try](#try)).
 
-### If Statement
+### If Expression
 
 ```ebnf
-IfStmt = "if" Expr Block [ "else" ( IfStmt | Block ) ] .
+IfExpr = "if" Expr Block [ "else" ( IfExpr | Block ) ] .
 ```
+
+`if` is an expression. Where a value is wanted (a binding, an argument, an
+operand, a lambda body, a `match` arm, a returned value) it is the value of the
+branch taken, and a branch is a block worth its last expression. Both branches
+are then needed.
 
 The condition is written without parentheses and must be a `bool`: `if 5 { … }`
 is refused with `Condition must be bool, got int`. A condition whose type is
 known only at run time is tested by its [truthiness](#truthiness).
+
+```whisker
+size := if n > 10 { "big" } else { "small" }
+
+fn classify(n int) string {
+  if n % 15 == 0 { "FizzBuzz" }
+  else if n % 3 == 0 { "Fizz" }
+  else if n % 5 == 0 { "Buzz" }
+  else { string(n) }
+}
+```
+
+The type of the expression is the type the two branches share; branches of
+different types are refused with `Branches of the if have inconsistent types`.
+A branch that may fail and a branch that gives the value make a result
+(`int | error`), as two `return`s of them would, and the result has to be
+handled before it is used as the value.
+
+An `if` with no `else` has no value. Its type is `unit`, so its branch must give
+nothing too: `x := if c { 1 }` is refused with `if without else has no value;
+add an else branch`. An `if` that starts a statement is run for what it does,
+and needs no `else`.
 
 ```whisker
 n := 9
@@ -1338,6 +1379,15 @@ if n % 15 == 0 {
 }
 // Fizz
 ```
+
+In a branch used as a value, `return` is refused, since it would leave the
+branch and not the function around it, and so is `?`, since the branch may not
+run. Give each branch its value as its last expression, and handle a failure
+before the `if`. An `if` at the end of a function body whose branches `return`
+or end in expressions is not affected: each path returns.
+
+A self call that is the last expression of a function body, or of a branch of
+an `if` that ends the body, is a tail call and runs in constant stack.
 
 ### Import Statement
 

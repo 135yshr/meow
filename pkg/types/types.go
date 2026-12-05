@@ -38,6 +38,15 @@ type NilType struct{}
 func (NilType) String() string     { return "nil" }
 func (NilType) Equals(t Type) bool { _, ok := Unwrap(t).(NilType); return ok }
 
+// UnitType is the type of what has no value: an if without an else, a call of
+// print, a function declared to return unit. It is a type of its own, so it is
+// not a number nor a string, and a branch that has a value cannot stand where
+// there is none. It is written `unit` (meow: unit).
+type UnitType struct{}
+
+func (UnitType) String() string     { return "unit" }
+func (UnitType) Equals(t Type) bool { _, ok := Unwrap(t).(UnitType); return ok }
+
 // FurballType represents an error (Furball) type: the built-in interface every
 // failure value satisfies, whatever it carries.
 type FurballType struct{}

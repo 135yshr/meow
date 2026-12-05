@@ -1120,6 +1120,9 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	if t == nil || types.IsAny(t) {
 		return g.genExprBoxed(expr)
 	}
+	if e, ok := expr.(*ast.IfStmt); ok && len(e.ElseBody) > 0 && isNativeType(t) && g.branchesNative(e, t) {
+		return g.genTypedIfValue(e)
+	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("int64(%d)", e.Value)
@@ -1912,6 +1915,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genMap(e)
 	case *ast.MatchExpr:
 		return g.genMatch(e)
+	case *ast.IfStmt:
+		return g.genIfValue(e)
 	case *ast.SelfExpr:
 		return "self"
 	case *ast.ResultExpr:

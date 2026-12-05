@@ -55,6 +55,8 @@ var Whisker = newDialect(&Dialect{
 		"prey":    "result",
 		"nyan":    "let",
 		"bring":   "return",
+		"sniff":   "if",
+		"scratch": "else",
 		"nab":     "import",
 		"peek":    "match",
 		"hiss":    "err",

@@ -142,10 +142,23 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 	}
 }
 
-// TestALongerBodyStillNeedsReturn: only a body of exactly one expression
-// statement yields its value.
-func TestALongerBodyStillNeedsReturn(t *testing.T) {
+// TestALongerBodyYieldsItsLastExpression: the value of a body is its last
+// expression, however many statements come before it.
+func TestALongerBodyYieldsItsLastExpression(t *testing.T) {
 	src := "fn f(x int) int {\n  y := x + 1\n  y\n}\nprint(f(1))\n"
+	prog, errs := whisker.Parse(src, "p.wsk")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if _, checkErrs := checker.NewWithDialect(dialect.Whisker).Check(prog); len(checkErrs) != 0 {
+		t.Errorf("checked with %v, want none", checkErrs)
+	}
+}
+
+// TestABodyThatEndsInABindingStillNeedsReturn: a body whose last statement is
+// not an expression has no value to give.
+func TestABodyThatEndsInABindingStillNeedsReturn(t *testing.T) {
+	src := "fn f(x int) int {\n  y := x + 1\n}\nprint(f(1))\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatal(errs)

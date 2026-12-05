@@ -124,7 +124,9 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 				continue
 			}
 			// Skip newlines between } and scratch
-			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.ELSE {
+			// (but not after a branch written on one line, where the else
+			// that follows on a line of its own is how a chain of them reads).
+			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.ELSE && !closesInlineBlock(toks, i) {
 				continue
 			}
 			if lineStart {
@@ -209,7 +211,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		}
 
 		// Handle "} scratch {" pattern: scratch after RBRACE stays on the same line
-		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE {
+		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE && !lineStart {
 			buf.WriteString(" " + tok.Literal)
 			lineStart = false
 			blankCount = 0
@@ -357,6 +359,33 @@ func canInlineBlock(toks []token.Token, idx int) bool {
 			}
 		case token.NEWLINE, token.COMMENT:
 			return false
+		}
+	}
+	return false
+}
+
+// closesInlineBlock reports whether the brace before toks[idx] closed a block
+// that was written on one line, and the source went to a new line after it. An
+// else then stays on its own line, so a chain of one-line branches keeps its
+// shape instead of running together.
+func closesInlineBlock(toks []token.Token, idx int) bool {
+	j := idx - 1
+	for j >= 0 && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT) {
+		j--
+	}
+	if j < 0 || toks[j].Type != token.RBRACE {
+		return false
+	}
+	depth := 0
+	for k := j; k >= 0; k-- {
+		switch toks[k].Type {
+		case token.RBRACE:
+			depth++
+		case token.LBRACE:
+			depth--
+			if depth == 0 {
+				return canInlineBlock(toks, k)
+			}
 		}
 	}
 	return false

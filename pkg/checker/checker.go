@@ -136,6 +136,13 @@ type Checker struct {
 	// calls, so it would leave it and not the code around it. Entering a
 	// function or lambda body clears it.
 	inHandler bool
+	// inIfValue is above zero while the branch of an if that is written as a
+	// value is checked: the branch is a block the expression runs, so a bring
+	// in it would leave the block and not the function around it. Entering a
+	// function or lambda body clears it.
+	inIfValue int
+	// badIfBranch is set when a bring was refused in the branch being checked.
+	badIfBranch bool
 	// lazy is above zero while a part is checked that may not run (the right of
 	// and/or, the default of a catch, an arm of a match); `?` is refused in it.
 	lazy int
@@ -175,9 +182,9 @@ type Checker struct {
 // enterBody forgets the handler and lazy parts around a function or lambda
 // body, returning a function that restores them.
 func (c *Checker) enterBody() func() {
-	prevHandler, prevLazy := c.inHandler, c.lazy
-	c.inHandler, c.lazy = false, 0
-	return func() { c.inHandler, c.lazy = prevHandler, prevLazy }
+	prevHandler, prevLazy, prevIf := c.inHandler, c.lazy, c.inIfValue
+	c.inHandler, c.lazy, c.inIfValue = false, 0, 0
+	return func() { c.inHandler, c.lazy, c.inIfValue = prevHandler, prevLazy, prevIf }
 }
 
 // lazily checks a part of an expression that may not run, so that a `?` in it can be refused: the failure it passes on is worked
@@ -958,6 +965,8 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			return types.StringType{}
 		case "bool":
 			return types.BoolType{}
+		case "unit":
+			return types.UnitType{}
 		case "furball":
 			return types.FurballType{}
 		case "litter":
@@ -1133,9 +1142,8 @@ func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
 			c.addError(m.Token.Pos, "Method %s has %s statements but no return type annotation", m.Name, c.term("bring"))
 		}
 		methodReturnType, methodMayFail := c.resolveResult(m.ReturnType)
-		if !types.IsAny(methodReturnType) && !blockAlwaysReturns(m.Body) {
-			c.addError(m.Token.Pos, "Method %s declares return type %s but does not return on all paths",
-				m.Name, methodReturnType)
+		if !types.IsAny(methodReturnType) && !isUnit(methodReturnType) && !blockAlwaysReturns(m.Body) {
+			c.reportMissingReturn(m.Token.Pos, "Method", m.Name, methodReturnType, m.Body)
 		}
 
 		// Check for duplicate method names
@@ -1262,9 +1270,8 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	defer restore()
 
 	// Typed functions must return on all paths
-	if !types.IsAny(c.currentReturnType) && !blockAlwaysReturns(fn.Body) {
-		c.addError(fn.Token.Pos, "Function %s declares return type %s but does not return on all paths",
-			fn.Name, c.currentReturnType)
+	if !types.IsAny(c.currentReturnType) && !isUnit(c.currentReturnType) && !blockAlwaysReturns(fn.Body) {
+		c.reportMissingReturn(fn.Token.Pos, "Function", fn.Name, c.currentReturnType, fn.Body)
 	}
 
 	c.pushScope()
@@ -1381,12 +1388,17 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		c.addError(s.Token.Pos, "%s is not allowed in the block of %s for now; make the block's last expression its value", c.term("bring"), c.catchHandlerForm())
 		return
 	}
+	if c.inIfValue > 0 {
+		c.addError(s.Token.Pos, "%s is not allowed inside %s; give each branch its value as its last expression", c.term("bring"), c.ifValueForm())
+		c.badIfBranch = true
+		return
+	}
 	if c.currentReturnType == nil {
 		c.addError(s.Token.Pos, "%s used outside function", c.term("bring"))
 		return
 	}
 	if s.Value == nil {
-		if !types.IsAny(c.currentReturnType) {
+		if !types.IsAny(c.currentReturnType) && !isUnit(c.currentReturnType) {
 			c.addError(s.Token.Pos, "Function requires a return value of type %s", c.currentReturnType)
 		}
 		return
@@ -1540,13 +1552,7 @@ func (c *Checker) failWith(s *ast.ReturnStmt) {
 }
 
 func (c *Checker) checkIfStmt(s *ast.IfStmt) {
-	condType := types.Unwrap(c.inferValue(s.Condition))
-	c.rejectNoValue(s.Token.Pos, s.Condition)
-	if !types.IsAny(condType) {
-		if _, ok := condType.(types.BoolType); !ok {
-			c.addError(s.Token.Pos, "Condition must be bool, got %s", condType)
-		}
-	}
+	c.checkCondition(s)
 	c.pushScope()
 	for _, stmt := range s.Body {
 		c.checkStmt(stmt)
@@ -1705,6 +1711,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return types.MapType{Val: types.AnyType{}}
 	case *ast.MatchExpr:
 		return c.inferMatch(e)
+	case *ast.IfStmt:
+		return c.inferIfExpr(e)
 	case *ast.MemberExpr:
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
@@ -1942,7 +1950,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// got Int".
 			case "round":
 				return types.AnyType{}
-			case "nya", "hiss":
+			case "nya":
+				return types.UnitType{}
+			case "hiss":
 				return types.AnyType{}
 			// scram does not come back, so it has no result worth a type. It still
 			// answers with a Furball when the status it was given is not one a
@@ -1961,7 +1971,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.ListType{Elem: types.IntType{}}
 			// each runs a function for what it does, and has nothing to give back.
 			case "each":
-				return types.AnyType{}
+				return types.UnitType{}
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
 				return types.AnyType{}
@@ -2660,7 +2670,7 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	case c.inContractClause && c.fn == c.contractFn:
 		c.addError(e.Token.Pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
 	case c.lazy > 0:
-		c.addError(e.Token.Pos, "? cannot be used in a part that may not run (the right side of a logical operator, the default of a catch, an arm of a match): work it out on a line of its own first, and use that")
+		c.addError(e.Token.Pos, "? cannot be used in a part that may not run (the right side of a logical operator, the default of a catch, an arm of a match, a branch of an if used as a value): work it out on a line of its own first, and use that")
 	case c.inHandler:
 		c.addError(e.Token.Pos, "? is not allowed in the block of %s for now: the block is a function the expression calls, so it would leave the block and not the code around it", c.catchHandlerForm())
 	case !c.canTry():

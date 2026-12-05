@@ -15,3 +15,10 @@ meow drain(xs litter, n int) int {
 
 nya(count(10000000, 0))
 nya(drain([1, 2, 3], 10000000))
+
+# A self tail call written as the value of an sniff branch is still a tail call.
+meow countdown(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { countdown(n - 1, acc + 1) }
+}
+
+nya(countdown(10000000, 0))

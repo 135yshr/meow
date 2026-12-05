@@ -63,6 +63,7 @@ result type is inferred.
 | `float` | 64-bit floating-point | `nyan pi float = 3.14` |
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
+| `unit` | What has no value: the type of `nya(...)`, of a `sniff` with no `scratch`, and of a function declared `unit` | `pounce meow log(s string) unit { nya(s) }` |
 | `furball` | Error value; after a `\|` in a signature, "may fail" | `paw(err furball) { ... }`, `meow f() int \| furball` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
 | `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
@@ -422,6 +423,27 @@ sniff (x > 0) {
   nya("zero")
 } scratch {
   nya("negative")
+}
+```
+
+`sniff` is also an expression: it is the value of the branch it takes, and a block is worth its last expression. Both branches are needed when a value is wanted; a `sniff` with no `scratch` has no value (its type is `unit`).
+
+```meow
+nyan size = sniff (n > 10) { "big" } scratch { "small" }
+
+meow classify(n int) string {
+  sniff (n % 15 == 0) { "FizzBuzz" }
+  scratch sniff (n % 3 == 0) { "Fizz" }
+  scratch { to_string(n) }
+}
+```
+
+A function that declares a result type returns the last expression of its body, so `bring` may be left out; a path that ends in `bring` still returns.
+
+```meow
+pounce meow shout(name string) string {
+  nya("shouting at", name)
+  upper(name) + "!"
 }
 ```
 
