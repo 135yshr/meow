@@ -91,6 +91,8 @@ type funcInfo struct {
 	fails bool
 	// value is false when it is `error` alone.
 	value bool
+	// params are the declared types of the parameters, nil where unwritten.
+	params []ast.TypeExpr
 }
 
 // scope is where a piece of the program stands.
@@ -146,6 +148,10 @@ func (m *migration) survey(prog *ast.Program) {
 			if !method {
 				info := m.funcs[n.Name]
 				info.count++
+				info.params = nil
+				for _, p := range n.Params {
+					info.params = append(info.params, p.TypeAnn)
+				}
 				switch rt := n.ReturnType.(type) {
 				case *ast.ResultType:
 					info.fails, info.value = true, true
@@ -377,6 +383,13 @@ func (m *migration) walk(n ast.Node, s scope) {
 		for i := range n.Methods {
 			m.walk(&n.Methods[i], s)
 		}
+	case *ast.VarStmt:
+		// A binding declared to hold a result takes it as it is.
+		if call, ok := n.Value.(*ast.CallExpr); ok && m.takesResult(n.TypeAnn) {
+			m.walkCall(call, s)
+			return
+		}
+		m.walk(n.Value, s)
 	case *ast.LambdaExpr:
 		inner := scope{stmtOK: true}
 		if n.Body != nil {
@@ -476,9 +489,35 @@ func (m *migration) walkArgs(call *ast.CallExpr, s scope) {
 	if m.handles(call) {
 		s.covered = true
 	}
-	for _, a := range call.Args {
+	var params []ast.TypeExpr
+	if id, ok := call.Fn.(*ast.Ident); ok && !m.bound[id.Name] {
+		if info := m.funcs[id.Name]; info.count == 1 {
+			params = info.params
+		}
+	}
+	for i, a := range call.Args {
+		// A parameter declared to take a result accepts one unhandled.
+		if inner, ok := a.(*ast.CallExpr); ok && i < len(params) && m.takesResult(params[i]) {
+			m.walkCall(inner, s)
+			continue
+		}
 		m.walk(a, s)
 	}
+}
+
+// takesResult reports whether a declared type accepts a result as it is:
+// `T | error`, `error`, or the prelude's `Result[T, E]` (when the program has
+// not declared a type of that name). The checker treats these as one type.
+func (m *migration) takesResult(t ast.TypeExpr) bool {
+	switch t := t.(type) {
+	case *ast.ResultType:
+		return true
+	case *ast.BasicType:
+		return t.Name == "furball"
+	case *ast.NamedType:
+		return t.Name == "Result" && len(t.Args) == 2 && !m.bound["Result"]
+	}
+	return false
 }
 
 // returnFailure turns the statement `fail(V)` into `return err(V)`: the callee

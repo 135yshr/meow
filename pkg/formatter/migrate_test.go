@@ -254,3 +254,22 @@ func TestFormatLeavesAHandlersBlockAndATakenErrAlone(t *testing.T) {
 		"err is a variable":     {d: dialect.Whisker, in: "err := \"mine\"\nfn f(x int) int | error {\n  if x < 0 {\n    fail(\"neg\")\n  }\n  return x\n}\n"},
 	})
 }
+
+// A parameter or binding declared to take a result accepts one unhandled, so
+// the call that gives it one gets no `?`.
+func TestFormatAddsNoQuestionWhereAResultIsAccepted(t *testing.T) {
+	const wsk = wskCallee + "fn describe(r Result[int, error]) string {\n  return \"x\"\n}\n" +
+		"fn raw(n int) string {\n  return \"x\"\n}\n"
+	const nyan = nyanCallee + "meow describe(r Result[int, furball]) string {\n  bring \"x\"\n}\n"
+	runMigrate(t, map[string]migrateCase{
+		"whisker Result parameter": {dialect.Whisker, wsk + "print(describe(parse(\"1\")))\n", ""},
+		"whisker typed binding":    {dialect.Whisker, wsk + "r Result[int, error] := parse(\"1\")\n", ""},
+		"whisker plain parameter still migrates": {dialect.Whisker,
+			wsk + "print(raw(parse(\"1\")))\n",
+			wsk + "print(raw(parse(\"1\")?))\n"},
+		"whisker own Result type is not the prelude's": {dialect.Whisker,
+			wskCallee + "type Result[T, E] struct { Ok(value T), Err(error E) }\nfn d(r Result[int, error]) int {\n  return 1\n}\nprint(d(parse(\"1\")))\n",
+			wskCallee + "type Result[T, E] struct { Ok(value T), Err(error E) }\nfn d(r Result[int, error]) int {\n  return 1\n}\nprint(d(parse(\"1\")?))\n"},
+		"meow Result parameter": {dialect.Meow, nyan + "nya(describe(parse(\"1\")))\n", ""},
+	})
+}
