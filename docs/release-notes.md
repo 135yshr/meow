@@ -55,6 +55,9 @@ the mechanical part. See the steps below.
      where it is used: `r := divide(1, 0)`, then `r catch err { ... }`.
    - A call that may fail, used as a number, a condition or an argument, or left
      as a statement, no longer compiles until it is handled with `?` or `catch`.
+     The builtins that exist to look at whatever there is still take a result
+     as it is, so `nya(parse(s))` prints the failure and needs no `?`: `nya`,
+     `hiss`, `seed`, `scram`, `judge`, `expect`, `refuse` and `betray`.
    - `catch` / `~>` on something that cannot fail is an error that says to
      remove it. This includes a division by zero and an index out of range: they
      are not errors any more (next step).
