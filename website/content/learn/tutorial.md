@@ -299,34 +299,49 @@ Always include a wildcard `_` as the last arm to ensure all cases are covered.
 
 ## 8. Error Handling
 
-### Raising Errors
+### Making Errors
 
-Use `hiss` to raise an error:
+Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a function fails:
 
 ```meow
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    hiss("division by zero")
+    bring hiss("division by zero")
   }
   bring a / b
 }
 ```
 
-### Catching with `gag`
+### A failure is a value
+
+A call of a function that can fail holds either the result or the failure. Nothing has failed until you handle it where you use it, so it can be kept in a variable or a list first:
 
 ```meow
-nyan result = gag(paw() { divide(10, 0) })
-sniff (is_furball(result)) {
-  nya("Error caught:", result)
-} scratch {
-  nya("Result:", result)
-}
-# => Error caught: Hiss! division by zero
+nyan r = divide(10, 0)         # r holds the failure; nothing has happened yet
+nyan results = [divide(6, 3), divide(1, 0)]
+nya(len(results))              # => 2
 ```
+
+Using it as a number without handling it is a compile error, and the message names the two ways to handle it.
+
+### Passing it on with `?`
+
+Write `?` after a call to pass a failure on to your own caller. The function stops there and returns the failure:
+
+```meow
+meow half(a int, b int) int | furball {
+  bring divide(a, b)? / 2
+}
+
+nya(half(10, 2) ~> 0)   # => 2
+nya(half(10, 0) ~> 0)   # => 0
+```
+
+At the top of a program, a failure that `?` meets ends the program with exit status 1 and says why.
 
 ### Recovery with `~>`
 
-The `~>` operator provides concise error recovery:
+The `~>` operator turns a failure into a value:
 
 ```meow
 # Use a fallback value
@@ -341,7 +356,7 @@ nyan val2 = divide(10, 0) ~> err {
 nya(val2)   # => 42
 ```
 
-A function that can fail says so after its return type, `int | furball`, and `~>` and `gag` handle the failure. That is the whole story for errors: things the outside world does, such as a missing file or text that is not a number.
+A function that can fail says so after its return type, `int | furball`, and `?` and `~>` are the two ways to handle the failure. That is the whole story for errors: things the outside world does, such as a missing file or text that is not a number. A `to_int("abc")` is one of them, so it is handled the same way: `to_int(text) ~> 0`.
 
 ### Mistakes are not errors: `beg` and `vow`
 
@@ -363,7 +378,7 @@ nya(clamp(1, 5, 2))
 #   hi = 2
 ```
 
-The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it with `hiss` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
+The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it and make an error with `hiss` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
 
 ## 9. Structs (Kitty)
 
@@ -402,11 +417,11 @@ introduce(tyako)     # => Tyako is 5 years old
 nab "file"
 
 # Read entire file
-nyan content = file.snoop("data.txt")
+nyan content = file.snoop("data.txt")?
 nya(content)
 
 # Read file line by line
-nyan lines = file.stalk("data.txt")
+nyan lines = file.stalk("data.txt")?
 lines |=| lick(paw(line) { "=> " + line }) |=| nya
 ```
 
@@ -460,8 +475,8 @@ meow test_addition() {
 
 meow test_division() {
   expect(10 / 2, 5, "basic division")
-  nyan result = gag(paw() { 10 / 0 })
-  judge(is_furball(result), "division by zero should error")
+  nyan result = to_int("ten") ~> -1
+  expect(result, -1, "text that is not a number is a failure")
 }
 ```
 

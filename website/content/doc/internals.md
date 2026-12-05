@@ -164,7 +164,7 @@ Prefix parsers handle: literals, identifiers, `self`, unary operators, lambdas, 
 
 `parsePostfix` applies trailing index suffixes `[...]`. Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
 
-Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`.
+Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`. The postfix `?` is read with the other postfix forms, so it binds tighter than any operator.
 
 ### Statement Parsing
 
@@ -281,7 +281,8 @@ classDiagram
 ### Key Nodes
 
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
-- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; desugared to `GagOr` or `GagWith` in codegen
+- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; generated as `meow.Recover` or `meow.RecoverWith`
+- **TryExpr**: `X?` — the value of `X`, or, when `X` holds a failure, a return of that failure from the enclosing function; lowered to statements by `pkg/codegen/try.go`
 - **RangeStmt**: The three forms of `purr` that walk something — count (`Start=nil`), range (`Start!=nil`, with `Inclusive` for `a..b`), and string, where `End` holds the string and `IndexVar` the optional second variable
 - **WhileStmt**: The conditional form `purr (cond) { ... }`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
@@ -347,15 +348,18 @@ What stays gradual is everything else:
 
 ### Result Types and Failure
 
-A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and what it may fail with, and the second part is kept in `types.FuncType.Fail` (nil, a plain `FurballType`, or the one kitty, collar or sum type for `| ParseError`) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. A result of `furball` alone is an unknown `Return` with a `Fail`.
+A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and whether it may fail, and the second part is kept in `types.FuncType.MayFail` (with `NoValue` for a function declared `furball` alone) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. The right of the bar is `furball` and nothing else: `int | ParseError` is refused, because the kind of a failure is a runtime matter for `peek`.
 
-A function that declares a return type is checked against `Checker.failCtx`:
+A call of such a function has the type `types.ResultType{Value}`: either the value or a failure. The checker lets a result be bound, stored in a list or basket and passed as an argument, and refuses to use it as the value it may hold (an operand, a condition, an index, a builtin's argument) until it is handled. The two forms that handle it are checked in `inferTry` and `inferCatch`:
 
-- `hiss` called directly, or a call to a function whose `Fail` is set that is not on the left of a `~>` (`handledDepth`), must be in a function that itself has a `Fail`.
-- With `| ParseError`, the argument of `hiss` must be a `ParseError` and a callee's `Fail` must be the same type. `FurballType.Carries` is what a handler's `err` is known to carry, taken from the callee of the call on the left of the `~>`.
-- Lambdas, functions with no return type and the top level have no `failCtx`; a handler's block keeps the one of the function around it. Operators that fail at run time are not counted.
+- `x?` needs an enclosing function that may fail (a function with no declared type, a lambda and the top level also count, and there it ends the run), and an operand that can fail. The checker's `lazy` counter is above zero while it checks a part that may not run (the right of `&&`/`||`, the default of a catch, an arm of a match, a loop's condition), and a `?` there is refused: codegen lowers `?` by hoisting, which would run it whether or not that part was reached.
+- `x ~> ...` needs a left side that can fail; `rejectCatchOfNonFailing` refuses one known not to be a result.
 
-`bring err` in a function with a `Fail` is recorded in `TypeInfo.FailReturns`; codegen emits `meow.Reraise` there (and `meow.Propagate` on the typed path, which cannot hand an error back), and the interpreter calls `meowrt.Reraise`, which turns a handled `Furball` into one that fails again.
+Results from outside are typed the same way: `to_int` and `to_float` of text, `file.snoop` and `file.stalk`, every `http` call (`stdPackageResult`), and a Go function that returns an `error` when it is reached with `nab go` (typed `any` statically, since the checker cannot see into the package, but a real failure value at run time).
+
+### Defects
+
+A failure that is the program's own mistake is not a `Furball`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why `~>` cannot take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
 
 ### Scope Stack
 
@@ -465,9 +469,9 @@ x |=| f(y)    →    f(x, y)
 x |=| f       →    f(x)
 ```
 
-### Catch Desugaring
+### Catch and Try
 
-The catch `~>` is desugared to `GagOr` when it has a default value and to `GagWith` when it has a handler block:
+The catch `~>` is generated as `meow.Recover` when it has a default value and as `meow.RecoverWith` when it has a handler block. There is no `recover` and no closure around the left side: it is an ordinary value by then.
 
 ```meow
 expr ~> fallback
@@ -476,9 +480,7 @@ expr ~> fallback
 Becomes:
 
 ```go
-meow.GagOr(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
-    return <expr>
-}), <fallback>)
+meow.Recover(<expr>, <fallback>)
 ```
 
 and
@@ -490,12 +492,12 @@ expr ~> err { ... }
 Becomes:
 
 ```go
-meow.GagWith(meow.NewFunc("~>", func(args ...meow.Value) meow.Value {
-    return <expr>
-}), <the handler, generated as a lambda of one parameter>)
+meow.RecoverWith(<expr>, <the handler, generated as a lambda of one parameter>)
 ```
 
-`GagOr` returns the fallback as it stands, even when it is a function; `GagWith` calls the handler with the error. The interpreter makes the same two calls.
+`Recover` returns the fallback as it stands, even when it is a function; `RecoverWith` calls the handler with the failure. Both return the left side as it is when it is not a `Furball`. The interpreter makes the same two calls.
+
+`x?` cannot be written as an expression in Go, since it has to return from the function that holds it. `hoistTries` in `pkg/codegen/try.go` writes the statement that holds a `?` as the steps it is made of: each `?` is worked out first into a name of its own, followed by `if __f, __ok := meow.AsFurball(...); __ok { return __f }`, and then the statement reads the names. A sibling evaluated before a `?` that could do something is spilled to a name too, so it still runs first. The interpreter evaluates the operand and, when it is a `Furball`, panics with `returnSignal` carrying it, as `bring` would.
 
 ### Self Tail Calls
 
@@ -632,7 +634,7 @@ type Value interface {
 - `Bool` — wraps `bool`
 - `NilValue` — nil, printed as `catnap`
 - `Func` — wraps a Go function `func(args ...Value) Value`, with an `Arity` (`-1` = variadic, no currying)
-- `Furball` — error value with `Message string` and a `Handled` flag
+- `Furball` — a failure: `Message string`, and for a structured error the value it carries
 - `List` — wraps `[]Value` with helper methods
 - `Map` — wraps `map[string]Value`
 - `Kitty` — dynamic struct with `TypeName`, `FieldNames`, `Fields map[string]Value`
@@ -650,16 +652,15 @@ return &Furball{Message: fmt.Sprintf("Hiss! Cannot add %s and %s, nya~", a.Type(
 
 ### Error Convention
 
-A runtime error is a **value**, not a panic: a `*Furball` whose `Message` reads `"Hiss! <message>, nya~"`. It propagates through operators, builtins and `GetMember`, and generated code short-circuits on it statement by statement.
+A failure is a **value**: a `*Furball` whose `Message` reads `"Hiss! <message>, nya~"`. It is returned like any other value, stored, put in a list and passed, and nothing happens to it until `?` passes it on or `~>` handles it. A function declared to fail returns it; a typed function that may fail keeps its result boxed (`isResultTyped`) so the failure has somewhere to go.
 
-Panics are the exception, raised only where a value cannot be carried any further:
+An operator or builtin handed a `Furball` where it needs a value does not carry it along: that is the program using something it had not handled, and it is a defect (`refuseFailure`). The same goes for the other mistakes in the list under [Defects](#defects): they call `meowrt.Defect`, which panics, and nothing but the top level, the test runner and `RunSafe` recovers.
 
-- `AsInt`, `AsString` and the rest of the unboxing helpers panic with the Hiss message rather than hand back a silent zero on the native path
-- `Propagate` raises a statement's discarded `Furball` inside a fully typed function, which has no `meow.Value` to return it as
+- `AsInt`, `AsString` and the rest of the unboxing helpers panic with a defect rather than hand back a silent zero on the native path
+- `callAndRecover` (the bridge into Go) re-panics a `*Violation`, an `AssertionFailure` and a `ScramSignal` and turns any other panic of the Go function into a defect; a Go `error` return becomes a `Furball` result
+- `ScramSignal` is deliberately re-raised — a program asking to end is not a failure to be caught
 
-Both are caught again at the boundary: `gag` (and so `~>`) defers a `recover` that turns the panic back into a handled `Furball`. `ScramSignal` is deliberately re-raised — a program asking to end is not a failure to be caught.
-
-Test assertion failures are `*meowrt.Furball` values too, built by `assertionFailure` and inspected by `Run`. (`runtime/testing` still declares a `testFailure` type for `recover()` compatibility, but nothing raises it any more.)
+Test assertion failures are `meowrt.AssertionFailure` panics, built by `assertionFailure` and inspected by `Run`: they fail the test and cannot be caught.
 
 ### Method Registry
 
@@ -747,7 +748,7 @@ The interpreter reuses `runtime/meowrt` extensively:
 |----------|-----------------|
 | Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewNil`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
-| Builtins | `Hiss`, `Gag`, `GagOr`, `GagWith`, `IsFurball`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
+| Builtins | `Hiss`, `Recover`, `RecoverWith`, `AsFurball`, `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
 | Methods | `RegisterMethod`, `LookupMethod`, `DispatchMethod`, `ClearMethods` |
 | Matching | `MatchValue`, `MatchRange` |

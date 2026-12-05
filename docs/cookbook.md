@@ -7,7 +7,7 @@ Task-based recipes for common programming patterns in Meow. Each recipe is a com
 ```meow
 nab "file"
 
-nyan lines = file.stalk("input.txt")
+nyan lines = file.stalk("input.txt")?
 lines |=| lick(paw(line) {
   ">> " + line
 }) |=| nya
@@ -18,7 +18,7 @@ With filtering (skip empty lines):
 ```meow
 nab "file"
 
-file.stalk("input.txt")
+file.stalk("input.txt")?
   |=| picky(paw(line) { len(line) > 0 })
   |=| lick(paw(line) { ">> " + line })
   |=| nya
@@ -207,7 +207,7 @@ Read a file, process it, and display:
 ```meow
 nab "file"
 
-file.stalk("names.txt")
+file.stalk("names.txt")?
   |=| picky(paw(name) { len(name) > 0 })
   |=| lick(paw(name) { "Hello, " + name + "!" })
   |=| nya
@@ -260,18 +260,18 @@ nab "testing"
 
 meow safe_divide(a int, b int) int | furball {
   sniff (b == 0) {
-    hiss("division by zero")
+    bring hiss("division by zero")
   }
   bring a / b
 }
 
 meow test_division_error() {
-  nyan result = gag(paw() { safe_divide(10, 0) })
-  judge(is_furball(result), "division by zero should be furball")
+  nyan result = safe_divide(10, 0) ~> err { to_string(err) }
+  expect(result, "Hiss! division by zero", "division by zero is a failure")
 }
 
 meow test_division_success() {
-  expect(safe_divide(10, 2), 5, "10 / 2 = 5")
+  expect(safe_divide(10, 2) ~> -1, 5, "10 / 2 = 5")
 }
 ```
 
@@ -384,7 +384,7 @@ Handle the error with a block, and use its message:
 ```meow
 meow risky_parse(input string) string | furball {
   sniff (len(input) == 0) {
-    hiss("empty input")
+    bring hiss("empty input")
   }
   bring input
 }

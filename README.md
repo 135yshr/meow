@@ -81,7 +81,7 @@ Hello, Nyantyu!
 - **Pattern matching** — `peek` expression with ranges and wildcards
 - **Pipe operator** — Chain operations with `|=|`
 - **Cat error messages** — `Hiss! "x" is not defined, nya~`
-- **Errors in the signature** — `int | furball` says a function can fail; `~>` handles it, with a default or a handler block
+- **Errors in the signature** — `int | furball` says a function can fail; a failure is a value that `?` passes on and `~>` handles, with a default or a handler block
 - **Contracts** — `beg` (precondition) and `vow` (postcondition) between a signature and its body, checked on every call. A broken one is a defect, not an error: nothing catches it, and the program ends with a `Yowl!` report and exit status 3
 - **Property tests** — a `prop_` function runs on generated inputs and shrinks a failure to a small one
 - **Proofs** — `meow verify` proves a contract with z3; `meow export lean` writes pure functions and their contracts as Lean 4
@@ -253,8 +253,13 @@ curl(nums, 0, paw(acc, x) { acc + x }) # => 15
 
 ```
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") }
+  sniff (b == 0) { bring hiss("division by zero") }
   bring a / b
+}
+
+# Pass a failure on to the caller with ?
+meow half(a int, b int) int | furball {
+  bring divide(a, b)? / 2
 }
 
 # Concise error handling with ~>
@@ -265,13 +270,9 @@ nya(val)   # => 0
 nyan val2 = divide(10, 0) ~> err { 42 }
 nya(val2)  # => 42
 
-# Verbose style with gag/is_furball
-nyan result = gag(paw() { divide(10, 0) })
-sniff (is_furball(result)) {
-  nya("caught:", result)
-} scratch {
-  nya("ok:", result)
-}
+# A failure is a value: keep it, then handle it where it is used
+nyan result = divide(10, 0)
+nya(result ~> err { "caught: " + to_string(err) })
 # => caught: Hiss! division by zero
 ```
 
@@ -318,9 +319,7 @@ nyan result = peek(score) {
 | `beg` | Precondition of a function | `beg x > 0` |
 | `vow` | Postcondition of a function | `vow prey >= 0` |
 | `prey` | The returned value, inside a `vow` | `vow prey >= lo` |
-| `hiss` | Raise error | `hiss("something went wrong")` |
-| `gag` | Catch errors | `gag(paw() { risky() })` |
-| `is_furball` | Check if error | `is_furball(result)` |
+| `hiss` | Make an error | `bring hiss("something went wrong")` |
 | `kitty` | Struct definition | `kitty Cat { name: string }` |
 | `breed` | Type alias | `breed Name = string` |
 | `collar` | Newtype wrapper | `collar UserId = int` |
@@ -344,6 +343,7 @@ nyan result = peek(score) {
 | `&&` `\|\|` `!` | Logical | `x > 0 && !done` |
 | `\|=\|` | Pipe | `nums \|=\| lick(double)` |
 | `~>` | Error recovery | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
+| `?` | Pass a failure on to the caller | `divide(a, b)?` |
 | `..` | Range | `1..10` |
 | `=>` | Match arm | `0 => "zero"` |
 | `=` | Bind a name (bindings are immutable) | `nyan x = 1` |
@@ -411,7 +411,7 @@ Check the [`examples/`](examples/) directory:
 | [`fibonacci.nyan`](examples/fibonacci.nyan) | Recursive Fibonacci sequence |
 | [`fizzbuzz.nyan`](examples/fizzbuzz.nyan) | Classic FizzBuzz with `sniff`/`scratch` chains |
 | [`list_ops.nyan`](examples/list_ops.nyan) | `lick`, `picky`, `curl` demo |
-| [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `gag`, `is_furball`, `~>` demo |
+| [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `?`, `~>` demo |
 | [`trick_example.nyan`](examples/trick_example.nyan) | `pose`, `groom`, `self` demo |
 | [`pure_function.nyan`](examples/pure_function.nyan) | `trill` pure functions with compile-time purity checks |
 | [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
