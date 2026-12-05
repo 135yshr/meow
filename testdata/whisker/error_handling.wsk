@@ -3,9 +3,10 @@
 
 fn divide(a int, b int) int | error {
   if b == 0 {
-    return err("division by zero")
+    err("division by zero")
+  } else {
+    a / b
   }
-  return a / b
 }
 
 // --- return err: fail with an error ---

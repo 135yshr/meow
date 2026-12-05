@@ -3,34 +3,34 @@
 breed Pred = paw(int) bool
 
 meow twice(f paw(int) int, x int) int {
-  bring f(f(x))
+  f(f(x))
 }
 
 # A function that hands back a function.
 meow adder(n int) paw(int) int {
-  bring paw(x int) { x + n }
+  paw(x int) { x + n }
 }
 
 meow compose(f paw(int) int, g paw(int) int) paw(int) int {
-  bring paw(x int) { f(g(x)) }
+  paw(x int) { f(g(x)) }
 }
 
 # A breed names a function type like any other.
 meow keep(xs litter, p Pred) litter {
-  bring picky(xs, p)
+  picky(xs, p)
 }
 
 # A function type nests, and its return type may be left out.
 meow run_each(fs litter, apply paw(paw(int) int) int) litter {
-  bring lick(fs, apply)
+  lick(fs, apply)
 }
 
 pounce meow call_later(f pounce paw()) {
   f()
 }
 
-meow even(n int) bool { bring n % 2 == 0 }
-meow double(n int) int { bring n * 2 }
+meow even(n int) bool { n % 2 == 0 }
+meow double(n int) int { n * 2 }
 
 nya(twice(double, 5))
 nya(twice(paw(x) { x + 1 }, 5))
@@ -58,11 +58,11 @@ pose Mapper {
 kitty Nums { items: litter }
 groom Nums {
   meow map_all(f paw(int) int) litter {
-    bring lick(self.items, f)
+    lick(self.items, f)
   }
 }
 meow use_mapper(m Mapper) litter {
-  bring m.map_all(double)
+  m.map_all(double)
 }
 nya(use_mapper(Nums([1, 2, 3])))
 
@@ -74,13 +74,13 @@ nyan route = Route(paw() { Reply(200) })
 nya(route.serve().code)
 
 breed Status = Reply
-meow status_code(s Status) int { bring s.code }
-meow read_code(f paw(Reply) int) int { bring f(Reply(404)) }
+meow status_code(s Status) int { s.code }
+meow read_code(f paw(Reply) int) int { f(Reply(404)) }
 nya(read_code(status_code))
 
 # A pipe hands its value to the call as the first argument, and the call is
 # checked with it: a meow, a function value, a field and a method alike.
-meow tag(s string, n int) string { bring s + to_string(n) }
+meow tag(s string, n int) string { s + to_string(n) }
 nya("x" |=| tag(2))
 nyan tagged paw(string, int) string = tag
 nya("y" |=| tagged(3))
@@ -89,12 +89,12 @@ nyan labeler = Labeler(tag)
 nya("z" |=| labeler.make(4))
 kitty Counter { start: int }
 groom Counter {
-  meow plus(a int, b int) int { bring self.start + a + b }
+  meow plus(a int, b int) int { self.start + a + b }
 }
 nya(1 |=| Counter(10).plus(2))
 
 # A function field every variant of a sum carries can be called on the sum.
 kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }
-meow run_job(j Job) int { bring j.run(5) }
+meow run_job(j Job) int { j.run(5) }
 nya(run_job(Quick(paw(x int) { x + 1 })))
 nya(run_job(Slow(paw(x int) { x * 10 }, 3)))

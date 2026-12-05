@@ -2,14 +2,16 @@
 
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    hiss("division by zero")
+  } scratch {
+    a / b
   }
-  bring a / b
 }
 
 meow risky_chain(x int) int | furball {
   sniff (x < 0) {
-    bring hiss("negative input")
+    hiss("negative input")
+  } scratch {
+    x * 2
   }
-  bring x * 2
 }

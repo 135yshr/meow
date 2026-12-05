@@ -19,12 +19,12 @@ each(keys(m), paw(k) { nya(k + "=" + to_string(m[k])) })
 
 # `basket` names the type, so a function may say it returns one.
 meow settings() basket {
-  bring {"retries": 3, "verbose": yarn}
+  {"retries": 3, "verbose": yarn}
 }
 nya(settings()["retries"])
 
 meow count_of(b basket) int {
-  bring len(b)
+  len(b)
 }
 nya(count_of(m))
 

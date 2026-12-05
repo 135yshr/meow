@@ -1,7 +1,7 @@
 # Pattern matching functions
 
 meow describe(n int) string {
-  bring peek(n) {
+  peek(n) {
     0 => "zero"
     1 => "one"
     2 => "two"
@@ -11,16 +11,16 @@ meow describe(n int) string {
 }
 
 meow classify(n int) string {
-  bring peek(n) {
-    1 .. 5 => "low"
-    6 .. 10 => "mid"
-    11 .. 100 => "high"
+  peek(n) {
+    1..5 => "low"
+    6..10 => "mid"
+    11..100 => "high"
     _ => "out of range"
   }
 }
 
 meow day_name(d int) string {
-  bring peek(d) {
+  peek(d) {
     1 => "Monday"
     2 => "Tuesday"
     3 => "Wednesday"

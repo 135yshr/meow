@@ -2,17 +2,18 @@
 // x? passes a failure on and gives the value of a success.
 
 fn parse(s string) int | error {
-  if s == "" { return err("empty") }
-  return len(s)
+  if s == "" { err("empty") } else {
+    len(s)
+  }
 }
 
 fn double(s string) int | error {
   n := parse(s)?
-  return n * 2
+  n * 2
 }
 
 fn total(a string, b string) int | error {
-  return parse(a)? + parse(b)?
+  parse(a)? + parse(b)?
 }
 
 fn check(x int) error {
@@ -21,7 +22,7 @@ fn check(x int) error {
 
 fn checked(x int) int | error {
   check(x)?
-  return x
+  x
 }
 
 print(double("abc")?)

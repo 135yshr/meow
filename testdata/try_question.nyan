@@ -1,17 +1,18 @@
 # x? passes a failure on and gives the value of a success.
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss("empty") }
-  bring len(s)
+  sniff (s == "") { hiss("empty") } scratch {
+    len(s)
+  }
 }
 
 meow double(s string) int | furball {
   nyan n = parse(s)?
-  bring n * 2
+  n * 2
 }
 
 meow total(a string, b string) int | furball {
-  bring parse(a)? + parse(b)?
+  parse(a)? + parse(b)?
 }
 
 meow check(x int) furball {
@@ -20,7 +21,7 @@ meow check(x int) furball {
 
 meow checked(x int) int | furball {
   check(x)?
-  bring x
+  x
 }
 
 nya(double("abc")?)

@@ -5,38 +5,39 @@
 
 # Define an interface
 pose Showable {
-    meow show() string
+  meow show() string
 }
 
 # Kitty definitions
 kitty Cat {
-    name: string,
-    age: int
+  name: string,
+  age: int
 }
 
 kitty Dog {
-    name: string,
-    good_boy: bool
+  name: string,
+  good_boy: bool
 }
 
 # Groom: add methods to Cat
 groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+  meow show() string {
+    self.name + " (age " + to_string(self.age) + ")"
+  }
+  meow is_kitten() bool {
+    self.age < 1
+  }
 }
 
 # Groom: add methods to Dog
 groom Dog {
-    meow show() string {
-        sniff (self.good_boy) {
-            bring self.name + " (good boy!)"
-        }
-        bring self.name
+  meow show() string {
+    sniff (self.good_boy) {
+      self.name + " (good boy!)"
+    } scratch {
+      self.name
     }
+  }
 }
 
 # Use methods on kitty instances
@@ -50,16 +51,16 @@ nya(tyomusuke.show())
 
 # Boolean method
 sniff (tyako.is_kitten()) {
-    nya(tyako.name + " is a kitten!")
+  nya(tyako.name + " is a kitten!")
 }
 
 # Collar with methods
 collar Label = string
 
 groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
+  meow display() string {
+    "[ " + self.value + " ]"
+  }
 }
 
 nyan tag = Label("important")

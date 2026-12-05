@@ -6,7 +6,7 @@ nyan double paw(int) int = paw(x) { x * 2 }
 
 meow shadow() int {
   nyan count = 5
-  bring count
+  count
 }
 
 pounce meow blocks(n int) int {
@@ -15,7 +15,7 @@ pounce meow blocks(n int) int {
     nyan total = n * 10
     nya(total)
   }
-  bring total
+  total
 }
 
 nya(shadow())

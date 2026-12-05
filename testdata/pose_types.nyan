@@ -12,28 +12,28 @@ collar Tag = string
 
 groom Cat {
   meow show() string {
-    bring "cat " + self.name
+    "cat " + self.name
   }
   meow label(prefix string) string {
-    bring prefix + self.name
+    prefix + self.name
   }
 }
 groom Dog {
   meow show() string {
-    bring "dog " + self.name
+    "dog " + self.name
   }
 }
 groom Tag {
   meow show() string {
-    bring "tag"
+    "tag"
   }
 }
 
 meow display(s Showable) string {
-  bring s.show()
+  s.show()
 }
 meow tagged(n Named) string {
-  bring n.label("> ")
+  n.label("> ")
 }
 
 nya(display(Cat("tama")))

@@ -18,15 +18,15 @@ kitty Cat {
 }
 collar Age = int
 groom Cat {
-  meow shout() string { bring upper(self.name) }
-  meow older() Cat { bring Cat(self.name, self.age + 1, self.home) }
-  meow street() int { bring self.home.x }
+  meow shout() string { upper(self.name) }
+  meow older() Cat { Cat(self.name, self.age + 1, self.home) }
+  meow street() int { self.home.x }
 }
 
 nyan c = Cat("tama", 2, Point(1, 2))
 nyan cats = [c, Cat("mike", 5, Point(3, 4))]
-meow make() Cat { bring Cat("kuro", 3, Point(5, 6)) }
-meow make_age() Age { bring Age(7) }
+meow make() Cat { Cat("kuro", 3, Point(5, 6)) }
+meow make_age() Age { Age(7) }
 nyan adder = paw(n) { bring paw(m) { bring n + m } }
 nyan handlers = [paw(v) { bring v * 10 }]
 nyan f = paw(x) { bring x * 2 }
@@ -61,26 +61,26 @@ nya(paw(x) { bring x + 100 }(5))
 # valid Meow failed at `go build` — `c.name` off a local kitty and `xs[0]` off a
 # local list did before #153 made `make().name` another way to reach it. A call
 # through anything but a name comes back boxed the same way.
-meow typed_member() string { bring make().name }
+meow typed_member() string { make().name }
 meow typed_local_member() string {
   nyan k = Cat("sora", 1, Point(0, 0))
-  bring k.name
+  k.name
 }
-meow typed_arith() int { bring make().age + 1 }
-meow typed_chain() int { bring make().older().older().age }
-meow typed_collar() int { bring make_age().value * 2 }
-meow typed_grouped() string { bring (make()).name }
+meow typed_arith() int { make().age + 1 }
+meow typed_chain() int { make().older().older().age }
+meow typed_collar() int { make_age().value * 2 }
+meow typed_grouped() string { (make()).name }
 meow typed_index() int {
   nyan xs = [7, 8]
-  bring xs[0]
+  xs[0]
 }
-meow double(n int) int { bring n * 2 }
-meow typed_pipe() int { bring 3 |=| double }
-meow typed_catch() string { bring to_string(to_int("1") ~> 0) }
-meow typed_lambda_call() int { bring paw(x int) { x * 2 }(5) }
-meow typed_index_call() int { bring handlers[0](3) }
-meow typed_call_of_call() int { bring adder(1)(2) }
-meow typed_grouped_call() string { bring (upper)("mike") }
+meow double(n int) int { n * 2 }
+meow typed_pipe() int { 3 |=| double }
+meow typed_catch() string { to_string(to_int("1") ~> 0) }
+meow typed_lambda_call() int { paw(x int) { x * 2 }(5) }
+meow typed_index_call() int { handlers[0](3) }
+meow typed_call_of_call() int { adder(1)(2) }
+meow typed_grouped_call() string { (upper)("mike") }
 
 nya(typed_member())
 nya(typed_local_member())

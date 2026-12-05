@@ -1,32 +1,32 @@
 # Typed parameter passed to a builtin that takes meow.Value
 meow byte_len(s string) int {
-  bring len(to_bytes(s))
+  len(to_bytes(s))
 }
 nya(byte_len("hello"))
 
 meow describe(s string) string {
   nyan bytes = to_bytes(s)
-  bring to_string(len(bytes))
+  to_string(len(bytes))
 }
 nya(describe("meow"))
 
 # each-lambda parameter arithmetic inside a typed function
 pounce meow count_up(n int) int {
   each(range(0, n), paw(i) { nya(i + 1) })
-  bring n
+  n
 }
 nya(count_up(3))
 
 # typed param inside a list literal and a lambda
 meow pack(a int, b int) int {
   nyan xs = [a, b]
-  bring len(xs)
+  len(xs)
 }
 nya(pack(7, 8))
 
 meow scale(n int) int {
   nyan double = paw(v) { v + n }
-  bring to_int(double(n))
+  to_int(double(n))
 }
 nya(scale(21))
 
@@ -35,6 +35,6 @@ pounce meow grid(n int) int {
   each(range(0, n), paw(i) {
     each(range(0, n), paw(j) { nya(i + j) })
   })
-  bring n
+  n
 }
 nya(grid(2))

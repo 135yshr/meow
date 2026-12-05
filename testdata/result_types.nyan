@@ -12,33 +12,38 @@ kitty LookupError {
 }
 
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+  sniff (b == 0) { hiss("division by zero") } scratch {
+    a / b
+  }
 }
 
 # A failure the call does not handle is passed on with ?, to a caller that says
 # it may fail.
 meow half_of_ratio(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+  divide(a, b)? / 2
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit(s)) }
-  bring len(s)
+  sniff (s == "") { hiss(Empty) } scratch {
+    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
+      len(s)
+    }
+  }
 }
 
 meow lookup(s string) string | furball {
-  sniff (s == "") { bring hiss(NotFound) }
-  bring s
+  sniff (s == "") { hiss(NotFound) } scratch {
+    s
+  }
 }
 
 # Another failure is converted on the way: the handler gives a stand-in and the
 # function fails with its own.
 meow parse_key(s string) int | furball {
   nyan key = lookup(s) ~> e { "" }
-  sniff (key == "") { bring hiss(Empty) }
-  bring parse(key)?
+  sniff (key == "") { hiss(Empty) } scratch {
+    parse(key)?
+  }
 }
 
 # No value on success.
@@ -49,12 +54,12 @@ meow validate(x int) furball {
 # Returning an error fails with it.
 meow settle(a int, b int) int | furball {
   nyan r = divide(a, b) ~> err { err }
-  bring r
+  r
 }
 
 # Only furball is special: another type is an ordinary value.
 meow make() ParseError {
-  bring Empty
+  Empty
 }
 
 nya(divide(10, 2)?)

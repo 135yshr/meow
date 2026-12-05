@@ -2,13 +2,13 @@
 breed Num = int
 breed Label = string
 meow dbl(n Num) Num {
-  bring n * 2
+  n * 2
 }
 meow mk() Num {
-  bring 5
+  5
 }
 meow tag(s Label) Label {
-  bring s + "!"
+  s + "!"
 }
 nyan x int = mk()
 nyan y Num = 3

@@ -7,7 +7,7 @@ double fn(int) int := fn(x) { x * 2 }
 // A function's own count hides the top-level one, and leaves it alone.
 fn shadow() int {
   count := 5
-  return count
+  count
 }
 
 // A block's name hides an outer one for the length of the block only.
@@ -17,7 +17,7 @@ effect fn blocks(n int) int {
     total := n * 10
     print(total)
   }
-  return total
+  total
 }
 
 print(shadow())

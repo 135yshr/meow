@@ -9,7 +9,7 @@ kitty Shape {
 }
 
 meow area(s Shape) float {
-  bring peek(s) {
+  peek(s) {
     Circle(r) => 3.14 * r * r,
     Rect(w, h) => w * h,
     Dot => 0.0
@@ -20,20 +20,20 @@ meow area(s Shape) float {
 # sum kitty `kitty Option[T] { Some(value: T), None }`, and find and head answer
 # with one.
 meow find_even(xs litter) Option {
-  bring find(xs, paw(x) { x % 2 == 0 })
+  find(xs, paw(x) { x % 2 == 0 })
 }
 
 # A guard (sniff) is tested once its pattern matches.
 meow describe(o Option) string {
-  bring peek(o) {
+  peek(o) {
     Some(n) sniff (n > 10) => "a big even number: " + to_string(n),
     Some(n) => "an even number: " + to_string(n),
     None => "no even number"
   }
 }
 
-nya(area(Circle(1.0)))                 # => 3.14
-nya(area(Rect(2.0, 4.0)))              # => 8
-nya(describe(find_even([1, 3, 12])))   # => a big even number: 12
-nya(describe(find_even([1, 4])))       # => an even number: 4
-nya(describe(find_even([1, 3])))       # => no even number
+nya(area(Circle(1.0))) # => 3.14
+nya(area(Rect(2.0, 4.0))) # => 8
+nya(describe(find_even([1, 3, 12]))) # => a big even number: 12
+nya(describe(find_even([1, 4]))) # => an even number: 4
+nya(describe(find_even([1, 3]))) # => no even number

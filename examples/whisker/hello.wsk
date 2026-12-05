@@ -1,7 +1,7 @@
 name := "Nyantyu"
 
 fn greet(who string) string {
-  return "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 
 print(greet(name))

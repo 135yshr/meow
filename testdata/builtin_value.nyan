@@ -20,8 +20,7 @@ nya(upper)
 # gets mapped — the builtin is untouched where nothing shadows it.
 meow shadowed() litter {
   nyan upper = paw(s) { bring s + "!" }
-  bring lick(["a", "b"], upper)
+  lick(["a", "b"], upper)
 }
 nya(shadowed())
 nya(lick(["a", "b"], upper))
-

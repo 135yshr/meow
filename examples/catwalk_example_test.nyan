@@ -11,7 +11,7 @@ meow catwalk_hello() {
 
 # Output and verify function return values
 meow greet(who string) string {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 
 meow catwalk_greet() {

@@ -1,11 +1,12 @@
 // equivalent: testdata/catch_forms.nyan
 fn risky(n int) int | error {
-  if n == 0 { return err("Division by zero") }
-  return 10 / n
+  if n == 0 { err("Division by zero") } else {
+    10 / n
+  }
 }
 
 fn name_it(e error) string {
-  return "named"
+  "named"
 }
 
 // a default value
@@ -30,8 +31,9 @@ catch := 7
 print(catch)
 
 fn ok(n int) bool | error {
-  if n == 0 { return err("Division by zero") }
-  return 1 / n == 1
+  if n == 0 { err("Division by zero") } else {
+    1 / n == 1
+  }
 }
 
 // in a header, the brace after the name starts the body

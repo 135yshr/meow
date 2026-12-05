@@ -2,19 +2,20 @@
 # is a defect (it ends the program, uncatchably), so a function that can be given
 # one says so with a failure of its own.
 meow divt(a int, b int) int {
-  bring a / b
+  a / b
 }
 meow modt(a int, b int) int {
-  bring a % b
+  a % b
 }
 meow divf(a float, b float) float {
-  bring a / b
+  a / b
 }
 meow safe_div(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("Division by zero")
+    hiss("Division by zero")
+  } scratch {
+    divt(a, b)
   }
-  bring divt(a, b)
 }
 nya(divt(7, 2), modt(7, 2), divf(1.0, 4.0))
 nya(safe_div(1, 0) ~> err { err })

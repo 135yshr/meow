@@ -1,13 +1,13 @@
 // equivalent: examples/fizzbuzz.nyan
 fn fizzbuzz(n int) string {
   if n % 15 == 0 {
-    return "FizzBuzz"
+    "FizzBuzz"
   } else if n % 3 == 0 {
-    return "Fizz"
+    "Fizz"
   } else if n % 5 == 0 {
-    return "Buzz"
+    "Buzz"
   } else {
-    return string(n)
+    string(n)
   }
 }
 

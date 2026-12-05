@@ -9,7 +9,7 @@ print(max / 2, min / 2, max % 10, min % 10)
 print(max == max, min < max, max / -1)
 
 // Typed and untyped code give the same answers
-fn add(a int, b int) int { return a + b }
+fn add(a int, b int) int { a + b }
 twice := fn(x) { x * 2 }
 print(add(max - 1, 1), twice(4611686018427387903))
 

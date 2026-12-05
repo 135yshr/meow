@@ -1,9 +1,9 @@
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 
 nyan x int = 10

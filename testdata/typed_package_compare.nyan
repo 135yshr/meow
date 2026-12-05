@@ -9,28 +9,29 @@ nab "clock"
 nab "random"
 
 pounce meow expired(deadline int) bool {
-  bring clock.nanos() > deadline
+  clock.nanos() > deadline
 }
 
 pounce meow rolled_over(n int) bool {
-  bring random.roll(10) > n
+  random.roll(10) > n
 }
 
 pounce meow since(t int) int {
-  bring clock.nanos() - t
+  clock.nanos() - t
 }
 
 # Both sides unknown: the boxed operator still knows what to do.
 pounce meow ordered() bool {
-  bring clock.nanos() > clock.now()
+  clock.nanos() > clock.now()
 }
 
 # The comparison also has to work where it is actually used — as a condition.
 pounce meow past(deadline int) string {
   sniff (clock.nanos() > deadline) {
-    bring "past"
+    "past"
+  } scratch {
+    "not yet"
   }
-  bring "not yet"
 }
 
 # Assertions are about properties rather than values, since the clock and the
@@ -47,13 +48,13 @@ nya(past(9223372036854775807))
 # out of a basket is a bool the checker cannot see, and answers the right side.
 meow either(flag bool) bool {
   nyan m = {"x": "yes"}
-  bring m["x"] != "" && flag
+  m["x"] != "" && flag
 }
 nya(either(yarn))
 nya(either(hairball))
 
 meow fallback(flag bool) bool {
   nyan m = {"x": ""}
-  bring m["x"] == "" || flag
+  m["x"] == "" || flag
 }
 nya(fallback(yarn))

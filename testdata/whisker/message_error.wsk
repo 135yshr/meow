@@ -7,17 +7,19 @@ type ParseError struct {
 }
 
 fn (e ParseError) message() string {
-  return "parse error"
+  "parse error"
 }
 
 fn parse(s string) int | error {
-  if s == "" { return Empty }
-  if s == "x" { return BadDigit(s) }
-  return len(s)
+  if s == "" { Empty } else {
+    if s == "x" { BadDigit(s) } else {
+      len(s)
+    }
+  }
 }
 
 fn parse_twice(s string) int | error {
-  return parse(s)? * 2
+  parse(s)? * 2
 }
 
 print(parse("abc")?)

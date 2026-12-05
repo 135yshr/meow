@@ -14,7 +14,7 @@ fn first_even(xs list[int]) Option[int] {
 }
 
 fn label(o Option[int]) string {
-  return match o {
+  match o {
     Some(n) if n > 10 => "a big even number: " + string(n),
     Some(n) => "an even number: " + string(n),
     None => "no even number"
@@ -34,12 +34,13 @@ print(head([]))
 // that is not a failure and is that value, Err matches a failure and is the
 // error.
 fn safe_div(a int, b int) Result[int, error] {
-  if b == 0 { return Err("division by zero") }
-  return Ok(a / b)
+  if b == 0 { Err("division by zero") } else {
+    Ok(a / b)
+  }
 }
 
 fn describe(r Result[int, error]) string {
-  return match r {
+  match r {
     Ok(v) if v > 10 => "big " + string(v),
     Ok(v) => "ok " + string(v),
     Err(e) => "failed: " + string(e)
@@ -52,7 +53,7 @@ print(describe(safe_div(1, 0)))
 
 // ? and catch keep working on it.
 fn twice(a int, b int) int | error {
-  return safe_div(a, b)? * 2
+  safe_div(a, b)? * 2
 }
 
 print(describe(twice(6, 2)))
@@ -61,12 +62,13 @@ print(safe_div(1, 0) catch 0)
 
 // With any other error type it is an ordinary sum, taken apart by match.
 fn parse_age(s string) Result[int, string] {
-  if s == "" { return Err("empty") }
-  return Ok(len(s))
+  if s == "" { Err("empty") } else {
+    Ok(len(s))
+  }
 }
 
 fn age_text(r Result[int, string]) string {
-  return match r {
+  match r {
     Ok(n) => "age " + string(n),
     Err(why) => "no age: " + why
   }

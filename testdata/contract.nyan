@@ -29,7 +29,7 @@ meow fact(n int) int
 }
 
 meow no_contract(x int) int {
-  bring x + 1
+  x + 1
 }
 
 nya(f(2))

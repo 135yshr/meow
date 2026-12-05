@@ -38,7 +38,7 @@ meow max_of[T ordered](a T, b T) T {
 meow same[T comparable](a T, b T) bool { a == b }
 
 meow keep[T](xs litter[T], ok Pred[T]) litter[T] {
-  bring picky(xs, ok)
+  picky(xs, ok)
 }
 
 # Tail recursive over a litter of anything; the tail call still loops.
@@ -47,13 +47,13 @@ meow length[T](xs litter[T], acc int) int {
 }
 
 meow total(xs litter[int]) int {
-  bring curl(xs, 0, paw(acc, x) { acc + x })
+  curl(xs, 0, paw(acc, x) { acc + x })
 }
 
 # Typed code calls a generic meow: the arguments and the result are converted
 # at the call.
-meow bump(x int) int { bring id(x) + max_of(x, 3) }
-meow first_plus(x int) int { bring unwrap_or(head([x, 2]), 0) + 1 }
+meow bump(x int) int { id(x) + max_of(x, 3) }
+meow first_plus(x int) int { unwrap_or(head([x, 2]), 0) + 1 }
 
 nya(id(42))
 nya(id("meow"))

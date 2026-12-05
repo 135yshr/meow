@@ -30,7 +30,7 @@ fn fact(n int) int
 }
 
 fn no_contract(x int) int {
-  return x + 1
+  x + 1
 }
 
 print(f(2))

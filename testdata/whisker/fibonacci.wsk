@@ -1,9 +1,10 @@
 // equivalent: examples/fibonacci.nyan
 fn fib(n int) int {
   if n <= 1 {
-    return n
+    n
+  } else {
+    fib(n - 1) + fib(n - 2)
   }
-  return fib(n - 1) + fib(n - 2)
 }
 
 each(range(0, 10), fn(i) { print(fib(i)) })

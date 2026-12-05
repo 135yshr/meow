@@ -35,7 +35,7 @@ nya(budget * 2)
 
 # And inside a fully typed function.
 meow parse(s string) int | furball {
-  bring to_int(s)?
+  to_int(s)?
 }
 nya(parse("123") ~> 0)
 nya(parse("12x") ~> 0)

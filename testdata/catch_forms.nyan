@@ -1,12 +1,13 @@
 meow risky(n int) int | furball {
   sniff (n == 0) {
-    bring hiss("Division by zero")
+    hiss("Division by zero")
+  } scratch {
+    10 / n
   }
-  bring 10 / n
 }
 
 meow name_it(e furball) string {
-  bring "named"
+  "named"
 }
 
 # a default value
@@ -31,9 +32,10 @@ nya(catch)
 
 meow ok(n int) bool | furball {
   sniff (n == 0) {
-    bring hiss("Division by zero")
+    hiss("Division by zero")
+  } scratch {
+    1 / n == 1
   }
-  bring 1 / n == 1
 }
 
 sniff (ok(0) ~> hairball) {

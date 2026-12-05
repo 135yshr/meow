@@ -4,9 +4,10 @@
 // so it takes a whole pipe.
 fn divide(a int, b int) int | error {
   if b == 0 {
-    return err("division by zero")
+    err("division by zero")
+  } else {
+    a / b
   }
-  return a / b
 }
 
 print(divide(10, 2) catch 0)
@@ -14,4 +15,3 @@ print(divide(10, 0) catch 0)
 print(divide(10, 0) catch e { "caught: " + string(e) })
 print("42" |> int() catch 0, "cat" |> int() catch 0)
 print((divide(1, 0) catch divide(2, 0)) catch -1)
-

@@ -3,9 +3,10 @@
 
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    hiss("division by zero")
+  } scratch {
+    a / b
   }
-  bring a / b
 }
 
 # --- bring hiss: fail with an error ---

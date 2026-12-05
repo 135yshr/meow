@@ -2,12 +2,12 @@
 
 nyan name = "Nyantyu"
 meow greet(who string) string {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 nya(greet(name))
 
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nya(add(1, 2))
 
@@ -33,8 +33,9 @@ nya(picky(nums, paw(v) { v % 2 == 0 }))
 nya(curl(nums, 0, paw(acc, v) { acc + v }))
 
 meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+  sniff (b == 0) { hiss("division by zero") } scratch {
+    a / b
+  }
 }
 nyan val = divide(10, 0) ~> 0
 nya(val)

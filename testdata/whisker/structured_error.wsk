@@ -17,17 +17,23 @@ type ParseFailed struct {
 type Code int
 
 fn parse(s string) string | error {
-  if s == "" { return err(Empty) }
-  if s == "x" { return err(BadDigit("x")) }
-  if s == "at" { return err(ParseFailed(3, 7)) }
-  if s == "code" { return err(Code(404)) }
-  if s == "msg" { return err("just words") }
-  if s == "two" { return err("two", "words") }
-  return "ok " + s
+  if s == "" { err(Empty) } else {
+    if s == "x" { err(BadDigit("x")) } else {
+      if s == "at" { err(ParseFailed(3, 7)) } else {
+        if s == "code" { err(Code(404)) } else {
+          if s == "msg" { err("just words") } else {
+            if s == "two" { err("two", "words") } else {
+              "ok " + s
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 fn kind(s string) string {
-  return parse(s) catch err {
+  parse(s) catch err {
     match err {
       BadDigit(c) => "bad digit " + c,
       ParseFailed(l, c) => "failed at " + string(l) + ":" + string(c),
@@ -57,6 +63,6 @@ print(parse("x") catch err { match err { BadDigit(c) => c, _ => "no" } })
 
 // Failing with the error again keeps what it carries.
 fn again(s string) string | error {
-  return parse(s) catch e { err(e) }
+  parse(s) catch e { err(e) }
 }
 print(again("at") catch err { match err { ParseFailed(l, c) => string(l * c), _ => "0" } })

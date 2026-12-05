@@ -1,14 +1,15 @@
 # Fuzz tests for arithmetic operations
 
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 meow abs(x int) int {
   sniff (x < 0) {
-    bring 0 - x
+    0 - x
+  } scratch {
+    x
   }
-  bring x
 }
 
 meow fuzz_add_commutative(a int, b int) {

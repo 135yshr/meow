@@ -42,8 +42,9 @@ report(3)
 # contract. Check it where it comes in with hiss, and let the inside lean on the
 # contract.
 meow checked_clamp(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { bring hiss("lo is above hi") }
-  bring clamp(x, lo, hi)
+  sniff (lo > hi) { hiss("lo is above hi") } scratch {
+    clamp(x, lo, hi)
+  }
 }
 
 nya(checked_clamp(15, 0, 10)?)

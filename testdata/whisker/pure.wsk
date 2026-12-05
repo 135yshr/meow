@@ -6,26 +6,26 @@
 
 // A pure building block.
 fn inc(a int) int {
-  return a + 1
+  a + 1
 }
 
 // Pure functions may call other pure functions and pure builtins.
 fn bump_all(xs list) list {
-  return map(xs, fn(x int) { inc(x) })
+  map(xs, fn(x int) { inc(x) })
 }
 
 // Pure arithmetic only.
 fn area(width int, height int) int {
   value := width * height
-  return value
+  value
 }
 
 sizes := [1, 2, 3]
-print(bump_all(sizes))          // => [2, 3, 4]
-print(area(4, 5))               // => 20
+print(bump_all(sizes)) // => [2, 3, 4]
+print(area(4, 5)) // => 20
 
 // An effect function may print; the top level may too.
 effect fn show(label string, n int) {
   print(label, n)
 }
-show("area", area(4, 5))        // => area 20
+show("area", area(4, 5)) // => area 20

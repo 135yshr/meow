@@ -13,33 +13,38 @@ type LookupError struct {
 }
 
 fn divide(a int, b int) int | error {
-  if b == 0 { return err("division by zero") }
-  return a / b
+  if b == 0 { err("division by zero") } else {
+    a / b
+  }
 }
 
 // A failure the call does not handle is passed on with ?, to a caller that says
 // it may fail.
 fn half_of_ratio(a int, b int) int | error {
-  return divide(a, b)? / 2
+  divide(a, b)? / 2
 }
 
 fn parse(s string) int | error {
-  if s == "" { return err(Empty) }
-  if s == "x" { return err(BadDigit(s)) }
-  return len(s)
+  if s == "" { err(Empty) } else {
+    if s == "x" { err(BadDigit(s)) } else {
+      len(s)
+    }
+  }
 }
 
 fn lookup(s string) string | error {
-  if s == "" { return err(NotFound) }
-  return s
+  if s == "" { err(NotFound) } else {
+    s
+  }
 }
 
 // Another failure is converted on the way: the handler gives a stand-in and the
 // function fails with its own.
 fn parse_key(s string) int | error {
   key := lookup(s) catch e { "" }
-  if key == "" { return err(Empty) }
-  return parse(key)?
+  if key == "" { err(Empty) } else {
+    parse(key)?
+  }
 }
 
 // No value on success.
@@ -50,12 +55,12 @@ fn validate(x int) error {
 // Returning an error fails with it.
 fn settle(a int, b int) int | error {
   r := divide(a, b) catch err { err }
-  return r
+  r
 }
 
 // Only error is special: another type is an ordinary value.
 fn make() ParseError {
-  return Empty
+  Empty
 }
 
 print(divide(10, 2)?)

@@ -9,11 +9,11 @@
 
 # head and find answer with an Option; unwrap_or takes the value out of one.
 meow first_even(xs litter[int]) Option[int] {
-  bring find(xs, paw(x) { x % 2 == 0 })
+  find(xs, paw(x) { x % 2 == 0 })
 }
 
 meow label(o Option[int]) string {
-  bring peek(o) {
+  peek(o) {
     Some(n) sniff (n > 10) => "a big even number: " + to_string(n),
     Some(n) => "an even number: " + to_string(n),
     None => "no even number"
@@ -33,12 +33,13 @@ nya(head([]))
 # that is not a failure and is that value, Err matches a failure and is the
 # error.
 meow safe_div(a int, b int) Result[int, furball] {
-  sniff (b == 0) { bring Err("division by zero") }
-  bring Ok(a / b)
+  sniff (b == 0) { Err("division by zero") } scratch {
+    Ok(a / b)
+  }
 }
 
 meow describe(r Result[int, furball]) string {
-  bring peek(r) {
+  peek(r) {
     Ok(v) sniff (v > 10) => "big " + to_string(v),
     Ok(v) => "ok " + to_string(v),
     Err(e) => "failed: " + to_string(e)
@@ -51,7 +52,7 @@ nya(describe(safe_div(1, 0)))
 
 # ? and ~> keep working on it.
 meow twice(a int, b int) int | furball {
-  bring safe_div(a, b)? * 2
+  safe_div(a, b)? * 2
 }
 
 nya(describe(twice(6, 2)))
@@ -60,12 +61,13 @@ nya(safe_div(1, 0) ~> 0)
 
 # With any other error type it is an ordinary sum, taken apart by peek.
 meow parse_age(s string) Result[int, string] {
-  sniff (s == "") { bring Err("empty") }
-  bring Ok(len(s))
+  sniff (s == "") { Err("empty") } scratch {
+    Ok(len(s))
+  }
 }
 
 meow age_text(r Result[int, string]) string {
-  bring peek(r) {
+  peek(r) {
     Ok(n) => "age " + to_string(n),
     Err(why) => "no age: " + why
   }

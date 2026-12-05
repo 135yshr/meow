@@ -8,18 +8,20 @@ kitty ParseError {
 
 groom ParseError {
   meow mew() string {
-    bring "parse error"
+    "parse error"
   }
 }
 
 meow parse(s string) int | furball {
-  sniff (s == "") { bring Empty }
-  sniff (s == "x") { bring BadDigit(s) }
-  bring len(s)
+  sniff (s == "") { Empty } scratch {
+    sniff (s == "x") { BadDigit(s) } scratch {
+      len(s)
+    }
+  }
 }
 
 meow parse_twice(s string) int | furball {
-  bring parse(s)? * 2
+  parse(s)? * 2
 }
 
 nya(parse("abc")?)

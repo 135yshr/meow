@@ -9,7 +9,7 @@ type Shape struct {
 }
 
 fn area(s Shape) float {
-  return match s {
+  match s {
     Circle(r) => 3.14 * r * r,
     Rect(w, h) => w * h,
     Dot => 0.0
@@ -20,20 +20,20 @@ fn area(s Shape) float {
 // sum type `type Option[T] struct { Some(value T), None }`, and find and head
 // answer with one.
 fn find_even(xs list) Option {
-  return find(xs, fn(x) { x % 2 == 0 })
+  find(xs, fn(x) { x % 2 == 0 })
 }
 
 // A guard (if) is tested once its pattern matches.
 fn describe(o Option) string {
-  return match o {
+  match o {
     Some(n) if n > 10 => "a big even number: " + string(n),
     Some(n) => "an even number: " + string(n),
     None => "no even number"
   }
 }
 
-print(area(Circle(1.0)))                 // => 3.14
-print(area(Rect(2.0, 4.0)))              // => 8
-print(describe(find_even([1, 3, 12])))   // => a big even number: 12
-print(describe(find_even([1, 4])))       // => an even number: 4
-print(describe(find_even([1, 3])))       // => no even number
+print(area(Circle(1.0))) // => 3.14
+print(area(Rect(2.0, 4.0))) // => 8
+print(describe(find_even([1, 3, 12]))) // => a big even number: 12
+print(describe(find_even([1, 4]))) // => an even number: 4
+print(describe(find_even([1, 3]))) // => no even number

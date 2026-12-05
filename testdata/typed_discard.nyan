@@ -7,11 +7,11 @@
 
 pounce meow announce(what string) string {
   nya("announcing " + what)
-  bring what
+  what
 }
 
 pounce meow uses_it(n int) int {
   announce("a number")
-  bring n
+  n
 }
 nya(to_string(uses_it(7)))
