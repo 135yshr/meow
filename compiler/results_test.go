@@ -252,3 +252,32 @@ nyan e = id(f(-1))
 		}
 	}
 }
+
+// A fully typed function that binds a fallible call keeps the result until it
+// is handled: the failure reaches `~>` instead of ending the program as a
+// failed unboxing.
+func TestATypedFunctionKeepsABoundResultUntilItIsHandled(t *testing.T) {
+	src := `meow f(n int) int | furball {
+  sniff (n < 0) { bring hiss("neg") }
+  bring n
+}
+meow g(n int) int {
+  nyan r = f(n)
+  bring r ~> -1
+}
+meow h(n int) int | furball {
+  nyan r = f(n)
+  bring r? + 1
+}
+nya(g(2))
+nya(g(-2))
+nya(h(2) ~> 0)
+nya(h(-2) ~> 0)
+`
+	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+		got := run(t, dialect.Meow, src)
+		if got.status != 0 || got.stdout != "2\n-1\n3\n0\n" {
+			t.Errorf("%s: status %d, stdout %q, stderr %q", name, got.status, got.stdout, got.stderr)
+		}
+	}
+}

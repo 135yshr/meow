@@ -1009,6 +1009,12 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 
 func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	t := g.getExprType(s.Value)
+	// A call that may fail gives a result, which stays boxed until `?` or `~>`
+	// consumes it: unboxing it here would turn a failure into a defect before
+	// the handler could see it.
+	if g.isResultTyped(s.Value) {
+		t = nil
+	}
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
@@ -1116,6 +1122,16 @@ func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	b.WriteString("}")
 	return b.String()
+}
+
+// isResultTyped reports whether the checker typed expr as a result (a value or
+// a failure) rather than as the value alone.
+func (g *Generator) isResultTyped(expr ast.Expr) bool {
+	if g.typeInfo == nil {
+		return false
+	}
+	_, ok := g.typeInfo.ExprTypes[expr].(types.ResultType)
+	return ok
 }
 
 func (g *Generator) getExprType(expr ast.Expr) types.Type {
