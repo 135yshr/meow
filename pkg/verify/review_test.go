@@ -119,15 +119,6 @@ func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
 	t.Error("no divisor obligation")
 }
 
-// A bound the matched type cannot hold is refused, not wrapped into range.
-func TestAPatternBoundThatDoesNotFitIsRefused(t *testing.T) {
-	_, err := translate(t, "pure fn f(x int8) int\n  ensures result == 0\n{\n  return match x {\n    128..128 => 1,\n    _ => 0\n  }\n}\n", "f")
-	var u *verify.Unsupported
-	if !errors.As(err, &u) || !strings.Contains(u.Reason, "does not fit") {
-		t.Errorf("want a refusal, got %v", err)
-	}
-}
-
 // The functions a proof calls are named, whether or not they promise anything.
 func TestEveryCalleeIsRecorded(t *testing.T) {
 	v, err := translate(t, `pure fn helper(x int) int

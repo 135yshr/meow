@@ -3,10 +3,10 @@
 # Run: meow test examples/prop_example_test.nyan
 #      meow test -seed 42 -prop-count 500 examples/prop_example_test.nyan
 
-# A rule that holds for every pair of ints.
-meow prop_add_commutative(a int, b int) {
+# A rule that holds for every pair of ints. (Arithmetic would not do: an int does not wrap around, so a sum that overflows is a defect, and the generated ints include the largest and the smallest.)
+meow prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
-  judge(a + b == b + a, "a + b should equal b + a")
+  judge((a < b) == (b > a), "a < b should mean b > a")
 }
 
 # Strings take any characters, multi-byte ones included.

@@ -24,15 +24,12 @@ var takesResults = map[string]bool{
 	"betray": true,
 }
 
-// builtinCallee names the builtin a call reaches, by its canonical name, or
-// "conversion" for a call of a numeric type name; "" when it is neither.
+// builtinCallee names the builtin a call reaches, by its canonical name; ""
+// when it reaches none.
 func (c *Checker) builtinCallee(e *ast.CallExpr) string {
 	id, ok := e.Fn.(*ast.Ident)
 	if !ok {
 		return ""
-	}
-	if _, ok := c.conversionTarget(id); ok {
-		return "conversion"
 	}
 	if c.reachesBuiltin(id.Name) {
 		return c.canon(id.Name)
@@ -148,7 +145,7 @@ func (c *Checker) noteMayFail() {
 // the function a bare name on the right names, as a call is held to it.
 func (c *Checker) checkPipedArg(e *ast.PipeExpr, ft types.FuncType, leftType types.Type) {
 	p := ft.Params[0]
-	argType := c.adaptConst(e.Left, leftType, p)
+	argType := leftType
 	if argType != nil && !types.IsAny(argType) && !types.IsAny(p) && !c.assignable(p, argType) {
 		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s", c.typeName(p), c.typeName(argType), c.poseNote(p, argType))
 	}

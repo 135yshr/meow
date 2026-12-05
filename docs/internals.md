@@ -42,7 +42,7 @@ There are two execution paths from the AST:
 
 ## Dialects (`pkg/dialect/`, `pkg/whisker/`)
 
-The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` command) is the cat-themed original. **Whisker** (`.wsk`, the `whisker` command) is a plain-spoken one, with Go-like syntax and sized integers. Everything from the AST on is shared: the checker, codegen, the interpreter and the runtime. A dialect only decides how a program is read and how it is spoken to.
+The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` command) is the cat-themed original. **Whisker** (`.wsk`, the `whisker` command) is a plain-spoken one, with Go-like syntax. Everything from the AST on is shared: the checker, codegen, the interpreter and the runtime. A dialect only decides how a program is read and how it is spoken to.
 
 A `*dialect.Dialect` holds what a language spells its own way:
 
@@ -54,14 +54,9 @@ A `*dialect.Dialect` holds what a language spells its own way:
 
 Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method becomes a `LearnStmt`, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
 
-Sized integers (`int8` … `uint64`, `byte`, `rune`, `float32`) exist only in Whisker:
+Both dialects have the same two numeric types, `int` (64-bit, overflow is a defect) and `float`; see [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md#numbers).
 
-- **Checker.** Types them and checks literals against their range.
-- **Codegen.** Writes a typed one as the native Go type.
-- **Runtime.** An untyped one is a `meowrt.Sized` value, which wraps around as Go does.
-- **Interpreter.** Follows `TypeInfo.Sized`.
-
-The tests hold the two dialects to each other. A program in `testdata/whisker` that has a meow equivalent names it on its first line. The two must transpile to the same Go and print the same output on the interpreter. The few that use what only Whisker has, such as sized integers, are listed as unpaired.
+The tests hold the two dialects to each other. A program in `testdata/whisker` that has a meow equivalent names it on its first line. The two must transpile to the same Go and print the same output on the interpreter. The few that use what only Whisker has, such as conversions by a type's name, are listed as unpaired.
 
 The design, and how to add a dialect, is in [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md). Whisker's language is specified in [`docs/whisker/spec.md`](https://github.com/135yshr/meow/blob/main/docs/whisker/spec.md).
 

@@ -60,8 +60,8 @@ func TestSharedPartsAreNotReadOnceForEveryPath(t *testing.T) {
 func TestACopiedReceiverIsReadAfreshAfterAMethodChangedIt(t *testing.T) {
 	made := meowrt.CallGo("parse", func() netip.Addr { return netip.MustParseAddr("127.0.0.1") })
 	got := meowrt.CallMember(made, "unmarshal_text", meowrt.NewList(
-		meowrt.NewByte('1'), meowrt.NewByte('0'), meowrt.NewByte('.'), meowrt.NewByte('0'),
-		meowrt.NewByte('.'), meowrt.NewByte('0'), meowrt.NewByte('.'), meowrt.NewByte('1')))
+		meowrt.NewInt(49), meowrt.NewInt(48), meowrt.NewInt(46), meowrt.NewInt(48),
+		meowrt.NewInt(46), meowrt.NewInt(48), meowrt.NewInt(46), meowrt.NewInt(49)))
 	if got.Type() == "Furball" {
 		t.Fatalf("failed: %s", got)
 	}

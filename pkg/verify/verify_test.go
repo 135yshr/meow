@@ -97,29 +97,6 @@ func TestAbsAsksWhetherRequiresAndNotEnsuresIsSatisfiable(t *testing.T) {
 	golden(t, "abs", script(v))
 }
 
-func TestSizedIntegersAreBitVectorsOfTheirWidth(t *testing.T) {
-	v, err := translate(t, "pure fn f(x int8) int8\n  ensures result >= x\n{\n  return x\n}\n", "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := script(v)
-	if !strings.Contains(s, "(declare-const x (_ BitVec 8))") || strings.Contains(s, "BitVec 64") {
-		t.Errorf("int8 should be 8 bits:\n%s", s)
-	}
-	golden(t, "int8", s)
-}
-
-func TestSignedAndUnsignedComparisonsDiffer(t *testing.T) {
-	v, err := translate(t, "pure fn f(a uint, b int) bool\n  ensures result == (a > 1 && b > 1)\n{\n  return a > 1 && b > 1\n}\n", "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := script(v)
-	if !strings.Contains(s, "bvugt") || !strings.Contains(s, "bvsgt") {
-		t.Errorf("want bvugt for uint and bvsgt for int:\n%s", s)
-	}
-}
-
 func TestEveryPathIsAnIte(t *testing.T) {
 	v, err := translate(t, `pure fn sign(x int) int
   ensures result >= -1

@@ -25,11 +25,10 @@ nya(to_float("x") ~> err { "no: " + to_string(err) })
 		{dialect.Whisker, `print(int("forty") catch 0)
 print(int("42") catch 0)
 print(int(3.7))
-print(uint8("300") catch 7)
 rs := map(["1", "b", "3"], int)
 print(rs[0] catch -1, rs[1] catch -1, rs[2] catch -1)
 print(float("x") catch e { "no: " + string(e) })
-`, "0\n42\n3\n7\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
+`, "0\n42\n3\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {

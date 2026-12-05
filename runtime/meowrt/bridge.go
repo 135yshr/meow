@@ -571,13 +571,9 @@ func readGo(rv reflect.Value, w *walk) Value {
 			return NewNil()
 		}
 		// A run of bytes comes back as bytes, which is what to_bytes makes and
-		// what to_string reads, rather than as a list of plain numbers.
-		if rv.Type().Elem().Kind() == reflect.Uint8 {
-			items := make([]Value, rv.Len())
-			for i := range items {
-				items[i] = NewByte(byte(rv.Index(i).Uint()))
-			}
-			return NewList(items...)
+		// what string reads, rather than as a plain list of numbers.
+		if rv.Type().Elem().Kind() == reflect.Uint8 && rv.Kind() == reflect.Slice {
+			return NewBytes(rv.Bytes())
 		}
 		items := make([]Value, rv.Len())
 		for i := range items {
@@ -735,10 +731,6 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		switch n := v.(type) {
 		case *Int:
 			return wholeNumber(n.Val, t)
-		case *Byte:
-			// A byte is a number, and a list of them is what to_bytes makes,
-			// which is how a Meow program has a []byte to pass.
-			return wholeNumber(int64(n.Val), t)
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 	case reflect.Float32, reflect.Float64:
@@ -868,8 +860,6 @@ func toAny(v Value) (any, error) {
 		return n.Val, nil
 	case *Int:
 		return n.Val, nil
-	case *Byte:
-		return n.Val, nil
 	case *Float:
 		return n.Val, nil
 	case *Bool:
@@ -879,18 +869,8 @@ func toAny(v Value) (any, error) {
 	case *List:
 		// A run of bytes is bytes, which is what a call taking anything is
 		// reading for: Marshal writes them as text, Sprintf as text.
-		if len(n.Items) > 0 {
-			bytes := make([]byte, 0, len(n.Items))
-			for _, item := range n.Items {
-				b, ok := item.(*Byte)
-				if !ok {
-					break
-				}
-				bytes = append(bytes, b.Val)
-			}
-			if len(bytes) == len(n.Items) {
-				return bytes, nil
-			}
+		if b, ok := n.asBytes(); ok {
+			return b, nil
 		}
 		out := make([]any, len(n.Items))
 		for i, item := range n.Items {

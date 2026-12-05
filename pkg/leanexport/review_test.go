@@ -135,13 +135,6 @@ func TestStringsUseLeansEscapes(t *testing.T) {
 	}
 }
 
-func TestARangeBoundThatDoesNotFitIsRefused(t *testing.T) {
-	r := export(t, "pure fn f(n uint8) int {\n  return match n {\n    0..256 => 1,\n    _ => 0\n  }\n}\n", leanexport.Options{})
-	if !strings.Contains(skipped(r)["f"], "does not fit") {
-		t.Errorf("skipped: %v\n%s", r.Skipped, r.Source)
-	}
-}
-
 func TestSorryIsQuoted(t *testing.T) {
 	r := export(t, "pure fn sorry(x int) int { x }\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "def «sorry» ") {

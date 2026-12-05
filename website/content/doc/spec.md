@@ -83,7 +83,9 @@ Identifiers name variables, functions, types, and struct fields. By convention, 
 int_lit = digit { digit } .
 ```
 
-Integer literals are sequences of decimal digits representing 64-bit signed integers.
+Integer literals are sequences of decimal digits representing 64-bit signed integers. A literal larger than `9223372036854775807` is a compile error (`9223372036854775808 overflows int`).
+
+An `int` does not wrap around: an operation whose result does not fit in 64 bits (`+`, `-`, `*`, the negation of the smallest `int`, and the smallest `int` divided by `-1`, with `/` or `%`) is a defect, as a division by zero is, and ends the program with exit status 3.
 
 ### Float Literals
 
@@ -615,7 +617,7 @@ Evaluates the subject and tests it against each pattern in order. Returns the
 body of the first arm whose pattern matches and whose guard, if it has one,
 holds.
 If no arm matches, the result is `catnap`; in a function whose declared return
-type is a native type (`int`, `float`, `string`, `bool`, `byte`) that is a
+type is a native type (`int`, `float`, `string`, `bool`) that is a
 runtime type failure like any other mismatched return, in the compiled program
 and in the playground alike. Put a `_` arm last to be sure of a value.
 
@@ -1043,7 +1045,7 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are bit vectors of their own width, so overflow wraps around as it does in the program. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
+`meow verify <files...>` hands each `trill` function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another `trill` function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
 
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
@@ -1199,7 +1201,8 @@ Some things are held where they would otherwise be read wrongly:
 - A whole number past what an `Int` can say — a `uint64` above 9223372036854775807,
   as `hash/fnv` and `strconv.ParseUint` give — is held, and shows as
   `<uint64 18446744073709551615>`. It goes back into a call asking for a
-  `uint64` exactly as it came, and nothing else can be done with it, which is
+  `uint64` exactly as it came (a smaller Go integer is read as an `Int`, and an `Int`
+  given to a narrower or unsigned parameter is range-checked: one that does not fit is a defect), and nothing else can be done with it, which is
   better than a number that has quietly turned negative.
 - A record with no field to read and methods to call — a `decimal.Decimal`, a
   `netip.Addr` — is held, and shows as what it says of itself. Read, it would
@@ -1249,8 +1252,8 @@ A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets 
 plain Go value behind the Meow one: what was read out of Go arrives as the Go
 value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
 and `x509` is given a real key), and what a program wrote itself arrives as a
-plain one, a litter as a slice and a basket as a map. A litter of bytes —
-`to_bytes` makes one — arrives as a `[]byte`. An interface with methods is another matter: only something held from Go
+plain one, a litter as a slice and a basket as a map. A litter made by
+`to_bytes`, or read from a Go `[]byte`, arrives as a `[]byte`. An interface with methods is another matter: only something held from Go
 can satisfy one.
 
 ```meow
@@ -1481,7 +1484,7 @@ nya(run_checks(-1) ~> 0)   # => 0
 | `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int. A string must hold a whole number, and what it holds is a result: `to_int("42") ~> 0`. A float with no integer to give (NaN, infinite, too large) is a defect |
 | `to_float` | `to_float(v)` → float | Convert int, float or string to float. A string must be a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`), and what it holds is a result |
 | `to_string` | `to_string(v)` → string | Convert any value to its string representation |
-| `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of byte values |
+| `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of ints (0 to 255) |
 | `to_runes` | `to_runes(s)` → list | List of the one-character strings in a string |
 
 ### Collections
@@ -1542,7 +1545,7 @@ nya(run_checks(-1) ~> 0)   # => 0
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
-- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). A sized integer type (`int8` … `uint64`) is generated over its whole range.
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect.
 - The property passes for an input when its body returns without an unhandled `Furball` (a failed `judge`/`expect`/`refuse`, or any other error that propagates). An error that `~>` handles does not fail it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
@@ -1550,9 +1553,9 @@ In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` ru
 - `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
 
 ```meow
-meow prop_add_commutative(a int, b int) {
+meow prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
-  judge(a + b == b + a)
+  judge((a < b) == (b > a))
 }
 ```
 
@@ -1649,7 +1652,7 @@ The prefix is on the report only. A `Furball` handled with `~>` carries the mess
 A *defect* is a mistake in the program itself, which a correct program does not make. It is not a `Furball`: `~>` does not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process. The defects are:
 
 - a broken `beg` or `vow` (see [Contracts](#contracts-beg-and-vow)), reported with `Yowl!` and a report that says whose mistake it was;
-- an operation that cannot be done: a division by zero, an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
+- an operation that cannot be done: a division by zero, an integer overflow (a result that does not fit in an `int`), an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
 - a builtin used wrongly: `len(42)`, a `sort` of mixed kinds, `replace` with an empty `old`, a call into a Go package made with the wrong kind of value or a method it does not have;
 - an error used as something it is not: a condition, an operand, an index, an argument to a builtin, a function to call;
 - a name read before it is bound.

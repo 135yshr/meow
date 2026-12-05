@@ -95,7 +95,7 @@ one for the rest of its scope.
 |------|-------|
 | Constants | `true` `false` `nil` |
 | Functions | `print` `err` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
-| Types | `int` `int8` `int16` `int32` `int64` `uint` `uint8` `uint16` `uint32` `uint64` `float` `float32` `float64` `byte` `rune` `bool` `string` `error` `list` `dict` |
+| Types | `int` `float` `bool` `string` `error` `list` `dict` |
 
 ```whisker
 print := 1      // valid: print is now an int in this scope
@@ -120,8 +120,8 @@ int_lit = digit { digit } .
 ```
 
 An integer literal is a sequence of decimal digits. Its value is exact; the
-type it takes is decided by where it is used (see [Integers](#integers)). A
-literal may be as large as `18446744073709551615`, the largest `uint64`.
+type is always `int` (see [Integers](#integers)). A literal larger than
+`9223372036854775807`, the largest `int`, is a compile error.
 
 ### Float Literals
 
@@ -130,7 +130,7 @@ float_lit = digit { digit } "." digit { digit } .
 ```
 
 A float literal has a decimal point with digits on both sides, and is a 64-bit
-IEEE 754 number unless its context gives it `float32`.
+IEEE 754 number.
 
 ### String Literals
 
@@ -191,18 +191,15 @@ the parameters of a named function and on its result when it returns a value.
 
 | Type | Description |
 |------|-------------|
-| `int` | 64-bit signed integer; the default integer type |
-| `int8` `int16` `int32` `int64` | signed integers of that many bits |
-| `uint` | 64-bit unsigned integer |
-| `uint8` `uint16` `uint32` `uint64` | unsigned integers of that many bits |
-| `byte` | alias for `uint8` |
-| `rune` | alias for `int32` |
-| `float` | alias for `float64` |
-| `float32` `float64` | IEEE 754 floating point of that many bits |
+| `int` | 64-bit signed integer; the only integer type |
+| `float` | IEEE 754 binary64; the only floating-point type |
 | `bool` | `true` or `false` |
 | `string` | UTF-8 text |
 
-An alias and the type it names are the same type: a `byte` is a `uint8`.
+There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
+`uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
+are not names of anything: writing one is a compile error that says to write
+`int` (or `float`).
 
 ### Other Types
 
@@ -306,101 +303,72 @@ What a declaration obliges the checker to enforce is described under [Error Mode
 
 ## Integers
 
-### Default type
+### One integer type
 
-An integer literal whose type nothing decides is an `int`:
+Every integer is an `int`: a 64-bit signed number, from
+`-9223372036854775808` to `9223372036854775807`. There are no sized or
+unsigned integer types, and no byte or rune type.
 
 ```whisker
 n := 42          // int
-b uint8 := 42    // uint8: the annotation decides
+c Count := n     // an alias of int is int
 ```
 
-A literal used with a value of a known integer type takes that type, as an
-untyped constant does in Go:
+An integer literal larger than `9223372036854775807` is a compile error:
 
 ```whisker
-x uint8 := 200
-y := x + 1       // the 1 is a uint8; y is a uint8
+x := 9223372036854775808   // error: 9223372036854775808 overflows int
 ```
 
-### Mixing types is an error
+(The smallest `int` is written `-9223372036854775807 - 1`.) `int` and `float`
+do not mix: `1 + 2.5` is refused with `Cannot add int and float`, and
+`1 < 2.5` with `Cannot compare int and float`. Write `float(1) + 2.5`. When the
+types are known only at run time, the same operation is an error then (`Cannot
+add Int and Float`).
 
-Arithmetic and comparison need both operands to have the same numeric type.
-Mixing two different integer types — signed with unsigned, or two sizes — is a
-compile error. Convert one of them explicitly.
+### Overflow is a defect
 
-```whisker
-a int := 1
-b uint := 2
-a + b               // error: mismatched types int and uint
-a + int(b)          // 3
-```
-
-`int` and `float` do not mix either: `1 + 2.5` is refused with `Cannot add int
-and float`, and `1 < 2.5` with `Cannot compare int and float`. Write
-`float(1) + 2.5`. When the types are known only at run time, the same operation
-is an error then (`Cannot add Int and Float`). The sized types (`int8` ...
-`uint64`, `float32`) mix with nothing but themselves.
-
-### Out-of-range literals are an error
-
-A literal that does not fit the type it takes is a compile error:
+Arithmetic does not wrap around. An operation on `int`s whose result does not
+fit in an `int` is a defect (see [Defects](#defects)), like division by zero:
+no `catch` takes it, and it ends the program with exit status 3. The
+operations are `+`, `-`, `*`, unary `-` of the smallest `int`, and `/` and `%`
+of the smallest `int` by `-1`. Typed and untyped code, compiled and
+interpreted, all say the same:
 
 ```whisker
-b uint8 := 300   // error: 300 overflows uint8
-u uint := -1     // error: -1 overflows uint
-```
-
-### Overflow wraps around
-
-Arithmetic that leaves the range of its type at run time wraps around, as it
-does in Go:
-
-```whisker
-x uint8 := 255
-print(x + 1)        // 0
-
-y int8 := 127
-print(y + 1)        // -128
+max := 9223372036854775807
+print(max + 1)      // ends here: error: Integer overflow, status 3
 ```
 
 ### Conversions
 
 A type's name called with one argument converts the argument to that type:
-`int(v)`, `float(v)`, `string(v)`, `uint8(v)`, `int64(v)`, `float32(v)`. This
-is the only way to convert.
+`int(v)`, `float(v)`, `string(v)`. This is the only way to convert.
 
-`string(v)` gives any value as it prints, except a non-empty list of
-bytes from `to_bytes`, which it turns back into the text. A numeric type takes a number or a
-string, and `int` also takes a bool, as 1 or 0. The names are function values
-too, and `map(xs, int)` takes the same inputs as `int(x)`. A string is read as
-a number of that type, ignoring space around it. Text that is not one, or one
-outside the type's range, is an error, so a conversion of text is a result (see
-[Result Types](#result-types)) to handle with `?` or `catch`. A conversion of
-something known to be a number, `int(3.9)`, cannot fail and is not a result:
+`string(v)` gives any value as it prints, except a non-empty list from
+`to_bytes` (or a Go `[]byte`), which it turns back into the text. A numeric type
+takes a number or a string, and `int` also takes a bool, as 1 or 0. The names
+are function values too, and `map(xs, int)` takes the same inputs as `int(x)`.
+A string is read as a number of that type, ignoring space around it. Text that
+is not one, or one outside the type's range, is an error, so a conversion of
+text is a result (see [Result Types](#result-types)) to handle with `?` or
+`catch`. A conversion of something known to be a number, `int(3.9)`, cannot
+fail and is not a result:
 
 ```whisker
 print(string(42) + "!")   // 42!
 print(int("42")? + 1)     // 43
 print(float(" 3.5 ")?)    // 3.5
-print(uint8("300") catch 0) // 0
+print(int("9223372036854775808") catch 0) // 0
 ```
 
-Between numbers, converting an integer to a smaller integer type keeps the
-low bits; converting between signed and unsigned of the same size reinterprets
-the bits. Converting a float to an integer truncates toward zero.
+Converting a float to an integer truncates toward zero. A float that is NaN,
+infinite or outside the range of `int` is not converted: that is a defect.
 
 ```whisker
-big := 300
-print(uint8(big))   // 44
-n := 200
-print(int8(n))      // -56
 print(int(3.9))     // 3
+print(int(-3.9))    // -3
 ```
-
-Converting an integer literal that does not fit the target type is a compile
-error, as it is in Go: `uint8(300)` written with the literal itself is refused;
-`uint8(big)` with a value known only at run time wraps.
 
 ### Division by zero
 
@@ -409,20 +377,8 @@ not an error: no `catch` takes it, and it ends the program with exit status 3.
 Check the divisor where it comes in:
 
 ```whisker
-z uint := 0
+z := 0
 print(1 / z)              // ends here: error: Division by zero, status 3
-```
-
-### Values without an annotation
-
-A sized integer keeps its type wherever it goes, including through bindings,
-parameters and lists that carry no annotation. `print` shows its value in
-full:
-
-```whisker
-max uint64 := 18446744073709551615
-copy := max
-print(copy)         // 18446744073709551615
 ```
 
 ## Expressions
@@ -891,7 +847,7 @@ says to write `:=`.
 
 ```whisker
 count := 0
-size uint8 := 255
+size int := 255
 f fn(int) int := fn(x) { x * 2 }
 
 fn shadow() int {
@@ -1244,8 +1200,9 @@ Three tools use contracts:
 `whisker verify <files...>` hands each `pure fn` that has a contract to the
 [z3](https://github.com/Z3Prover/z3) solver, which must be on the `PATH`, and
 asks whether some input satisfies every `requires` and still breaks an
-`ensures`. Integers are bit vectors of their own width, so overflow wraps
-around as it does in the program. A division adds the question whether its
+`ensures`. Integers are 64-bit vectors that wrap around on overflow, where the
+program stops with a defect, so a proof speaks of the inputs for which nothing
+overflows; no overflow side condition is generated yet. A division adds the question whether its
 divisor can be zero. A call of another pure function is not expanded: its
 `requires` is proved at the call and its `ensures` is assumed of the value it
 returns, so each function is proved once, against its own contract. A function
@@ -1267,7 +1224,8 @@ counterexample: abs (x = -9223372036854775808)
   breaks: ensures result >= 0
 ```
 
-since `-x` wraps around for the smallest `int`. A file with no pure function
+since `-x` of the smallest `int` is not an `int` (the solver wraps it; the
+program stops with a defect). A file with no pure function
 that has a contract says so and exits 0. Without `z3` on the `PATH` the command
 says how to install it and exits 1.
 
@@ -1401,6 +1359,10 @@ A method with nothing to say is not the same as one whose answer is nothing: a
 search that found nothing answers `nil`, and a method that failed answers with
 an error.
 
+A Go integer of any width that an `int` can say is read as an `int`, and an `int`
+given to a Go parameter of a narrower or unsigned integer type is checked against
+its range: one that does not fit is a defect, not a wrapped number.
+
 Some things are held where they would otherwise be read wrongly: a whole
 number past what an `int` can say, which shows as
 `<uint64 18446744073709551615>` and goes back into a call exactly as it came; a
@@ -1412,8 +1374,9 @@ levels down. A pointer to a plain number or text is read as that value, and
 **Arguments.** A function taking an empty interface — `fmt.Sprintf`,
 `json.Marshal` — gets the plain Go value behind the Whisker one: what was read
 out of Go arrives as the Go value it was, and what the program wrote itself
-arrives as a plain one, a list as a slice and a dict as a map. A list of bytes
-from `to_bytes` arrives as a `[]byte`. An interface with methods can be
+arrives as a plain one, a list as a slice and a dict as a map. A list of ints
+from `to_bytes`, or read from a Go `[]byte`, arrives as a `[]byte`; any other list
+of ints arrives as a slice of `int64`. An interface with methods can be
 satisfied only by something held from Go. A function that takes a context is
 given one that lasts thirty seconds from the call.
 
@@ -1632,7 +1595,8 @@ runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
   types that can be generated are `int`, `float`, `bool`, `string` and `list`
-  (of ints); a sized integer type is generated over its whole range.
+  (of ints). The generated ints include the smallest and the largest `int`, so a
+  property that adds or multiplies them meets the overflow defect.
 - An input passes when the body returns with no unhandled error. An error that
   `catch` takes is not a failure; an unhandled one, a defect and a panic are.
 - It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
@@ -1739,7 +1703,7 @@ The prefix is on the report only. An error handled with `catch` carries its mess
 A *defect* is a mistake in the program itself, which a correct program does not make. It is not an error: `catch` does not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process. The defects are:
 
 - a broken `requires` or `ensures` (see [Contracts](#contracts)), reported with `contract violated:` and a report that says whose mistake it was;
-- an operation that cannot be done: a division by zero, an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
+- an operation that cannot be done: a division by zero, an integer overflow (a result that does not fit in an `int`), an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
 - a builtin used wrongly: `len(42)`, a `sort` of mixed kinds, `replace` with an empty `old`, a call into a Go package made with the wrong kind of value or a method it does not have;
 - an error used as something it is not: a condition, an operand, an index, an argument to a builtin, a function to call;
 - a name read before it is bound.

@@ -56,8 +56,8 @@ func runProps(t *testing.T, src string, env ...string) (out string, failed bool)
 
 func TestPropPassesAndReportsTheCaseCount(t *testing.T) {
 	out, failed := runProps(t, `
-meow prop_add_commutative(a int, b int) {
-  judge(a + b == b + a)
+meow prop_order_is_symmetric(a int, b int) {
+  judge((a < b) == (b > a))
 }
 meow test_plain() {
   judge(1 == 1)
@@ -66,7 +66,7 @@ meow test_plain() {
 	if failed {
 		t.Fatalf("should pass:\n%s", out)
 	}
-	for _, want := range []string{"PASS: prop_add_commutative (100 cases)", "PASS: test_plain", "All 2 tests passed"} {
+	for _, want := range []string{"PASS: prop_order_is_symmetric (100 cases)", "PASS: test_plain", "All 2 tests passed"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}

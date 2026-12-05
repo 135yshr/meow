@@ -1,12 +1,9 @@
 package verify_test
 
 import (
-	"errors"
 	"os/exec"
 	"strings"
 	"testing"
-
-	"github.com/135yshr/meow/pkg/verify"
 )
 
 // A parameter the program calls __result is its own, not the returned value.
@@ -74,12 +71,4 @@ func checkDivisorHolds(t *testing.T, src string) {
 		return
 	}
 	t.Error("no divisor obligation")
-}
-
-// -(-128) is 128 at run time, which an int8 cannot hold.
-func TestANegatedPatternThatIsNotALiteralIsRefused(t *testing.T) {
-	_, err := translate(t, "pure fn f(x int8) int\n  ensures result == 1\n{\n  return match x {\n    -(-128) => 1,\n    _ => 0\n  }\n}\n", "f")
-	if _, ok := errors.AsType[*verify.Unsupported](err); !ok {
-		t.Errorf("want a refusal, got %v", err)
-	}
 }

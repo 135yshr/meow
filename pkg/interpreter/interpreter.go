@@ -407,7 +407,7 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		child := closure.Child()
 		for i, p := range fn.Params {
 			if i < len(args) {
-				child.Define(p.Name, interp.sizedParam(fn, i, args[i]))
+				child.Define(p.Name, args[i])
 			} else {
 				child.Define(p.Name, meowrt.NewNil())
 			}
@@ -484,7 +484,7 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 	env := closure.Child()
 	for i, p := range fn.Params {
 		if i < len(args) {
-			env.Define(p.Name, interp.sizedParam(fn, i, args[i]))
+			env.Define(p.Name, args[i])
 		}
 	}
 	env.Define(resultName, result)
@@ -567,13 +567,9 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 		return result
 	}
 	var f *meowrt.Furball
-	switch rt := types.Unwrap(ft.Return).(type) {
-	case types.NumType:
-		return coerceSized(result, rt)
+	switch types.Unwrap(ft.Return).(type) {
 	case types.IntType:
 		_, f = meowrt.TryAsInt(result)
-	case types.ByteType:
-		_, f = meowrt.TryAsByte(result)
 	case types.FloatType:
 		_, f = meowrt.TryAsFloat(result)
 	case types.StringType:
@@ -590,7 +586,7 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 func nativeSig(ft types.FuncType) bool {
 	native := func(t types.Type) bool {
 		switch types.Unwrap(t).(type) {
-		case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType, types.NumType:
+		case types.IntType, types.FloatType, types.StringType, types.BoolType:
 			return true
 		}
 		return false
@@ -676,14 +672,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	interp.checkStep()
 	switch e := expr.(type) {
 	case *ast.IntLit:
-		if v, ok := interp.sizedConst(e); ok {
-			return v
-		}
 		return meowrt.NewInt(e.Value)
 	case *ast.FloatLit:
-		if v, ok := interp.sizedConst(e); ok {
-			return v
-		}
 		return meowrt.NewFloat(e.Value)
 	case *ast.StringLit:
 		return meowrt.NewString(e.Value)
@@ -903,9 +893,6 @@ func (interp *Interpreter) dispatchBuiltin(name string, args []meowrt.Value) (me
 // --- Call Expression ---
 
 func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Value {
-	if target, ok := interp.conversion(e); ok {
-		return interp.evalConversion(e, target, env)
-	}
 	// Handle member calls (method dispatch and stdlib)
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		return interp.evalMemberCall(member, e.Args, env)
@@ -1103,13 +1090,6 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 
 	// x |=| f(y) → f(x, y)
 	if call, ok := e.Right.(*ast.CallExpr); ok {
-		// `"42" |> int()` converts the piped value.
-		if target, ok := interp.conversion(call); ok {
-			if len(call.Args) != 0 {
-				return meowrt.NewFurball("Hiss! a conversion takes one argument, nya~")
-			}
-			return convertTo(left, target)
-		}
 		args := make([]meowrt.Value, 0, len(call.Args)+1)
 		args = append(args, left)
 		for _, a := range call.Args {

@@ -246,11 +246,10 @@ As with `to_int`, unreadable text is a failure to handle. So is text that is not
 
 Convert any value to its string representation.
 
-A non-empty list whose elements are all byte values — which is what `to_bytes`
-produces, and nothing else does — is reassembled into the original string, so
-`to_string` inverts `to_bytes`. Any other list yields its display form, and an
-empty list is ambiguous rather than empty text, so `to_string(to_bytes(""))` is
-`"[]"` rather than `""`.
+A non-empty list made by `to_bytes` (or read from a Go `[]byte`) is reassembled
+into the original string, so `to_string` inverts `to_bytes`. Any other list
+yields its display form, and an empty list is ambiguous rather than empty text,
+so `to_string(to_bytes(""))` is `"[]"` rather than `""`.
 
 ```meow
 nya(to_string(42))          # => 42
@@ -264,13 +263,14 @@ nya(to_string(to_bytes("hello")))   # => hello
 Convert a string to a list of its UTF-8 bytes.
 
 - **s** (string): The string to convert.
-- **Returns**: A list of byte values, which print like integers.
+- **Returns**: A list of ints from 0 to 255.
 - **A defect**: If the argument is not a string.
 
-The elements are byte values, a type nothing else produces — a list you write
-out yourself, such as `[65]`, holds ints instead. That is what lets `to_string`
-tell a byte list apart from any other list and reassemble it, so `[65]` prints
-as `[65]` while `to_bytes("A")` round-trips back to `"A"`.
+The elements are plain ints: there is no byte type. The list itself remembers
+that it was made from bytes, which is what lets `to_string` reassemble it, so a
+list you write out yourself, such as `[65]`, prints as `[65]` while
+`to_bytes("A")` round-trips back to `"A"`. A list made from it by another
+function (`tail`, `lick`, ...) is an ordinary list of ints.
 
 ```meow
 nya(to_bytes("ABC"))    # => [65, 66, 67]

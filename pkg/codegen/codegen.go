@@ -958,8 +958,6 @@ func goTypeString(t types.Type) string {
 	switch t := t.(type) {
 	case types.IntType:
 		return "int64"
-	case types.ByteType:
-		return "byte"
 	case types.FloatType:
 		return "float64"
 	case types.StringType:
@@ -968,8 +966,6 @@ func goTypeString(t types.Type) string {
 		return "bool"
 	case types.AliasType:
 		return goTypeString(t.Underlying)
-	case types.NumType:
-		return t.Kind.GoType()
 	default:
 		return "meow.Value"
 	}
@@ -1124,9 +1120,6 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	if t == nil || types.IsAny(t) {
 		return g.genExprBoxed(expr)
 	}
-	if code, ok := g.genSizedConst(expr); ok {
-		return code
-	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("int64(%d)", e.Value)
@@ -1187,13 +1180,9 @@ func (g *Generator) genExprBoxed(expr ast.Expr) string {
 
 // boxNative wraps a native Go value in its meow.Value constructor.
 func (g *Generator) boxNative(name string, t types.Type) string {
-	switch ut := types.Unwrap(t).(type) {
-	case types.NumType:
-		return boxSized(ut, name)
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", name)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", name)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", name)
 	case types.StringType:
@@ -1245,6 +1234,16 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 func (g *Generator) genTypedUnary(e *ast.UnaryExpr) string {
 	switch e.Op {
 	case token.MINUS:
+		if t, ok := g.operandKind(e.Right); ok {
+			if _, isInt := t.(types.IntType); isInt {
+				// A literal is negated where it is written: `-9223372036854775807`
+				// is a constant, not a call that can fail.
+				if lit, ok := e.Right.(*ast.IntLit); ok {
+					return fmt.Sprintf("int64(-%d)", lit.Value)
+				}
+				return fmt.Sprintf("meow.NegInt(%s)", g.genTypedExpr(e.Right))
+			}
+		}
 		return fmt.Sprintf("(-%s)", g.genTypedExpr(e.Right))
 	case token.NOT:
 		if _, ok := g.getExprType(e.Right).(types.BoolType); ok {
@@ -1328,12 +1327,24 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			return fmt.Sprintf("meow.%s(%s, %s).IsTruthy()", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
-	// Go's own / and % would panic with a bare runtime error on a zero
-	// divisor (or quietly give +Inf for floats), where every boxed path says
-	// "Division by zero". Unless the divisor is a nonzero literal, ask the
-	// runtime operator and unbox its answer. That is decided before any operand
-	// is rendered, so nothing is generated twice (a lambda operand's coverage
-	// blocks would otherwise be counted once more, never run).
+	// An int does not wrap around and does not divide by zero: its arithmetic
+	// goes through the runtime's checked helpers, which end the program with
+	// a defect where Go would wrap, or panic with a bare runtime error.
+	if fn, ok := checkedIntOp(e.Op); ok {
+		if t, ok := g.operandKind(e); ok {
+			if _, isInt := t.(types.IntType); isInt {
+				if left, right, native := g.genTypedOperands(e); native {
+					return fmt.Sprintf("meow.%s(%s, %s)", fn, left, right)
+				}
+			}
+		}
+	}
+	// Go's own / and % on floats give +Inf or NaN on a zero divisor, where
+	// every boxed path says "Division by zero". Unless the divisor is a
+	// nonzero literal, ask the runtime operator and unbox its answer. That is
+	// decided before any operand is rendered, so nothing is generated twice
+	// (a lambda operand's coverage blocks would otherwise be counted once
+	// more, never run).
 	var left, right string
 	native := false
 	if (e.Op != token.SLASH && e.Op != token.PERCENT) || nonZeroLiteral(e.Right) {
@@ -1379,6 +1390,23 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 	return g.genBinary(e)
 }
 
+// checkedIntOp names the runtime helper that does an int operator's work.
+func checkedIntOp(op token.TokenType) (string, bool) {
+	switch op {
+	case token.PLUS:
+		return "AddInt", true
+	case token.MINUS:
+		return "SubInt", true
+	case token.STAR:
+		return "MulInt", true
+	case token.SLASH:
+		return "DivInt", true
+	case token.PERCENT:
+		return "ModInt", true
+	}
+	return "", false
+}
+
 // nonZeroLiteral reports whether e is a numeric literal that is not zero.
 func nonZeroLiteral(e ast.Expr) bool {
 	switch l := e.(type) {
@@ -1391,9 +1419,6 @@ func nonZeroLiteral(e ast.Expr) bool {
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
-	if target, ok := g.conversion(e); ok {
-		return g.genTypedConversion(e, target)
-	}
 	// Handle method calls on learn types: unbox dispatch result if typed
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		call := g.genMemberCall(member, e.Args)
@@ -1546,13 +1571,9 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 		return g.genExpr(expr)
 	}
 	typed := g.genTypedExpr(expr)
-	switch ut := types.Unwrap(t).(type) {
-	case types.NumType:
-		return boxSized(ut, typed)
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", typed)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", typed)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", typed)
 	case types.StringType:
@@ -1568,7 +1589,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 // ListType, FurballType, and AnyType are NOT native types; they use meow.Value.
 func isNativeType(t types.Type) bool {
 	switch t.(type) {
-	case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType, types.NumType:
+	case types.IntType, types.FloatType, types.StringType, types.BoolType:
 		return true
 	case types.AliasType:
 		return isNativeType(types.Unwrap(t))
@@ -1602,13 +1623,9 @@ func isLiteralExpr(expr ast.Expr) bool {
 }
 
 func unboxToNative(boxedExpr string, targetType types.Type) string {
-	switch ut := types.Unwrap(targetType).(type) {
-	case types.NumType:
-		return fmt.Sprintf("meow.AsSized[%s](%s)", ut.Kind.GoType(), boxedExpr)
+	switch types.Unwrap(targetType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.AsInt(%s)", boxedExpr)
-	case types.ByteType:
-		return fmt.Sprintf("meow.AsByte(%s)", boxedExpr)
 	case types.FloatType:
 		return fmt.Sprintf("meow.AsFloat(%s)", boxedExpr)
 	case types.StringType:
@@ -1621,13 +1638,9 @@ func unboxToNative(boxedExpr string, targetType types.Type) string {
 }
 
 func boxNativeCall(call string, retType types.Type) string {
-	switch ut := types.Unwrap(retType).(type) {
-	case types.NumType:
-		return boxSized(ut, call)
+	switch types.Unwrap(retType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", call)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", call)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", call)
 	case types.StringType:
@@ -1858,9 +1871,6 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
 		return g.genMutatedExpr(expr, entries)
 	}
-	if code, ok := g.genBoxedSizedConst(expr); ok {
-		return code
-	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("meow.NewInt(%d)", e.Value)
@@ -2050,9 +2060,6 @@ func shortCircuit(l, r, stop string) string {
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
-	if target, ok := g.conversion(e); ok {
-		return g.genBoxedConversion(e, target)
-	}
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		return g.genMemberCall(member, e.Args)
 	}
@@ -2407,11 +2414,6 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 		args = make([]ast.Expr, 0, len(call.Args)+1)
 		args = append(args, e.Left)
 		args = append(args, call.Args...)
-		// `"42" |> int()` converts the piped value. The checker recorded the
-		// conversion on the call as written, not on the call built here.
-		if target, ok := g.conversion(call); ok {
-			return g.genBoxedConversion(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args}, target)
-		}
 	} else {
 		fn = e.Right
 		args = []ast.Expr{e.Left}

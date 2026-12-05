@@ -327,9 +327,8 @@ func TestARecordStillComesBackAsABasket(t *testing.T) {
 	}
 }
 
-// Bytes are the shape a Meow program has for a run of bytes, in both
-// directions, so a byte-taking Go function can be called with to_bytes and its
-// answer read with to_string.
+// A run of bytes is a list of ints in both directions: to_bytes makes one that
+// a byte-taking Go function accepts, and a []byte from Go is read as one.
 func TestBytesCrossBothWays(t *testing.T) {
 	t.Run("going in", func(t *testing.T) {
 		got := meowrt.CallGo("count", func(p []byte) int { return len(p) },
@@ -339,10 +338,29 @@ func TestBytesCrossBothWays(t *testing.T) {
 		}
 	})
 
+	t.Run("a list of ints that are not bytes is refused", func(t *testing.T) {
+		got := defectOf(t, func() meowrt.Value {
+			return meowrt.CallGo("count", func(p []byte) int { return len(p) },
+				meowrt.NewList(meowrt.NewInt(1), meowrt.NewInt(300)))
+		})
+		if f, ok := meowrt.AsFurball(got); !ok || !strings.Contains(f.Message, "300") {
+			t.Errorf("got %v, want a defect naming 300", got)
+		}
+	})
+
 	t.Run("coming out", func(t *testing.T) {
-		got := meowrt.CallGo("shout", func() []byte { return []byte("nyan") })
-		if s := meowrt.ToString(got); s.String() != "nyan" {
-			t.Errorf("to_string read it as %q, want nyan", s.String())
+		got := meowrt.CallGo("shout", func() []byte { return []byte("nya") })
+		if got.String() != "[110, 121, 97]" {
+			t.Errorf("read it as %q, want [110, 121, 97]", got.String())
+		}
+		if s := meowrt.ToString(got); s.String() != "nya" {
+			t.Errorf("string read it as %q, want nya", s.String())
+		}
+	})
+
+	t.Run("a list of plain ints is not text", func(t *testing.T) {
+		if s := meowrt.ToString(meowrt.NewList(meowrt.NewInt(110), meowrt.NewInt(121))); s.String() != "[110, 121]" {
+			t.Errorf("got %q, want the list as written", s.String())
 		}
 	})
 }

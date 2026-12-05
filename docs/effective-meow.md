@@ -404,14 +404,14 @@ meow test_division_by_zero() {
 | Use | When | Run by |
 |-----|------|--------|
 | `test_` | You know the input and the answer: one example, one edge case. | `meow test` |
-| `prop_` | You know a rule that holds for every input (`a + b == b + a`, `len(reverse(xs)) == len(xs)`). The runner finds an input that breaks it and shrinks it to a small one. | `meow test` |
+| `prop_` | You know a rule that holds for every input (`(a < b) == (b > a)`, `len(reverse(xs)) == len(xs)`). The runner finds an input that breaks it and shrinks it to a small one. | `meow test` |
 | `fuzz_` | You want Go's coverage-guided fuzzer to hunt for a crash on a long run. | `meow test -fuzz <file>` (with no file it runs only the files named `fuzz_*.nyan`) |
 
 Start with `test_` for the cases you can name, add a `prop_` for each rule, and keep `fuzz_` for a function that parses something. A `prop_` run is fast and repeatable (`-seed`), so it belongs in every run of the tests.
 
 ```meow
-meow prop_add_commutative(a int, b int) {
-  judge(a + b == b + a)
+meow prop_order_is_symmetric(a int, b int) {
+  judge((a < b) == (b > a))
 }
 ```
 

@@ -168,61 +168,26 @@ the top level is not reported.
   names through `d` and rewrites each name that reaches a builtin to the
   canonical one.
 
-## Sized integers
+## Numbers
 
-Whisker has integers of a given width and signedness (`int8` … `uint64`,
-`uint`) and `float32`; meow has only `int` and `float`. The types are shared
-code — `types.NumType` in the checker, `meowrt.Sized` at run time — but only
-Whisker's parser writes their names, so a meow program never meets one: in
-meow, `uint8` is an unknown type and `uint8(x)` an undefined name.
+Both dialects have exactly two numeric types: `int`, 64-bit signed, and
+`float`, IEEE 754 binary64. Whisker's parser does not know `int8` … `uint64`,
+`uint`, `byte`, `rune`, `float32` or `float64` as type names; they reach the
+checker as unknown names, and `removedNumericHint` adds what to write instead.
 
-### In the checker
+An `int` does not wrap around. An operation that leaves the range — `+`, `-`,
+`*`, unary `-` of the smallest `int`, and `/` or `%` of it by `-1` — is a
+defect, as a division by zero is, and ends the program with status 3. A
+literal past `9223372036854775807` is a parse error.
 
-- A sized type is `types.NumType{Kind}`. Two sized types meet in an operation
-  only when they are the same kind; anything else is `mismatched types`.
-  `int` and `float` keep meow's own rules.
-- An integer literal is an `int` until something gives it a type. Used beside
-  a sized value — the other side of `+`, a binding's annotation, a parameter, a
-  return type, a field — it takes that value's type, as an untyped constant
-  does in Go (`adaptConst`). A literal that does not fit is an error then and
-  there. A literal too large for `int` must be given `uint64` (or `uint`), or
-  it is an error once checking is done.
-- A call of a numeric type's name, `uint8(x)`, is a conversion, recorded in
-  `TypeInfo.Conversions` by the type converted to. Converting a literal that
-  does not fit is an error, as in Go.
-- `TypeInfo.Sized` says whether a program uses any of this at all.
+All three backends share one set of checked helpers in `runtime/meowrt`
+(`AddInt`, `SubInt`, `MulInt`, `DivInt`, `ModInt`, `NegInt`):
 
-### In generated code
-
-A value whose sized type is known is a native Go value: `uint8`, `int16`, …
-(`int64` and `uint` share Go's `int64` and `uint64`). Arithmetic on it is Go's,
-so it wraps around as Go's does. A constant is written with its type and its
-sign inside the conversion — `int8(-128)` — so Go accepts it. A conversion of
-a native number is Go's conversion; a float converted to an integer goes
-through `int64` first, so the truncation is a defined one.
-
-Where a sized value has to be a `meow.Value` it is boxed as
-`meow.NewSized(kind, v)`, and read back with `meow.AsSized[T]`. Division and
-remainder go through the runtime unless the divisor is a nonzero literal, so
-that a zero divisor is a defect with a report rather than a Go panic.
-
-### At run time
-
-`meowrt.Sized` holds a kind and the value's bits, truncated to the kind's
-width; a float32 holds `math.Float32bits`. The operators handle it in the
-branch they reach only when neither operand is an `Int`, `Float`, `Byte` or
-`String` pair, so meow's own arithmetic takes exactly the path it always did.
-A plain `Int` met beside a `Sized` value takes its kind — it is a constant
-written in an unannotated context — and two different kinds are a defect.
-
-### In the interpreter
-
-The interpreter reads the same `TypeInfo`: a literal the checker gave a sized
-type evaluates to a `Sized` value, a conversion calls the runtime's
-`Convert`, and a top-level function's sized parameters and result are held to
-their type as the compiled program's native signature holds them. When
-`TypeInfo.Sized` is false none of this is asked, so a meow program runs as it
-did. `BenchmarkIntOnlyMeow` measures that path.
+- The boxed operators (`meow.Add` …) call them on two `Int` values.
+- Typed codegen, where both operands are native `int64`, writes the call
+  (`meow.AddInt(a, b)`) in place of Go's operator. `float` arithmetic stays
+  Go's own.
+- The interpreter uses the boxed operators, so it needs nothing of its own.
 
 ## How Whisker corresponds to meow
 

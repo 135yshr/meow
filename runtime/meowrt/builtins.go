@@ -120,8 +120,6 @@ func ToInt(v Value) Value {
 	switch v := v.(type) {
 	case *Int:
 		return v
-	case *Sized, *Byte:
-		return ConvertInt(v)
 	case *Float:
 		// Converting NaN, an infinity or an out-of-range float to int64 is
 		// implementation-defined in Go; refuse instead of returning garbage.
@@ -154,8 +152,6 @@ func ToFloat(v Value) Value {
 	switch v := v.(type) {
 	case *Float:
 		return v
-	case *Sized, *Byte:
-		return ConvertFloat(v)
 	case *Int:
 		return NewFloat(float64(v.Val))
 	case *String:
@@ -176,47 +172,25 @@ func ToFloat(v Value) Value {
 
 // ToString converts a value to a string.
 func ToString(v Value) Value {
-	// A list of Byte values is what to_bytes produces, and Byte is not produced
-	// by anything else, so reassembling it here is unambiguous and makes
-	// to_string the inverse of to_bytes. Any other list keeps its display form.
+	// A list made by to_bytes, or read from a Go []byte, is the bytes of some
+	// text: string is the inverse of to_bytes. Any other list keeps its
+	// display form.
 	if l, ok := v.(*List); ok {
-		if s, ok := bytesToString(l); ok {
-			return NewString(s)
+		if b, ok := l.asBytes(); ok {
+			return NewString(string(b))
 		}
 	}
 	return NewString(v.String())
 }
 
-// bytesToString reassembles a list of Byte values into a string. It reports
-// false for an empty list, or one holding anything other than Bytes.
-func bytesToString(l *List) (string, bool) {
-	if l.Len() == 0 {
-		return "", false
-	}
-	bytes := make([]byte, 0, l.Len())
-	for v := range l.Iter() {
-		b, ok := v.(*Byte)
-		if !ok {
-			return "", false
-		}
-		bytes = append(bytes, b.Val)
-	}
-	return string(bytes), true
-}
-
-// ToBytes converts a string value to a list of Byte values.
+// ToBytes converts a string value to a list of ints (0 to 255).
 func ToBytes(v Value) Value {
 	refuseFailure(v)
 	s, ok := v.(*String)
 	if !ok {
 		return Defect("Hiss! Cannot convert %s to bytes, nya~", v.Type())
 	}
-	bytes := []byte(s.Val)
-	elems := make([]Value, len(bytes))
-	for i, b := range bytes {
-		elems[i] = NewByte(b)
-	}
-	return NewList(elems...)
+	return NewBytes([]byte(s.Val))
 }
 
 // ToRunes converts a string value to a list of single-character strings.

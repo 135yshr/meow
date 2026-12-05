@@ -42,19 +42,14 @@ Bound before the program starts, and bindable again.
 | `true`, `false` | Booleans |
 | `nil` | No value |
 | `print`, `err`, `map`, `filter`, `fold`, ... | [Built-in functions](stdlib.md) |
-| `int`, `uint8`, `string`, `list`, ... | [Types](#types) |
+| `int`, `float`, `string`, `list`, ... | [Types](#types) |
 
 ## Types
 
 | Type | Meaning | Example |
 |------|---------|---------|
-| `int` | 64-bit signed integer, the default | `x int := 42` |
-| `int8` `int16` `int32` `int64` | Signed integers | `t int8 := -5` |
-| `uint` `uint8` `uint16` `uint32` `uint64` | Unsigned integers (`uint` is 64-bit) | `b uint8 := 255` |
-| `byte` | Same type as `uint8` | `c byte := 65` |
-| `rune` | Same type as `int32` | `r rune := 97` |
-| `float`, `float64` | 64-bit floating point | `pi float := 3.14` |
-| `float32` | 32-bit floating point | `f float32 := 1.5` |
+| `int` | 64-bit signed integer, the only integer type | `x int := 42` |
+| `float` | 64-bit floating point, the only floating-point type | `pi float := 3.14` |
 | `string` | UTF-8 string | `name string := "Hoge"` |
 | `bool` | Boolean | `ok bool := true` |
 | `error` | Error value; after a `\|` in a signature, "may fail" | `fn(err error) { ... }`, `fn f() int \| error` |
@@ -92,16 +87,16 @@ itself be declared `| error`. See the [spec](spec.md#result-types).
 ### Integers
 
 ```whisker
-x uint8 := 255
-print(x + 1)            // 0 — overflow wraps around
-big := 300
-print(uint8(big))       // 44 — a conversion keeps the low bits
-z uint := 0
-print(x - 255)         // 0
+x := 9223372036854775807
+print(x - 1)            // 9223372036854775806
+print(x + 1)            // ends here: Integer overflow, status 3
 ```
 
-Two different integer types never meet in one operation: convert one of them.
-A literal that does not fit its type is a compile error.
+An integer is 64 bits and does not wrap around: a result that does not fit in
+an `int` is a defect, like division by zero, and ends the program with status
+3. A literal that does not fit an `int` is a compile error. There are no
+`int8`, `uint8`, `byte`, `rune`, `float32` or the like: writing one says to
+write `int` (or `float`).
 
 ### Conversions
 

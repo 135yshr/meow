@@ -878,7 +878,7 @@ func (p *Parser) parseInt() ast.Expr {
 	tok := p.advance()
 	val, err := strconv.ParseInt(tok.Literal, 10, 64)
 	if err != nil {
-		p.errs = append(p.errs, newError(tok.Pos, "invalid integer %q", tok.Literal))
+		p.errs = append(p.errs, newError(tok.Pos, "%s overflows int", tok.Literal))
 	}
 	return &ast.IntLit{Token: tok, Value: val}
 }

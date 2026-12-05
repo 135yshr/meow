@@ -3,8 +3,8 @@ fn test_add() {
   assert_eq(add(1, 2), 3)
 }
 
-fn test_wrap() {
-  assert_eq(wrap(255), uint8(0))
+fn test_double() {
+  assert_eq(double(21), 42)
 }
 
 fn test_assert() {

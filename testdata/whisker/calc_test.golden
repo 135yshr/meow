@@ -1,5 +1,5 @@
   PASS: test_add
-  PASS: test_wrap
+  PASS: test_double
   PASS: test_assert
   PASS: example_print
 

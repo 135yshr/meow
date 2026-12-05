@@ -12,7 +12,7 @@ import (
 
 // A binding is `x := 1`, and `x int := 1` with a type (#242).
 func TestAColonEqualsBindsAName(t *testing.T) {
-	prog, errs := whisker.Parse("x := 1\nsize uint8 := 255\nf fn(int) int := fn(x) { x * 2 }\n", "p.wsk")
+	prog, errs := whisker.Parse("x := 1\nsize int := 255\nf fn(int) int := fn(x) { x * 2 }\n", "p.wsk")
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
@@ -143,7 +143,7 @@ print(count)
 }
 
 func TestTypedColonEqualsRunsOnTheInterpreter(t *testing.T) {
-	got := interpret(t, dialect.Whisker, "size uint8 := 255\ndouble fn(int) int := fn(x) { x * 2 }\nprint(size)\nprint(double(4))\n")
+	got := interpret(t, dialect.Whisker, "size int := 255\ndouble fn(int) int := fn(x) { x * 2 }\nprint(size)\nprint(double(4))\n")
 	if got != "255\n8\n" {
 		t.Errorf("printed %q", got)
 	}

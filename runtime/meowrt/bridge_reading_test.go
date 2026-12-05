@@ -128,7 +128,7 @@ func TestWhatWasReadGoesIntoAnyAsItself(t *testing.T) {
 }
 
 func TestBytesGoIntoAnyAsBytes(t *testing.T) {
-	bs := meowrt.NewList(meowrt.NewByte('h'), meowrt.NewByte('i'))
+	bs := meowrt.ToBytes(meowrt.NewString("hi"))
 	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprintf("%s|%x", v, v) }, bs)
 	if got.String() != "hi|6869" {
 		t.Errorf("got %q", got.String())

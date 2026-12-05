@@ -6,11 +6,7 @@ func Add(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(a.Val + b.Val)
-		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewByte(a.Val + b.Val)
+			return NewInt(AddInt(a.Val, b.Val))
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
@@ -21,9 +17,6 @@ func Add(a, b Value) Value {
 			return NewString(a.Val + b.Val)
 		}
 	}
-	if r, ok := sizedBinary("+", a, b); ok {
-		return r
-	}
 	return Defect("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())
 }
 
@@ -33,19 +26,12 @@ func Sub(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(a.Val - b.Val)
-		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewByte(a.Val - b.Val)
+			return NewInt(SubInt(a.Val, b.Val))
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val - b.Val)
 		}
-	}
-	if r, ok := sizedBinary("-", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot subtract %s and %s, nya~", a.Type(), b.Type())
 }
@@ -56,19 +42,12 @@ func Mul(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(a.Val * b.Val)
-		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewByte(a.Val * b.Val)
+			return NewInt(MulInt(a.Val, b.Val))
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val * b.Val)
 		}
-	}
-	if r, ok := sizedBinary("*", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot multiply %s and %s, nya~", a.Type(), b.Type())
 }
@@ -79,17 +58,7 @@ func Div(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			if b.Val == 0 {
-				return Defect("Hiss! Division by zero, nya~")
-			}
-			return NewInt(a.Val / b.Val)
-		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			if b.Val == 0 {
-				return Defect("Hiss! Division by zero, nya~")
-			}
-			return NewByte(a.Val / b.Val)
+			return NewInt(DivInt(a.Val, b.Val))
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
@@ -99,9 +68,6 @@ func Div(a, b Value) Value {
 			return NewFloat(a.Val / b.Val)
 		}
 	}
-	if r, ok := sizedBinary("/", a, b); ok {
-		return r
-	}
 	return Defect("Hiss! Cannot divide %s and %s, nya~", a.Type(), b.Type())
 }
 
@@ -109,22 +75,8 @@ func Div(a, b Value) Value {
 func Mod(a, b Value) Value {
 	if ai, aok := a.(*Int); aok {
 		if bi, bok := b.(*Int); bok {
-			if bi.Val == 0 {
-				return Defect("Hiss! Division by zero, nya~")
-			}
-			return NewInt(ai.Val % bi.Val)
+			return NewInt(ModInt(ai.Val, bi.Val))
 		}
-	}
-	if ab, aok := a.(*Byte); aok {
-		if bb, bok := b.(*Byte); bok {
-			if bb.Val == 0 {
-				return Defect("Hiss! Division by zero, nya~")
-			}
-			return NewByte(ab.Val % bb.Val)
-		}
-	}
-	if r, ok := sizedBinary("%", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot modulo %s and %s, nya~", a.Type(), b.Type())
 }
@@ -133,11 +85,9 @@ func Mod(a, b Value) Value {
 func Negate(v Value) Value {
 	switch v := v.(type) {
 	case *Int:
-		return NewInt(-v.Val)
+		return NewInt(NegInt(v.Val))
 	case *Float:
 		return NewFloat(-v.Val)
-	case *Sized:
-		return negateSized(v)
 	default:
 		return Defect("Hiss! Cannot negate %s, nya~", v.Type())
 	}
@@ -161,10 +111,6 @@ func Equal(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewBool(a.Val == b.Val)
-		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
 			return NewBool(a.Val == b.Val)
 		}
 	case *Float:
@@ -200,9 +146,6 @@ func Equal(a, b Value) Value {
 			}
 			return NewBool(eq)
 		}
-	}
-	if r, ok := sizedBinary("==", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
@@ -268,17 +211,10 @@ func LessThan(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val < b.Val)
 		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewBool(a.Val < b.Val)
-		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val < b.Val)
 		}
-	}
-	if r, ok := sizedBinary("<", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
@@ -290,17 +226,10 @@ func GreaterThan(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val > b.Val)
 		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewBool(a.Val > b.Val)
-		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val > b.Val)
 		}
-	}
-	if r, ok := sizedBinary(">", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
@@ -312,17 +241,10 @@ func LessEqual(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val <= b.Val)
 		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewBool(a.Val <= b.Val)
-		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val <= b.Val)
 		}
-	}
-	if r, ok := sizedBinary("<=", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
@@ -334,17 +256,10 @@ func GreaterEqual(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val >= b.Val)
 		}
-	case *Byte:
-		if b, ok := b.(*Byte); ok {
-			return NewBool(a.Val >= b.Val)
-		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val >= b.Val)
 		}
-	}
-	if r, ok := sizedBinary(">=", a, b); ok {
-		return r
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }

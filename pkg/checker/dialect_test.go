@@ -77,7 +77,7 @@ func TestWhiskerConvertsByATypesNameAndHasNoToStar(t *testing.T) {
 }
 
 func TestAWhiskerNumericConversionTakesAString(t *testing.T) {
-	for _, name := range []string{"int", "float", "uint8"} {
+	for _, name := range []string{"int", "float"} {
 		// Text may not be a number, so the conversion is handled.
 		_, stmt := call(name, &ast.StringLit{Value: "42"})
 		es := stmt.(*ast.ExprStmt)

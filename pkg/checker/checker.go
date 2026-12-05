@@ -62,18 +62,12 @@ type TypeInfo struct {
 	// reach a variant's constructor: None as a value, or Some handed on as a
 	// function. A backend builds the value there instead of reading a variable.
 	VariantRefs map[*ast.Ident]bool
-	// Conversions holds the calls that convert a number to another numeric
-	// type, as `uint8(x)` does in Whisker, by the type converted to.
-	Conversions map[*ast.CallExpr]types.Type
 	// FailReturns holds the `bring` statements, in a function that declares it
 	// may fail (`int | error`, or `error`), whose value may be an error: one
 	// received in a handler, or a result of try. Returning an error from such a
 	// function fails with that error, as in Go, so a backend raises the value
 	// there instead of handing it back as an ordinary value.
 	FailReturns map[*ast.ReturnStmt]bool
-	// Sized reports whether the program uses a sized numeric type anywhere.
-	// A meow program never does, which lets a backend skip asking.
-	Sized bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -86,7 +80,6 @@ func NewTypeInfo() *TypeInfo {
 		SumTypes:       make(map[string]types.SumType),
 		VariantSum:     make(map[string]string),
 		VariantRefs:    make(map[*ast.Ident]bool),
-		Conversions:    make(map[*ast.CallExpr]types.Type),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
 		TrickTypes:     make(map[string]types.TrickType),
@@ -167,10 +160,6 @@ type Checker struct {
 	// noValueCalls names, for each `?` or catch of a result that holds no value
 	// on success, what it was a result of: an expression with no value.
 	noValueCalls map[ast.Expr]string
-	// bigLits are the integer literals too large for int that no uint64
-	// context has claimed yet. Whatever is left once checking is done is an
-	// error.
-	bigLits map[*ast.IntLit]bool
 	// inferred are the functions written with no result type that may fail,
 	// found before any body is checked.
 	inferred map[*ast.FuncStmt]bool
@@ -268,7 +257,6 @@ func New() *Checker {
 		topLevelNames: make(map[string]bool),
 		pipedInto:     make(map[*ast.CallExpr]ast.Expr),
 		builtinIdents: make(map[*ast.Ident]bool),
-		bigLits:       make(map[*ast.IntLit]bool),
 		callees:       make(map[ast.Expr]string),
 		noValueCalls:  make(map[ast.Expr]string),
 		inferred:      make(map[*ast.FuncStmt]bool),
@@ -469,6 +457,11 @@ func (c *Checker) removedHint(name string) string {
 	if whisker {
 		handle = "x catch fallback, or x catch err { ... }"
 	}
+	if whisker {
+		if hint := removedNumericHint(name); hint != "" {
+			return hint
+		}
+	}
 	switch {
 	case whisker && name == "reduce":
 		return "; reduce is now fold: write fold(list, init, fn)"
@@ -477,6 +470,27 @@ func (c *Checker) removedHint(name string) string {
 	case whisker && (name == "try" || name == "is_error"),
 		!whisker && (name == "gag" || name == "is_furball"):
 		return fmt.Sprintf("; %s is gone: a call that may fail is a result already, so handle it where it is called with %s", name, handle)
+	}
+	return ""
+}
+
+// removedTypeHint is removedNumericHint for a type name, in Whisker.
+func (c *Checker) removedTypeHint(name string) string {
+	if c.catchWord() != "catch" {
+		return ""
+	}
+	return removedNumericHint(name)
+}
+
+// removedNumericHint answers, for a numeric type name Whisker no longer has,
+// the one it has instead: every integer is an int, and every float is a float.
+// Empty for any other name.
+func removedNumericHint(name string) string {
+	switch name {
+	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+		return fmt.Sprintf("; %s is gone: every integer is an int (64 bits, and an overflow is a defect), so write int", name)
+	case "float32", "float64":
+		return fmt.Sprintf("; %s is gone: every floating-point number is a float (64 bits), so write float", name)
 	}
 	return ""
 }
@@ -822,7 +836,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	if !c.probe {
 		c.canonicalizeBuiltins()
 	}
-	c.reportBigLiterals()
 
 	if len(c.errors) > 0 {
 		return c.info, c.errors
@@ -937,8 +950,6 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		switch t.Name {
 		case "int":
 			return types.IntType{}
-		case "byte":
-			return types.ByteType{}
 		case "float":
 			return types.FloatType{}
 		case "string":
@@ -952,12 +963,6 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		case "basket":
 			return types.MapType{Val: types.AnyType{}}
 		default:
-			// The sized numeric types. Only Whisker's parser writes these
-			// names as basic types; in meow they are names like any other.
-			if nt, ok := types.NumericByName(t.Name); ok {
-				c.info.Sized = true
-				return nt
-			}
 			return types.AnyType{}
 		}
 	case *ast.NamedType:
@@ -980,7 +985,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if tt, ok := c.info.TrickTypes[t.Name]; ok {
 			return tt
 		}
-		c.addError(t.Token.Pos, "Unknown type %s", t.Name)
+		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
 		return types.AnyType{}
 	case *ast.FuncTypeExpr:
 		params := make([]types.Type, len(t.Params))
@@ -1206,7 +1211,6 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 		}
 	}
 
-	valType = c.adaptConst(s.Value, valType, declType)
 	if !types.IsAny(declType) && !types.IsAny(valType) {
 		if !c.assignable(declType, valType) {
 			c.addError(s.Token.Pos, "Variable %s declared as %s but assigned %s%s", s.Name, declType, valType, c.poseNote(declType, valType))
@@ -1660,7 +1664,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 			return
 		}
 	}
-	valType := c.adaptConst(s.Value, rawType, c.currentReturnType)
+	valType := rawType
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
 			note := c.poseNote(c.currentReturnType, valType)
@@ -1817,9 +1821,6 @@ func (c *Checker) inferExpr(expr ast.Expr) types.Type {
 func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	switch e := expr.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			c.bigLits[e] = true
-		}
 		return types.IntType{}
 	case *ast.FloatLit:
 		return types.FloatType{}
@@ -2040,23 +2041,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	c.rejectNoValue(e.Token.Pos, e.Left)
 	c.rejectNoValue(e.Token.Pos, e.Right)
 
-	// A constant beside a sized number takes that number's type, as an
-	// untyped constant does in Go: in `x + 1` with x a uint8, 1 is a uint8.
-	right = c.adaptConst(e.Right, right, left)
-	left = c.adaptConst(e.Left, left, right)
-
 	// Unwrap aliases for transparent type checking
 	uleft := types.Unwrap(left)
 	uright := types.Unwrap(right)
-
-	if mismatchedNumbers(uleft, uright) && e.Op != token.AND && e.Op != token.OR {
-		c.addError(e.Token.Pos, "mismatched types %s and %s", left, right)
-		switch e.Op {
-		case token.EQ, token.NEQ, token.LT, token.GT, token.LTE, token.GTE:
-			return types.BoolType{}
-		}
-		return types.AnyType{}
-	}
 
 	// If either side is AnyType, skip checking
 	if types.IsAny(uleft) || types.IsAny(uright) {
@@ -2072,7 +2059,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	case token.PLUS:
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
-			case types.IntType, types.ByteType, types.FloatType, types.StringType, types.NumType:
+			case types.IntType, types.FloatType, types.StringType:
 				return left
 			}
 		}
@@ -2089,13 +2076,8 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 	case token.PERCENT:
 		if uleft.Equals(uright) {
-			switch ut := uleft.(type) {
-			case types.IntType, types.ByteType:
+			if _, ok := uleft.(types.IntType); ok {
 				return left
-			case types.NumType:
-				if !ut.Kind.IsFloat() {
-					return left
-				}
 			}
 		}
 		c.addError(e.Token.Pos, "Cannot modulo %s and %s", left, right)
@@ -2156,9 +2138,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
-		if target, ok := c.conversionTarget(ident); ok {
-			return c.inferConversion(e, ident, target)
-		}
 		c.noteCallResolution(ident)
 		c.checkBuiltinArity(ident, len(e.Args)+c.pipedArgs(e))
 
@@ -2183,7 +2162,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			case "to_string":
 				return types.StringType{}
 			case "to_bytes":
-				return types.ListType{Elem: types.ByteType{}}
+				return types.ListType{Elem: types.IntType{}}
 			case "to_runes":
 				return types.ListType{Elem: types.StringType{}}
 			case "len":
@@ -2243,7 +2222,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				c.addError(e.Token.Pos, "%s expects 1 argument but got %d",
 					ident.Name, len(args))
 			} else {
-				argType := c.adaptConst(args[0], c.info.ExprTypes[args[0]], ct.Underlying)
+				argType := c.info.ExprTypes[args[0]]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
 					if !c.assignable(ct.Underlying, argType) {
 						c.addError(e.Token.Pos, "%s expects %s but got %s",
@@ -2262,7 +2241,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			} else {
 				for i, a := range args {
 					ft := kt.Fields[i].Type
-					argType := c.adaptConst(a, c.info.ExprTypes[a], ft)
+					argType := c.info.ExprTypes[a]
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
 						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s%s",
 							kt.Fields[i].Name, ident.Name, ft, argType, c.poseNote(ft, argType))
@@ -2324,7 +2303,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						tt.Name, m.Name, len(m.ParamTypes), len(args))
 				} else {
 					for i, arg := range args {
-						argType := c.adaptConst(arg, c.info.ExprTypes[arg], m.ParamTypes[i])
+						argType := c.info.ExprTypes[arg]
 						if argType != nil && !types.IsAny(argType) && !types.IsAny(m.ParamTypes[i]) && !c.assignable(m.ParamTypes[i], argType) {
 							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
 								i+1, tt.Name, m.Name, m.ParamTypes[i], argType, c.poseNote(m.ParamTypes[i], argType))
@@ -2396,7 +2375,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return ft.Return
 			}
 			for i, arg := range args {
-				argType := c.adaptConst(arg, c.info.ExprTypes[arg], ft.Params[i])
+				argType := c.info.ExprTypes[arg]
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
 						i+1, typeName, member.Member, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
@@ -2437,7 +2416,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 		return ft.Return
 	}
 	for i, arg := range args {
-		argType := c.adaptConst(arg, c.info.ExprTypes[arg], ft.Params[i])
+		argType := c.info.ExprTypes[arg]
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
 		}
@@ -3061,7 +3040,7 @@ func (c *Checker) checkFailureOf(pos token.Position, args []ast.Expr) {
 	}
 	t := c.info.ExprTypes[args[0]]
 	switch types.Unwrap(t).(type) {
-	case types.IntType, types.ByteType, types.FloatType, types.NumType, types.BoolType,
+	case types.IntType, types.FloatType, types.BoolType,
 		types.NilType, types.ListType, types.MapType, types.FuncType, types.ResultType:
 		c.addError(pos, "%s cannot make a failure from %s: give it a message, or a value of a type you defined (a %s with variants, a %s or a %s)",
 			c.term("hiss"), c.typeName(t), c.term("kitty"), c.term("kitty"), c.term("collar"))
@@ -3124,14 +3103,22 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 	if len(args) != 1 {
 		return target
 	}
-	switch at := types.Unwrap(c.info.ExprTypes[args[0]]).(type) {
+	argType := types.Unwrap(c.info.ExprTypes[args[0]])
+	switch argType.(type) {
 	case types.StringType:
 		c.callees[e] = c.canon(e.Fn.(*ast.Ident).Name)
 		return types.ResultType{Value: target}
 	case types.AnyType, nil:
 		return types.AnyType{}
 	default:
-		_ = at
+		// Whisker converts by a type's name, as Go does, and a value of a type
+		// that is no number has none to give. int takes a bool, as to_int does.
+		if c.dialect != nil && !types.IsNumeric(argType) {
+			_, isBool := argType.(types.BoolType)
+			if !isBool || !target.Equals(types.IntType{}) {
+				c.addError(e.Token.Pos, "Cannot convert %s to %s%s", argType, target, c.argHint(argType))
+			}
+		}
 		return target
 	}
 }

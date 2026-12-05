@@ -40,7 +40,7 @@ func NewRand(seed uint64) *rand.Rand {
 }
 
 // GenFor returns the generator of a type by name: int, float, bool, string,
-// list (of int), or a sized integer such as int8 or uint64. The bool result
+// or list (of int). The bool result
 // is false for a type it does not know.
 func GenFor(typeName string) (Gen, bool) {
 	switch typeName {
@@ -54,9 +54,6 @@ func GenFor(typeName string) (Gen, bool) {
 		return StringGen(), true
 	case "list":
 		return ListGen(IntGen()), true
-	}
-	if k, ok := sizedKinds[typeName]; ok {
-		return SizedGen(k), true
 	}
 	return Gen{}, false
 }
@@ -93,71 +90,6 @@ func IntGen() Gen {
 			var out []meowrt.Value
 			for _, c := range shrinkInt64(n.Val) {
 				out = append(out, meowrt.NewInt(c))
-			}
-			return out
-		},
-	}
-}
-
-var sizedKinds = map[string]meowrt.NumKind{
-	"int8": meowrt.KInt8, "int16": meowrt.KInt16, "int32": meowrt.KInt32, "int64": meowrt.KInt64,
-	"uint": meowrt.KUint, "uint8": meowrt.KUint8, "uint16": meowrt.KUint16,
-	"uint32": meowrt.KUint32, "uint64": meowrt.KUint64,
-}
-
-func kindWidth(k meowrt.NumKind) uint {
-	switch k {
-	case meowrt.KInt8, meowrt.KUint8:
-		return 8
-	case meowrt.KInt16, meowrt.KUint16:
-		return 16
-	case meowrt.KInt32, meowrt.KUint32:
-		return 32
-	}
-	return 64
-}
-
-func kindSigned(k meowrt.NumKind) bool { return k >= meowrt.KInt8 && k <= meowrt.KInt64 }
-
-// SizedGen generates a sized integer kind, over its whole range. Edges: 0, 1,
-// the smallest and the largest, and -1 for a signed kind.
-func SizedGen(k meowrt.NumKind) Gen {
-	w := kindWidth(k)
-	signed := kindSigned(k)
-	var edges []uint64 // bit patterns; NewSized truncates them to the width
-	if signed {
-		edges = []uint64{0, ^uint64(0), 1, uint64(1) << (w - 1), uint64(1)<<(w-1) - 1}
-	} else {
-		maxv := ^uint64(0)
-		if w < 64 {
-			maxv = uint64(1)<<w - 1
-		}
-		edges = []uint64{0, 1, maxv}
-	}
-	return Gen{
-		Name: k.String(),
-		Generate: func(r *rand.Rand, i int) meowrt.Value {
-			if b, ok := pick(edges, i); ok {
-				return meowrt.NewSized(k, b)
-			}
-			if r.IntN(2) == 0 {
-				return meowrt.NewSized(k, uint64(r.IntN(201))-100)
-			}
-			return meowrt.NewSized(k, r.Uint64())
-		},
-		Shrink: func(v meowrt.Value) []meowrt.Value {
-			if _, ok := v.(*meowrt.Sized); !ok {
-				return nil
-			}
-			var out []meowrt.Value
-			if signed {
-				for _, c := range shrinkInt64(meowrt.AsSized[int64](v)) {
-					out = append(out, meowrt.NewSized(k, c))
-				}
-			} else {
-				for _, c := range shrinkUint64(meowrt.AsSized[uint64](v)) {
-					out = append(out, meowrt.NewSized(k, c))
-				}
 			}
 			return out
 		},

@@ -68,13 +68,6 @@ func TestAddIsOneLine(t *testing.T) {
 	golden(t, "add", r.Source)
 }
 
-func TestSizedTypes(t *testing.T) {
-	r := export(t, "pure fn f(a int8, b uint32, c byte, d rune, e uint) uint32 { b }\n", leanexport.Options{})
-	if !strings.Contains(r.Source, "(a : Int8) (b : UInt32) (c : UInt8) (d : Int32) (e : UInt64) : UInt32") {
-		t.Errorf("got:\n%s", r.Source)
-	}
-}
-
 func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
 	r := export(t, `pure fn classify(x int) int {
   if x < 0 { return -1 }

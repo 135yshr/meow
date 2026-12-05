@@ -1,7 +1,6 @@
 // Package leanexport writes the pure functions of a program as Lean 4.
 //
-// Only what has a plain meaning in Lean is translated: typed integers (each at
-// its own width), bools, floats and strings, arithmetic and comparison, `if`,
+// Only what has a plain meaning in Lean is translated: ints (as Int64), bools, floats and strings, arithmetic and comparison, `if`,
 // `peek`, `let` and early `return`, and calls of other pure functions. The
 // result is a definition per function, ordered so that each comes after those
 // it calls, with mutually recursive ones in a `mutual` block. A function that
@@ -10,6 +9,9 @@
 //
 // The file is a starting point for a proof, not a proof: what Lean checks of it
 // is that it is well-typed, and where Meow and Lean differ the file says so.
+// One difference it does not say yet: Lean's Int64 wraps around, where an
+// overflow of Meow's int is a defect, so a theorem speaks of the inputs for
+// which nothing overflows.
 package leanexport
 
 import (
@@ -239,38 +241,15 @@ type param struct {
 }
 
 func leanType(t types.Type) (lean, reason string) {
-	switch t := types.Unwrap(t).(type) {
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return "Int64", ""
-	case types.ByteType:
-		return "UInt8", ""
 	case types.BoolType:
 		return "Bool", ""
 	case types.FloatType:
 		return "Float", ""
 	case types.StringType:
 		return "String", ""
-	case types.NumType:
-		switch t.Kind {
-		case types.Int8:
-			return "Int8", ""
-		case types.Int16:
-			return "Int16", ""
-		case types.Int32:
-			return "Int32", ""
-		case types.Int64:
-			return "Int64", ""
-		case types.Uint, types.Uint64:
-			return "UInt64", ""
-		case types.Uint8:
-			return "UInt8", ""
-		case types.Uint16:
-			return "UInt16", ""
-		case types.Uint32:
-			return "UInt32", ""
-		case types.Float32:
-			return "Float32", ""
-		}
 	case nil:
 		return "", "a type is unknown"
 	case types.ListType:
@@ -547,9 +526,6 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 	}
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return strconv.FormatUint(uint64(e.Value), 10), "", nil
-		}
 		return strconv.FormatInt(e.Value, 10), "", nil
 	case *ast.FloatLit:
 		s := strconv.FormatFloat(e.Value, 'f', -1, 64)
@@ -586,9 +562,6 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 			return wrap("!"+r, 1000), "Bool", err
 		}
 		if lit, ok := e.Right.(*ast.IntLit); ok {
-			if lit.Big {
-				return "(-" + strconv.FormatUint(uint64(lit.Value), 10) + ")", "", nil
-			}
 			return "(-" + strconv.FormatInt(lit.Value, 10) + ")", "", nil
 		}
 		r, rt, err := t.expr(e.Right, 1000)
@@ -872,13 +845,10 @@ func fitsLean(e ast.Expr, typ string) bool {
 	neg := false
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return false
-		}
 		v = e.Value
 	case *ast.UnaryExpr:
 		lit, ok := e.Right.(*ast.IntLit)
-		if !ok || e.Op != token.MINUS || lit.Big {
+		if !ok || e.Op != token.MINUS {
 			return true
 		}
 		v, neg = lit.Value, true

@@ -488,10 +488,8 @@ func (m *migration) question(call *ast.CallExpr) {
 // notResultKind are the names a result type may be followed by that are not a
 // kind of error: the predeclared types.
 var notResultKind = map[string]bool{
-	"error": true, "int": true, "float": true, "float64": true, "string": true, "bool": true,
-	"list": true, "dict": true, "int8": true, "int16": true, "int32": true, "int64": true,
-	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
-	"float32": true, "rune": true, "byte": true,
+	"error": true, "int": true, "float": true, "string": true, "bool": true,
+	"list": true, "dict": true,
 }
 
 // kinds rewrites `| Kind` to `| error`.

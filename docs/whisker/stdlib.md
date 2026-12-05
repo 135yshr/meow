@@ -174,14 +174,14 @@ print(slice("こんにちは", 1, 3))           // んに
 |----------|---------|
 | `int(v)` | An int from a number (a float is truncated), a bool (1 or 0) or a numeric string |
 | `float(v)` | A float from a number or a numeric string |
-| `string(v)` | The value as it prints; a non-empty list of bytes becomes its text again |
-| `to_bytes(s)` | The UTF-8 bytes of a string, as a list |
+| `string(v)` | The value as it prints; a non-empty list from `to_bytes` becomes its text again |
+| `to_bytes(s)` | The UTF-8 bytes of a string, as a list of ints (0 to 255) |
 | `to_runes(s)` | The characters of a string, as a list of one-character strings |
 | `round(x, places)` | `x` rounded to `places` decimal places (0 to 15), half away from zero; an int comes back unchanged |
 
 Every conversion is the target type's name, as
 [the specification](spec.md#conversions) describes: `int(x)`, `float(x)`,
-`string(x)`, and the sized types `uint8(x)`, `int64(x)`, `float32(x)`. A
+`string(x)`. A
 numeric type reads a string as a number, ignoring space around it, and text
 that is not one is an error, so a conversion of text is a result: pass it on
 with `?` or turn it into a value with `catch`. A conversion of something known
@@ -195,16 +195,17 @@ print(int("forty") catch 0)   // 0
 print(int(3.7), int(true))        // 3 1
 print(float(42), float("3.5")?)   // 42 3.5
 print(string(7) + " lives")       // 7 lives
-big := 300
-print(uint8(big))                 // 44
 print(round(3.14159, 2))          // 3.14
 print(round(2.5, 0))              // 3
 ```
 
-The elements of a list from `to_bytes` are byte values, which nothing else
-makes: a list written out as `[65]` holds an int. That is how `string` tells a
-list of bytes from any other list and turns it back into its text. An empty
-list is the exception, so `string(to_bytes(""))` is `"[]"`.
+The elements of a list from `to_bytes` are plain ints from 0 to 255: there is no
+byte type. The list remembers that it was made from bytes, which is how
+`string` turns it back into its text, so `string(to_bytes("hi"))` is `"hi"` and
+`string([104, 105])`, a list you wrote, is `"[104, 105]"`. A `[]byte` that a Go
+function returns is read the same way. The mark does not outlive a new list
+made from it (`tail`, `map`, ...), and an empty list is the exception, so
+`string(to_bytes(""))` is `"[]"`.
 
 ```whisker
 print(to_bytes("ABC"))              // [65, 66, 67]
@@ -294,9 +295,9 @@ fn example_greeting() {
   // Hello, Tama!
 }
 
-fn prop_add_commutative(a int, b int) {
+fn prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
-  assert(a + b == b + a)
+  assert((a < b) == (b > a))
 }
 ```
 
@@ -305,7 +306,7 @@ if any failed:
 
 ```text
   PASS: test_add
-  PASS: prop_add_commutative (100 cases)
+  PASS: prop_order_is_symmetric (100 cases)
   PASS: example_greeting
 
 All 3 tests passed!

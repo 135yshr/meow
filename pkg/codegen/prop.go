@@ -32,11 +32,6 @@ func propTypeName(p ast.Param) (typeName, reason string) {
 			return "list", ""
 		}
 		return "", fmt.Sprintf("has a type (%s) that cannot be generated (use int, float, string, bool or litter)", t.Name)
-	case *ast.NamedType:
-		switch t.Name {
-		case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
-			return t.Name, ""
-		}
 	}
 	return "", "has a type that cannot be generated (use int, float, string, bool or litter)"
 }

@@ -158,7 +158,7 @@ func sortableKind(items []Value) (string, *Furball) {
 		switch item.(type) {
 		case *String:
 			this = "String"
-		case *Int, *Float, *Byte:
+		case *Int, *Float:
 			this = "number"
 		default:
 			return "", defectF("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
@@ -197,8 +197,6 @@ func integerOf(v Value) (int64, bool) {
 	switch v := v.(type) {
 	case *Int:
 		return v.Val, true
-	case *Byte:
-		return int64(v.Val), true
 	}
 	return 0, false
 }
@@ -207,8 +205,6 @@ func integerOf(v Value) (int64, bool) {
 func floatOf(v Value) float64 {
 	switch v := v.(type) {
 	case *Int:
-		return float64(v.Val)
-	case *Byte:
 		return float64(v.Val)
 	case *Float:
 		return v.Val
@@ -240,8 +236,6 @@ func Round(x, places Value) Value {
 		// Already whole; rounding it changes nothing, and answering with the
 		// Int keeps it printing as one.
 		return x
-	case *Byte:
-		return NewInt(int64(x.Val))
 	default:
 		return Defect("Hiss! round requires a number, got %s, nya~", typeNameOf(x))
 	}

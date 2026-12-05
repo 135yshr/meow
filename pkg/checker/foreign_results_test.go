@@ -42,7 +42,7 @@ func TestAConversionThatCannotFailIsNotAResult(t *testing.T) {
 	if got := wskErrs(t, "print(int(3.7) catch 0)\n"); !strings.Contains(got, "cannot fail") {
 		t.Errorf("errors = %q, want a catch of int(3.7) refused", got)
 	}
-	if got := wskErrs(t, "print((int(\"42\") catch 0) + 1)\nprint(uint8(\"7\") catch 0)\n"); got != "" {
+	if got := wskErrs(t, "print((int(\"42\") catch 0) + 1)\n"); got != "" {
 		t.Errorf("unexpected errors: %s", got)
 	}
 }

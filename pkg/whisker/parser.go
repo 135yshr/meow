@@ -816,29 +816,18 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 // --- types ---
 
 // basicTypes are the predeclared type names, by the name the shared AST gives
-// each: Whisker's error, list and dict are meow's furball, litter and basket,
-// and float64 is float.
+// each: Whisker's error, list and dict are meow's furball, litter and basket.
+// There is one integer type and one floating-point type: int8, uint64, byte,
+// rune, float32, float64 and the like are not names of anything, and the
+// checker says what to write instead.
 var basicTypes = map[string]string{
-	"int":     "int",
-	"float":   "float",
-	"float64": "float",
-	"string":  "string",
-	"bool":    "bool",
-	"error":   "furball",
-	"list":    "litter",
-	"dict":    "basket",
-	"int8":    "int8",
-	"int16":   "int16",
-	"int32":   "int32",
-	"rune":    "int32",
-	"int64":   "int64",
-	"uint":    "uint",
-	"uint8":   "uint8",
-	"byte":    "uint8",
-	"uint16":  "uint16",
-	"uint32":  "uint32",
-	"uint64":  "uint64",
-	"float32": "float32",
+	"int":    "int",
+	"float":  "float",
+	"string": "string",
+	"bool":   "bool",
+	"error":  "furball",
+	"list":   "litter",
+	"dict":   "basket",
 }
 
 // parseType reads a type: a name, or a function type.
@@ -1113,13 +1102,10 @@ func (p *Parser) parseInt() ast.Expr {
 	if err == nil {
 		return &ast.IntLit{Token: tok, Value: val}
 	}
-	// Past int64 a literal can still be a uint64; the checker decides whether
-	// it is given that type.
-	u, uerr := strconv.ParseUint(tok.Literal, 10, 64)
-	if uerr != nil {
-		p.errorf(tok.Pos, "%s overflows uint64", tok.Literal)
-	}
-	return &ast.IntLit{Token: tok, Value: int64(u), Big: true}
+	// An int is 64 bits: a literal past its range is an error, not a number
+	// that wraps.
+	p.errorf(tok.Pos, "%s overflows int", tok.Literal)
+	return &ast.IntLit{Token: tok}
 }
 
 // parseLambda reads `fn(params) { body }`. A body of one expression is that

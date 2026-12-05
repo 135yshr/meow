@@ -1,8 +1,8 @@
 # prop_ functions are properties: each runs on generated inputs.
 # Examples listed with seed(...) run first and are not counted.
 
-meow prop_add_commutative(a int, b int) {
-  judge(a + b == b + a)
+meow prop_order_is_symmetric(a int, b int) {
+  judge((a < b) == (b > a))
 }
 
 meow prop_length_is_not_negative(xs litter) {

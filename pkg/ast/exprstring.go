@@ -132,9 +132,6 @@ const precUnary, precPostfix = 7, 8
 func exprString(e Expr, parent int, x *exprCtx) string {
 	switch e := e.(type) {
 	case *IntLit:
-		if e.Big {
-			return strconv.FormatUint(uint64(e.Value), 10)
-		}
 		return strconv.FormatInt(e.Value, 10)
 	case *FloatLit:
 		s := strconv.FormatFloat(e.Value, 'g', -1, 64)

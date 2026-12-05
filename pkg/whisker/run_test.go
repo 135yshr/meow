@@ -327,13 +327,6 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 	}
 }
 
-func TestTheLargestUint64KeepsEveryDigitWithoutAType(t *testing.T) {
-	src := "max uint64 := 18446744073709551615\ncopy := max\nxs := [copy]\nprint(copy, xs[0])\n"
-	if got, want := interpret(t, dialect.Whisker, src), "18446744073709551615 18446744073709551615\n"; got != want {
-		t.Errorf("printed %q, want %q", got, want)
-	}
-}
-
 // unpaired are the programs in testdata/whisker that have no meow equivalent,
 // because they use what only Whisker has.
 var unpaired = map[string]bool{

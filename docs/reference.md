@@ -194,7 +194,7 @@ From lowest to highest:
 
 | Type | Example | Description |
 |------|---------|-------------|
-| Integer | `42` | Decimal integer |
+| Integer | `42` | Decimal integer, 64-bit signed; an operation that overflows is a defect |
 | Float | `3.14` | Floating-point number |
 | String | `"Hello, world!"` | Double-quoted. Escapes: `\"` `\\` `\n` `\t` `\r` |
 | List | `[1, 2, 3]` | Ordered collection |
@@ -527,8 +527,8 @@ yields the function `handler` itself and does not call it. Write
 `x ~> err { handler(err) }` to call it. (The old form `x ~> paw(err) { ... }` is
 a compile error; `meow fmt` rewrites it.)
 
-A mistake in the program itself is not an error: a division by zero, an index out
-of range, a builtin used wrongly. It is a defect, which `~>` does not take; the
+A mistake in the program itself is not an error: a division by zero, an integer
+overflow, an index out of range, a builtin used wrongly. It is a defect, which `~>` does not take; the
 program ends with exit status 3 (see the [spec](spec.md#defects)).
 
 `hiss` takes a value of a type you defined as well as a message. An error that
@@ -838,8 +838,8 @@ meow test my_test.nyan
 Functions with the `prop_` prefix are properties, run on generated inputs; `meow test -seed <n> -prop-count <n>` fixes the inputs and their number:
 
 ```meow
-meow prop_add_commutative(a int, b int) {
-  judge(a + b == b + a)
+meow prop_order_is_symmetric(a int, b int) {
+  judge((a < b) == (b > a))
 }
 ```
 

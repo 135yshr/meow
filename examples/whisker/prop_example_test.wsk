@@ -3,10 +3,10 @@
 // Run: whisker test examples/whisker/prop_example_test.wsk
 //      whisker test -seed 42 -prop-count 500 examples/whisker/prop_example_test.wsk
 
-// A rule that holds for every pair of ints.
-fn prop_add_commutative(a int, b int) {
+// A rule that holds for every pair of ints. (Arithmetic would not do: an int does not wrap around, so a sum that overflows is a defect, and the generated ints include the largest and the smallest.)
+fn prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
-  assert(a + b == b + a, "a + b should equal b + a")
+  assert((a < b) == (b > a), "a < b should mean b > a")
 }
 
 // Strings take any characters, multi-byte ones included.

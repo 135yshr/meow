@@ -3,8 +3,12 @@
 // The question put to a solver is the negation of what the function promises:
 // is there an input that satisfies every `requires` and still breaks an
 // `ensures`? If not, the contract holds for every input, which no number of
-// test runs can say. Integers are bit vectors of their own width, so what
-// overflows wraps around as it does in the compiled program.
+// test runs can say. Integers are 64-bit vectors that wrap around on overflow.
+// A program's int does not wrap — an overflow is a defect — so a proof here is
+// about the inputs for which nothing overflows: where arithmetic overflows,
+// the program stops with a defect rather than breaking the contract, and the
+// solver's wrapped value is not one it can produce. No overflow side condition
+// is generated yet.
 //
 // Only a small, exact part of the language is translated: integers and bools,
 // arithmetic and comparison, `if`, `peek` over literals and ranges, early
@@ -94,15 +98,8 @@ func sortOf(t types.Type) (s sort, reason string) {
 	switch t := types.Unwrap(t).(type) {
 	case types.IntType:
 		return sort{bits: 64, signed: true}, ""
-	case types.ByteType:
-		return sort{bits: 8}, ""
 	case types.BoolType:
 		return boolSort, ""
-	case types.NumType:
-		if t.Kind.IsFloat() {
-			return sort{}, "the type float32 is not supported"
-		}
-		return sort{bits: t.Kind.Bits(), signed: t.Kind.Signed()}, ""
 	case nil:
 		return sort{}, "a type is unknown"
 	default:
@@ -791,13 +788,10 @@ func fits(e ast.Expr, s sort) bool {
 	neg := false
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return false
-		}
 		v = e.Value
 	case *ast.UnaryExpr:
 		lit, ok := e.Right.(*ast.IntLit)
-		if !ok || e.Op != token.MINUS || lit.Big {
+		if !ok || e.Op != token.MINUS {
 			// -(-128) is 128 at run time and -128 in eight bits.
 			return s.isBool
 		}
@@ -815,7 +809,7 @@ func fits(e ast.Expr, s sort) bool {
 		return s.bits == 64 || v <= int64(1)<<(s.bits-1)
 	}
 	if s.bits == 64 {
-		return !s.signed || v >= 0 // a signed 64-bit literal is never Big
+		return !s.signed || v >= 0
 	}
 	if s.signed {
 		return v < int64(1)<<(s.bits-1)
