@@ -1526,26 +1526,25 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "is_furball", "gag", "len",
+	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
 		"head", "tail", "append", "lick", "picky", "curl",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "round":
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
-			"to_string":  types.StringType{},
-			"to_int":     types.IntType{},
-			"to_float":   types.FloatType{},
-			"is_furball": types.BoolType{},
-			"len":        types.IntType{},
-			"whiff":      types.BoolType{},
-			"track":      types.IntType{},
-			"tangle":     types.StringType{},
-			"nibble":     types.StringType{},
-			"upper":      types.StringType{},
-			"lower":      types.StringType{},
-			"trim":       types.StringType{},
-			"replace":    types.StringType{},
-			"pad":        types.StringType{},
+			"to_string": types.StringType{},
+			"to_int":    types.IntType{},
+			"to_float":  types.FloatType{},
+			"len":       types.IntType{},
+			"whiff":     types.BoolType{},
+			"track":     types.IntType{},
+			"tangle":    types.StringType{},
+			"nibble":    types.StringType{},
+			"upper":     types.StringType{},
+			"lower":     types.StringType{},
+			"trim":      types.StringType{},
+			"replace":   types.StringType{},
+			"pad":       types.StringType{},
 			// round is deliberately absent: it hands back the kind of number it
 			// was given, so there is no one type to unbox it to.
 		}

@@ -8,7 +8,7 @@ import (
 // Programs for the results that reach a slot nothing declared a type for:
 // they have to be handled before they are used, wherever they are.
 const rvPre = "fn f() int | error { return 1 }\n" +
-	"fn bad() int | error {\n  fail(\"boom\")\n}\n" +
+	"fn bad() int | error {\n  return err(\"boom\")\n}\n" +
 	"fn sb() string | error { return err(\"x\") }\n" +
 	"fn takes(x int) int { return x }\n"
 
@@ -70,11 +70,8 @@ func TestABuiltinIsNotGivenAResult(t *testing.T) {
 	}
 	for name, src := range map[string]string{
 		"print":      rvPre + "print(sb())\n",
-		"is_error":   rvPre + "print(is_error(sb()))\n",
-		"try":        rvPre + "fn k() int {\n  r := try(fn() { sb() })\n  return 1\n}\n",
 		"handled":    rvPre + "fn k() int { return len(sb() catch \"\") }\n",
 		"passed on":  rvPre + "fn k() int | error { return len(sb()?) }\n",
-		"assert":     rvPre + "fn test_k() {\n  assert(is_error(sb()))\n}\n",
 		"assert_eq":  rvPre + "fn test_k() {\n  assert_eq(f(), 1)\n}\n",
 		"a function": rvPre + "fn k() int { return len(\"a\") }\nprint(map([\"a\"], upper))\n",
 	} {
@@ -104,7 +101,6 @@ func TestACallbackThatMayFail(t *testing.T) {
 		"map, handled":   rvPre + "fn k() int {\n  xs := map([1, 2], fn(x int) { bad() })\n  return xs[0] catch 0\n}\n",
 		"map, passed":    rvPre + "fn k() int | error {\n  xs := map([1, 2], fn(x int) { bad() })\n  return xs[0]?\n}\n",
 		"handled inside": rvPre + "fn k() int {\n  xs := filter([1, 2], fn(x int) { (bad() catch 0) > 0 })\n  return len(xs)\n}\n",
-		"try":            rvPre + "fn k() int {\n  r := try(fn() { bad() })\n  return 1\n}\n",
 	} {
 		wantClean(t, name, src)
 	}
@@ -256,4 +252,11 @@ func TestAFunctionWithNoTypeThatMayFailGivesResults(t *testing.T) {
 	wantClean(t, "passed on", rvPre+"fn g() { bad()? }\nfn k() int | error {\n  g()?\n  return 1\n}\n")
 	wantClean(t, "plain", rvPre+"fn g() { print(1) }\nfn k() int {\n  g()\n  return 1\n}\n")
 	wantClean(t, "lambda inside", rvPre+"fn g() { print(map([1], fn(x int) { bad()? })) }\nfn k() int {\n  g()\n  return 1\n}\n")
+}
+
+// A lambda that returns a failure may fail, so the builtins that refuse a
+// callback that may fail refuse it (#260 review).
+func TestALambdaThatReturnsAFailureMayFail(t *testing.T) {
+	wantErr(t, "return err", "xs := filter([1, 2], fn(x int) { return err(\"x\") })\nprint(xs)\n", "may fail")
+	wantClean(t, "handled inside", "xs := filter([1, 2], fn(x int) { return x > 1 })\nprint(xs)\n")
 }

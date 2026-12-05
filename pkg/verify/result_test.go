@@ -7,11 +7,11 @@ import "testing"
 func TestAFunctionThatMayFailBesideAPureOneDoesNotGetInTheWay(t *testing.T) {
 	for name, src := range map[string]string{
 		"whisker": `fn parse(s string) int | error {
-  if s == "" { fail("empty") }
+  if s == "" { return err("empty") }
   return 1
 }
 fn check(x int) error {
-  if x < 0 { fail("negative") }
+  if x < 0 { return err("negative") }
 }
 pure fn double(x int) int
   requires x > 0
@@ -21,11 +21,11 @@ pure fn double(x int) int
 }
 `,
 		"meow": `meow parse(s string) int | furball {
-  sniff (s == "") { hiss("empty") }
+  sniff (s == "") { bring hiss("empty") }
   bring 1
 }
 meow check(x int) furball {
-  sniff (x < 0) { hiss("negative") }
+  sniff (x < 0) { bring hiss("negative") }
 }
 trill meow double(x int) int
   beg x > 0

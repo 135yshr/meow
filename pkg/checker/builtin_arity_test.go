@@ -67,7 +67,6 @@ func TestAVariadicBuiltinTakesAnyNumberOfArguments(t *testing.T) {
 		`nya()`,
 		`nya(1)`,
 		`nya(1, 2, 3)`,
-		`hiss("boom")`,
 	} {
 		if _, errs := check(t, src); len(errs) > 0 {
 			t.Errorf("%s: unexpected errors: %v", src, errs)

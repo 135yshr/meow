@@ -16,12 +16,12 @@ kitty ParseFailed {
 collar Code = int
 
 meow parse(s string) string | furball {
-  sniff (s == "") { hiss(Empty) }
-  sniff (s == "x") { hiss(BadDigit("x")) }
-  sniff (s == "at") { hiss(ParseFailed(3, 7)) }
-  sniff (s == "code") { hiss(Code(404)) }
-  sniff (s == "msg") { hiss("just words") }
-  sniff (s == "two") { hiss("two", "words") }
+  sniff (s == "") { bring hiss(Empty) }
+  sniff (s == "x") { bring hiss(BadDigit("x")) }
+  sniff (s == "at") { bring hiss(ParseFailed(3, 7)) }
+  sniff (s == "code") { bring hiss(Code(404)) }
+  sniff (s == "msg") { bring hiss("just words") }
+  sniff (s == "two") { bring hiss("two", "words") }
   bring "ok " + s
 }
 
@@ -54,13 +54,11 @@ nya(parse("x") ~> err {
   "unused"
 })
 
-# is_furball and gag work as before, and what gag returns still matches.
-nyan caught = gag(paw() { parse("x") })
-nya(is_furball(caught))
-nya(peek(caught) { BadDigit(c) => c, _ => "no" })
+# What a handler is given still matches, whichever way it is written.
+nya(parse("x") ~> err { peek(err) { BadDigit(c) => c, _ => "no" } })
 
 # Hissing the error again keeps what it carries.
 meow again(s string) string | furball {
-  bring parse(s) ~> err { hiss(err) }
+  bring parse(s) ~> e { hiss(e) }
 }
 nya(again("at") ~> err { peek(err) { ParseFailed(l, c) => to_string(l * c), _ => "0" } })

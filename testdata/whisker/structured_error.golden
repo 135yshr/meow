@@ -8,6 +8,5 @@ ok abc
 runtime
 error: BadDigit("x")
 unused
-true
 x
 21

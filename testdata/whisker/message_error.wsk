@@ -20,8 +20,8 @@ fn parse_twice(s string) int | error {
   return parse(s)? * 2
 }
 
-print(parse("abc"))
+print(parse("abc")?)
 print(parse("") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
 print(parse("x") catch err { match err { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-print(parse_twice("ab"))
+print(parse_twice("ab")?)
 print(parse_twice("") catch -1)

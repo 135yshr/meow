@@ -116,8 +116,8 @@ func TestAStructuredErrorIsShownAsItsValue(t *testing.T) {
 			t.Errorf("shown as %q, want %q", got, want)
 		}
 	}
-	if !IsFurball(Hiss(badDigit("x"))).IsTruthy() {
-		t.Error("is_error is false for a structured error")
+	if _, ok := Hiss(badDigit("x")).(*Furball); !ok {
+		t.Error("a structured error is not an error value")
 	}
 }
 

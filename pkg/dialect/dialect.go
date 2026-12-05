@@ -63,11 +63,6 @@ type Dialect struct {
 	// builtins maps a name as the dialect writes it to the builtin it reaches,
 	// by the builtin's canonical name in pkg/builtins.
 	builtins map[string]string
-	// aliases maps a name the dialect still reads to the builtin it reaches,
-	// though it is no longer the name the dialect writes it under: Whisker's
-	// fail, which err replaced. It is reachable and shadowable like any other,
-	// and is not listed by BuiltinNames.
-	aliases map[string]string
 	// spelled maps a canonical builtin name back to the dialect's own.
 	spelled map[string]string
 	// tokenNames overrides how a token type is named in an error message.
@@ -133,10 +128,7 @@ func (d *Dialect) Spelling(t token.TokenType) (string, bool) {
 // Builtin answers which builtin a name reaches in this dialect, by its
 // canonical name, when nothing the program bound has taken the name over.
 func (d *Dialect) Builtin(name string) (canonical string, ok bool) {
-	if canonical, ok = d.builtins[name]; ok {
-		return canonical, true
-	}
-	canonical, ok = d.aliases[name]
+	canonical, ok = d.builtins[name]
 	return canonical, ok
 }
 
@@ -191,13 +183,6 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		return nil
 	}
 	return m
-}
-
-// withAliases lets a dialect go on reading names for builtins that it has
-// renamed, for the programs written under the old name.
-func withAliases(d *Dialect, aliases map[string]string) *Dialect {
-	d.aliases = aliases
-	return d
 }
 
 // newDialect builds a dialect's builtin tables from its renames: every

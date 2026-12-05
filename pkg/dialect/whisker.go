@@ -9,7 +9,7 @@ import "github.com/135yshr/meow/pkg/token"
 // true, false, nil and the type names are not reserved: they are predeclared
 // identifiers a program may bind again, so the lexer leaves them as IDENT and
 // the parser decides what each one means where it is written.
-var Whisker = withAliases(newDialect(&Dialect{
+var Whisker = newDialect(&Dialect{
 	Name:        "whisker",
 	Ext:         ".wsk",
 	LineComment: "//",
@@ -116,23 +116,21 @@ var Whisker = withAliases(newDialect(&Dialect{
 		token.DOT:      ".",
 	},
 }, map[string]string{
-	"nya":        "print",
-	"hiss":       "err",
-	"lick":       "map",
-	"picky":      "filter",
-	"curl":       "reduce",
-	"scram":      "exit",
-	"gag":        "try",
-	"is_furball": "is_error",
-	"whiff":      "contains",
-	"track":      "index_of",
-	"shred":      "split",
-	"tangle":     "join",
-	"nibble":     "slice",
-	"judge":      "assert",
-	"expect":     "assert_eq",
-	"refuse":     "assert_not",
-	"betray":     "assert_violates",
+	"nya":    "print",
+	"hiss":   "err",
+	"lick":   "map",
+	"picky":  "filter",
+	"curl":   "reduce",
+	"scram":  "exit",
+	"whiff":  "contains",
+	"track":  "index_of",
+	"shred":  "split",
+	"tangle": "join",
+	"nibble": "slice",
+	"judge":  "assert",
+	"expect": "assert_eq",
+	"refuse": "assert_not",
+	"betray": "assert_violates",
 	// A conversion is the target type's name, as in Go: int(v), float(v),
 	// string(v), like uint8(v). A call of int or float is a conversion (see
 	// the checker); these renames make the bare names reach the same builtins
@@ -140,8 +138,4 @@ var Whisker = withAliases(newDialect(&Dialect{
 	"to_int":    "int",
 	"to_float":  "float",
 	"to_string": "string",
-}), map[string]string{
-	// fail was Whisker's word for hiss until err replaced it (#254). It is still
-	// read, until it is retired.
-	"fail": "hiss",
 })

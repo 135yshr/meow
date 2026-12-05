@@ -124,18 +124,12 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
 		{"~> a handler", dialect.Meow, clampMeow + "nya(clamp(1, 5, 2) ~> err { 0 })\n",
 			"",
 			"prog.nyan:6:5: Yowl! clamp's beg was ignored: lo <= hi, nya~\n  lo = 5\n  hi = 2"},
-		{"gag", dialect.Meow, clampMeow + "nyan r = gag(paw() { clamp(1, 5, 2) })\nnya(\"after\")\n",
-			"",
-			"prog.nyan:6:22: Yowl! clamp's beg was ignored: lo <= hi, nya~\n  lo = 5\n  hi = 2"},
 		{"catch a default", dialect.Whisker, clampWhisker + "print(\"before\")\nprint(clamp(1, 5, 2) catch 0)\nprint(\"after\")\n",
 			"before\n",
 			"prog.wsk:7:7: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"},
 		{"catch a handler", dialect.Whisker, clampWhisker + "print(clamp(1, 5, 2) catch err { 0 })\n",
 			"",
 			"prog.wsk:6:7: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"},
-		{"try", dialect.Whisker, clampWhisker + "r := try(fn() { clamp(1, 5, 2) })\nprint(\"after\")\n",
-			"",
-			"prog.wsk:6:17: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"},
 		{"a vow is the function's", dialect.Meow, "meow abs(x int) int\n  vow prey >= 0\n{\n  bring x\n}\nnya(abs(0 - 3) ~> 0)\n",
 			"",
 			"prog.nyan:1:1: Yowl! abs broke its vow: prey >= 0, nya~\n  prey = -3"},
@@ -191,7 +185,7 @@ func TestErrorsAreStillCaught(t *testing.T) {
 		src  string
 		want string
 	}{
-		{dialect.Meow, "nya(1 / 0 ~> \"zero\")\nnya([1][5] ~> \"range\")\nnya(gag(paw() { judge(1 == 2) }))\n",
+		{dialect.Meow, "nya(1 / 0 ~> \"zero\")\nnya([1][5] ~> \"range\")\nnya(judge(1 == 2) ~> err { err })\n",
 			"zero\nrange\nassertion failed: expected truthy value\n"},
 		{dialect.Whisker, "print(1 / 0 catch \"zero\")\nprint([1][5] catch \"range\")\n",
 			"zero\nrange\n"},

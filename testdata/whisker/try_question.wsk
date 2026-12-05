@@ -24,9 +24,9 @@ fn checked(x int) int | error {
   return x
 }
 
-print(double("abc"))
+print(double("abc")?)
 print(double("") catch 0)
-print(total("ab", "cde"))
+print(total("ab", "cde")?)
 print(total("ab", "") catch -1)
-print(checked(3))
+print(checked(3)?)
 print(checked(-3) catch err { string(err) })

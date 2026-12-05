@@ -22,11 +22,12 @@ nya(conf["region"])
 # method. It is held whole, so the next call is made on it.
 nyan client = sts.new_from_config(conf)
 
-# A failure from the SDK is a furball, so gag catches it like any other.
-nyan who = gag(paw() { client.get_caller_identity({}) })
-sniff (is_furball(who)) {
-  nya("could not ask who we are:", who)
-} scratch {
+# A failure from the SDK is a furball, so ~> catches it like any other.
+nyan who = client.get_caller_identity({}) ~> err {
+  nya("could not ask who we are:", err)
+  catnap
+}
+sniff (who != catnap) {
   nya(who["account"])
   nya(who["arn"])
   nya(who["user_id"])

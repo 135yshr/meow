@@ -23,6 +23,6 @@ nya(len(random.pick(["a", "b", "c"])) == 1)
 nya(len(random.tuft(8)) == 16)
 
 # errors surface as Furballs rather than crashing
-nya(is_furball(gag(paw() { random.roll(0) })))
-nya(is_furball(gag(paw() { random.pick([]) })))
-nya(is_furball(gag(paw() { clock.nap(-1) })))
+nya(random.roll(0) ~> "caught")
+nya(random.pick([]) ~> "caught")
+nya(clock.nap(-1) ~> "caught")

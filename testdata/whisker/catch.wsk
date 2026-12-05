@@ -4,7 +4,7 @@
 // so it takes a whole pipe.
 fn divide(a int, b int) int | error {
   if b == 0 {
-    fail("division by zero")
+    return err("division by zero")
   }
   return a / b
 }

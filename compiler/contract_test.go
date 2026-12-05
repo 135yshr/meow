@@ -137,7 +137,7 @@ meow f(xs litter) int
 {
   bring 1
 }
-nya(gag(paw() { f([]) }))
+nya(f([]) ~> err { err })
 `)
 	if got == "" || strings.Contains(got, "Yowl!") || strings.Contains(got, "beg") {
 		t.Errorf("got %q", got)

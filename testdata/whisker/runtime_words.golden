@@ -6,5 +6,4 @@ error: contains requires a String haystack, got Int
 error: Cannot convert Error to Int
 error: reverse requires a list, got Int
 error: sort requires a list, got Int
-error: try expects a function, got Int
 error: exit expects a status of 0 to 255, got 300

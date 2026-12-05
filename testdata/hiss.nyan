@@ -1,25 +1,17 @@
 meow divide(a int, b int) int | furball {
   sniff (b == 0) {
-    hiss("division by zero")
+    bring hiss("division by zero")
   }
   bring a / b
 }
 
-# gag catches a panic and returns a Furball
-nyan result = gag(paw() { divide(10, 0) })
-sniff (is_furball(result)) {
-  nya("caught:", result)
-} scratch {
-  nya("ok:", result)
-}
+# ~> with a handler can hand the error back, to look at it
+nyan result = divide(10, 0) ~> err { err }
+nya("caught:", result)
 
-# gag returns the value when no error occurs
-nyan ok = gag(paw() { divide(10, 2) })
-sniff (is_furball(ok)) {
-  nya("error:", ok)
-} scratch {
-  nya("ok:", ok)
-}
+# the handler does not run when no error occurs
+nyan ok = divide(10, 2) ~> err { err }
+nya("ok:", ok)
 
 # ~> with literal fallback
 nyan safe = divide(10, 0) ~> 0

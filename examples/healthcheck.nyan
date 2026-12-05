@@ -16,20 +16,15 @@ nab "env"
 # A Furball here means the request could not be made at all, so it is worth one
 # retry before calling the endpoint down.
 meow probe(url string) litter {
-  nyan r = http.chase("GET", url)
-  sniff (is_furball(r)) {
+  bring http.chase("GET", url) ~> err {
     clock.nap(200)
-    bring http.chase("GET", url)
+    http.chase("GET", url)
   }
-  bring r
 }
 
 meow line(url string) string {
-  nyan r = probe(url)
-  sniff (is_furball(r)) {
-    bring pad("DOWN", 6) + url
-  }
-  bring pad(to_string(r["status"]), 6) + url
+  nyan status = probe(url)["status"] ~> "DOWN"
+  bring pad(to_string(status), 6) + url
 }
 
 meow down_count(lines litter) int {

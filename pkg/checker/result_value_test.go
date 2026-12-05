@@ -396,20 +396,19 @@ func TestAPureFunctionStillCannotFail(t *testing.T) {
 	}
 }
 
-// The statement form of fail (err) is still the older way to fail a function,
-// and is held to what the function declares.
+// A failure is returned, so the function that returns it declares it. The
+// statement form of err fails nothing and is refused (#258).
 func TestFailingAStatementStillNeedsAFunctionThatMayFail(t *testing.T) {
 	got := wskErrs(t, "fn f(b int) int {\n  if b == 0 { err(\"zero\") }\n  return b\n}\n")
-	if !strings.Contains(got, "Function f declares return type int but calls err") || !strings.Contains(got, "int | error") {
-		t.Errorf("errors = %q, want one that points at int | error", got)
+	if !strings.Contains(got, "as a statement fails nothing") || !strings.Contains(got, "return err(") {
+		t.Errorf("errors = %q, want one that points at return err(...)", got)
 	}
 	got = wskErrs(t, "fn f(b int) int {\n  return err(\"zero\")\n}\n")
 	if !strings.Contains(got, "Function f declares return type int but calls err") {
 		t.Errorf("errors = %q", got)
 	}
-	// The old spelling is still read.
-	got = wskErrs(t, "fn f(b int) int {\n  fail(\"zero\")\n  return b\n}\n")
-	if !strings.Contains(got, "but calls err") {
-		t.Errorf("errors = %q", got)
+	got = wskErrs(t, "fn f(b int) int | error {\n  if b == 0 { return err(\"zero\") }\n  return b\n}\n")
+	if got != "" {
+		t.Errorf("unexpected errors:\n%s", got)
 	}
 }

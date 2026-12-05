@@ -2,7 +2,7 @@
 
 meow find_max(nums litter) int | furball {
   sniff (len(nums) == 0) {
-    hiss("find_max: empty litter")
+    bring hiss("find_max: empty litter")
   }
   sniff (len(nums) == 1) {
     bring head(nums)

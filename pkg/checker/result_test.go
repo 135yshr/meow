@@ -99,7 +99,6 @@ func TestATypedFunctionMustHandleOrPassOnACalleeThatFails(t *testing.T) {
 		"it flows":        callee + "fn f(s string) int | error {\n  return parse(s)\n}\n",
 		"passed on":       callee + "fn f(s string) int | error {\n  n := parse(s)? + 1\n  return n\n}\n",
 		"inside a catch":  callee + "fn f(s string) int {\n  return (parse(s) catch 0) + 1\n}\n",
-		"in a try":        callee + "fn f(s string) int {\n  r := try(fn() { parse(s) })\n  return 0\n}\n",
 		"not called":      callee + "fn f(s string) int {\n  g := parse\n  return 0\n}\n",
 		"not applied yet": "fn two(a int, b int) int | error {\n  return err(\"x\")\n}\nfn f() int {\n  g := two(1)\n  return 0\n}\n",
 	} {
@@ -126,9 +125,6 @@ func TestWhereNothingIsDeclaredNothingIsChecked(t *testing.T) {
 	src := `fn parse(s string) int | error {
   if s == "" { return err("empty") }
   return 1
-}
-fn plain(s string) {
-  err("no return type")
 }
 fn caller(s string) {
   parse(s)?
@@ -184,10 +180,6 @@ func TestAFunctionOfErrorAloneReturnsNoValueAndMayFail(t *testing.T) {
 fn check(x int) error {
   validate(x)?
 }
-fn twice(x int) error {
-  r := try(fn() { validate(x)? })
-  return r
-}
 validate(1) catch print("never")
 `
 	if got := wskErrs(t, src); got != "" {
@@ -223,7 +215,7 @@ func TestReturningAnErrorFailsWithIt(t *testing.T) {
 	if got := wskErrs(t, src); !strings.Contains(got, "return is not allowed in the block of") {
 		t.Errorf("errors = %q", got)
 	}
-	src = callee + "fn f(s string) int | error {\n  r := try(fn() { parse(s)? })\n  return r\n}\n"
+	src = callee + "fn f(s string) int | error {\n  return err(\"again\")\n}\n"
 	prog, perrs := whisker.Parse(src, "t.wsk")
 	if len(perrs) > 0 {
 		t.Fatal(perrs)
@@ -232,8 +224,8 @@ func TestReturningAnErrorFailsWithIt(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
-	// The err(...) that parse returns, and what try gave.
+	// The err(...) that parse returns, and the one f returns.
 	if len(info.FailReturns) != 2 {
-		t.Errorf("FailReturns = %v, want the return of err(...) and the return of what try gave", info.FailReturns)
+		t.Errorf("FailReturns = %v, want the return of each err(...)", info.FailReturns)
 	}
 }

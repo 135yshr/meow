@@ -261,10 +261,11 @@ func ToRunes(v Value) Value {
 	return NewList(elems...)
 }
 
-// Gag calls fn (a zero-argument Func) and returns its result.
+// Gag calls fn (a zero-argument Func) and returns its result. It is what the
+// catch operator (`~>`) is built on, and no longer a builtin of its own.
 // Errors are converted into a Handled Furball — handled marks the value as
 // already surfaced, so generated code's automatic short-circuit does not
-// re-propagate it. This lets user code branch on `is_furball(result)`.
+// re-propagate it.
 //
 // Two error sources are unified: untyped runtime helpers return raw Furball
 // values (which Gag re-flags as handled), and typed function bodies may
@@ -356,12 +357,4 @@ func GagOr(fn, fallback Value) Value {
 // its result is returned instead.
 func GagWith(fn, handler Value) Value {
 	return RecoverWith(Gag(fn), handler)
-}
-
-// IsFurball returns NewBool(true) if v is a Furball, NewBool(false) otherwise.
-// Note: this intentionally does NOT propagate the Furball — it is the only
-// builtin that can inspect a Furball without being short-circuited.
-func IsFurball(v Value) Value {
-	_, ok := v.(*Furball)
-	return NewBool(ok)
 }

@@ -7,12 +7,12 @@ import "testing"
 // alone and is left alone (#240).
 func TestACatchAroundAFunctionThatMayFailIsNotReported(t *testing.T) {
 	for name, src := range map[string]string{
-		"meow furball":       "meow f(x int) int | furball\n  beg x > 0\n{\n  sniff (x == 7) { hiss(\"seven\") }\n  bring x\n}\nnya(f(1) ~> 0)\n",
-		"meow bare furball":  "meow f(x int) furball\n  beg x > 0\n{\n  sniff (x == 7) { hiss(\"seven\") }\n}\nnya(f(1) ~> 0)\n",
+		"meow furball":       "meow f(x int) int | furball\n  beg x > 0\n{\n  sniff (x == 7) { bring hiss(\"seven\") }\n  bring x\n}\nnya(f(1) ~> 0)\n",
+		"meow bare furball":  "meow f(x int) furball\n  beg x > 0\n{\n  sniff (x == 7) { bring hiss(\"seven\") }\n}\nnya(f(1) ~> 0)\n",
 		"meow gag":           "meow f(x int) int | furball\n  beg x > 0\n{\n  bring x\n}\nnya(gag(paw() { f(1) }))\n",
 		"meow another call":  "meow g(x int) int | furball {\n  bring x\n}\nmeow f(x int) int\n  beg x > 0\n{\n  bring x\n}\nnya(f(1) + g(2) ~> 0)\n",
 		"meow in a lambda":   "meow g(x int) int | furball {\n  bring x\n}\nmeow f(x int) int\n  beg x > 0\n{\n  bring x\n}\nnya(gag(paw() { nyan a = g(2)\n  f(a) }))\n",
-		"meow a hiss":        "meow f(x int) int\n  beg x > 0\n{\n  bring x\n}\nnya(gag(paw() { hiss(\"no\") }))\nnya(gag(paw() { f(1) + hiss(\"no\") }))\n",
+		"meow a hiss":        "meow f(x int) int\n  beg x > 0\n{\n  bring x\n}\nnya(gag(paw() { bring hiss(\"no\") }))\nnya(gag(paw() { f(1) + hiss(\"no\") }))\n",
 		"meow a method":      "kitty C { n: int }\ngroom C {\n  meow take(k int) int | furball\n    beg k <= self.n\n  {\n    bring self.n - k\n  }\n}\nnyan c = C(3)\nnya(c.take(5) ~> 0)\n",
 		"meow a piped call":  "meow f(x int) int | furball\n  beg x > 0\n{\n  bring x\n}\nnya(1 |=| f ~> 0)\n",
 		"whisker error":      "fn f(x int) int | error\n  requires x > 0\n{\n  return x\n}\nprint(f(1) catch 0)\n",

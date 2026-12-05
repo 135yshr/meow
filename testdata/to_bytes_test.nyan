@@ -24,6 +24,6 @@ meow test_to_bytes_utf8() {
 
 # Non-string panics
 meow test_to_bytes_non_string_panics() {
-  nyan result = gag(paw() { to_bytes(42) })
-  judge(is_furball(result))
+  nyan result = to_bytes(42) ~> "failed"
+  expect(result, "failed")
 }

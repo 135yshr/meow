@@ -65,4 +65,4 @@ nyan host = parsed.hostname
 nya(host())
 
 # A failure from Go is a furball like any other.
-nya(is_furball(u.parse("://nope")))
+nya(u.parse("://nope") ~> "not a url")
