@@ -167,6 +167,9 @@ type Checker struct {
 	// context has claimed yet. Whatever is left once checking is done is an
 	// error.
 	bigLits map[*ast.IntLit]bool
+	// inferred are the functions written with no result type that may fail,
+	// found before any body is checked.
+	inferred map[*ast.FuncStmt]bool
 }
 
 // enterLoop counts a loop for bolt and slink, returning a function that
@@ -259,6 +262,7 @@ func New() *Checker {
 		bigLits:       make(map[*ast.IntLit]bool),
 		callees:       make(map[ast.Expr]string),
 		noValueCalls:  make(map[ast.Expr]string),
+		inferred:      make(map[*ast.FuncStmt]bool),
 	}
 	c.pushScope()
 	return c
@@ -525,6 +529,7 @@ func (c *Checker) Check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			c.topLevelNames[v.Name] = true
 		}
 	}
+	c.inferredFailing(prog)
 
 	// Pre-pass: register import names and check for import-import collisions
 	for _, stmt := range prog.Stmts {
@@ -803,7 +808,13 @@ func (c *Checker) refreshUnderlying(t types.Type) (types.Type, bool) {
 }
 
 func (c *Checker) funcSignatureType(fn *ast.FuncStmt) types.FuncType {
-	return c.signatureOf(fn.Params, fn.ReturnType)
+	ft := c.signatureOf(fn.Params, fn.ReturnType)
+	if c.inferred[fn] {
+		// Nothing was written, but the body fails or passes a failure on.
+		ft.MayFail = true
+		ft.Return = types.AnyType{}
+	}
+	return ft
 }
 
 // signatureOf is the function type a parameter list and a declared result type
@@ -1201,7 +1212,7 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 	prevReturnType := c.currentReturnType
 	retType, mayFail := c.resolveResult(fn.ReturnType)
 	c.currentReturnType = retType
-	defer c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail, isBareError(fn.ReturnType))()
+	defer c.enterFunc(fn.Name, fn.ReturnType != nil, retType, mayFail || c.inferred[fn], isBareError(fn.ReturnType))()
 	if fn.Pure && mayFail {
 		c.addError(fn.Token.Pos, "pure function %s cannot be declared to fail: a pure function cannot call %s, so state what it needs with %s, or return a sum type that says what went wrong",
 			fn.Name, c.term("hiss"), c.term("beg"))
@@ -1936,7 +1947,10 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		}
 		return types.AnyType{}
 	case *ast.PipeExpr:
-		c.inferExpr(e.Left)
+		leftType := c.inferExpr(e.Left)
+		if b := c.builtinOfPipeStage(e.Right); b != "" && !takesResults[b] {
+			c.requireValue(e.Left, leftType)
+		}
 		c.rejectNoValue(e.Token.Pos, e.Left)
 		// The value on the left is handed to whatever stands on the right, so
 		// a call written there reaches its function with one argument more
@@ -1956,6 +1970,11 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.checkFailureOf(e.Token.Pos, []ast.Expr{e.Left})
 		}
 		if ft, ok := rightType.(types.FuncType); ok {
+			if id, isIdent := e.Right.(*ast.Ident); isIdent && !c.reachesBuiltin(id.Name) && len(ft.Params) > 0 {
+				// A bare name piped into is called with the value on the left,
+				// which has to be what the function takes first.
+				c.checkPipedArg(e, ft, leftType)
+			}
 			if name, isIdent := e.Right.(*ast.Ident); isIdent && ft.MayFail && len(ft.Params) <= 1 {
 				// A bare name piped into is a call of it with the one value,
 				// so it gives the result a call of it gives.
@@ -1986,7 +2005,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			c.inferExpr(k)
 		}
 		for _, v := range e.Vals {
-			c.inferExpr(v)
+			// A basket holds values: a result has to be handled first.
+			c.inferValue(v)
 			c.rejectNoValue(e.Token.Pos, v)
 		}
 		// The value type is left open: a basket routinely holds a mixture, as
@@ -2171,11 +2191,22 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 }
 
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
+	builtin := c.builtinCallee(e)
 	for _, arg := range e.Args {
-		c.inferExpr(arg)
+		// A builtin takes values: a result is refused where it is passed, unless
+		// the builtin is one that exists to look at whatever it is given.
+		if builtin != "" && !takesResults[builtin] {
+			c.inferValue(arg)
+		} else {
+			c.inferExpr(arg)
+		}
 		c.rejectNoValue(e.Token.Pos, arg)
 	}
 	args := c.callArgs(e)
+	var callbackResult types.Type
+	if builtin != "" && !takesResults[builtin] {
+		callbackResult = c.checkCallbacks(e, builtin)
+	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
 		if target, ok := c.conversionTarget(ident); ok {
@@ -2187,6 +2218,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		// Check built-in functions, when the name still reaches one here.
 		if c.reachesBuiltin(ident.Name) {
 			c.noteBuiltin(ident)
+			if callbackResult != nil {
+				return types.ListType{Elem: callbackResult}
+			}
 			if c.canon(ident.Name) == "hiss" {
 				c.checkFailureOf(e.Token.Pos, args)
 			}
@@ -2445,7 +2479,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	for i, arg := range args {
 		argType := c.adaptConst(arg, c.info.ExprTypes[arg], ft.Params[i])
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
-			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
+			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType), c.argHint(argType))
 		}
 	}
 	if len(args) < len(ft.Params) {
@@ -2536,6 +2570,11 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 	}
 	if e.Handler != nil {
 		handlerType := c.inferHandler(e.Handler)
+		if ft, ok := handlerType.(types.FuncType); ok && ft.MayFail {
+			if rt, ok := c.catchResult(e, success, ft.Result()); ok {
+				return rt
+			}
+		}
 		if none {
 			// Nothing on success, so what the catch gives is not the handler's.
 			return types.AnyType{}
@@ -2549,6 +2588,9 @@ func (c *Checker) inferCatch(e *ast.CatchExpr) types.Type {
 		return handlerType
 	}
 	rightType := c.inferExpr(e.Right)
+	if rt, ok := c.catchResult(e, success, rightType); ok {
+		return rt
+	}
 	if none {
 		return types.AnyType{}
 	}
@@ -2669,21 +2711,12 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 	if len(e.Items) == 0 {
 		return types.ListType{Elem: types.AnyType{}}
 	}
-	elemType := c.inferExpr(e.Items[0])
-	c.rejectNoValue(e.Token.Pos, e.Items[0])
-	for _, item := range e.Items[1:] {
-		t := c.inferExpr(item)
+	items := make([]types.Type, len(e.Items))
+	for i, item := range e.Items {
+		items[i] = c.inferExpr(item)
 		c.rejectNoValue(e.Token.Pos, item)
-		if !types.IsAny(elemType) && !types.IsAny(t) && !elemType.Equals(t) {
-			// A litter of mixed things is a litter of anything. This is what
-			// already happened to `[Cat(...), Dog(...)]`; primitives were
-			// singled out for a refusal on top, so `[1, "a"]` was turned down
-			// while the same shape in kitties was waved through, and the
-			// playground ran both.
-			elemType = types.AnyType{}
-		}
 	}
-	return types.ListType{Elem: elemType}
+	return c.listOf(e, items)
 }
 
 // checkWhileStmt checks the conditional form of purr.
@@ -2955,8 +2988,11 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	}
 	r, ok := types.Unwrap(t).(types.ResultType)
 	if !ok {
-		// Nothing says this may fail, or what it holds; that is left to the
-		// running program.
+		// An unknown type may be a result: that is left to the running
+		// program. One that is known and is not, cannot fail.
+		if !types.IsAny(types.Unwrap(t)) {
+			c.addError(e.Token.Pos, "%s cannot fail, so there is nothing to pass on; remove the ?", ast.ExprString(e.X))
+		}
 		return t
 	}
 	if r.Value == nil {
@@ -2982,14 +3018,7 @@ func (c *Checker) calleeOf(e ast.Expr) string {
 // it is reported there, and the value it would hold stands in so that nothing
 // else is said about it.
 func (c *Checker) inferValue(e ast.Expr) types.Type {
-	t := c.inferExpr(e)
-	r, ok := types.Unwrap(t).(types.ResultType)
-	if !ok {
-		return t
-	}
-	c.addError(e.Pos(), "%s may fail, so it gives %s and not %s: add ? to pass the failure on, or handle it with %s",
-		c.describeResult(e), c.typeName(t), c.describeValue(r), c.catchForms())
-	return types.Success(t)
+	return c.requireValue(e, c.inferExpr(e))
 }
 
 // describeValue names what a result would be used as, for a message.

@@ -36,7 +36,7 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			continue
 		}
 		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
+			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s%s%s", armType, t, c.argHint(armType), c.argHint(t))
 			armType = types.AnyType{}
 		}
 	}

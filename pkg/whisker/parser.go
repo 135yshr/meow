@@ -988,7 +988,10 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback, Recover: true}
 				continue
 			}
-			left = &ast.PipeExpr{Token: tok, Left: left, Right: right}
+			// A ? after a stage is for the whole pipe so far: `x |> f?` is
+			// `(x |> f)?`, where a value is piped in and its result is handled.
+			stage, tries := ast.SplitTries(right)
+			left = ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 		case token.TILDEARROW:
 			p.errorf(tok.Pos, "Whisker has no ~>; write x catch fallback, or x catch err { ... } to handle the error")
 			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}

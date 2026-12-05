@@ -180,7 +180,7 @@ func (c *Checker) inferConversion(e *ast.CallExpr, ident *ast.Ident, target type
 		return target
 	}
 	if argType != nil && !types.IsAny(argType) && !types.IsNumeric(argType) {
-		c.addError(e.Token.Pos, "Cannot convert %s to %s", argType, ident.Name)
+		c.addError(e.Token.Pos, "Cannot convert %s to %s%s", argType, ident.Name, c.argHint(argType))
 	}
 	return target
 }

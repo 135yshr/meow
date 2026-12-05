@@ -17,7 +17,11 @@ func TestPostfixQuestionBindsTighterThanOperators(t *testing.T) {
 		"f()??":          "Try(Try(Call(f; )))",
 		"-f()?":          "*ast.UnaryExpr",
 		"o.get(1)?":      "Try(Call(Member(o, get); 1))",
-		"x |=| f()? ":    "Pipe(x, Try(Call(f; )))",
+		"x |=| f()? ":    "Try(Pipe(x, Call(f; )))",
+		"x |=| f?":       "Try(Pipe(x, f))",
+		"x |=| f?? ":     "Try(Try(Pipe(x, f)))",
+		"x |=| f? |=| g": "Pipe(Try(Pipe(x, f)), g)",
+		"x |=| f(y?)":    "Pipe(x, Call(f; Try(y)))",
 		"(a |=| f)?":     "Try(Pipe(a, f))",
 		"parse(s)? * 2 ": "Binary(Try(Call(parse; s)) * 2)",
 	} {

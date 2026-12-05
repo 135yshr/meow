@@ -830,9 +830,12 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.CatchExpr:
 		return interp.evalCatch(e, env)
 	case *ast.TryExpr:
-		// x? is x: a failure it holds is raised where the statement around it
-		// ends, as it is for a call that is not marked.
-		return interp.evalExpr(e.X, env)
+		// x? is x, and a failure it holds is raised where it is, not where
+		// the statement around it ends: in a list or a basket the statement
+		// would only ever see the container.
+		v := interp.evalExpr(e.X, env)
+		propagateFurball(v)
+		return v
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
 	default:

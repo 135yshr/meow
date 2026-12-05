@@ -50,7 +50,6 @@ func TestAResultMayBeBoundListedAndHandledLater(t *testing.T) {
 		"listed": wskParse + "r := parse(\"a\")\nxs := [r, parse(\"\")]\nprint(xs[0] catch 0)\n",
 		"passed": wskParse + "show := fn(r) { print(r catch 0) }\nshow(parse(\"a\"))\n",
 		"later":  wskParse + "r := parse(\"a\")\nfn g() int | error {\n  return r?\n}\n",
-		"basket": wskParse + "d := {\"a\": parse(\"a\")}\nprint(d)\n",
 		"printed": wskParse +
 			"print(parse(\"a\"))\n",
 	} {

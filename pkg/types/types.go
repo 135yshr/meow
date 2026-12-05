@@ -85,15 +85,26 @@ func (r ResultType) Equals(t Type) bool {
 // Success is the type of the value a result holds when it succeeds: what `?`
 // and `catch` make of it. A type that is not a result is its own success, and
 // a result with no value on success is a value of no known type.
+//
+// A list or basket of results is a list or basket of values of no known type:
+// the back ends have no type for a result, so what they see of one is erased.
 func Success(t Type) Type {
-	r, ok := t.(ResultType)
-	if !ok {
-		return t
+	switch t := t.(type) {
+	case ResultType:
+		if t.Value == nil {
+			return AnyType{}
+		}
+		return t.Value
+	case ListType:
+		if _, nested := t.Elem.(ResultType); nested {
+			return ListType{Elem: AnyType{}}
+		}
+	case MapType:
+		if _, nested := t.Val.(ResultType); nested {
+			return MapType{Val: AnyType{}}
+		}
 	}
-	if r.Value == nil {
-		return AnyType{}
-	}
-	return r.Value
+	return t
 }
 
 // AnyType is an internal fallback type for built-in operations whose types

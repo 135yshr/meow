@@ -2086,9 +2086,10 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	case *ast.CatchExpr:
 		return g.genCatch(e)
 	case *ast.TryExpr:
-		// x? is x: a failure it holds is answered where it is, by the check
-		// every statement of untyped code makes.
-		return g.genExpr(e.X)
+		// x? is x, and a failure it holds is raised where it is, not where the
+		// statement around it ends: in a list or a basket the check every
+		// statement of untyped code makes would only ever see the container.
+		return fmt.Sprintf("meow.Propagate(%s)", g.genExpr(e.X))
 	case *ast.MapLit:
 		return g.genMap(e)
 	case *ast.MatchExpr:

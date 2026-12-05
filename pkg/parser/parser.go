@@ -868,7 +868,10 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 	tok := p.advance()
 	if tok.Type == token.PIPE {
 		right := p.parseExpr(prec)
-		return &ast.PipeExpr{Token: tok, Left: left, Right: right}
+		// A ? after a stage is for the whole pipe so far: `x |=| f?` is
+		// `(x |=| f)?`, where a value is piped in and its result is handled.
+		stage, tries := ast.SplitTries(right)
+		return ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 	}
 	if tok.Type == token.TILDEARROW {
 		// `x ~> err { ... }` is the handler form: a name and a block. Meow

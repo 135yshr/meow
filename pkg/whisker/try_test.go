@@ -40,6 +40,34 @@ func TestPostfixQuestion(t *testing.T) {
 	}
 }
 
+// A ? after a pipe stage is for the whole pipe so far: `x |> f?` is `(x |> f)?`.
+func TestQuestionAfterAPipeStageIsForThePipe(t *testing.T) {
+	for _, src := range []string{"x |> f?", "x |> f()?"} {
+		tr, ok := tryOf(t, src).(*ast.TryExpr)
+		if !ok {
+			t.Errorf("%q is not a TryExpr", src)
+			continue
+		}
+		pipe, ok := tr.X.(*ast.PipeExpr)
+		if !ok {
+			t.Errorf("%q: ? applies to %T, want the pipe", src, tr.X)
+			continue
+		}
+		if _, isTry := pipe.Right.(*ast.TryExpr); isTry {
+			t.Errorf("%q: the stage kept its ?", src)
+		}
+	}
+	tr, ok := tryOf(t, "x |> f??").(*ast.TryExpr)
+	if !ok {
+		t.Fatal("x |> f?? is not a TryExpr")
+	}
+	if inner, ok := tr.X.(*ast.TryExpr); !ok {
+		t.Error("x |> f?? lost one of its ?")
+	} else if _, ok := inner.X.(*ast.PipeExpr); !ok {
+		t.Errorf("the inner ? applies to %T, want the pipe", inner.X)
+	}
+}
+
 func TestPostfixQuestionAsAStatement(t *testing.T) {
 	prog, errs := whisker.Parse("check(5)?\nn := f()? + 1\n", "t.wsk")
 	if len(errs) > 0 {
