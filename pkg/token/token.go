@@ -42,6 +42,7 @@ const (
 	ARROW      // =>
 	DEFINE     // :=
 	BAR        // | (the bar of `int | error`)
+	QUESTION   // ? (the postfix that passes a failure on)
 
 	// Delimiters
 	LPAREN   // (

@@ -44,6 +44,10 @@ type Dialect struct {
 	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
 	// dialect that has a word refuses `~>` and points at it.
 	Catch string
+	// ErrorMethod is the name of the method that gives an error value its text:
+	// a type that has it, returning a string, may be returned from a function
+	// that may fail as the failure itself (`return Empty`), and is shown by it.
+	ErrorMethod string
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
@@ -59,6 +63,11 @@ type Dialect struct {
 	// builtins maps a name as the dialect writes it to the builtin it reaches,
 	// by the builtin's canonical name in pkg/builtins.
 	builtins map[string]string
+	// aliases maps a name the dialect still reads to the builtin it reaches,
+	// though it is no longer the name the dialect writes it under: Whisker's
+	// fail, which err replaced. It is reachable and shadowable like any other,
+	// and is not listed by BuiltinNames.
+	aliases map[string]string
 	// spelled maps a canonical builtin name back to the dialect's own.
 	spelled map[string]string
 	// tokenNames overrides how a token type is named in an error message.
@@ -124,7 +133,10 @@ func (d *Dialect) Spelling(t token.TokenType) (string, bool) {
 // Builtin answers which builtin a name reaches in this dialect, by its
 // canonical name, when nothing the program bound has taken the name over.
 func (d *Dialect) Builtin(name string) (canonical string, ok bool) {
-	canonical, ok = d.builtins[name]
+	if canonical, ok = d.builtins[name]; ok {
+		return canonical, true
+	}
+	canonical, ok = d.aliases[name]
 	return canonical, ok
 }
 
@@ -179,6 +191,13 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		return nil
 	}
 	return m
+}
+
+// withAliases lets a dialect go on reading names for builtins that it has
+// renamed, for the programs written under the old name.
+func withAliases(d *Dialect, aliases map[string]string) *Dialect {
+	d.aliases = aliases
+	return d
 }
 
 // newDialect builds a dialect's builtin tables from its renames: every

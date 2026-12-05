@@ -266,6 +266,20 @@ func (n *CatchExpr) Pos() token.Position { return n.Token.Pos }
 func (n *CatchExpr) nodeTag()            {}
 func (n *CatchExpr) exprTag()            {}
 
+// TryExpr represents the postfix `expr?`: the value of X when it succeeds, and
+// when X is a failure, the enclosing function returns that failure in its
+// place. It is spelled the same in both dialects.
+type TryExpr struct {
+	// Token is the ? token.
+	Token token.Token
+	// X is the expression whose failure is passed on.
+	X Expr
+}
+
+func (n *TryExpr) Pos() token.Position { return n.Token.Pos }
+func (n *TryExpr) nodeTag()            {}
+func (n *TryExpr) exprTag()            {}
+
 // MatchExpr represents a peek (pattern match) expression.
 type MatchExpr struct {
 	// Token is the peek keyword token.

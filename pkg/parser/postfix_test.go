@@ -35,6 +35,8 @@ func shape(e ast.Expr) string {
 		return fmt.Sprintf("Pipe(%s, %s)", shape(n.Left), shape(n.Right))
 	case *ast.BinaryExpr:
 		return fmt.Sprintf("Binary(%s %s %s)", shape(n.Left), n.Token.Literal, shape(n.Right))
+	case *ast.TryExpr:
+		return fmt.Sprintf("Try(%s)", shape(n.X))
 	case *ast.LambdaExpr:
 		return "Lambda"
 	default:

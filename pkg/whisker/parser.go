@@ -1206,8 +1206,8 @@ func (p *Parser) parseMapLit() ast.Expr {
 	return &ast.MapLit{Token: tok, Keys: keys, Vals: vals}
 }
 
-// parsePostfix applies calls, subscripts and members, in whatever order they
-// are written.
+// parsePostfix applies calls, subscripts, members and the postfix ?, in whatever
+// order they are written.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
 		switch p.cur.Type {
@@ -1243,6 +1243,8 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				continue
 			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
+		case token.QUESTION:
+			left = &ast.TryExpr{Token: p.advance(), X: left}
 		default:
 			return left
 		}

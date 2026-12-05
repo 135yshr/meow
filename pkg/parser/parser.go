@@ -1095,7 +1095,7 @@ func (p *Parser) parseMapLit() ast.Expr {
 }
 
 // parsePostfix applies the postfix forms to an already-parsed operand —
-// `[i]`, `.name` and `(args)` — in whatever order they are written and as many
+// `[i]`, `.name`, `(args)` and `?` — in whatever order they are written and as many
 // times as they are: grid[1][0], cats[0].name, make().shout(), f(1)(2),
 // (5 |=| Point).x.
 //
@@ -1119,6 +1119,8 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			left = p.parseMember(left)
 		case token.LPAREN:
 			left = p.finishCall(left)
+		case token.QUESTION:
+			left = &ast.TryExpr{Token: p.advance(), X: left}
 		default:
 			return left
 		}
