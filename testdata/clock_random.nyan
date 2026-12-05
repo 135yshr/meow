@@ -22,7 +22,5 @@ nya(random.drift() >= 0.0 && random.drift() < 1.0)
 nya(len(random.pick(["a", "b", "c"])) == 1)
 nya(len(random.tuft(8)) == 16)
 
-# errors surface as Furballs rather than crashing
-nya(random.roll(0) ~> "caught")
-nya(random.pick([]) ~> "caught")
-nya(clock.nap(-1) ~> "caught")
+# misuse (random.roll(0), random.pick([]), clock.nap(-1)) is a defect, which
+# nothing catches; the runtime tests cover it
