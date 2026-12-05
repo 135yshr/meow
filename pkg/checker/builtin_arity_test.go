@@ -126,10 +126,8 @@ func TestAWrongCountIsReportedOncePerCall(t *testing.T) {
 	src := `meow inAFunction() string { bring lower() }
 trill meow inAPureFunction() int { bring len() }
 nyan inALambda = paw() { bring upper() }
-meow inALoop() int {
-  purr i (3) {
-    nya(trim())
-  }
+meow inAnEffect() int {
+  nya(trim())
   bring 1
 }
 kitty Cat { name: string }

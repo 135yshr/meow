@@ -57,7 +57,7 @@
     <h2>What is Meow Programming Language?</h2>
     <p>
       Meow Programming Language is a cat-themed functional programming language that transpiles to Go.
-      It uses playful keywords such as <code>nyan</code>, <code>meow</code>, <code>purr</code>,
+      It uses playful keywords such as <code>nyan</code>, <code>meow</code>, <code>paw</code>,
       and <code>hiss</code>, while still compiling to native binaries through Go.
       How fast the result runs depends on how much you annotate: a function whose parameters and
       return type are all scalars (<code>int</code>, <code>float</code>, <code>string</code>,
@@ -78,7 +78,7 @@
       <div class="feature-card">
         <div class="feature-icon">&#128049;</div>
         <h3>Cat-Themed Syntax</h3>
-        <p>Every keyword is a cat word &mdash; <code>nyan</code>, <code>meow</code>, <code>sniff</code>, <code>purr</code>, <code>hiss</code>. Programming has never been this fun.</p>
+        <p>Every keyword is a cat word &mdash; <code>nyan</code>, <code>meow</code>, <code>sniff</code>, <code>paw</code>, <code>hiss</code>. Programming has never been this fun.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">&#9889;</div>
@@ -139,9 +139,9 @@
   }
 }
 
-<span class="kw">purr</span> i (<span class="num">1</span>..<span class="num">20</span>) {
+<span class="fn">each</span>(<span class="fn">range</span>(<span class="num">1</span>, <span class="num">21</span>), <span class="kw">paw</span>(i) {
   <span class="fn">nya</span>(<span class="fn">fizzbuzz</span>(i))
-}</code></pre>
+})</code></pre>
         </div>
         <div class="code-actions">
           <button class="btn-run" onclick="runExample(this)">&#9654; Run</button>
@@ -166,9 +166,9 @@
   <span class="kw">bring</span> <span class="fn">fib</span>(n - <span class="num">1</span>) + <span class="fn">fib</span>(n - <span class="num">2</span>)
 }
 
-<span class="kw">purr</span> i (<span class="num">10</span>) {
+<span class="fn">each</span>(<span class="fn">range</span>(<span class="num">0</span>, <span class="num">10</span>), <span class="kw">paw</span>(i) {
   <span class="fn">nya</span>(<span class="fn">fib</span>(i))
-}</code></pre>
+})</code></pre>
         </div>
         <div class="code-actions">
           <button class="btn-run" onclick="runExample(this)">&#9654; Run</button>

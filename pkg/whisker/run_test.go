@@ -161,16 +161,13 @@ func TestALongerBodyStillNeedsReturn(t *testing.T) {
 func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
 	for src, want := range map[string]string{
-		"break\n":                                "break used outside a for loop",
-		"continue\n":                             "continue used outside a for loop",
 		"fn f(x int) {\n  return x\n}\n":         "Function f has return statements but no return type annotation",
 		"return 1\n":                             "return used outside function",
-		"for i, x in 3 { print(x) }\n":           "Two-variable form is only allowed for list or dict iteration",
 		"d := {\"a\": 1}\nn int := d\n":          "assigned dict[any]",
 		"f := fn(x int) { x }\nn int := f\n":     "assigned fn(int) int",
 		"type T = int\nfn (t T) m() int { 1 }\n": "method receiver T is not a known struct or new type",
 		"import \"file\"\nfile := 1\n":           "use an alias to rename the import (e.g., import f \"file\")",
-		"n := 0\nfor n < 3 {\n  n = n + 1\n}\n":  "use n := ... to declare a new one",
+		"n := 0\nif true {\n  n = n + 1\n}\n":    "use n := ... to declare a new one",
 		"type S struct {\n  A\n  B\n}\nfn f(s S) int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")

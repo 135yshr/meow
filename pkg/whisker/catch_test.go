@@ -87,14 +87,12 @@ func TestCatchIsAContextualKeyword(t *testing.T) {
 	}
 }
 
-// In the header of an if, for or match, `x catch name {` is a default value
+// In the header of an if or match, `x catch name {` is a default value
 // and the brace starts the body; parentheses bring the handler back (#238).
 func TestCatchInAHeaderReadsADefaultValue(t *testing.T) {
 	for src, want := range map[string]string{
 		"fallback := true\nif flaky() catch fallback {\n  print(\"yes\")\n}\n":                 "yes\n",
 		"if (flaky() catch err { false }) {\n  print(\"yes\")\n} else {\n  print(\"no\")\n}\n": "no\n",
-		"for flaky() catch false {\n  print(\"loop\")\n}\nprint(\"done\")\n":                   "done\n",
-		"for x in fineList() catch [] {\n  print(x)\n}\n":                                      "1\n2\n",
 		"match boom() catch 7 {\n  7 => print(\"seven\")\n  _ => print(\"other\")\n}\n":        "seven\n",
 		// Inside brackets the rule no longer applies.
 		"if [boom() catch err { 3 }][0] == 3 {\n  print(\"yes\")\n}\n":   "yes\n",
@@ -180,12 +178,10 @@ func TestACatchedLambdaPointsAtTheHandlerForm(t *testing.T) {
 	}
 }
 
-// return, break and continue are refused in a handler for now.
-func TestAHandlerRefusesReturnBreakAndContinue(t *testing.T) {
+// return is refused in a handler for now.
+func TestAHandlerRefusesReturn(t *testing.T) {
 	for src, want := range map[string]string{
 		"fn f() int {\n  return boom() catch err {\n    return 1\n  }\n}\n": "return",
-		"for true {\n  x := boom() catch err {\n    break\n  }\n}\n":        "break",
-		"for true {\n  x := boom() catch err {\n    continue\n  }\n}\n":     "continue",
 		"x := boom() catch err {\n  if true {\n    return 2\n  }\n  3\n}\n": "return",
 	} {
 		prog, errs := whisker.Parse(boomPrelude+src, "prog.wsk")
@@ -197,9 +193,8 @@ func TestAHandlerRefusesReturnBreakAndContinue(t *testing.T) {
 			t.Errorf("%q: errors %v, want %s refused in the handler", src, checkErrs, want)
 		}
 	}
-	// What a handler holds of its own is fine: a loop with its own break, and
-	// a lambda with its own return.
-	ok := "x := boom() catch err {\n  n := 0\n  for n < 3 {\n    n = n + 1\n    break\n  }\n  f := fn() { return 5 }\n  f()\n}\nprint(x)\n"
+	// What a handler holds of its own is fine: a lambda with its own return.
+	ok := "x := boom() catch err {\n  f := fn() { return 5 }\n  f()\n}\nprint(x)\n"
 	if _, errs := whisker.Parse(ok, "prog.wsk"); len(errs) > 0 {
 		t.Fatal(errs)
 	}

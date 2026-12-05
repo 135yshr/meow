@@ -41,13 +41,6 @@ type returnSignal struct {
 // stepLimitExceeded signals that the step limit was reached.
 type stepLimitExceeded struct{}
 
-// boltSignal signals that the loop should be left, and slinkSignal that this
-// turn is over. They are raised where they are written and caught by the
-// enclosing loop, the way bring is caught by the enclosing function.
-type boltSignal struct{}
-
-type slinkSignal struct{}
-
 // Interpreter executes a Meow AST directly.
 type Interpreter struct {
 	globals  *Environment
@@ -327,14 +320,6 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		panic(returnSignal{Value: val})
 	case *ast.IfStmt:
 		interp.execIf(s, env)
-	case *ast.RangeStmt:
-		interp.execRange(s, env)
-	case *ast.WhileStmt:
-		interp.execWhile(s, env)
-	case *ast.BoltStmt:
-		panic(boltSignal{})
-	case *ast.SlinkStmt:
-		panic(slinkSignal{})
 	case *ast.FuncStmt:
 		// Nested function definition
 		interp.registerFunc(s, env)
@@ -367,86 +352,6 @@ func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
 	} else if len(s.ElseBody) > 0 {
 		child := env.Child()
 		interp.execBlock(s.ElseBody, child)
-	}
-}
-
-// isWalkable reports whether a value is walked element by element rather than
-// counted to.
-func isWalkable(v meowrt.Value) bool {
-	switch v.(type) {
-	case *meowrt.List, *meowrt.Map:
-		return true
-	}
-	return false
-}
-
-func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
-	endVal := interp.evalExpr(s.End, env)
-
-	// Elementwise iteration: a litter's elements, or a basket's keys. The same
-	// runtime iterators the compiler emits are used here, so a program walks
-	// them in the same order — a basket by sorted key — whichever backend runs.
-	if s.Start == nil && !s.Inclusive && isWalkable(endVal) {
-		if s.IndexVar != "" {
-			for a, b := range meowrt.RangePair(endVal) {
-				interp.checkStep()
-				child := env.Child()
-				child.Define(s.IndexVar, a)
-				child.Define(s.Var, b)
-				if interp.runLoopBody(s.Body, child) {
-					break
-				}
-			}
-			return
-		}
-		for elem := range meowrt.RangeSolo(endVal) {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, elem)
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-		return
-	}
-
-	var start int64
-	if s.Start != nil {
-		start = meowrt.AsInt(interp.evalExpr(s.Start, env))
-	}
-	end := meowrt.AsInt(endVal)
-
-	switch {
-	case s.Start == nil:
-		// count form: purr i (n) → i = 0..n-1
-		for i := range end {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-	case s.Inclusive:
-		// range form inclusive: purr i (a..b) → i = a..b
-		for i := start; i <= end; i++ {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-	default:
-		// range form exclusive
-		for i := start; i < end; i++ {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
 	}
 }
 
@@ -1424,47 +1329,6 @@ func (interp *Interpreter) builtinNya(args []meowrt.Value) meowrt.Value {
 	}
 	fmt.Fprintln(interp.output)
 	return meowrt.NewNil()
-}
-
-// execWhile runs the conditional form of purr.
-//
-// The condition is checked for failure rather than only for truthiness: read as
-// a plain truthiness test a Furball is false, which would end the loop quietly
-// and let the program carry on as though the condition had stopped holding.
-func (interp *Interpreter) execWhile(s *ast.WhileStmt, env *Environment) {
-	for {
-		interp.checkStep()
-		cond := interp.evalExpr(s.Cond, env)
-		if !cond.IsTruthy() {
-			return
-		}
-		if interp.runLoopBody(s.Body, env.Child()) {
-			return
-		}
-	}
-}
-
-// runLoopBody runs one turn of a loop, reporting whether the loop should stop.
-//
-// bolt and slink are raised where they are written, so this is where they are
-// caught — the same shape as bring, which the enclosing function catches.
-func (interp *Interpreter) runLoopBody(stmts []ast.Stmt, env *Environment) (stop bool) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		switch r.(type) {
-		case boltSignal:
-			stop = true
-		case slinkSignal:
-			// This turn is over; the next one starts as usual.
-		default:
-			panic(r)
-		}
-	}()
-	interp.execBlock(stmts, env)
-	return false
 }
 
 // importAsWritten says an import back the way its dialect writes it: meow's

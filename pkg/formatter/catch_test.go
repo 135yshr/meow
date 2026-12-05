@@ -48,7 +48,6 @@ func TestFormatWhiskerLeavesARecoverItCannotMoveAlone(t *testing.T) {
 		"an operator follows":      "a := f() |> recover(0) + 1\n",
 		"a comment inside":         "a := recover(f(), // why\n  0)\n",
 		"one argument":             "a := recover(f())\n",
-		"a handler in a for":       "for x in f() |> recover(fn(e) { [] }) {\n  print(x)\n}\n",
 		"a member named recover":   "a := pkg.recover(f(), 0)\n",
 		"three arguments":          "a := recover(f(), 0, 1)\n",
 		"a recover that is a name": "a := recover\n",

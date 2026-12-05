@@ -52,7 +52,6 @@ func TestAHandlerEndsTheCatchExpression(t *testing.T) {
 func TestCatchHandlerInAMatchArmOfAHeader(t *testing.T) {
 	for _, src := range []string{
 		"if match 1 {\n  1 => ok(0) catch e { true }\n  _ => false\n} {\n  print(1)\n}\n",
-		"for x in match 1 {\n  1 => f() catch e { [] }\n  _ => []\n} {\n  print(x)\n}\n",
 		"if match 1 {\n  1 if g() catch e { true } => true\n  _ => false\n} {\n  print(1)\n}\n",
 	} {
 		if got := parseErrors(src); got != "" {

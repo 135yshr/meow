@@ -66,7 +66,7 @@ func TestTypedBodyThatCanRunOffItsEndStaysAnError(t *testing.T) {
 	// ends. (The checker rejects this program, but codegen must not depend on
 	// that to stay finite, so the program is generated despite the errors.)
 	prog, errs := parser.New(lexer.New(`meow f(n int) int {
-  purr i (n) {
+  sniff (n > 0) {
     bring f(n - 1)
   }
 }`, "test.nyan").Tokens()).Parse()

@@ -14,13 +14,13 @@ const MEOW_EXAMPLES = [
     bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (0..10) {
+each(range(0, 11), paw(i) {
     nya(fib(i))
-}`
+})`
     },
     {
         name: "FizzBuzz",
-        code: `purr i (1..20) {
+        code: `each(range(1, 21), paw(i) {
     sniff (i % 15 == 0) {
         nya("FizzBuzz")
     } scratch {
@@ -34,7 +34,7 @@ purr i (0..10) {
             }
         }
     }
-}`
+})`
     },
     {
         name: "List Operations",
@@ -90,10 +90,10 @@ nya("Chibi is kitten:", chibi.is_kitten())`
     }
 }
 
-purr i (0..5) {
+each(range(0, 6), paw(i) {
     nyan n = i * 25
     nya(n, "is", classify(n))
-}`
+})`
     },
     {
         name: "Sum Kitty (Variants)",

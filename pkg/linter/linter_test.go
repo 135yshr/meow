@@ -196,9 +196,7 @@ func TestLintCleanCode(t *testing.T) {
   bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}`)
+each(range(0, 10), paw(i int) { nya(fib(i)) })`)
 	if len(diags) != 0 {
 		for _, d := range diags {
 			t.Log(d)

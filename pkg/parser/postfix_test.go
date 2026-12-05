@@ -148,19 +148,6 @@ func TestAPostfixDoesNotReachAcrossANewline(t *testing.T) {
 	}
 }
 
-// `purr i (3)` names its loop variable and then its range: the `(` is the
-// statement's own, not a call of `i`.
-func TestAPurrRangeIsNotReadAsACall(t *testing.T) {
-	prog := parse(t, "purr i (3) {\n  nya(i)\n}")
-	r, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected a RangeStmt, got %T", prog.Stmts[0])
-	}
-	if r.Var != "i" {
-		t.Errorf("loop variable is %q, want i", r.Var)
-	}
-}
-
 // A lambda can be called where it is written, since it is an operand like any
 // other.
 func TestALambdaCanBeCalledWhereItIsWritten(t *testing.T) {

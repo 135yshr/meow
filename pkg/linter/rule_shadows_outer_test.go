@@ -44,17 +44,15 @@ func TestAColonEqualsHidingAnOuterBlocksNameIsReported(t *testing.T) {
 	}
 }
 
-func TestAColonEqualsHidingAParameterOrLoopVariableIsReported(t *testing.T) {
-	diags := only(lintWhisker(t, `fn f(n int, xs list) int {
-  for x in xs {
+func TestAColonEqualsHidingAParameterIsReported(t *testing.T) {
+	diags := only(lintWhisker(t, `fn f(n int, x int) int {
+  if x > 0 {
     n := x
     print(n)
   }
-  for i in xs {
-    if i > 0 {
-      i := 1
-      print(i)
-    }
+  if x > 1 {
+    x := 1
+    print(x)
   }
   return 0
 }
@@ -75,8 +73,8 @@ fn f() int {
   return count
 }
 
-for i in [1, 2] {
-  count := i
+if true {
+  count := 1
   print(count)
 }
 print(count)

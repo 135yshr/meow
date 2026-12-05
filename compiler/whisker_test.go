@@ -85,18 +85,25 @@ func lineDiff(want, got string) string {
 	return ""
 }
 
-// TestWhiskerLoopsMeanWhatPurrMeans holds each form of for to the purr it
-// stands for.
-func TestWhiskerLoopsMeanWhatPurrMeans(t *testing.T) {
-	for _, pair := range []struct{ whisker, meow string }{
-		{"for x in [1, 2] { print(x) }\n", "purr x ([1, 2]) { nya(x) }\n"},
-		{"for i, x in [1, 2] { print(i, x) }\n", "purr i, x ([1, 2]) { nya(i, x) }\n"},
-		{"for i in 1..3 { print(i) }\n", "purr i (1..3) { nya(i) }\n"},
-		{"i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "nyan i = 0\npurr (i < 3) {\n  nya(i)\n  bolt\n}\n"},
-		{"for {\n  break\n}\n", "purr (yarn) {\n  bolt\n}\n"},
+// TestWhiskerLoopWordsAreRetired holds each loop word of Whisker, and the
+// meow word it stood for, to one message about what replaced them.
+func TestWhiskerLoopWordsAreRetired(t *testing.T) {
+	for _, tt := range []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Whisker, "for x in [1, 2] { print(x) }\n", "for loops were removed; iterate with map, filter, fold, each or recursion"},
+		{dialect.Whisker, "i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "for loops were removed"},
+		{dialect.Whisker, "fn f() {\n  continue\n}\n", "continue was removed along with loops"},
+		{dialect.Meow, "purr x ([1, 2]) { nya(x) }\n", "purr loops were removed; iterate with lick, picky, curl, each or recursion"},
+		{dialect.Meow, "meow f() {\n  bolt\n}\n", "bolt was removed along with loops"},
 	} {
-		if got, want := transpile(t, dialect.Whisker, pair.whisker), transpile(t, dialect.Meow, pair.meow); got != want {
-			t.Errorf("%q and %q transpile differently\n%s", pair.whisker, pair.meow, lineDiff(want, got))
+		c := compiler.New(nil)
+		c.SetDialect(tt.d)
+		_, err := c.CompileToGo(tt.src, "prog"+tt.d.Ext)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: got %v, want an error containing %q", tt.src, err, tt.want)
 		}
 	}
 }
@@ -122,7 +129,6 @@ func TestWhiskerNamesThatCompile(t *testing.T) {
 
 func TestWhiskerRefusesReservedWordsAndMeowBuiltins(t *testing.T) {
 	for src, want := range map[string]string{
-		"for := 1\n":               `unexpected :=`,
 		"match := 1\n":             `unexpected :=`,
 		"nya(1)\n":                 `undefined variable nya`,
 		"lick([1], fn(x) { x })\n": `undefined variable lick`,

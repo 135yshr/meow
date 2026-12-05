@@ -85,94 +85,6 @@ func TestIfStmt(t *testing.T) {
 	}
 }
 
-func TestPurrCountForm(t *testing.T) {
-	prog := parse(t, `purr i (10) {
-  nya(i)
-}`)
-	if len(prog.Stmts) != 1 {
-		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
-	}
-	rs, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-	if rs.Var != "i" {
-		t.Errorf("expected var 'i', got %q", rs.Var)
-	}
-	if rs.Start != nil {
-		t.Errorf("expected nil Start for count form, got %T", rs.Start)
-	}
-	if rs.Inclusive {
-		t.Error("expected Inclusive=false for count form")
-	}
-}
-
-func TestPurrRangeForm(t *testing.T) {
-	prog := parse(t, `purr i (1..20) {
-  nya(i)
-}`)
-	if len(prog.Stmts) != 1 {
-		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
-	}
-	rs, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-	if rs.Var != "i" {
-		t.Errorf("expected var 'i', got %q", rs.Var)
-	}
-	if rs.Start == nil {
-		t.Fatal("expected non-nil Start for range form")
-	}
-	if !rs.Inclusive {
-		t.Error("expected Inclusive=true for range form")
-	}
-}
-
-func TestPurrStringForm(t *testing.T) {
-	prog := parse(t, `purr ch ("hello") {
-  nya(ch)
-}`)
-	if len(prog.Stmts) != 1 {
-		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
-	}
-	rs, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-	if rs.Var != "ch" {
-		t.Errorf("expected var 'ch', got %q", rs.Var)
-	}
-	if rs.IndexVar != "" {
-		t.Errorf("expected empty IndexVar, got %q", rs.IndexVar)
-	}
-	if rs.Start != nil {
-		t.Error("expected nil Start for string form")
-	}
-}
-
-func TestPurrStringFormWithIndex(t *testing.T) {
-	prog := parse(t, `purr i, ch ("hello") {
-  nya(ch)
-}`)
-	if len(prog.Stmts) != 1 {
-		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
-	}
-	rs, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-	if rs.IndexVar != "i" {
-		t.Errorf("expected IndexVar 'i', got %q", rs.IndexVar)
-	}
-	if rs.Var != "ch" {
-		t.Errorf("expected var 'ch', got %q", rs.Var)
-	}
-	if rs.Start != nil {
-		t.Error("expected nil Start for string form")
-	}
-}
-
 func TestImplicitVarStmt(t *testing.T) {
 	prog := parse(t, `x = 42`)
 	if len(prog.Stmts) != 1 {
@@ -805,56 +717,27 @@ func TestStringEscapeErrors(t *testing.T) {
 	}
 }
 
-// The conditional form of purr has no loop variable, so an opening parenthesis
-// right after the keyword is what tells it apart from the range forms.
-func TestPurrConditionalForm(t *testing.T) {
-	prog := parse(t, `purr (ready) {
-  nya("waiting")
-}`)
-	if len(prog.Stmts) != 1 {
-		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
+// A loop word no longer begins anything. It stays reserved so that a program
+// written the old way is told what to write now, once, rather than failing on
+// a name it never meant.
+func TestRetiredLoopWordsSayWhatReplacedThem(t *testing.T) {
+	tests := []struct{ src, want string }{
+		{"purr i (10) {\n  nya(i)\n}", "purr loops were removed; iterate with lick, picky, curl, each or recursion"},
+		{"purr (ready) {\n  nya(1)\n}", "purr loops were removed"},
+		{"purr i (10) { nya(i) }\nnya(2)", "purr loops were removed"},
+		{"meow f() {\n  bolt\n}", "bolt was removed along with loops; iterate with lick, picky, curl, each or recursion"},
+		{"meow f() {\n  slink\n}", "slink was removed along with loops"},
 	}
-	ws, ok := prog.Stmts[0].(*ast.WhileStmt)
-	if !ok {
-		t.Fatalf("expected WhileStmt, got %T", prog.Stmts[0])
-	}
-	cond, ok := ws.Cond.(*ast.Ident)
-	if !ok {
-		t.Fatalf("expected the condition to be an Ident, got %T", ws.Cond)
-	}
-	if cond.Name != "ready" {
-		t.Errorf("condition is %q, want ready", cond.Name)
-	}
-	if len(ws.Body) != 1 {
-		t.Errorf("body has %d statements, want 1", len(ws.Body))
-	}
-}
-
-// A variable still means a range form, so the existing purrs are untouched.
-func TestPurrWithAVariableIsStillARange(t *testing.T) {
-	prog := parse(t, `purr i (10) { nya(i) }`)
-	if _, ok := prog.Stmts[0].(*ast.RangeStmt); !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-}
-
-func TestBoltAndSlink(t *testing.T) {
-	prog := parse(t, `purr i (3) {
-  bolt
-  slink
-}`)
-	rs, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected RangeStmt, got %T", prog.Stmts[0])
-	}
-	if len(rs.Body) != 2 {
-		t.Fatalf("body has %d statements, want 2", len(rs.Body))
-	}
-	if _, ok := rs.Body[0].(*ast.BoltStmt); !ok {
-		t.Errorf("first statement is %T, want a BoltStmt", rs.Body[0])
-	}
-	if _, ok := rs.Body[1].(*ast.SlinkStmt); !ok {
-		t.Errorf("second statement is %T, want a SlinkStmt", rs.Body[1])
+	for _, tt := range tests {
+		l := lexer.New(tt.src, "test.nyan")
+		_, errs := parser.New(l.Tokens()).Parse()
+		if len(errs) != 1 {
+			t.Errorf("%q: expected exactly one error, got %v", tt.src, errs)
+			continue
+		}
+		if !strings.Contains(errs[0].Message, tt.want) {
+			t.Errorf("%q: error is %q, want it to say %q", tt.src, errs[0].Message, tt.want)
+		}
 	}
 }
 

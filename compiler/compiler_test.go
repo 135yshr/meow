@@ -195,7 +195,7 @@ func TestScramStopsTheProgram(t *testing.T) {
 func TestHaulReadsTheCommandLine(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "nab \"env\"\npurr a (env.haul()) { nya(a) }\n"
+	source := "nab \"env\"\neach(env.haul(), paw(a) { nya(a) })\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

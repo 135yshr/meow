@@ -9,12 +9,12 @@ nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\", \"at\": 1700}], \"coun
 
 nya(doc["count"])
 nya(len(doc["hits"]))
-purr hit (doc["hits"]) {
+each(doc["hits"], paw(hit) {
   nya(hit["marker"] + " @ " + to_string(hit["at"]))
-}
+})
 
-# A parsed object is a basket, so it walks by key like any other.
-purr k (doc) { nya(k) }
+# A parsed object is a basket, so keys lists it like any other.
+each(keys(doc), paw(k) { nya(k) })
 
 # JSON has one number type and Meow has two. A whole value comes back as an
 # int, so an id or a count does not arrive reading 42.0.

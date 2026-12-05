@@ -24,22 +24,19 @@ func tailCallLines(t *testing.T, src string) map[int]bool {
 func TestSelfTailCallsAreRecorded(t *testing.T) {
 	lines := tailCallLines(t, `meow walk(n int, acc int) int {
   sniff (n == 0) { bring acc }
-  purr i (2) {
-    bring walk(n - 1, acc + i)
-  }
   sniff (n > 5) {
     bring walk(n - 2, acc)
   } scratch {
     bring walk(n - 1, acc)
   }
 }`)
-	for _, line := range []int{4, 7, 9} {
+	for _, line := range []int{4, 6} {
 		if !lines[line] {
 			t.Errorf("line %d is a self tail call", line)
 		}
 	}
-	if len(lines) != 3 {
-		t.Errorf("expected 3 tail calls, got %v", lines)
+	if len(lines) != 2 {
+		t.Errorf("expected 2 tail calls, got %v", lines)
 	}
 }
 

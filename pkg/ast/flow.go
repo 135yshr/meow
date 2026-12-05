@@ -1,7 +1,7 @@
 package ast
 
 // ContainsReturn reports whether a run of statements has a return in it, at any
-// depth of `if` and loop. A function written inside is not looked into: its
+// depth of `if`. A function written inside is not looked into: its
 // returns are its own.
 func ContainsReturn(stmts []Stmt) bool {
 	for _, stmt := range stmts {
@@ -10,14 +10,6 @@ func ContainsReturn(stmts []Stmt) bool {
 			return true
 		case *IfStmt:
 			if ContainsReturn(s.Body) || ContainsReturn(s.ElseBody) {
-				return true
-			}
-		case *RangeStmt:
-			if ContainsReturn(s.Body) {
-				return true
-			}
-		case *WhileStmt:
-			if ContainsReturn(s.Body) {
 				return true
 			}
 		}

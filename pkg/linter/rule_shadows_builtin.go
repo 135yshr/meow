@@ -110,17 +110,6 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 		s.note(n.Name, n.Token.Pos, "function")
 		s.checkParams(n.Params)
 		s.checkBlock(n.Body)
-	case *ast.RangeStmt:
-		s.note(n.Var, n.VarPos, "loop variable")
-		if n.IndexVar != "" {
-			s.note(n.IndexVar, n.IndexPos, "loop variable")
-		}
-		s.checkExpr(n.Start)
-		s.checkExpr(n.End)
-		s.checkBlock(n.Body)
-	case *ast.WhileStmt:
-		s.checkExpr(n.Cond)
-		s.checkBlock(n.Body)
 	case *ast.IfStmt:
 		s.checkExpr(n.Condition)
 		s.checkBlock(n.Body)

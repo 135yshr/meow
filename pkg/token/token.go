@@ -67,7 +67,6 @@ const (
 	RETURN    // return (meow: bring, whisker: return)
 	IF        // if (meow: sniff, whisker: if)
 	ELSE      // else (meow: scratch, whisker: else)
-	FOR       // loop (meow: purr, whisker: for)
 	LAMBDA    // lambda (meow: paw; whisker writes fn)
 	PRINT     // print (meow: nya)
 	MAP       // map (meow: lick)
@@ -86,8 +85,7 @@ const (
 	INTERFACE // interface (meow: pose)
 	IMPL      // method impl (meow: groom)
 	SELF      // self reference (meow: self)
-	BREAK     // leave the loop (meow: bolt, whisker: break)
-	CONTINUE  // on to the next turn (meow: slink, whisker: continue)
+	RETIRED   // a word whose construct was removed, kept reserved so the parser can say so (meow: purr, bolt, slink; whisker: for, break, continue)
 	TYPE      // type declaration (whisker: type)
 
 	// Type keywords

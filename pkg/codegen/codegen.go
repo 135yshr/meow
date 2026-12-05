@@ -80,7 +80,7 @@ type Generator struct {
 	usedPackages map[string]bool
 	// hoistedVar is the top-level binding currently being generated, if any.
 	// Holding the node itself rather than a depth counter keeps a `nyan` nested
-	// inside a top-level `sniff` or `purr` block a local, which is what it is.
+	// inside a top-level `sniff` block a local, which is what it is.
 	hoistedVar *ast.VarStmt
 	// nestedFuncs names the `meow`s declared inside the body being generated.
 	// They are emitted as closures held in meow.Value variables rather than as
@@ -833,10 +833,6 @@ func (g *Generator) hasTailCalls(fn *ast.FuncStmt) bool {
 			case *ast.IfStmt:
 				visit(s.Body)
 				visit(s.ElseBody)
-			case *ast.RangeStmt:
-				visit(s.Body)
-			case *ast.WhileStmt:
-				visit(s.Body)
 			}
 		}
 	}
@@ -866,8 +862,8 @@ func tailParam(name string) string { return "__tail_" + goIdent(name) }
 // is the call with nothing left to return to: the stack stays where it is
 // however deep the recursion goes.
 //
-// The label lets a tail call written inside a purr reach this loop rather
-// than the purr's own.
+// The label names this loop, so that a tail call reaches it from wherever in
+// the body it is written, however Go constructs nest around it.
 func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	var b strings.Builder
 	b.WriteString("__meow_tail:\n\tfor {\n")
@@ -981,7 +977,7 @@ func goTypeString(t types.Type) string {
 
 func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
 	switch stmt.(type) {
-	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt, *ast.RangeStmt, *ast.WhileStmt:
+	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt:
 		// Anything else goes through genStmt, which records its own coverage.
 		return g.coverHit(stmt) + g.located(stmt, g.hoistTries(headerExprs(stmt)...)+g.genTypedStmtInner(stmt))
 	}
@@ -998,10 +994,6 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 		return g.genTypedExprStmt(s)
 	case *ast.IfStmt:
 		return g.genTypedIf(s)
-	case *ast.RangeStmt:
-		return g.genTypedRange(s)
-	case *ast.WhileStmt:
-		return g.genTypedWhile(s)
 	default:
 		return g.genStmt(stmt)
 	}
@@ -1076,50 +1068,6 @@ func (g *Generator) genTypedIf(s *ast.IfStmt) string {
 		b.WriteString("} else {\n")
 		b.WriteString(g.genBlockStmts(s.ElseBody, g.genTypedStmt))
 	}
-	b.WriteString("}")
-	return b.String()
-}
-
-func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
-	endType := g.getExprType(s.End)
-	if endType != nil {
-		endType = types.Unwrap(endType)
-	}
-	if isElementRange(s, endType) {
-		return g.genTypedElementRange(s)
-	}
-	var b strings.Builder
-	cmp := "<"
-	if s.Inclusive {
-		cmp = "<="
-	}
-	startCode := "int64(0)"
-	if s.Start != nil {
-		startType := g.getExprType(s.Start)
-		if startType != nil && !types.IsAny(startType) {
-			startCode = g.genTypedExpr(s.Start)
-		} else {
-			startCode = ""
-		}
-	}
-	// The loop variable is an int64 in both forms below, so it needs boxing
-	// wherever the body hands it to a runtime helper.
-	defer g.enterNativeScope()()
-	g.bindNativeVar(s.Var, types.IntType{})
-	if startCode != "" && endType != nil && !types.IsAny(endType) {
-		fmt.Fprintf(&b, "for %s := %s; %s %s %s; %s++ {\n",
-			goIdent(s.Var), startCode, goIdent(s.Var), cmp, g.genTypedExpr(s.End), goIdent(s.Var))
-	} else {
-		startExpr := "meow.NewInt(0)"
-		if s.Start != nil {
-			startExpr = g.boxValue(s.Start)
-		}
-		fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
-			startExpr, cmp, g.boxValue(s.End))
-		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", goIdent(s.Var))
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	}
-	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	b.WriteString("}")
 	return b.String()
 }
@@ -1587,8 +1535,8 @@ func (g *Generator) genDispatchedCall(e *ast.CallExpr) string {
 }
 
 func (g *Generator) boxValue(expr ast.Expr) string {
-	// The inferred type says what a value is, not how it is stored. A `purr`
-	// element is a meow.Value even where the checker knows its element type, so
+	// The inferred type says what a value is, not how it is stored. A lambda
+	// parameter is a meow.Value even where the checker knows its type, so
 	// boxing on the type alone would wrap it a second time.
 	if ident, ok := expr.(*ast.Ident); ok && g.heldAsValue(ident.Name) && !g.isVariantRef(ident) {
 		return goIdent(ident.Name)
@@ -1757,19 +1705,11 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		return "_ = " + g.genExpr(s.Expr)
 	case *ast.IfStmt:
 		return g.genIf(s)
-	case *ast.RangeStmt:
-		return g.genRange(s)
 	case *ast.FuncStmt:
 		// A `meow` inside another. Left as an unsupported-statement comment,
 		// every call to it referred to a name that was never emitted, so a whole
 		// construct the playground runs would not compile at all.
 		return g.genNestedFunc(s)
-	case *ast.WhileStmt:
-		return g.genWhile(s)
-	case *ast.BoltStmt:
-		return "break"
-	case *ast.SlinkStmt:
-		return "continue"
 	default:
 		return fmt.Sprintf("/* unsupported stmt: %T */", stmt)
 	}
@@ -1785,20 +1725,6 @@ func (g *Generator) estimateEndPos(stmt ast.Stmt) (line, col int) {
 		}
 		if len(body) > 0 {
 			last := body[len(body)-1]
-			endLine, _ := g.estimateEndPos(last)
-			return endLine + 1, 1
-		}
-		return pos.Line + 1, 1
-	case *ast.RangeStmt:
-		if len(s.Body) > 0 {
-			last := s.Body[len(s.Body)-1]
-			endLine, _ := g.estimateEndPos(last)
-			return endLine + 1, 1
-		}
-		return pos.Line + 1, 1
-	case *ast.WhileStmt:
-		if len(s.Body) > 0 {
-			last := s.Body[len(s.Body)-1]
 			endLine, _ := g.estimateEndPos(last)
 			return endLine + 1, 1
 		}
@@ -1921,102 +1847,6 @@ func (g *Generator) genIf(s *ast.IfStmt) string {
 		b.WriteString("} else {\n")
 		b.WriteString(g.genBlockStmts(s.ElseBody, g.genStmt))
 	}
-	b.WriteString("}")
-	return b.String()
-}
-
-func (g *Generator) genRange(s *ast.RangeStmt) string {
-	endType := g.getExprType(s.End)
-	if endType != nil {
-		endType = types.Unwrap(endType)
-	}
-	if isElementRange(s, endType) {
-		return g.genElementRange(s)
-	}
-	var b strings.Builder
-	cmp := "<"
-	if s.Inclusive {
-		cmp = "<="
-	}
-	startExpr := "meow.NewInt(0)"
-	if s.Start != nil {
-		startExpr = g.genExpr(s.Start)
-	}
-	fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
-		startExpr, cmp, g.genExpr(s.End))
-	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", goIdent(s.Var))
-	// The body need not mention the loop variable, and Go rejects an unused
-	// one. The list form already guards this the same way.
-	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	defer g.enterBoxedScope(s.Var)()
-	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
-// genElementRange emits the elementwise `purr` — over a litter's elements, a
-// basket's keys, or, when the subject turns out to be a number, the count.
-//
-// Which of those it is cannot always be decided here: the subject may be a
-// call's result or a basket lookup, carrying no static type. Deciding it
-// statically is what made `purr w (append(xs, y))` compile to a counting loop
-// and fail at run time with "expected int but got List". The runtime decides
-// instead, which is what the playground interpreter has always done, so the two
-// backends agree.
-func (g *Generator) genElementRange(s *ast.RangeStmt) string {
-	return g.genElementRangeWith(s, g.genExpr(s.End), g.genStmt)
-}
-
-// genTypedElementRange is genElementRange inside a fully-typed function.
-//
-// It exists because the body must be generated by the typed statement
-// generator: a typed function returns native Go types — int64, string — and its
-// statements are written for them.
-func (g *Generator) genTypedElementRange(s *ast.RangeStmt) string {
-	return g.genElementRangeWith(s, g.boxValue(s.End), g.genTypedStmt)
-}
-
-// isElementRange reports whether a `purr` is written in the elementwise form
-// and so has to walk its subject rather than count to it.
-//
-// The two forms are written alike, so anything but a subject the checker knows
-// to be a number is walked; a number reached that way is still counted, by the
-// runtime.
-func isElementRange(s *ast.RangeStmt, endType types.Type) bool {
-	if s.Start != nil || s.Inclusive {
-		return false
-	}
-	switch endType.(type) {
-	case types.ListType, types.MapType:
-		return true
-	}
-	return endType == nil || types.IsAny(endType)
-}
-
-// genElementRangeWith emits the elementwise loop. subject is the
-// already-generated expression to walk, and genStmt generates the body in
-// whichever mode the enclosing function is being written in.
-func (g *Generator) genElementRangeWith(
-	s *ast.RangeStmt,
-	subject string,
-	genStmt func(ast.Stmt) string,
-) string {
-	var b strings.Builder
-	if s.IndexVar != "" {
-		// `purr a, b (x)` binds a litter's index and element, or a basket's key
-		// and value.
-		fmt.Fprintf(&b, "for __a, __b := range meow.RangePair(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", goIdent(s.IndexVar))
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.IndexVar))
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", goIdent(s.Var))
-	} else {
-		fmt.Fprintf(&b, "for __elem := range meow.RangeSolo(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", goIdent(s.Var))
-	}
-	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	// Both variables hold meow.Value, whatever the enclosing function does.
-	defer g.enterBoxedScope(s.Var, s.IndexVar)()
-	b.WriteString(g.genBlockStmts(s.Body, genStmt))
 	b.WriteString("}")
 	return b.String()
 }
@@ -2831,7 +2661,7 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 // in it first.
 //
 // Every block gets its own pass, because a nested function is visible where it
-// was written and nowhere else — the interpreter gives a `sniff` or `purr` body
+// was written and nowhere else — the interpreter gives a `sniff` body
 // its own scope too. Without one, a nested function inside such a block was
 // assigned to a variable that had never been declared and the build failed.
 // genBlockStmts emits the statements of one braced block.
@@ -2875,38 +2705,4 @@ func (g *Generator) located(stmt ast.Stmt, code string) string {
 // which is what keeps a failure reported against the line it happened on.
 func (g *Generator) callerPrologue() string {
 	return "\t__caller := meow.Where()\n\t_ = __caller\n"
-}
-
-// genWhile emits the conditional purr.
-//
-// The condition is tested inside the loop rather than in the for clause so that
-// a `?` in it is hoisted to run on every pass. A failure used as the condition
-// itself is a defect (see Furball.IsTruthy), not a false that ends the loop.
-func (g *Generator) genWhile(s *ast.WhileStmt) string {
-	var b strings.Builder
-	b.WriteString("for {\n")
-	fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
-	b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
-	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
-// genTypedWhile emits the conditional purr inside a fully typed function, where
-// a condition the checker knows to be a bool needs no truthiness test.
-//
-// A condition the checker could not pin down stays boxed, and a failure used as
-// it is a defect rather than a false that ends the loop quietly.
-func (g *Generator) genTypedWhile(s *ast.WhileStmt) string {
-	var b strings.Builder
-	if condType := g.getExprType(s.Cond); condType != nil && !types.IsAny(condType) {
-		fmt.Fprintf(&b, "for %s {\n", g.genTypedExpr(s.Cond))
-	} else {
-		b.WriteString("for {\n")
-		fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
-		b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
-	}
-	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
-	b.WriteString("}")
-	return b.String()
 }

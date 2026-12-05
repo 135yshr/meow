@@ -24,3 +24,14 @@ func newError(pos token.Position, format string, args ...any) *ParseError {
 		Message: fmt.Sprintf(format, args...),
 	}
 }
+
+// RetiredMessage is what a dialect's parser says of a loop word, which no
+// longer begins anything. word is how the program spelled it, and builtins the
+// names of what to iterate with, in the dialect's own spelling.
+func RetiredMessage(word, builtins string) string {
+	switch word {
+	case "bolt", "slink", "break", "continue":
+		return fmt.Sprintf("%s was removed along with loops; iterate with %s or recursion", word, builtins)
+	}
+	return fmt.Sprintf("%s loops were removed; iterate with %s or recursion", word, builtins)
+}

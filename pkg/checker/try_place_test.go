@@ -12,15 +12,13 @@ const tryPrelude = `meow f(n int) bool | furball {
 `
 
 // `?` hands a failure back at the point where it is written, so it can only be
-// written where the program always gets to: not in a part that may be skipped,
-// and not in a condition worked out again on every turn.
+// written where the program always gets to: not in a part that may be skipped.
 func TestATryIsRefusedWhereItMayNotRun(t *testing.T) {
 	for name, body := range map[string]string{
 		"the right of &&":        "meow g(n int) bool | furball {\n  bring n > 100 && f(n)?\n}\n",
 		"the right of ||":        "meow g(n int) bool | furball {\n  bring n > 100 || f(n)?\n}\n",
 		"the default of a catch": "meow g(n int) bool | furball {\n  bring f(n) ~> f(n)?\n}\n",
 		"an arm of a match":      "meow g(n int) bool | furball {\n  bring peek(n) { 1 => f(n)?, _ => yarn }\n}\n",
-		"a loop's condition":     "meow g(n int) bool | furball {\n  purr (f(n)?) {\n    bolt\n  }\n  bring yarn\n}\n",
 		"nested in an or":        "meow g(n int) bool | furball {\n  bring n > 100 || (yarn && f(n)?)\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {

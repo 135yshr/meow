@@ -66,18 +66,6 @@ nya(f(1))`), "shadows-builtin")
 	}
 }
 
-func TestALoopVariableOverABuiltinIsReported(t *testing.T) {
-	diags := only(lint(t, `purr head (3) {
-  nya(head)
-}`), "shadows-builtin")
-	if len(diags) != 1 {
-		t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
-	}
-	if got := diags[0].Message; !strings.Contains(got, `loop variable "head"`) {
-		t.Errorf("says %q, want it to name the loop variable", got)
-	}
-}
-
 // A kitty or collar constructor is taken over by the same rule, so it is worth
 // the same warning — and the declaration may be written after the binding.
 func TestABindingOverAConstructorIsReported(t *testing.T) {
@@ -153,15 +141,15 @@ nya(sort(1, 2))`), "shadows-builtin")
 // The warning points at the identifier that takes the name, not at the start
 // of the statement that declares it.
 func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
-	diags := only(lint(t, "meow shadow(len int) int {\n  yeet len\n}\npurr head (1..2) {\n  nya(head)\n}\nnya(shadow(1))"), "shadows-builtin")
+	diags := only(lint(t, "meow shadow(len int) int {\n  yeet len\n}\nnyan g = paw(head) { head }\nnya(shadow(1))"), "shadows-builtin")
 	if len(diags) < 2 {
 		t.Fatalf("expected two diagnostics, got %v", diags)
 	}
 	if p := diags[0].Pos; p.Line != 1 || p.Column != 13 {
 		t.Errorf("parameter reported at %d:%d, want 1:13", p.Line, p.Column)
 	}
-	if p := diags[1].Pos; p.Line != 4 || p.Column != 6 {
-		t.Errorf("loop variable reported at %d:%d, want 4:6", p.Line, p.Column)
+	if p := diags[1].Pos; p.Line != 4 || p.Column != 14 {
+		t.Errorf("lambda parameter reported at %d:%d, want 4:14", p.Line, p.Column)
 	}
 }
 

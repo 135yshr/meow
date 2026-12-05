@@ -30,8 +30,7 @@ import (
 //
 // Only a place that always runs can hold a `?` this way, so the checker
 // refuses one in an operand that may not run (the right of and/or, the default
-// of a catch, an arm of a match) and in the condition of a loop that is tested
-// again each turn.
+// of a catch, an arm of a match).
 
 // hoistTries writes the steps of the `?` in the expressions of one statement.
 func (g *Generator) hoistTries(exprs ...ast.Expr) string {
@@ -181,8 +180,7 @@ func unboxIfNative(name string, t types.Type) string {
 }
 
 // headerExprs are the expressions a statement works out before anything in its
-// body runs: the ones a `?` there can be hoisted ahead of. A loop's condition
-// is not one of them, since it is worked out again each turn.
+// body runs: the ones a `?` there can be hoisted ahead of.
 func headerExprs(stmt ast.Stmt) []ast.Expr {
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
@@ -193,8 +191,6 @@ func headerExprs(stmt ast.Stmt) []ast.Expr {
 		return []ast.Expr{s.Expr}
 	case *ast.IfStmt:
 		return []ast.Expr{s.Condition}
-	case *ast.RangeStmt:
-		return []ast.Expr{s.Start, s.End}
 	}
 	return nil
 }

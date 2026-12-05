@@ -98,7 +98,7 @@ func TestLetIsStillReserved(t *testing.T) {
 // An assignment to a name that is already bound is still read as one, and
 // refused by the checker, which points at := (#242).
 func TestAssigningABoundNameIsRefusedAndPointsAtColonEquals(t *testing.T) {
-	src := "total := 0\nfor i in [1, 2, 3] {\n  total = total + i\n}\n"
+	src := "total := 0\nif true {\n  total = total + 1\n}\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)

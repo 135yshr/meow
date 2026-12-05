@@ -411,34 +411,11 @@ func opensABasket(prev token.TokenType) bool {
 	return isBinaryOp(prev)
 }
 
-// opensALoopSubject reports whether the LPAREN at toks[idx] is the one holding
-// what a purr walks — `purr i (5)`, `purr i, x (xs)`.
-//
-// It reads as part of the loop's opening rather than as a call, so it keeps
-// the space the whole language is written with. Judged by the token just
-// before it, that token is the loop variable and the space was dropped, which
-// turned every `purr i (10)` in the repository into something that looked like
-// a call to `i`.
-func opensALoopSubject(toks []token.Token, idx int) bool {
-	// Back over the loop variable, and the index variable if there is one.
-	for i := idx - 1; i >= 0; i-- {
-		switch toks[i].Type {
-		case token.IDENT, token.COMMA:
-			continue
-		case token.FOR:
-			return true
-		default:
-			return false
-		}
-	}
-	return false
-}
-
 // isBlockKeyword returns true for keywords that take a paren-delimited condition/params
 // and where a space before ( is desired.
 func isBlockKeyword(t token.TokenType) bool {
 	switch t {
-	case token.IF, token.FOR:
+	case token.IF:
 		return true
 	}
 	return false
@@ -529,8 +506,7 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 		}
 		return !opensABasket(previousNonTriviaType(toks, brace-1))
 	}
-	// LPAREN: part of an opening rather than a call — `sniff (c)`, `purr (c)`,
-	// and the `purr i (5)` whose loop variable sits between the two — or the
+	// LPAREN: part of an opening rather than a call — `sniff (c)` — or the
 	// start of an expression after `bring`, which is never called. Pulled tight
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
@@ -540,7 +516,7 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 		}
 	}
 	if cur == token.LPAREN {
-		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx) ||
+		return isBlockKeyword(prev) || prev == token.RETURN ||
 			opensAReceiver(toks, idx, prev)
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits

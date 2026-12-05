@@ -146,20 +146,20 @@ pure fn low(x int) int { x }
 }
 
 func TestWhatCannotBeExportedSaysWhy(t *testing.T) {
-	r := export(t, `pure fn loop(n int) int {
-  for i in 0..n { t := i }
+	r := export(t, `pure fn show(n int) int {
+  t := string(n)
   return n
 }
 pure fn lst(xs list) int { 1 }
 pure fn dict(m dict) int { 1 }
-pure fn calls_loop(n int) int { loop(n) }
+pure fn calls_show(n int) int { show(n) }
 pure fn fine(n int) int { n }
 `, leanexport.Options{})
 	reasons := map[string]string{}
 	for _, s := range r.Skipped {
 		reasons[s.Func] = s.Reason
 	}
-	for name, want := range map[string]string{"loop": "loop", "lst": "list", "dict": "dict", "calls_loop": "loop"} {
+	for name, want := range map[string]string{"show": "builtin", "lst": "list", "dict": "dict", "calls_show": "cannot be exported"} {
 		if !strings.Contains(reasons[name], want) {
 			t.Errorf("%s: reason %q should mention %q", name, reasons[name], want)
 		}

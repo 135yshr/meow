@@ -67,7 +67,7 @@ func rewriteTailHandlers(in []token.Token) []token.Token {
 }
 
 // declaresOwnRecover reports whether the program binds the name recover in any
-// way: a function or type declared with it, a variable, a parameter, a loop or
+// way: a function or type declared with it, a variable, a parameter or a
 // pattern binding. The parser reads every recover as an ordinary call then, so
 // the rewrite must not touch one. It is deliberately wider than the parser: any
 // use of the word that is not a call, and not a member, counts.
@@ -395,14 +395,10 @@ func pipeOperandIsWhole(out []token.Token, handler bool) bool {
 			return true
 		case token.DEFINE, token.ASSIGN, token.RETURN, token.COMMA, token.ARROW, token.COLON:
 			return true
-		case token.IF, token.FOR, token.MATCH:
+		case token.IF, token.MATCH:
 			return !handler
 		case token.OR, token.AND, token.EQ, token.NEQ, token.LT, token.GT, token.LTE, token.GTE:
 			return false
-		}
-		if t.Type == token.IDENT && t.Literal == "in" && k > 0 {
-			// the subject of a for: a header
-			return !handler
 		}
 	}
 	return true

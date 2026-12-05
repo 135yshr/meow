@@ -34,7 +34,6 @@ func TestFormatWhiskerRecoverKeepsMeaning(t *testing.T) {
 		"a local recover":         "recover := fn(a, b) { a + b }\nprint(recover(1, 2))\n",
 		"a parameter":             "fn g(recover fn(int, int) int) int {\n  return recover(1, 2)\n}\n",
 		"a lambda parameter":      "h := fn(recover) { recover(1, 2) }\n",
-		"a for binding":           "for recover in fs {\n  print(recover(1, 2))\n}\n",
 		"a handler name":          "a := f() catch recover { recover(1, 2) }\n",
 	}
 	for name, in := range left {

@@ -225,6 +225,9 @@ func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
 // before it when both are for the same type — the shape meow writes as one
 // groom block.
 func appendStmt(stmts []ast.Stmt, stmt ast.Stmt) []ast.Stmt {
+	if stmt == nil {
+		return stmts
+	}
 	if learn, ok := stmt.(*ast.LearnStmt); ok && len(stmts) > 0 {
 		if prev, ok := stmts[len(stmts)-1].(*ast.LearnStmt); ok && prev.TypeName == learn.TypeName {
 			prev.Methods = append(prev.Methods, learn.Methods...)
@@ -250,16 +253,8 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseReturnStmt()
 	case token.IF:
 		return p.parseIfStmt()
-	case token.FOR:
-		return p.parseForStmt()
-	case token.BREAK:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.BoltStmt{Token: tok}
-	case token.CONTINUE:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.SlinkStmt{Token: tok}
+	case token.RETIRED:
+		return p.parseRetiredStmt()
 	case token.IMPORT:
 		return p.parseImportStmt()
 	case token.TYPE:
@@ -617,62 +612,36 @@ func (p *Parser) nextIsElse() bool {
 	}
 }
 
-// parseForStmt reads each form of for: `for cond {}`, `for {}`, and
-// `for x in subject {}` / `for i, x in subject {}`.
-func (p *Parser) parseForStmt() ast.Stmt {
-	tok := p.advance() // for
-	if p.cur.Type == token.LBRACE {
-		cond := &ast.BoolLit{Token: tok, Value: true}
-		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
-	}
-	if !p.atLoopVars() {
-		cond := p.parseHeaderExpr()
-		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
-	}
-
-	first := p.advance()
-	var indexVar string
-	var indexPos token.Position
-	varName, varPos := first.Literal, first.Pos
-	if p.cur.Type == token.COMMA {
+// parseRetiredStmt refuses a statement that begins with a word whose construct
+// was removed. The word stays reserved, so that a loop written the old way is
+// told what to write now rather than failing on a name it never meant. The
+// rest of the statement, a braced body included, is dropped so that the one
+// message is the only one.
+func (p *Parser) parseRetiredStmt() ast.Stmt {
+	tok := p.advance()
+	p.errorf(tok.Pos, "%s", parser.RetiredMessage(tok.Literal, "map, filter, fold, each"))
+	depth := 0
+	for p.cur.Type != token.EOF {
+		switch p.cur.Type {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			if depth == 0 {
+				return nil
+			}
+			depth--
+			if depth == 0 {
+				p.advance()
+				return nil
+			}
+		case token.NEWLINE:
+			if depth == 0 {
+				return nil
+			}
+		}
 		p.advance()
-		second := p.expect(token.IDENT)
-		indexVar, indexPos = first.Literal, first.Pos
-		varName, varPos = second.Literal, second.Pos
 	}
-	p.advance() // in
-	subject := p.parseHeaderExpr()
-	stmt := &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos}
-	if p.cur.Type == token.DOTDOT {
-		p.advance()
-		stmt.Start = subject
-		stmt.End = p.parseHeaderExpr()
-		stmt.Inclusive = true
-	} else {
-		stmt.End = subject
-	}
-
-	p.pushScope()
-	p.bind(varName)
-	if indexVar != "" {
-		p.bind(indexVar)
-	}
-	stmt.Body = p.parseBlock()
-	p.popScope()
-	return stmt
-}
-
-// atLoopVars reports whether a for names its loop variables: `x in` or
-// `i, x in`. `in` is a name everywhere else.
-func (p *Parser) atLoopVars() bool {
-	isIn := func(t token.Token) bool { return t.Type == token.IDENT && t.Literal == "in" }
-	if p.cur.Type != token.IDENT {
-		return false
-	}
-	if isIn(p.peekAt(1)) {
-		return true
-	}
-	return p.peekAt(1).Type == token.COMMA && p.peekAt(2).Type == token.IDENT && isIn(p.peekAt(3))
+	return nil
 }
 
 // parseImportStmt reads `import [go] [name] "path"`.

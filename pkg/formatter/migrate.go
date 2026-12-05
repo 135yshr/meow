@@ -87,7 +87,7 @@ type migration struct {
 
 	funcs map[string]funcInfo
 	// bound is every name the program binds as something other than a
-	// top-level function: a variable, parameter, loop or pattern variable, an
+	// top-level function: a variable, parameter or pattern variable, an
 	// import, a type. A name in it is not the builtin or the function it
 	// looks like.
 	bound map[string]bool
@@ -160,14 +160,6 @@ func (m *migration) survey(prog *ast.Program) {
 				path = path[i+1:]
 			}
 			m.bound[path] = true
-		case *ast.RangeStmt:
-			m.bound[n.Var] = true
-			if n.IndexVar != "" {
-				m.bound[n.IndexVar] = true
-			}
-			visit(n.Start, false)
-			visit(n.End, false)
-			visitAll(n.Body)
 		case *ast.BindPattern:
 			m.bound[n.Name] = true
 		default:
@@ -215,12 +207,6 @@ func children(n ast.Node) []ast.Node {
 		add(n.Condition)
 		stmts(n.Body)
 		stmts(n.ElseBody)
-	case *ast.RangeStmt:
-		add(n.Start, n.End)
-		stmts(n.Body)
-	case *ast.WhileStmt:
-		add(n.Cond)
-		stmts(n.Body)
 	case *ast.ExprStmt:
 		add(n.Expr)
 	case *ast.BinaryExpr:

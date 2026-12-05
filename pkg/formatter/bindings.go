@@ -17,14 +17,14 @@ import (
 //
 // The formatter reads tokens, not a tree, so the scopes are followed here by
 // their braces, and a name counts as bound once a `let`, a `:=`, a function,
-// a parameter or a loop variable has taken it. A `x = 1` for a name that is
+// a parameter has taken it. A `x = 1` for a name that is
 // bound is a reassignment the compiler refuses; it is left as written rather
 // than turned into a binding that quietly hides the name.
 func rewriteBindings(in []token.Token) []token.Token {
 	toks := slices.Clone(in)
 	out := make([]token.Token, 0, len(toks))
 	scopes := []map[string]bool{{}}
-	var pending []string // parameters and loop variables, for the next brace
+	var pending []string // parameters, for the next brace
 	bound := func(name string) bool {
 		for _, s := range scopes {
 			if s[name] {
@@ -99,8 +99,6 @@ func rewriteBindings(in []token.Token) []token.Token {
 			if i+2 < len(toks) && toks[i+1].Type == token.IDENT && toks[i+2].Type == token.LPAREN {
 				bind(toks[i+1].Literal)
 			}
-		case token.FOR:
-			pending = append(pending, loopVars(toks, i)...)
 		case token.LET:
 			if i+1 < len(toks) && toks[i+1].Type == token.IDENT {
 				if j := bindingEnd(toks, i+2); j >= 0 && toks[j].Type == token.ASSIGN {
@@ -266,22 +264,4 @@ func importName(toks []token.Token, i int) string {
 		return ""
 	}
 	return ""
-}
-
-// loopVars lists the variables a `for` at toks[i] binds: the names before in.
-func loopVars(toks []token.Token, i int) []string {
-	var names []string
-	for j := i + 1; j < len(toks); j++ {
-		switch toks[j].Type {
-		case token.IDENT:
-			if toks[j].Literal == "in" {
-				return names
-			}
-			names = append(names, toks[j].Literal)
-		case token.COMMA:
-		default:
-			return nil
-		}
-	}
-	return nil
 }

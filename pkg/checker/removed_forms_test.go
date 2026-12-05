@@ -86,7 +86,6 @@ func TestTheFailureBuiltinAsAStatementPointsAtReturn(t *testing.T) {
 	for name, src := range map[string]string{
 		"in a function": "fn f(x int) int | error {\n  err(\"bad\")\n  return x\n}\n",
 		"in an if":      "fn f(x int) int | error {\n  if x < 0 {\n    err(\"negative \" + string(x))\n  }\n  return x\n}\n",
-		"in a loop":     "fn f(xs list) int | error {\n  for x in xs {\n    err(x)\n  }\n  return 0\n}\n",
 		"untyped":       "fn f(x int) {\n  print(x)\n  err(\"bad\")\n}\n",
 		"piped":         "fn f(x int) int | error {\n  \"bad\" |> err()\n  return x\n}\n",
 	} {

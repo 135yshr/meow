@@ -130,9 +130,7 @@ func TestFormatIdempotent(t *testing.T) {
   bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}
+each(range(0, 10), paw(i) { nya(fib(i)) })
 `
 	first := format(t, input)
 	second := format(t, first)
@@ -318,41 +316,12 @@ func TestFormatPipeOperator(t *testing.T) {
 	}
 }
 
-// A purr's subject is part of the loop's opening, not a call. Judged by the
-// token right before the paren — the loop variable — the space was dropped,
-// and every `purr i (10)` in the repository came back looking like a call
-// to `i`.
-func TestFormatPurrKeepsTheSpaceBeforeItsSubject(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"count form", "purr i (5) {\n  nya(i)\n}\n", "purr i (5) {\n  nya(i)\n}\n"},
-		{"element form", "purr x (xs) {\n  nya(x)\n}\n", "purr x (xs) {\n  nya(x)\n}\n"},
-		{"with an index", "purr i, x (xs) {\n  nya(x)\n}\n", "purr i, x (xs) {\n  nya(x)\n}\n"},
-		{"over a basket", "purr k, v (m) {\n  nya(k)\n}\n", "purr k, v (m) {\n  nya(k)\n}\n"},
-		{"conditional form", "purr (ready) {\n  bolt\n}\n", "purr (ready) {\n  bolt\n}\n"},
-		// A call is still a call.
-		{"a call keeps none", "nya(f(1))\n", "nya(f(1))\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := format(t, tt.input); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // A range is one thing. Spaced out as though `..` were an operator between two
 // numbers, `1..5` came back as `1 .. 5`, a form in no document and no source
 // file here.
 func TestFormatRangeStaysTight(t *testing.T) {
 	tests := []struct{ input, want string }{
-		{"purr i (1..5) {\n  nya(i)\n}\n", "purr i (1..5) {\n  nya(i)\n}\n"},
 		{"nyan r = 1..10\n", "nyan r = 1..10\n"},
-		{"purr i (a..b) {\n  nya(i)\n}\n", "purr i (a..b) {\n  nya(i)\n}\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
@@ -374,7 +343,6 @@ func TestFormatBasketLiteralKeepsItsShape(t *testing.T) {
 		{"one line stays one line", "nyan m = {\"a\": 1, \"b\": 2}\n", "nyan m = {\"a\": 1, \"b\": 2}\n"},
 		{"empty", "nyan m = {}\n", "nyan m = {}\n"},
 		{"as an argument", "nya({\"a\": 1})\n", "nya({\"a\": 1})\n"},
-		{"as a loop subject", "purr k ({\"a\": 1}) {\n  nya(k)\n}\n", "purr k ({\"a\": 1}) {\n  nya(k)\n}\n"},
 		{"nested", "nyan m = {\"h\": {\"k\": \"v\"}}\n", "nyan m = {\"h\": {\"k\": \"v\"}}\n"},
 		// Spread over lines in the source, it keeps that shape and is indented.
 		{
@@ -404,7 +372,6 @@ func TestFormatKeepsAOneLineBody(t *testing.T) {
 		want  string
 	}{
 		{"a sniff", "sniff (n > 0) { bring 1 }\n", "sniff (n > 0) { bring 1 }\n"},
-		{"a purr", "purr i (3) { nya(i) }\n", "purr i (3) { nya(i) }\n"},
 		{"a paw, as before", "nyan g = paw(x int) { x * 2 }\n", "nyan g = paw(x int) { x * 2 }\n"},
 		{"a kitty", "kitty Cat { name: string }\n", "kitty Cat { name: string }\n"},
 		{"with a scratch", "sniff (c) { nya(\"a\") } scratch { nya(\"b\") }\n", "sniff (c) { nya(\"a\") } scratch { nya(\"b\") }\n"},

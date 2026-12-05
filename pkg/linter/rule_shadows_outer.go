@@ -112,23 +112,6 @@ func (w *outerWalker) stmt(stmt ast.Stmt) {
 	case *ast.FuncStmt:
 		w.declare(n.Name)
 		w.function(n.Params, func() { w.stmts(n.Body) })
-	case *ast.RangeStmt:
-		w.expr(n.Start)
-		w.expr(n.End)
-		if len(w.scopes) == 0 {
-			w.stmts(n.Body)
-			return
-		}
-		names := []string{n.Var}
-		if n.IndexVar != "" {
-			names = append(names, n.IndexVar)
-		}
-		w.push(names...)
-		w.stmts(n.Body)
-		w.pop()
-	case *ast.WhileStmt:
-		w.expr(n.Cond)
-		w.block(n.Body)
 	case *ast.IfStmt:
 		w.expr(n.Condition)
 		w.block(n.Body)

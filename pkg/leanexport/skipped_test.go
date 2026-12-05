@@ -58,9 +58,7 @@ trill meow id(x int) int { bring x }
 func TestSkippedComeInTheOrderOfTheFile(t *testing.T) {
 	r := export(t, `meow first(x int) int { bring x }
 trill meow loopy(n int) int {
-  purr i (n) {
-    nyan t = i
-  }
+  nyan t = to_string(n)
   bring n
 }
 kitty Cat { name: string }

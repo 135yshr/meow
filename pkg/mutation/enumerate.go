@@ -60,14 +60,6 @@ func (e *enumerator) enumStmt(stmt ast.Stmt) {
 		for _, body := range s.ElseBody {
 			e.enumStmt(body)
 		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			e.enumExpr(s.Start)
-		}
-		e.enumExpr(s.End)
-		for _, body := range s.Body {
-			e.enumStmt(body)
-		}
 	case *ast.ReturnStmt:
 		if s.Value != nil {
 			origValue := s.Value

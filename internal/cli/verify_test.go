@@ -69,8 +69,8 @@ func TestVerifyFindsTheOverflow(t *testing.T) {
 
 func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "trill meow f(n int) int\n  vow prey >= 0\n{\n  purr i (n) {\n    nyan t = i\n  }\n  bring n\n}\n")
-	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "loop") {
+	out, code := verifyFile(t, dialect.Meow, "trill meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = to_string(n)\n  bring n\n}\n")
+	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "builtin") {
 		t.Errorf("a skip has a reason and no effect on the status; code %d:\n%s", code, out)
 	}
 }

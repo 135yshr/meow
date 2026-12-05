@@ -69,12 +69,12 @@ func TestAFunctionThatWasSkippedHasNoTheorem(t *testing.T) {
 	r := export(t, `pure fn f(n int) int
   ensures result >= 0
 {
-  for i in 0..n { t := i }
+  t := string(n)
   return n
 }
 `, withTheorems)
 	if strings.Contains(r.Source, "theorem") || len(r.Exported) != 0 {
-		t.Errorf("a loop cannot be exported, so neither can its contract:\n%s", r.Source)
+		t.Errorf("a builtin call cannot be exported, so neither can its contract:\n%s", r.Source)
 	}
 }
 

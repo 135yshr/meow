@@ -139,20 +139,13 @@ type Checker struct {
 	// goImports are the names of the packages written as `nab go`, which are
 	// not Meow's own whatever their path says.
 	goImports map[string]bool
-	// loopDepth counts the purr loops enclosing the statement being checked, so
-	// that bolt and slink can be refused where there is no loop to leave. It is
-	// saved and cleared when a function or lambda body is entered, because a
-	// loop outside is not one the body can bolt from — Go would reject the
-	// generated break, and the interpreter would unwind past the loop.
-	loopDepth int
 	// inHandler is set while the block of `x ~> err { ... }` is checked, in
-	// which bring, bolt and slink are refused for now: the block is a function
-	// the expression calls, so they would leave it and not the code around it.
-	// Entering a function or lambda body clears it, as it clears loopDepth.
+	// which bring is refused for now: the block is a function the expression
+	// calls, so it would leave it and not the code around it. Entering a
+	// function or lambda body clears it.
 	inHandler bool
 	// lazy is above zero while a part is checked that may not run (the right of
-	// and/or, the default of a catch, an arm of a match) or that runs again each
-	// turn (a loop's condition); `?` is refused in it.
+	// and/or, the default of a catch, an arm of a match); `?` is refused in it.
 	lazy int
 	// pipedInto holds the calls that a pipe hands its left-hand value to, and
 	// that value. It is an argument the call does not write down, so counting
@@ -187,23 +180,15 @@ type Checker struct {
 	evidence map[*ast.FuncStmt]bool
 }
 
-// enterLoop counts a loop for bolt and slink, returning a function that
-// restores the previous count.
-func (c *Checker) enterLoop() func() {
-	c.loopDepth++
-	return func() { c.loopDepth-- }
+// enterBody forgets the handler and lazy parts around a function or lambda
+// body, returning a function that restores them.
+func (c *Checker) enterBody() func() {
+	prevHandler, prevLazy := c.inHandler, c.lazy
+	c.inHandler, c.lazy = false, 0
+	return func() { c.inHandler, c.lazy = prevHandler, prevLazy }
 }
 
-// leaveLoops forgets the enclosing loops for the duration of a function or
-// lambda body, returning a function that restores them.
-func (c *Checker) leaveLoops() func() {
-	prev, prevHandler, prevLazy := c.loopDepth, c.inHandler, c.lazy
-	c.loopDepth, c.inHandler, c.lazy = 0, false, 0
-	return func() { c.loopDepth, c.inHandler, c.lazy = prev, prevHandler, prevLazy }
-}
-
-// lazily checks a part of an expression that may not run, or runs again each
-// turn, so that a `?` in it can be refused: the failure it passes on is worked
+// lazily checks a part of an expression that may not run, so that a `?` in it can be refused: the failure it passes on is worked
 // out ahead of the statement, which only a part that always runs once can be.
 func (c *Checker) lazily(check func() types.Type) types.Type {
 	c.lazy++
@@ -1050,14 +1035,6 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 		c.checkReturnStmt(s)
 	case *ast.IfStmt:
 		c.checkIfStmt(s)
-	case *ast.RangeStmt:
-		c.checkRangeStmt(s)
-	case *ast.WhileStmt:
-		c.checkWhileStmt(s)
-	case *ast.BoltStmt:
-		c.checkLoopJump(s.Token.Pos, "bolt")
-	case *ast.SlinkStmt:
-		c.checkLoopJump(s.Token.Pos, "slink")
 	case *ast.ExprStmt:
 		c.rejectDiscarded(s.Expr, c.inferExpr(s.Expr))
 		if c.isFailingCall(s.Expr) {
@@ -1246,9 +1223,9 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 }
 
 func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
-	// A loop outside this function is not one its body can bolt from: the body
-	// runs when it is called, wherever that is.
-	defer c.leaveLoops()()
+	// The body runs when the function is called, wherever that is, so what
+	// encloses the declaration does not reach into it.
+	defer c.enterBody()()
 	// A function written inside another one has to be nameable by the body that
 	// contains it, and by itself so it can recurse. Top-level functions are
 	// registered before checking begins; this covers the nested ones.
@@ -1417,21 +1394,6 @@ func (c *Checker) checkPurityStmt(fnName string, stmt ast.Stmt) {
 		for _, b := range s.ElseBody {
 			c.checkPurityStmt(fnName, b)
 		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			c.checkPurityExpr(fnName, s.Start)
-		}
-		if s.End != nil {
-			c.checkPurityExpr(fnName, s.End)
-		}
-		for _, b := range s.Body {
-			c.checkPurityStmt(fnName, b)
-		}
-	case *ast.WhileStmt:
-		c.checkPurityExpr(fnName, s.Cond)
-		for _, b := range s.Body {
-			c.checkPurityStmt(fnName, b)
-		}
 	case *ast.ExprStmt:
 		c.checkPurityExpr(fnName, s.Expr)
 	case *ast.FuncStmt:
@@ -1450,12 +1412,10 @@ func (c *Checker) checkPurityStmt(fnName string, stmt ast.Stmt) {
 				c.checkPurityStmt(fnName, b)
 			}
 		}
-	case *ast.FetchStmt, *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt,
-		*ast.BoltStmt, *ast.SlinkStmt:
-		// Declaration statements carry no runtime value expressions, and bolt
-		// and slink only steer the loop around them, so there is nothing to
-		// walk. Listed explicitly so a newly added statement kind is not
-		// silently skipped without consideration.
+	case *ast.FetchStmt, *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
+		// Declaration statements carry no runtime value expressions, so there
+		// is nothing to walk. Listed explicitly so a newly added statement kind
+		// is not silently skipped without consideration.
 	}
 }
 
@@ -1658,14 +1618,6 @@ func hasReturnStmt(stmts []ast.Stmt) bool {
 			if hasReturnStmt(s.Body) || hasReturnStmt(s.ElseBody) {
 				return true
 			}
-		case *ast.RangeStmt:
-			if hasReturnStmt(s.Body) {
-				return true
-			}
-		case *ast.WhileStmt:
-			if hasReturnStmt(s.Body) {
-				return true
-			}
 		}
 	}
 	return false
@@ -1854,97 +1806,6 @@ func (c *Checker) checkIfStmt(s *ast.IfStmt) {
 		}
 		c.popScope()
 	}
-}
-
-func (c *Checker) checkRangeStmt(s *ast.RangeStmt) {
-	defer c.enterLoop()()
-	if s.Start != nil {
-		startType := types.Unwrap(c.inferValue(s.Start))
-		if !types.IsAny(startType) {
-			if _, ok := startType.(types.IntType); !ok {
-				c.addError(s.Token.Pos, "Range start must be int, got %s", startType)
-			}
-		}
-	}
-	endType := types.Unwrap(c.inferValue(s.End))
-	elementwise := s.Start == nil && !s.Inclusive
-	var listType types.ListType
-	var mapType types.MapType
-	isListRange, isMapRange := false, false
-	if !types.IsAny(endType) {
-		switch t := endType.(type) {
-		case types.ListType, types.MapType:
-			// A collection is walkable, but only in the elementwise form. As the
-			// end of `purr i (a..b)` it is a count, and there is no counting to
-			// a litter — that used to be caught here and would otherwise fail at
-			// run time with a positionless "expected int but got List".
-			if !elementwise {
-				c.addError(s.Token.Pos, "Range end must be int, got %s", endType)
-				break
-			}
-			if lt, ok := t.(types.ListType); ok {
-				isListRange, listType = true, lt
-			} else {
-				isMapRange, mapType = true, t.(types.MapType)
-			}
-		case types.StringType:
-			if elementwise {
-				c.addError(s.Token.Pos, "Cannot iterate over string directly, use to_runes() to convert first")
-			} else {
-				c.addError(s.Token.Pos, "Range end must be int, got %s", endType)
-			}
-		case types.IntType:
-			// counted
-		default:
-			c.addError(s.Token.Pos, "Range end must be int, %s or %s, got %s", c.term("litter"), c.term("basket"), endType)
-		}
-	}
-	// The two-variable form needs something to put in the first variable: a
-	// litter's index or a basket's key. Counting has only the one number, so it
-	// is rejected even where the subject's type is unknown — accepting it there
-	// would leave a program that binds two variables when it turns out to be a
-	// litter and one when it turns out to be a number.
-	if s.IndexVar != "" && !isListRange && !isMapRange {
-		c.addError(s.Token.Pos, "Two-variable form is only allowed for %s or %s iteration", c.term("litter"), c.term("basket"))
-	}
-	c.pushScope()
-	switch {
-	case isListRange:
-		c.define(s.Var, listType.Elem)
-		c.info.VarTypes[s.Var] = listType.Elem
-		if s.IndexVar != "" {
-			c.define(s.IndexVar, types.IntType{})
-			c.info.VarTypes[s.IndexVar] = types.IntType{}
-		}
-	case isMapRange:
-		// The one-variable form binds a key, which is always a string; the
-		// two-variable form binds key then value.
-		if s.IndexVar != "" {
-			c.define(s.IndexVar, types.StringType{})
-			c.info.VarTypes[s.IndexVar] = types.StringType{}
-			c.define(s.Var, mapType.Val)
-			c.info.VarTypes[s.Var] = mapType.Val
-		} else {
-			c.define(s.Var, types.StringType{})
-			c.info.VarTypes[s.Var] = types.StringType{}
-		}
-	case types.IsAny(endType):
-		// Nothing is known about the subject, so nothing is known about what
-		// the loop binds either.
-		c.define(s.Var, types.AnyType{})
-		c.info.VarTypes[s.Var] = types.AnyType{}
-		if s.IndexVar != "" {
-			c.define(s.IndexVar, types.AnyType{})
-			c.info.VarTypes[s.IndexVar] = types.AnyType{}
-		}
-	default:
-		c.define(s.Var, types.IntType{})
-		c.info.VarTypes[s.Var] = types.IntType{}
-	}
-	for _, stmt := range s.Body {
-		c.checkStmt(stmt)
-	}
-	c.popScope()
 }
 
 func (c *Checker) inferExpr(expr ast.Expr) types.Type {
@@ -2357,9 +2218,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.AnyType{}
 			case "head":
 				return types.AnyType{}
-			// These build a litter out of a litter. Reporting `any` for them made
-			// `purr` over their result compile to a counting loop, so say what they
-			// actually return. The element type is left open because none of them
+			// These build a litter out of a litter, so say what they actually
+			// return. The element type is left open because none of them
 			// promises to preserve it — lick maps to whatever its lambda returns.
 			case "tail", "append", "lick", "picky", "flat_map":
 				return types.ListType{Elem: types.AnyType{}}
@@ -2730,7 +2590,7 @@ func (c *Checker) catchWord() string {
 }
 
 // inferHandler checks the block of a handler, a lambda of one parameter, with
-// bring, bolt and slink refused in it.
+// bring refused in it.
 func (c *Checker) inferHandler(e *ast.LambdaExpr) types.Type {
 	return c.inferLambdaIn(e, true)
 }
@@ -2740,9 +2600,8 @@ func (c *Checker) inferLambda(e *ast.LambdaExpr) types.Type {
 }
 
 func (c *Checker) inferLambdaIn(e *ast.LambdaExpr, handler bool) types.Type {
-	// As for a named function: a lambda passed to lick runs per element, and a
-	// bolt inside it has no loop of its own to leave.
-	defer c.leaveLoops()()
+	// As for a named function: what encloses a lambda does not reach into it.
+	defer c.enterBody()()
 	// A lambda is a function of its own, and `?` in it returns from it. A
 	// handler's block is not: it runs as part of the function around it.
 	var lam *fnContext
@@ -2827,39 +2686,6 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 		c.rejectNoValue(e.Token.Pos, item)
 	}
 	return c.listOf(e, items)
-}
-
-// checkWhileStmt checks the conditional form of purr.
-//
-// The condition must be a bool, the same as `sniff`: a loop that ran on
-// whatever `to_int(line)` happened to return would be asking a different
-// question than the one written down.
-func (c *Checker) checkWhileStmt(s *ast.WhileStmt) {
-	condType := types.Unwrap(c.lazily(func() types.Type { return c.inferValue(s.Cond) }))
-	c.rejectNoValue(s.Token.Pos, s.Cond)
-	if !types.IsAny(condType) {
-		if _, ok := condType.(types.BoolType); !ok {
-			c.addError(s.Token.Pos, "Condition must be bool, got %s", condType)
-		}
-	}
-	defer c.enterLoop()()
-	c.pushScope()
-	for _, stmt := range s.Body {
-		c.checkStmt(stmt)
-	}
-	c.popScope()
-}
-
-// checkLoopJump reports bolt or slink written where there is no loop to leave.
-//
-// Without this the compiler passed the break straight to Go, which rejected it
-// with a message about generated code the reader never wrote.
-func (c *Checker) checkLoopJump(pos token.Position, keyword string) {
-	if c.loopDepth == 0 && c.inHandler {
-		c.addError(pos, "%s is not allowed in the block of %s for now; it has no loop of its own to leave", c.term(keyword), c.catchHandlerForm())
-	} else if c.loopDepth == 0 {
-		c.addError(pos, "%s used outside a %s loop", c.term(keyword), c.term("purr"))
-	}
 }
 
 // assignable reports whether a value of type src may be used where dst is
@@ -2966,8 +2792,7 @@ func (c *Checker) poseNote(dst, src types.Type) string {
 // tail position: `bring fn(a, b)`, with every argument supplied and the name
 // still reaching fn where it is written.
 //
-// Only the body's own statements are looked at, through the blocks of sniff
-// and purr. A lambda or a nested meow is a function of its own, whose bring
+// Only the body's own statements are looked at, through the blocks of sniff. A lambda or a nested meow is a function of its own, whose bring
 // returns from it rather than from fn, so neither is entered.
 func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 	for _, stmt := range stmts {
@@ -2979,10 +2804,6 @@ func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 		case *ast.IfStmt:
 			c.markTailCalls(fn, s.Body)
 			c.markTailCalls(fn, s.ElseBody)
-		case *ast.RangeStmt:
-			c.markTailCalls(fn, s.Body)
-		case *ast.WhileStmt:
-			c.markTailCalls(fn, s.Body)
 		}
 	}
 }
@@ -3093,7 +2914,7 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	case c.inContractClause && c.fn == c.contractFn:
 		c.addError(e.Token.Pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
 	case c.lazy > 0:
-		c.addError(e.Token.Pos, "? cannot be used in a part that may not run or that runs again each turn (the right side of a logical operator, the default of a catch, an arm of a match, a loop's condition): work it out on a line of its own first, and use that")
+		c.addError(e.Token.Pos, "? cannot be used in a part that may not run (the right side of a logical operator, the default of a catch, an arm of a match): work it out on a line of its own first, and use that")
 	case c.inHandler:
 		c.addError(e.Token.Pos, "? is not allowed in the block of %s for now: the block is a function the expression calls, so it would leave the block and not the code around it", c.catchHandlerForm())
 	case !c.canTry():

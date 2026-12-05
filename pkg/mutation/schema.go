@@ -156,10 +156,6 @@ func walkStmtTree(stmt ast.Stmt, fn func(ast.Stmt)) {
 		for _, body := range s.ElseBody {
 			walkStmtTree(body, fn)
 		}
-	case *ast.RangeStmt:
-		for _, body := range s.Body {
-			walkStmtTree(body, fn)
-		}
 	case *ast.VarStmt:
 		walkExprStmts(s.Value, fn)
 	case *ast.ExprStmt:
@@ -200,14 +196,6 @@ func walkStmtExprs(stmt ast.Stmt, fn func(ast.Expr)) {
 			walkStmtExprs(body, fn)
 		}
 		for _, body := range s.ElseBody {
-			walkStmtExprs(body, fn)
-		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			walkExprTree(s.Start, fn)
-		}
-		walkExprTree(s.End, fn)
-		for _, body := range s.Body {
 			walkStmtExprs(body, fn)
 		}
 	case *ast.ReturnStmt:

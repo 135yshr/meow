@@ -11,7 +11,7 @@
 // `return`, and calls to other pure functions — which are not expanded but
 // replaced by their contracts: the callee's `requires` becomes something to
 // prove at the call, and its `ensures` something to assume of what it returns.
-// Anything else (loops, recursion, floats, strings, lists, baskets) is reported
+// Anything else (recursion, floats, strings, lists, baskets) is reported
 // as out of scope, with the reason, and no script is produced. This package
 // calls no solver.
 package verify
@@ -485,8 +485,6 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			if _, err := t.expr(s.Expr, env, nil); err != nil {
 				return val{}, err
 			}
-		case *ast.RangeStmt, *ast.WhileStmt:
-			return val{}, unsup("it has a loop (purr)")
 		default:
 			return val{}, unsup("it has a statement (%T) that is not supported", stmt)
 		}

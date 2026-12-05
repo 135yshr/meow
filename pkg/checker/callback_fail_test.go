@@ -58,7 +58,6 @@ func TestAFunctionThatMayFailGivenToABuiltinIsJustAValue(t *testing.T) {
 func TestAResultThatReturnsNoValueAsAConditionIsRefused(t *testing.T) {
 	for name, src := range map[string]string{
 		"if":            wskValidate + "fn f(x int) int | error {\n  if validate(x) { print(1) }\n  return 1\n}\n",
-		"while":         wskValidate + "fn f(x int) int | error {\n  for validate(x) { print(1) }\n  return 1\n}\n",
 		"function type": "fn f(g fn(int) error) int | error {\n  if g(1) { print(1) }\n  return 1\n}\n",
 	} {
 		if got := wskErrs(t, src); !strings.Contains(got, "may fail") || !strings.Contains(got, "?") {

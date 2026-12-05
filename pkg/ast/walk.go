@@ -53,20 +53,6 @@ func walk(node Node, yield func(Node) bool) bool {
 				return false
 			}
 		}
-	case *RangeStmt:
-		if n.Start != nil {
-			if !walk(n.Start, yield) {
-				return false
-			}
-		}
-		if !walk(n.End, yield) {
-			return false
-		}
-		for _, s := range n.Body {
-			if !walk(s, yield) {
-				return false
-			}
-		}
 	case *ExprStmt:
 		if !walk(n.Expr, yield) {
 			return false

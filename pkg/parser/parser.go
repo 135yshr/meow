@@ -102,16 +102,8 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseReturnStmt()
 	case token.IF:
 		return p.parseIfStmt()
-	case token.FOR:
-		return p.parsePurrStmt()
-	case token.BREAK:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.BoltStmt{Token: tok}
-	case token.CONTINUE:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.SlinkStmt{Token: tok}
+	case token.RETIRED:
+		return p.parseRetiredStmt()
 	case token.IMPORT:
 		return p.parseFetchStmt()
 	case token.STRUCT:
@@ -409,60 +401,36 @@ func (p *Parser) parseIfStmt() *ast.IfStmt {
 	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
 }
 
-// parsePurrStmt parses a purr in any of its forms. The conditional form has no
-// loop variable, so an opening parenthesis right after the keyword tells the two
-// apart before anything else is read.
-func (p *Parser) parsePurrStmt() ast.Stmt {
-	if p.peekAfterPurrIsCondition() {
-		return p.parseWhileStmt()
+// parseRetiredStmt refuses a statement that begins with a word whose construct
+// was removed. The word stays reserved, so that a loop written the old way is
+// told what to write now rather than failing on a name it never meant. The
+// rest of the statement, a braced body included, is dropped so that the one
+// message is the only one.
+func (p *Parser) parseRetiredStmt() ast.Stmt {
+	tok := p.advance()
+	p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, each")))
+	depth := 0
+	for p.cur.Type != token.EOF {
+		switch p.cur.Type {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			if depth == 0 {
+				return nil
+			}
+			depth--
+			if depth == 0 {
+				p.advance()
+				return nil
+			}
+		case token.NEWLINE:
+			if depth == 0 {
+				return nil
+			}
+		}
+		p.advance()
 	}
-	return p.parseRangeStmt()
-}
-
-func (p *Parser) peekAfterPurrIsCondition() bool {
-	return p.peek.Type == token.LPAREN
-}
-
-func (p *Parser) parseWhileStmt() *ast.WhileStmt {
-	tok := p.advance() // consume purr
-	p.expect(token.LPAREN)
-	cond := p.parseExpr(0)
-	p.expect(token.RPAREN)
-	body := p.parseBlock()
-	return &ast.WhileStmt{Token: tok, Cond: cond, Body: body}
-}
-
-func (p *Parser) parseRangeStmt() *ast.RangeStmt {
-	tok := p.advance() // consume purr
-	firstName := p.expect(token.IDENT)
-	var indexVar string
-	var varName string
-	varPos, indexPos := firstName.Pos, token.Position{}
-	if p.cur.Type == token.COMMA {
-		// purr i, ch (expr) — two-variable form
-		p.advance() // consume ,
-		secondName := p.expect(token.IDENT)
-		indexVar = firstName.Literal
-		indexPos = firstName.Pos
-		varName = secondName.Literal
-		varPos = secondName.Pos
-	} else {
-		varName = firstName.Literal
-	}
-	p.expect(token.LPAREN)
-	first := p.parseExpr(0)
-	if p.cur.Type == token.DOTDOT {
-		// purr i (start..end) — inclusive range
-		p.advance() // consume ..
-		end := p.parseExpr(0)
-		p.expect(token.RPAREN)
-		body := p.parseBlock()
-		return &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos, Start: first, End: end, Inclusive: true, Body: body}
-	}
-	// purr i (count) or purr ch (str) — count form or string form
-	p.expect(token.RPAREN)
-	body := p.parseBlock()
-	return &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos, Start: nil, End: first, Inclusive: false, Body: body}
+	return nil
 }
 
 func (p *Parser) parseFetchStmt() *ast.FetchStmt {
@@ -1030,7 +998,7 @@ func (p *Parser) parseLambda() ast.Expr {
 	}
 
 	// The body is parsed as a statement block so that control flow — sniff /
-	// scratch, purr, intermediate nyan bindings — is available inside a lambda.
+	// scratch, intermediate nyan bindings — is available inside a lambda.
 	// The common single-expression form (paw(x) { x * 2 }) parses as a block
 	// holding one expression statement, and is collapsed back to the expression
 	// form so it keeps yielding that expression's value.

@@ -71,7 +71,7 @@ func nonFunctionNames(toks []token.Token) map[string]bool {
 		name := t.Literal
 		prev, next := at(i-1), at(i+1)
 		switch {
-		case prev == token.FUNC || prev == token.FOR || next == token.FUNC:
+		case prev == token.FUNC || next == token.FUNC:
 			unsafe[name] = true
 			continue
 		case isBasicType(toks, i+1) && (at(i+2) == token.DEFINE || at(i+2) == token.ASSIGN):
@@ -91,11 +91,11 @@ func nonFunctionNames(toks []token.Token) map[string]bool {
 			}
 			continue
 		case next == token.IDENT || (next == token.LBRACE && prev == token.IDENT):
-			// `name T`, `for name in`, `catch name {`: a binding of unknown kind.
+			// `name T`, `catch name {`: a binding of unknown kind.
 			unsafe[name] = true
 			continue
 		}
-		if (prev == token.LPAREN || prev == token.COMMA) && inParameters(toks, i) || inForHeader(toks, i) || arm[i] {
+		if (prev == token.LPAREN || prev == token.COMMA) && inParameters(toks, i) || arm[i] {
 			unsafe[name] = true
 		}
 	}
@@ -125,24 +125,6 @@ func inParameters(toks []token.Token, i int) bool {
 			}
 			return j > 0 && (toks[j-1].Type == token.FUNC || toks[j-1].Type == token.LAMBDA ||
 				(toks[j-1].Type == token.IDENT && j > 1 && toks[j-2].Type == token.FUNC))
-		}
-	}
-	return false
-}
-
-// inForHeader reports whether toks[i] is a name a for loop binds: its line
-// opens with for and holds the word in after it.
-func inForHeader(toks []token.Token, i int) bool {
-	start := i
-	for start > 0 && toks[start-1].Type != token.NEWLINE {
-		start--
-	}
-	if toks[start].Type != token.FOR {
-		return false
-	}
-	for j := i + 1; j < len(toks) && toks[j].Type != token.NEWLINE; j++ {
-		if isWord(toks[j], "in") {
-			return true
 		}
 	}
 	return false

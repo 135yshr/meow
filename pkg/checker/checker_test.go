@@ -279,79 +279,6 @@ func TestIfNonBoolCondition(t *testing.T) {
 	}
 }
 
-func TestRangeLoopCountForm(t *testing.T) {
-	_, errs := check(t, `purr i (10) {
-  nya(i)
-}`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopRangeForm(t *testing.T) {
-	_, errs := check(t, `purr i (1..20) {
-  nya(i)
-}`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopNonIntBound(t *testing.T) {
-	_, errs := check(t, `purr i (yarn) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for non-int range bound, got none")
-	}
-}
-
-func TestRangeLoopStringFormDirect(t *testing.T) {
-	_, errs := check(t, `purr ch ("hello") {
-  nya(ch)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for direct string iteration, got none")
-	}
-}
-
-func TestRangeLoopWithToRunes(t *testing.T) {
-	_, errs := check(t, `purr ch (to_runes("hello")) {
-  nya(ch)
-}`)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopWithToRunesAndIndex(t *testing.T) {
-	_, errs := check(t, `purr i, ch (to_runes("hello")) {
-  nya(i)
-  nya(ch)
-}`)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopTwoVarNonList(t *testing.T) {
-	_, errs := check(t, `purr i, ch (10) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for two-variable form with non-list, got none")
-	}
-}
-
-func TestRangeLoopNonIntStart(t *testing.T) {
-	_, errs := check(t, `purr i (1.5..10) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for non-int range start, got none")
-	}
-}
-
 func TestSameScopeRedeclaration(t *testing.T) {
 	_, errs := check(t, `
 nyan x = 1
@@ -567,9 +494,8 @@ func TestBreedAliasInRange(t *testing.T) {
 	_, errs := check(t, `
 breed Count = int
 nyan n Count = 5
-purr i (n) {
-  nya(i)
-}
+nyan xs = range(0, n)
+nya(xs)
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors for breed alias in range: %v", errs)
@@ -1255,7 +1181,7 @@ trill meow user(a int) int {
 func TestImplicitReassignmentInBlockIsRejected(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
+sniff (yarn) {
   total = total + 1
 }
 nya(total)
@@ -1272,7 +1198,7 @@ func TestImplicitReassignmentInsideFunctionIsRejected(t *testing.T) {
 	_, errs := check(t, `
 meow tally(n int) int {
   nyan total = 0
-  purr i (n) {
+  sniff (yarn) {
     total = total + 1
   }
   bring total
@@ -1287,7 +1213,7 @@ meow tally(n int) int {
 func TestImplicitDeclarationOfNewNameIsAllowed(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
+sniff (yarn) {
   running = total + 1
   nya(running)
 }
@@ -1302,8 +1228,8 @@ purr i (5) {
 func TestExplicitShadowingIsAllowed(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
-  nyan total = i
+sniff (yarn) {
+  nyan total = 2
   nya(total)
 }
 `)
@@ -1340,89 +1266,6 @@ func TestCompareMismatchedTypesStillErrors(t *testing.T) {
 	}
 	if !strings.Contains(errs[0].Error(), "Cannot compare") {
 		t.Errorf("expected a Cannot compare error, got %v", errs[0])
-	}
-}
-
-// Left to the compiler, a bolt with no loop around it became a Go break with
-// nothing to break out of — a message about generated code the reader never
-// wrote.
-func TestBoltAndSlinkNeedALoop(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"bolt at the top level", "bolt\n", "bolt used outside a purr loop"},
-		{"slink at the top level", "slink\n", "slink used outside a purr loop"},
-		{
-			// The lambda runs per element, wherever lick was called from, so
-			// the loop outside is not one it can leave.
-			"bolt inside a lambda in a loop",
-			"purr i (3) {\n  nyan f = lick([1], paw(v) { bolt })\n}\n",
-			"bolt used outside a purr loop",
-		},
-		{
-			"slink inside a function declared in a loop",
-			"purr i (3) {\n  meow inner(v int) int { slink }\n  nya(\"x\")\n}\n",
-			"slink used outside a purr loop",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, errs := check(t, tt.input)
-
-			if !hasError(errs, tt.want) {
-				t.Errorf("got %v, want an error saying %q", errs, tt.want)
-			}
-		})
-	}
-}
-
-func TestBoltAndSlinkInsideALoopAreFine(t *testing.T) {
-	inputs := []string{
-		"purr i (3) {\n  bolt\n}\n",
-		"purr x ([1, 2]) {\n  slink\n}\n",
-		"purr (yarn) {\n  bolt\n}\n",
-		// Nested: the inner one belongs to the inner loop.
-		"purr i (3) {\n  purr j (3) {\n    bolt\n  }\n}\n",
-	}
-	for _, input := range inputs {
-		t.Run(input, func(t *testing.T) {
-			if _, errs := check(t, input); len(errs) > 0 {
-				t.Errorf("got %v, want no errors", errs)
-			}
-		})
-	}
-}
-
-// A conditional purr is checked the same way sniff is. Without this the count
-// form's `purr i (n)` and the conditional form's `purr (n)` read alike but
-// meant different things, and inside a typed function the second one reached
-// the Go compiler as a loop over an integer.
-func TestPurrConditionMustBeBool(t *testing.T) {
-	_, errs := check(t, "meow f(n int) int {\n  purr (n) {\n    bolt\n  }\n  bring n\n}\nnya(f(3))\n")
-
-	if !hasError(errs, "Condition must be bool, got int") {
-		t.Errorf("got %v, want an error about a non-bool condition", errs)
-	}
-}
-
-// A bring anywhere in a function needs the return type written down, and the
-// conditional purr's body is no exception.
-func TestBringInsideAConditionalPurrNeedsAReturnType(t *testing.T) {
-	_, errs := check(t, "meow f() {\n  purr (yarn) {\n    bring 1\n  }\n}\nnya(f())\n")
-
-	if !hasError(errs, "no return type annotation") {
-		t.Errorf("got %v, want an error about the missing return type", errs)
-	}
-}
-
-// A trill function stays pure all the way down, including inside a loop body.
-func TestConditionalPurrBodyIsCheckedForPurity(t *testing.T) {
-	_, errs := check(t, "trill meow f() int {\n  purr (yarn) {\n    nya(\"side effect\")\n    bolt\n  }\n  bring 1\n}\nnya(f())\n")
-
-	if !hasError(errs, "nya") {
-		t.Errorf("got %v, want an error about the impure call", errs)
 	}
 }
 

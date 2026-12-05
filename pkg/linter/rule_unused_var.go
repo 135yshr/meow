@@ -122,19 +122,6 @@ func (c *unusedChecker) checkStmt(stmt ast.Stmt) {
 			c.reportUnused()
 			c.popScope()
 		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			c.checkExpr(s.Start)
-		}
-		c.checkExpr(s.End)
-		c.pushScope()
-		c.define(s.Var, s.Token.Pos)
-		c.markUsed(s.Var)
-		for _, stmt := range s.Body {
-			c.checkStmt(stmt)
-		}
-		c.reportUnused()
-		c.popScope()
 	case *ast.ReturnStmt:
 		if s.Value != nil {
 			c.checkExpr(s.Value)

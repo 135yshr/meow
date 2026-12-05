@@ -5,7 +5,7 @@
 // `peek`, `let` and early `return`, and calls of other pure functions. The
 // result is a definition per function, ordered so that each comes after those
 // it calls, with mutually recursive ones in a `mutual` block. A function that
-// uses anything else (loops, lists, baskets, kitties, a parameter with no
+// uses anything else (lists, baskets, kitties, a parameter with no
 // type) is left out, with the reason, and so is any function that calls one.
 //
 // The file is a starting point for a proof, not a proof: what Lean checks of it
@@ -492,8 +492,6 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 				return "", err
 			}
 			return prefix + fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
-		case *ast.RangeStmt, *ast.WhileStmt:
-			return "", unsup("it has a loop (purr / for)")
 		default:
 			return "", unsup("it has a statement (%T) that is not supported", stmt)
 		}
@@ -827,10 +825,6 @@ func boundNames(stmts []ast.Stmt, into map[string]bool) {
 		case *ast.IfStmt:
 			boundNames(s.Body, into)
 			boundNames(s.ElseBody, into)
-		case *ast.RangeStmt:
-			boundNames(s.Body, into)
-		case *ast.WhileStmt:
-			boundNames(s.Body, into)
 		}
 	}
 }

@@ -23,16 +23,6 @@ meow sum_list(xs litter, acc int) int {
 }
 nya(sum_list([1, 2, 3, 4, 5], 0))
 
-# tail call inside purr reaches the function, not the loop
-meow find(n int) int {
-  purr i (3) {
-    sniff (n > 1000000) { bring n }
-    bring find(n * 2 + i)
-  }
-  bring -1
-}
-nya(find(1))
-
 # arguments see the current turn: swap
 meow gcd(a int, b int) int {
   sniff (b == 0) { bring a }
