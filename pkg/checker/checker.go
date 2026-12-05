@@ -123,7 +123,11 @@ type Checker struct {
 	contractResult string
 	// inContractClause is set while any contract clause is read.
 	inContractClause bool
-	pureFuncs        map[string]bool // names of functions declared with the trill modifier
+	// contractFn is the function the clause being read belongs to: a `?` in the
+	// clause itself has nowhere to go, while one in a lambda or a function the
+	// clause declares returns from that function.
+	contractFn *fnContext
+	pureFuncs  map[string]bool // names of functions declared with the trill modifier
 	// learnSigs holds the method signatures each groom block gives a type,
 	// gathered before any body is checked so that a pose can be tested
 	// structurally wherever it is used.
@@ -1353,8 +1357,9 @@ func (c *Checker) checkContracts(fn *ast.FuncStmt) {
 }
 
 func (c *Checker) checkContractExpr(fn *ast.FuncStmt, e ast.Expr, kind string) {
-	c.inContractClause = true
-	defer func() { c.inContractClause = false }()
+	prevIn, prevFn := c.inContractClause, c.contractFn
+	c.inContractClause, c.contractFn = true, c.fn
+	defer func() { c.inContractClause, c.contractFn = prevIn, prevFn }()
 	t := types.Unwrap(c.inferExpr(e))
 	if !types.IsAny(t) {
 		if _, ok := t.(types.BoolType); !ok {
@@ -3075,6 +3080,8 @@ func (c *Checker) inferTry(e *ast.TryExpr) types.Type {
 	n := len(c.errors)
 	t := c.inferExpr(e.X)
 	switch {
+	case c.inContractClause && c.fn == c.contractFn:
+		c.addError(e.Token.Pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
 	case c.lazy > 0:
 		c.addError(e.Token.Pos, "? cannot be used in a part that may not run or that runs again each turn (the right side of a logical operator, the default of a catch, an arm of a match, a loop's condition): work it out on a line of its own first, and use that")
 	case c.inHandler:

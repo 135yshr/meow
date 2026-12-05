@@ -48,3 +48,46 @@ func TestATryIsAllowedWhereItAlwaysRuns(t *testing.T) {
 		})
 	}
 }
+
+// A contract clause states a fact and does not leave the function, so a `?` in
+// it has nowhere to pass a failure to.
+func TestATryIsRefusedInAContractClause(t *testing.T) {
+	for name, clause := range map[string]string{
+		"beg": "beg f(n)? == yarn",
+		"vow": "vow f(n)? == yarn",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  "+clause+"\n{\n  bring f(n)?\n}\n")
+			if !strings.Contains(got, "? cannot be used in a contract clause") {
+				t.Errorf("errors %q, want ? refused in a contract clause", got)
+			}
+		})
+	}
+}
+
+// A lambda inside a clause is a function of its own: a `?` in it returns from
+// the lambda, so it is not the clause's `?`.
+func TestATryInALambdaInAContractClauseIsAllowed(t *testing.T) {
+	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() { f(n)? })() ~> yarn\n{\n  bring yarn\n}\n")
+	if strings.Contains(got, "contract clause") {
+		t.Errorf("errors %q, want ? allowed in a lambda of a clause", got)
+	}
+}
+
+// The same holds for a function the clause declares inside a lambda: its `?`
+// returns from that function, not from the owner of the clause.
+func TestATryInAFunctionDeclaredInAContractClauseIsAllowed(t *testing.T) {
+	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() {\n    meow inner() bool | furball { bring f(n)? }\n    inner() ~> yarn\n  })()\n{\n  bring yarn\n}\n")
+	if strings.Contains(got, "contract clause") {
+		t.Errorf("errors %q, want ? allowed in a function the clause declares", got)
+	}
+}
+
+// A function with a contract of its own, declared inside a clause, must not
+// end the restriction on the clause around it.
+func TestATryAfterANestedContractIsStillRefused(t *testing.T) {
+	got := checkErrors(t, tryPrelude+"trill meow g(n int) bool | furball\n  beg (paw() {\n    trill meow inner() bool\n      beg yarn\n    { bring yarn }\n    f(n) ~> yarn\n  })()?\n{\n  bring yarn\n}\n")
+	if !strings.Contains(got, "? cannot be used in a contract clause") {
+		t.Errorf("errors %q, want ? refused after a nested contract", got)
+	}
+}
