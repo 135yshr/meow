@@ -146,14 +146,16 @@ Operators:
   +    -    *    /    %
   :=   =    ==   !=   <    >    <=   >=
   &&   ||   !
-  |>   .    ..   =>   ?
+  |>   >>   <<   .    ..   =>   ?
 
 Delimiters:
   (    )    {    }    [    ]    ,    :    |
 ```
 
-`|` is written in one place: between a function's result type and the error
-type it may fail with (see [Result Types](#result-types)).
+`|` is written in two places: between a function's result type and the error
+type it may fail with (see [Result Types](#result-types)), and after the value
+of a [record update](#record-update), `{ u | age: 21 }`. In an expression a `|`
+can only be the second.
 
 `:=` binds a name (see [Binding](#binding)). `=` is written in a type
 declaration (`type Pred = fn(int) bool`) and nowhere else; it is kept free for
@@ -168,11 +170,15 @@ Operator precedence, from loosest to tightest:
 | 3 | `&&` |
 | 4 | `==` `!=` |
 | 5 | `<` `>` `<=` `>=` |
-| 6 | `\|>` |
-| 7 | `+` `-` |
-| 8 | `*` `/` `%` |
-| 9 | unary `!` `-` |
-| 10 | call `()`, index `[]`, member `.` |
+| 6 | `>>` `<<` |
+| 7 | `\|>` |
+| 8 | `+` `-` |
+| 9 | `*` `/` `%` |
+| 10 | unary `!` `-` |
+| 11 | call `()`, index `[]`, member `.` |
+
+All binary operators associate to the left. `>>` and `<<` are one level looser
+than the pipe, so `f >> g |> h` is `f >> (g |> h)`.
 
 ## Types
 
@@ -390,7 +396,13 @@ print(1 / z)              // ends here: error: Division by zero, status 3
 ListLit  = "[" [ Expr { "," Expr } [ "," ] ] "]" .
 DictLit  = "{" [ DictEntry { "," DictEntry } [ "," ] ] "}" .
 DictEntry = string_lit ":" Expr .
+UpdateExpr = "{" Expr "|" FieldInit { "," FieldInit } [ "," ] "}" .
+FieldInit = identifier ":" Expr .
 ```
+
+`{` in an expression starts a dict, or a [record update](#record-update). It is
+a dict when the next token is `}` or a string followed by `:`; otherwise an
+expression is read, and a `|` after it makes the braces an update.
 
 `true`, `false` and `nil` are the predeclared constants. A name evaluates to
 the value it is bound to. A dict's keys are string literals.
@@ -620,6 +632,81 @@ The continuation reaches exactly one token past the newline, so a blank line or
 a comment between two stages ends the statement. A `|>` that opens a statement
 is an error.
 
+### Composition Expression
+
+```ebnf
+ComposeExpr = Expr ( ">>" | "<<" ) Expr .
+```
+
+`f >> g` is the function `fn(x) { g(f(x)) }`: f runs first, then g on what f
+gave. `f << g` is `fn(x) { f(g(x)) }`, the same two the other way round. Both
+operands are evaluated once, where the composition is written, and give a
+function of one argument. They associate to the left, and bind one level looser
+than `|>`, so a pipe in either operand needs no parentheses and a composition
+that is piped into does: `5 |> (double >> inc)`.
+
+```whisker
+fn inc(x int) int { x + 1 }
+fn double(x int) int { x * 2 }
+fn show(x int) string { string(x) }
+
+incThenDouble := inc >> double
+print(incThenDouble(3))                     // 8
+print((inc << double)(3))                   // 7
+print(map([1, 2, 3], inc >> double >> show)) // [4, 6, 8]
+```
+
+The checker holds a composition to these rules:
+
+- each operand is a function of one argument, or a value whose type is not
+  known (which is checked when it runs: a value that is not a function is a
+  defect);
+- when both types are known, what the first gives must be what the second takes
+  (`cannot compose with >>: show gives string, but inc takes int`), and the
+  composition has the type `fn(A) C`;
+- the composition has effects if either operand does (see
+  [Pure Functions and Effects](#pure-functions-and-effects)). Building it in a
+  pure function is fine, since nothing runs; calling it there is refused as a
+  call of any function with effects is;
+- the function that runs first may not be one that may fail: `parse >> inc` with
+  `parse` returning `int | error` is an error, because `inc` would be handed a
+  result. Handle the failure in a function of your own (`fn(s string) {
+  parse(s)? }`, or `parse(s) catch 0`). The one that runs second may fail, and
+  then so may the composition, and a call of it gives a result to be handled.
+
+### Record Update
+
+```ebnf
+UpdateExpr = "{" Expr "|" FieldInit { "," FieldInit } [ "," ] "}" .
+FieldInit  = identifier ":" Expr .
+```
+
+`{ u | age: 21 }` is a copy of the struct `u` with the named fields replaced.
+`u` itself is unchanged. The fields not named keep their values, and the
+replacements are evaluated in the order written, before the copy is made.
+
+```whisker
+type User struct { name string, age int }
+
+u  := User("tama", 20)
+u2 := { u | age: 21 }
+u3 := { u | age: u.age + 1, name: "mike" }
+print(u.age, u2.age, u3.age)   // 20 21 21
+```
+
+The value is a struct. Naming a field the struct does not have
+(`User has no field nick`), naming a field twice (`field age is updated twice`)
+and giving a value of the wrong type (`Field age of User expects int but got
+string`) are errors, and so is an update with no field. The update has the type
+of the value updated. A sum type's value cannot be updated: which variant it is
+is only known once it is taken apart, so it is refused with a message that says
+to use `match` and build the variant wanted. Where the type of the value is not
+known, the fields are checked when the update runs: a field the value does not
+have is a defect.
+
+An update in a `match` arm is written in parentheses, `=> ({ u | age: 2 })`,
+because a `{` after `=>` opens a block (see [Match Expression](#match-expression)).
+
 ### Catch
 
 ```ebnf
@@ -751,7 +838,8 @@ match found {
 
 A `{` after `=>` opens a block, unless what follows it is a dict literal: `{}`,
 or a string and a colon, `{ "a": 1 }`. Those two shapes are dicts, so a dict in
-an arm stays possible; a dict whose first key is not a string literal is written
+an arm stays possible; a [record update](#record-update) in an arm is written in
+parentheses, `=> ({ u | age: 2 })`; a dict whose first key is not a string literal is written
 in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm may not use
 `return` or `?`, for the same reasons the branches of an `if` that is a value
 may not.

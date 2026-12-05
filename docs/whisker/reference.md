@@ -119,6 +119,8 @@ print(int("cat") catch 0) // 0 — text that is not a number is an error to hand
 | `==` `!=` `<` `>` `<=` `>=` | Comparison |
 | `&&` `\|\|` `!` | Logic |
 | `\|>` | Pipe: `x \|> f(y)` is `f(x, y)` |
+| `>>` `<<` | Compose functions: `f >> g` is `fn(x) { g(f(x)) }`, `f << g` is `fn(x) { f(g(x)) }` |
+| `{ v \| f: x }` | Record update: a copy of the struct `v` with field `f` replaced: `{ u \| age: 21 }` |
 | `..` | Inclusive range in patterns |
 | `=>` | Match arm |
 | `.` | Member access |
@@ -126,7 +128,10 @@ print(int("cat") catch 0) // 0 — text that is not a number is an error to hand
 | `\|` | Separates a result type from `error`, which says it may fail: `int \| error` |
 
 Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
-`|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes, members and `?`.
+`>>` `<<`, `|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes, members and `?`.
+
+A record update in a `match` arm is written in parentheses, `=> ({ u | age: 2 })`,
+since a `{` after `=>` opens a block.
 
 ## Comments
 
@@ -332,6 +337,16 @@ total := nums
   |> map(fn(x) { x * x })
   |> fold(0, fn(acc, x) { acc + x })
 print(total)   // 20
+```
+
+### Composition and Record Update
+
+```whisker
+incThenDouble := inc >> double      // fn(x) { double(inc(x)) }
+doubleThenInc := inc << double      // fn(x) { inc(double(x)) }
+
+u2 := { u | age: 21 }               // a copy of u with age replaced; u is unchanged
+u3 := { u | age: u.age + 1, name: "mike" }
 ```
 
 ### Types

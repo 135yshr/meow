@@ -171,6 +171,8 @@ meow add(a, b int) int {
 | Operator | Meaning | Example |
 |----------|---------|---------|
 | `\|=\|` | Pipe (chain operations) | `nums \|=\| lick(double)` |
+| `>>` `<<` | Compose functions: `f >> g` is `paw(x) { g(f(x)) }`, `f << g` is `paw(x) { f(g(x)) }` | `inc >> double` |
+| `{ v \| f: x }` | Record update: a copy of the kitty `v` with field `f` replaced | `{ u \| age: 21 }` |
 | `~>` | Error recovery (catch) | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `?` | Pass a failure on to the caller (postfix) | `divide(a, b)?` |
 | `.` | Member access | `cat.name`, `file.snoop("x")` |
@@ -189,11 +191,12 @@ From lowest to highest:
 | 3 | `&&` | Logical AND |
 | 4 | `==` `!=` | Equality |
 | 5 | `<` `>` `<=` `>=` | Comparison |
-| 6 | `\|=\|` | Pipe |
-| 7 | `+` `-` | Addition, subtraction |
-| 8 | `*` `/` `%` | Multiplication, division, modulo |
-| 9 | `!` `-` (unary) | Unary operators |
-| 10 (highest) | `()` `[]` `.` `?` | Call, index, member access, pass a failure on |
+| 6 | `>>` `<<` | Function composition |
+| 7 | `\|=\|` | Pipe |
+| 8 | `+` `-` | Addition, subtraction |
+| 9 | `*` `/` `%` | Multiplication, division, modulo |
+| 10 | `!` `-` (unary) | Unary operators |
+| 11 (highest) | `()` `[]` `.` `?` | Call, index, member access, pass a failure on |
 
 ## Literals
 
@@ -671,6 +674,16 @@ the expression on the line above rather than starting a statement of its own.
 The break has to come immediately before the `|=|`. A blank line or a comment
 between two stages ends the statement, and the `|=|` after it has nothing on
 its left.
+
+### Composition and Record Update
+
+```meow
+nyan incThenDouble = inc >> double      # paw(x) { double(inc(x)) }
+nyan doubleThenInc = inc << double      # paw(x) { inc(double(x)) }
+
+nyan u2 = { u | age: 21 }               # a copy of u with age replaced; u is unchanged
+nyan u3 = { u | age: u.age + 1, name: "mike" }
+```
 
 ### Pattern Matching
 

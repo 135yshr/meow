@@ -1157,6 +1157,10 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	case *ast.UnaryExpr:
 		return g.genTypedUnary(e)
 	case *ast.BinaryExpr:
+		if e.Op == token.COMPOSE_R || e.Op == token.COMPOSE_L {
+			// A composed function is a meow.Func, as a lambda is.
+			return g.genExprBoxed(e)
+		}
 		return g.genTypedBinary(e)
 	case *ast.CallExpr:
 		return g.genTypedCall(e)
@@ -1924,6 +1928,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.hoisted(e)
 	case *ast.MapLit:
 		return g.genMap(e)
+	case *ast.UpdateExpr:
+		return g.genUpdate(e)
 	case *ast.MatchExpr:
 		return g.genMatch(e)
 	case *ast.IfStmt:
@@ -2035,6 +2041,12 @@ func (g *Generator) genUnary(e *ast.UnaryExpr) string {
 func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	l := g.genExpr(e.Left)
 	r := g.genExpr(e.Right)
+	switch e.Op {
+	case token.COMPOSE_R:
+		return fmt.Sprintf("meow.Compose(%s, %s)", l, r)
+	case token.COMPOSE_L:
+		return fmt.Sprintf("meow.Compose(%s, %s)", r, l)
+	}
 	switch e.Op {
 	case token.PLUS:
 		return fmt.Sprintf("meow.Add(%s, %s)", l, r)
@@ -2418,6 +2430,19 @@ func (g *Generator) genMap(e *ast.MapLit) string {
 		entries[i] = fmt.Sprintf("%q: %s", key.Value, g.genExpr(e.Vals[i]))
 	}
 	return fmt.Sprintf("meow.NewMap(map[string]meow.Value{%s})", strings.Join(entries, ", "))
+}
+
+// genUpdate emits `{ base | f: v }`: a copy of the kitty with the fields
+// replaced, made by the runtime, which is also where an unknown field is a
+// defect. A kitty is always a meow.Value, so there is no typed form.
+func (g *Generator) genUpdate(e *ast.UpdateExpr) string {
+	names := make([]string, len(e.Fields))
+	vals := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		names[i] = fmt.Sprintf("%q", f.Name)
+		vals[i] = g.genExpr(f.Value)
+	}
+	return fmt.Sprintf("meow.UpdateKitty(%s, []string{%s}, %s)", g.genExpr(e.Base), strings.Join(names, ", "), strings.Join(vals, ", "))
 }
 
 func (g *Generator) genIndex(e *ast.IndexExpr) string {

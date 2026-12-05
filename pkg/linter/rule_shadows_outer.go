@@ -191,5 +191,10 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		for _, v := range e.Vals {
 			w.expr(v)
 		}
+	case *ast.UpdateExpr:
+		w.expr(e.Base)
+		for _, f := range e.Fields {
+			w.expr(f.Value)
+		}
 	}
 }

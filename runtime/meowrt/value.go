@@ -318,6 +318,53 @@ func NewVariant(sum, variant string, fieldNames []string, args ...Value) Value {
 	return v
 }
 
+// UpdateKitty is the non-destructive update { base | name: value, ... }: a copy
+// of base with the named fields replaced. base is left as it was. A field the
+// value does not have is a defect, as is a base that is not a kitty. A failure
+// as the base is handed on, as a member read does.
+func UpdateKitty(base Value, names []string, vals ...Value) Value {
+	if f, failed := base.(*Furball); failed {
+		return f
+	}
+	k, ok := base.(*Kitty)
+	if !ok {
+		return Defect("Hiss! Cannot update a field of a %s, nya~", base.Type())
+	}
+	fields := make(map[string]Value, len(k.Fields))
+	for name, v := range k.Fields {
+		fields[name] = v
+	}
+	for i, name := range names {
+		if _, has := fields[name]; !has {
+			return Defect("Hiss! %s has no field %s, nya~", k.TypeName, name)
+		}
+		fields[name] = vals[i]
+	}
+	return &Kitty{TypeName: k.TypeName, FieldNames: k.FieldNames, Fields: fields, Sum: k.Sum}
+}
+
+// Compose is `first >> second`: a function of one argument that gives
+// second(first(x)). A failure that first gives is the answer, as the first
+// stage of a pipe's would be. Both have to be functions, which is a defect to
+// say otherwise.
+func Compose(first, second Value) Value {
+	for _, f := range []Value{first, second} {
+		if fail, failed := f.(*Furball); failed {
+			return fail
+		}
+		if _, ok := f.(*Func); !ok {
+			return Defect("Hiss! Cannot compose a %s, only functions, nya~", f.Type())
+		}
+	}
+	return NewFuncWithArity("composed", 1, func(args ...Value) Value {
+		mid := Call(first, args...)
+		if f, failed := mid.(*Furball); failed {
+			return f
+		}
+		return Call(second, mid)
+	})
+}
+
 func (k *Kitty) Type() string   { return k.TypeName }
 func (k *Kitty) IsTruthy() bool { return true }
 func (k *Kitty) String() string {

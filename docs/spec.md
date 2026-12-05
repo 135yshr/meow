@@ -109,14 +109,21 @@ Operators:
   +    -    *    /    %
   =    ==   !=   <    >    <=   >=
   &&   ||   !
-  |=|  ~>   ?    .    ..   =>
+  |=|  >>   <<   ~>   ?    .    ..   =>
 
 Delimiters:
   (    )    {    }    [    ]    ,    :    |
 ```
 
-`|` is written in one place: between a function's return type and `furball`, the
-word that says it may fail (see [Result Types](#result-types)).
+`|` is written in two places: between a function's return type and `furball`, the
+word that says it may fail (see [Result Types](#result-types)), and after the
+value of a [record update](#record-update-expression), `{ u | age: 21 }`. In an
+expression a `|` can only be the second.
+
+`>>` and `<<` compose functions (see [Composition Expression](#composition-expression)).
+Operators associate to the left. From loosest to tightest: `~>`, `||`, `&&`,
+`==` `!=`, `<` `>` `<=` `>=`, `>>` `<<`, `|=|`, `+` `-`, `*` `/` `%`, unary `!`
+`-`, then calls, indexes, members and `?`.
 
 ## Types
 
@@ -576,6 +583,83 @@ The continuation reaches exactly one token past the newline, so anything
 between the two stages — a blank line, a comment — ends the statement. A `|=|`
 that opens a statement is an error.
 
+### Composition Expression
+
+```ebnf
+ComposeExpr = Expr ( ">>" | "<<" ) Expr .
+```
+
+`f >> g` is the function `paw(x) { g(f(x)) }`: f runs first, then g on what f
+gave. `f << g` is `paw(x) { f(g(x)) }`, the same two the other way round. Both
+operands are evaluated once, where the composition is written, and give a
+function of one argument. They associate to the left, and bind one level looser
+than `|=|`, so `f >> g |=| h` is `f >> (g |=| h)`, and a composition that is
+piped into is parenthesised: `5 |=| (double >> inc)`.
+
+```meow
+meow inc(x int) int { x + 1 }
+meow double(x int) int { x * 2 }
+
+nyan incThenDouble = inc >> double
+nya(incThenDouble(3))                  # 8
+nya((inc << double)(3))                # 7
+nya(lick([1, 2, 3], inc >> double))    # [4, 6, 8]
+```
+
+The checker holds a composition to these rules:
+
+- each operand is a function of one argument, or a value whose type is not
+  known (which is checked when it runs: a value that is not a function is a
+  defect);
+- when both types are known, what the first gives must be what the second takes
+  (`cannot compose with >>: show gives string, but inc takes int`), and the
+  composition has the type `paw(A) C`;
+- the composition has effects if either operand does (`pounce`). Building it in
+  a pure function is fine, since nothing runs; calling it there is refused as a
+  call of any function with effects is;
+- the function that runs first may not be one that may fail: `parse >> inc`
+  with `parse` returning `int | furball` is an error, because `inc` would be
+  handed a result. Handle the failure in a function of your own. The one that
+  runs second may fail, and then so may the composition, and a call of it gives
+  a result to be handled.
+
+### Record Update Expression
+
+```ebnf
+UpdateExpr = "{" Expr "|" FieldInit { "," FieldInit } [ "," ] "}" .
+FieldInit  = identifier ":" Expr .
+```
+
+`{ u | age: 21 }` is a copy of the kitty `u` with the named fields replaced.
+`u` itself is unchanged. The fields not named keep their values, and the
+replacements are evaluated in the order written, before the copy is made.
+
+```meow
+kitty User { name: string, age: int }
+
+nyan u  = User("tama", 20)
+nyan u2 = { u | age: 21 }
+nyan u3 = { u | age: u.age + 1, name: "mike" }
+nya(u.age, u2.age, u3.age)   # 20 21 21
+```
+
+`{` in an expression starts a basket, or an update. It is a basket when the next
+token is `}` or a string followed by `:`; otherwise an expression is read, and a
+`|` after it makes the braces an update.
+
+The value is a kitty. Naming a field the kitty does not have
+(`User has no field nick`), naming a field twice (`field age is updated twice`)
+and giving a value of the wrong type (`Field age of User expects int but got
+string`) are errors, and so is an update with no field. The update has the type
+of the value updated. A value of a sum kitty cannot be updated: which variant it
+is is only known once it is taken apart, so it is refused with a message that
+says to use `peek` and build the variant wanted. Where the type of the value is
+not known, the fields are checked when the update runs: a field the value does
+not have is a defect.
+
+An update in a `peek` arm is written in parentheses, `=> ({ u | age: 2 })`,
+because a `{` after `=>` opens a block (see [Match Expression](#match-expression)).
+
 ### Catch Expression
 
 ```ebnf
@@ -662,7 +746,8 @@ or a string and a colon, `{ "a": 1 }`. Those two shapes are baskets, so a
 basket in an arm stays possible; a basket whose first key is not a string
 literal is written in a block (`{ nyan d = { k: 1 }  d }`) or bound first. A
 block arm may not use `bring` or `?`, for the same reasons the branches of a
-`sniff` that is a value may not.
+`sniff` that is a value may not. A [record update](#record-update-expression) in
+an arm is written in parentheses, `=> ({ u | age: 2 })`.
 
 When a `peek` is the last expression of a function body (or of a branch of a
 `sniff` that is), each arm is in tail position: a call an arm ends in to the

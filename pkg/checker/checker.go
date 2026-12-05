@@ -1696,6 +1696,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return rightType
 	case *ast.CatchExpr:
 		return c.inferCatch(e)
+	case *ast.UpdateExpr:
+		return c.inferUpdate(e)
 	case *ast.MapLit:
 		for _, k := range e.Keys {
 			// A basket is keyed by string literals. Anything else was accepted
@@ -1802,6 +1804,9 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 }
 
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
+	if e.Op == token.COMPOSE_R || e.Op == token.COMPOSE_L {
+		return c.inferCompose(e)
+	}
 	left := c.inferValue(e.Left)
 	var right types.Type
 	if e.Op == token.AND || e.Op == token.OR {

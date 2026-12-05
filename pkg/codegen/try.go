@@ -165,6 +165,12 @@ func subExprs(e ast.Expr) []ast.Expr {
 		return []ast.Expr{n.Condition}
 	case *ast.MemberExpr:
 		return []ast.Expr{n.Object}
+	case *ast.UpdateExpr:
+		out := []ast.Expr{n.Base}
+		for _, f := range n.Fields {
+			out = append(out, f.Value)
+		}
+		return out
 	case *ast.MapLit:
 		var out []ast.Expr
 		for i := range n.Keys {

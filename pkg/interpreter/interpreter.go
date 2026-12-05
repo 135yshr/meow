@@ -758,6 +758,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalList(e, env)
 	case *ast.MapLit:
 		return interp.evalMap(e, env)
+	case *ast.UpdateExpr:
+		return interp.evalUpdate(e, env)
 	case *ast.IndexExpr:
 		return interp.evalIndex(e, env)
 	case *ast.MemberExpr:
@@ -817,6 +819,10 @@ func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowr
 	right := interp.evalExpr(e.Right, env)
 
 	switch e.Op {
+	case token.COMPOSE_R:
+		return meowrt.Compose(left, right)
+	case token.COMPOSE_L:
+		return meowrt.Compose(right, left)
 	case token.PLUS:
 		return meowrt.Add(left, right)
 	case token.MINUS:
@@ -1104,6 +1110,20 @@ func (interp *Interpreter) evalMap(e *ast.MapLit, env *Environment) meowrt.Value
 		items[meowrt.AsString(key)] = val
 	}
 	return meowrt.NewMap(items)
+}
+
+// evalUpdate is { base | f: v }. It is a method of its own, not a case of
+// evalExpr, so that evalExpr's frame stays as small as it was: the depth limit
+// is counted in frames.
+func (interp *Interpreter) evalUpdate(e *ast.UpdateExpr, env *Environment) meowrt.Value {
+	base := interp.evalExpr(e.Base, env)
+	names := make([]string, len(e.Fields))
+	vals := make([]meowrt.Value, len(e.Fields))
+	for i, f := range e.Fields {
+		names[i] = f.Name
+		vals[i] = interp.evalExpr(f.Value, env)
+	}
+	return meowrt.UpdateKitty(base, names, vals...)
 }
 
 func (interp *Interpreter) evalIndex(e *ast.IndexExpr, env *Environment) meowrt.Value {

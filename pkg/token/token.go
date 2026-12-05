@@ -36,6 +36,8 @@ const (
 	OR         // ||
 	NOT        // !
 	PIPE       // |=|
+	COMPOSE_R  // >> (f >> g is g after f)
+	COMPOSE_L  // << (f << g is f after g)
 	TILDEARROW // ~>
 	DOT        // .
 	DOTDOT     // ..

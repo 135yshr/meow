@@ -101,6 +101,15 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Index, yield) {
 			return false
 		}
+	case *UpdateExpr:
+		if !walk(n.Base, yield) {
+			return false
+		}
+		for _, f := range n.Fields {
+			if !walk(f.Value, yield) {
+				return false
+			}
+		}
 	case *PipeExpr:
 		if !walk(n.Left, yield) {
 			return false

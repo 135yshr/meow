@@ -25,6 +25,7 @@
 //   - [ListLit]     list literal ([1, 2, 3])
 //   - [IndexExpr]   index access (list[0])
 //   - [PipeExpr]    pipe operation (|=|)
+//   - [UpdateExpr]  record update ({ u | age: 21 })
 //   - [TryExpr]     postfix ? that passes a failure on (f()?)
 //   - [MatchExpr]   pattern match (peek)
 //   - [BlockExpr]   braced block that is a value, as an arm of a peek

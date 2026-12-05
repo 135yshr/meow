@@ -416,7 +416,7 @@ func isBinaryOp(t token.TokenType) bool {
 		token.ASSIGN, token.DEFINE, token.EQ, token.NEQ,
 		token.LT, token.GT, token.LTE, token.GTE,
 		token.AND, token.OR,
-		token.PIPE, token.TILDEARROW,
+		token.PIPE, token.COMPOSE_R, token.COMPOSE_L, token.TILDEARROW,
 		token.ARROW:
 		return true
 	}

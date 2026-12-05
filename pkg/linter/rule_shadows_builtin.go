@@ -202,5 +202,10 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		for _, v := range e.Vals {
 			s.checkExpr(v)
 		}
+	case *ast.UpdateExpr:
+		s.checkExpr(e.Base)
+		for _, f := range e.Fields {
+			s.checkExpr(f.Value)
+		}
 	}
 }

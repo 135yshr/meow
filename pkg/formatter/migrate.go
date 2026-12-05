@@ -234,6 +234,11 @@ func children(n ast.Node) []ast.Node {
 		for i := range n.Vals {
 			add(n.Vals[i])
 		}
+	case *ast.UpdateExpr:
+		add(n.Base)
+		for _, f := range n.Fields {
+			add(f.Value)
+		}
 	case *ast.IndexExpr:
 		add(n.Left, n.Index)
 	case *ast.PipeExpr:
@@ -502,6 +507,11 @@ func (m *migration) kinds() {
 		}
 		// A qualified or applied name is not a plain kind.
 		if i+2 < len(m.toks) && (m.toks[i+2].Type == token.DOT || m.toks[i+2].Type == token.LBRACKET) {
+			continue
+		}
+		// The bar of a record update, `{ u | age: 21 }`, is followed by a field
+		// and a colon; a result type never is.
+		if i+2 < len(m.toks) && m.toks[i+2].Type == token.COLON {
 			continue
 		}
 		repl := token.Token{Type: token.IDENT, Literal: "error", Pos: m.toks[i+1].Pos}

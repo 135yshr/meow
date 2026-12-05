@@ -459,6 +459,31 @@ func (n *MapLit) Pos() token.Position { return n.Token.Pos }
 func (n *MapLit) nodeTag()            {}
 func (n *MapLit) exprTag()            {}
 
+// FieldInit is one `name: value` of an UpdateExpr.
+type FieldInit struct {
+	// Name is the field being replaced.
+	Name string
+	// Pos is where the name is written.
+	Pos token.Position
+	// Value is the new value of the field.
+	Value Expr
+}
+
+// UpdateExpr is the non-destructive update of a struct value: a copy of Base
+// with the named fields replaced (e.g. { u | age: 21 }). Base is unchanged.
+type UpdateExpr struct {
+	// Token is the opening brace token.
+	Token token.Token
+	// Base is the value copied.
+	Base Expr
+	// Fields are the replaced fields, in the order they are written.
+	Fields []FieldInit
+}
+
+func (n *UpdateExpr) Pos() token.Position { return n.Token.Pos }
+func (n *UpdateExpr) nodeTag()            {}
+func (n *UpdateExpr) exprTag()            {}
+
 // MemberExpr represents member access (e.g. file.snoop).
 type MemberExpr struct {
 	// Token is the DOT token.

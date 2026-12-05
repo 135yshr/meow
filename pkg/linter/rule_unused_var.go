@@ -205,6 +205,11 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		c.popScope()
 	case *ast.MemberExpr:
 		c.checkExpr(e.Object)
+	case *ast.UpdateExpr:
+		c.checkExpr(e.Base)
+		for _, f := range e.Fields {
+			c.checkExpr(f.Value)
+		}
 	case *ast.MapLit:
 		for _, k := range e.Keys {
 			c.checkExpr(k)

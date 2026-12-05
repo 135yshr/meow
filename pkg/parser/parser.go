@@ -734,17 +734,18 @@ func (p *Parser) consumeTerminator() {
 // --- Expression Parsing (Pratt parser) ---
 
 const (
-	precNone  = iota
-	precCatch // ~>
-	precOr    // ||
-	precAnd   // &&
-	precEq    // == !=
-	precCmp   // < > <= >=
-	precPipe  // |=|
-	precAdd   // + -
-	precMul   // * / %
-	precUnary // ! -
-	precCall  // () []
+	precNone    = iota
+	precCatch   // ~>
+	precOr      // ||
+	precAnd     // &&
+	precEq      // == !=
+	precCmp     // < > <= >=
+	precCompose // >> <<
+	precPipe    // |=|
+	precAdd     // + -
+	precMul     // * / %
+	precUnary   // ! -
+	precCall    // () []
 )
 
 func (p *Parser) infixPrec(typ token.TokenType) int {
@@ -759,6 +760,8 @@ func (p *Parser) infixPrec(typ token.TokenType) int {
 		return precCmp
 	case token.TILDEARROW:
 		return precCatch
+	case token.COMPOSE_R, token.COMPOSE_L:
+		return precCompose
 	case token.PIPE:
 		return precPipe
 	case token.PLUS, token.MINUS:
@@ -1123,6 +1126,11 @@ func (p *Parser) parseMapLit() ast.Expr {
 	p.skipNewlines()
 	if p.cur.Type != token.RBRACE {
 		key := p.parseNested()
+		if p.cur.Type == token.BAR {
+			// `{ u | age: 21 }` is a copy of u with a field replaced; `|` has no
+			// other meaning where a value is expected.
+			return p.parseUpdateRest(tok, key)
+		}
 		p.expect(token.COLON)
 		val := p.parseNested()
 		keys = append(keys, key)
@@ -1143,6 +1151,36 @@ func (p *Parser) parseMapLit() ast.Expr {
 	p.skipNewlines()
 	p.expect(token.RBRACE)
 	return &ast.MapLit{Token: tok, Keys: keys, Vals: vals}
+}
+
+// parseUpdateRest reads the rest of `{ base | field: value, ... }`, the parser
+// being at the bar.
+func (p *Parser) parseUpdateRest(tok token.Token, base ast.Expr) ast.Expr {
+	p.advance() // consume |
+	var fields []ast.FieldInit
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		if p.cur.Type != token.IDENT {
+			p.errs = append(p.errs, newError(p.cur.Pos, "expected a field name in the update but got %s", tokenName(p.cur.Type)))
+			p.advance()
+			continue
+		}
+		name := p.advance()
+		p.expect(token.COLON)
+		fields = append(fields, ast.FieldInit{Name: name.Literal, Pos: name.Pos, Value: p.parseNested()})
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	if len(fields) == 0 {
+		p.errs = append(p.errs, newError(tok.Pos, "an update replaces at least one field: { value | field: new }"))
+	}
+	p.skipNewlines()
+	p.expect(token.RBRACE)
+	return &ast.UpdateExpr{Token: tok, Base: base, Fields: fields}
 }
 
 // parsePostfix applies the postfix forms to an already-parsed operand —

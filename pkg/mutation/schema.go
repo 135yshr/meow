@@ -260,6 +260,11 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 		for _, v := range e.Vals {
 			walkExprTree(v, fn)
 		}
+	case *ast.UpdateExpr:
+		walkExprTree(e.Base, fn)
+		for _, f := range e.Fields {
+			walkExprTree(f.Value, fn)
+		}
 	case *ast.BlockExpr:
 		for _, stmt := range e.Stmts {
 			walkStmtExprs(stmt, fn)
