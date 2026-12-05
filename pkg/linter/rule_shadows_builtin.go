@@ -179,6 +179,18 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		s.checkExpr(e.X)
 	case *ast.CatchExpr:
 		s.checkExpr(e.Left)
+		if h := e.Handler; h != nil {
+			// `catch err { ... }` names the failure it was given, and `err` is
+			// the word everyone uses for it: not an accident to warn of.
+			for _, p := range h.Params {
+				if p.Name != "err" {
+					s.note(p.Name, p.Pos, "parameter")
+				}
+			}
+			s.checkExpr(h.Body)
+			s.checkBlock(h.Block)
+			break
+		}
 		s.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		s.checkExpr(e.Subject)

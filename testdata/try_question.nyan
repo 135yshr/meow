@@ -1,0 +1,31 @@
+# x? passes a failure on and gives the value of a success.
+
+meow parse(s string) int | furball {
+  sniff (s == "") { bring hiss("empty") }
+  bring len(s)
+}
+
+meow double(s string) int | furball {
+  nyan n = parse(s)?
+  bring n * 2
+}
+
+meow total(a string, b string) int | furball {
+  bring parse(a)? + parse(b)?
+}
+
+meow check(x int) furball {
+  sniff (x < 0) { bring hiss("negative") }
+}
+
+meow checked(x int) int | furball {
+  check(x)?
+  bring x
+}
+
+nya(double("abc"))
+nya(double("") ~> 0)
+nya(total("ab", "cde"))
+nya(total("ab", "") ~> -1)
+nya(checked(3))
+nya(checked(-3) ~> err { to_string(err) })

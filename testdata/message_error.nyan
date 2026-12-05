@@ -1,0 +1,29 @@
+# A value of a kind of the program's own with a mew() method is a failure when
+# it is returned from a function that may fail: returning it is hiss(it).
+
+kitty ParseError {
+  Empty
+  BadDigit(ch: string)
+}
+
+groom ParseError {
+  meow mew() string {
+    bring "parse error"
+  }
+}
+
+meow parse(s string) int | furball {
+  sniff (s == "") { bring Empty }
+  sniff (s == "x") { bring BadDigit(s) }
+  bring len(s)
+}
+
+meow parse_twice(s string) int | furball {
+  bring parse(s)? * 2
+}
+
+nya(parse("abc"))
+nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
+nya(parse_twice("ab"))
+nya(parse_twice("") ~> -1)
