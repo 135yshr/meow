@@ -5,12 +5,12 @@
 # way stays printed. The cases that used to raise here — a bad conversion, an
 # index out of range, a division by zero — are defects now and end the program.
 
-meow announce(what string) string {
+pounce meow announce(what string) string {
   nya("announcing " + what)
   bring what
 }
 
-meow uses_it(n int) int {
+pounce meow uses_it(n int) int {
   announce("a number")
   bring n
 }

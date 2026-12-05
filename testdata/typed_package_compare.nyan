@@ -8,25 +8,25 @@
 nab "clock"
 nab "random"
 
-meow expired(deadline int) bool {
+pounce meow expired(deadline int) bool {
   bring clock.nanos() > deadline
 }
 
-meow rolled_over(n int) bool {
+pounce meow rolled_over(n int) bool {
   bring random.roll(10) > n
 }
 
-meow since(t int) int {
+pounce meow since(t int) int {
   bring clock.nanos() - t
 }
 
 # Both sides unknown: the boxed operator still knows what to do.
-meow ordered() bool {
+pounce meow ordered() bool {
   bring clock.nanos() > clock.now()
 }
 
 # The comparison also has to work where it is actually used — as a condition.
-meow past(deadline int) string {
+pounce meow past(deadline int) string {
   sniff (clock.nanos() > deadline) {
     bring "past"
   }

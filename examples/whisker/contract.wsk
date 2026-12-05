@@ -25,7 +25,7 @@ pure fn clamp(x int, lo int, hi int) int
 }
 
 // A function that is not pure may carry a contract too; it is checked as it runs.
-fn report(x int) int
+effect fn report(x int) int
   requires x >= 0
 {
   print("report: ", x)

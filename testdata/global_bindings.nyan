@@ -38,7 +38,7 @@ each(range(0, 2), paw(i) {
 
 # A global holding a litter is walked like any other.
 nyan hosts = ["h1", "h2"]
-meow list_hosts() int {
+pounce meow list_hosts() int {
   each(hosts, paw(h) { nya(h) })
   bring len(hosts)
 }

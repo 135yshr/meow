@@ -25,7 +25,7 @@ trill meow clamp(x int, lo int, hi int) int
 }
 
 # A function that is not trill may carry a contract too; it is checked as it runs.
-meow report(x int) int
+pounce meow report(x int) int
   beg x >= 0
 {
   nya("report: ", x)

@@ -11,7 +11,7 @@ fn shadow() int {
 }
 
 // A block's name hides an outer one for the length of the block only.
-fn blocks(n int) int {
+effect fn blocks(n int) int {
   total := n
   if n > 0 {
     total := n * 10

@@ -9,7 +9,7 @@ meow join(a string, b string) string {
   bring a + "-" + b
 }
 
-meow shout(s string) {
+pounce meow shout(s string) {
   nya("!" + s)
 }
 

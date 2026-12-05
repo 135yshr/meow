@@ -38,7 +38,7 @@ meow collect(n int, fs litter) litter {
 nya(lick(collect(3, []), paw(f) { f() }))
 
 # a tail call in one branch, a plain return in the other
-meow countdown(n int) string {
+pounce meow countdown(n int) string {
   sniff (n > 0) {
     nya(n)
     bring countdown(n - 1)

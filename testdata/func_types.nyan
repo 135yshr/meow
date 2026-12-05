@@ -25,7 +25,7 @@ meow run_each(fs litter, apply paw(paw(int) int) int) litter {
   bring lick(fs, apply)
 }
 
-meow call_later(f paw()) {
+pounce meow call_later(f pounce paw()) {
   f()
 }
 
@@ -39,7 +39,7 @@ nyan inc_then_double = compose(double, adder(1))
 nya(inc_then_double(4))
 nya(keep([1, 2, 3, 4], even))
 nya(run_each([double, adder(3)], paw(f paw(int) int) { f(10) }))
-call_later(paw() { nya("later") })
+call_later(pounce paw() { nya("later") })
 
 # A binding can be annotated with one.
 nyan f paw(int) int = adder(2)

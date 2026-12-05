@@ -21,7 +21,7 @@ nyan interval = 1000
 # There is no while loop and no break, so "poll until found or out of budget" is
 # written as recursion. Returning the attempt count, or -1 for a timeout, keeps
 # the caller from needing a second way to ask what happened.
-meow poll(url string, deadline int, attempt int) int {
+pounce meow poll(url string, deadline int, attempt int) int {
   sniff (clock.nanos() > deadline) {
     bring 0 - 1
   }
@@ -34,7 +34,7 @@ meow poll(url string, deadline int, attempt int) int {
 
 # How many records the endpoint holds for the marker, or 0 when the request
 # failed or the reply was not one it could read: either way, ask again.
-meow count_at(url string) int {
+pounce meow count_at(url string) int {
   nyan resp = http.chase("GET", url) ~> catnap
   sniff (resp == catnap) {
     bring 0

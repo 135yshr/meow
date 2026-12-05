@@ -68,7 +68,7 @@ meow in_a_block(n int) int {
 }
 nya(to_string(in_a_block(4)))
 
-meow in_a_lambda(xs litter) int {
+pounce meow in_a_lambda(xs litter) int {
   each(xs, paw(x) {
     meow label(v int) string { bring "saw " + to_string(v) }
     nya(label(x))

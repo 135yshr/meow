@@ -11,7 +11,7 @@ meow describe(s string) string {
 nya(describe("meow"))
 
 # each-lambda parameter arithmetic inside a typed function
-meow count_up(n int) int {
+pounce meow count_up(n int) int {
   each(range(0, n), paw(i) { nya(i + 1) })
   bring n
 }
@@ -31,7 +31,7 @@ meow scale(n int) int {
 nya(scale(21))
 
 # nested each-lambda parameters in arithmetic
-meow grid(n int) int {
+pounce meow grid(n int) int {
   each(range(0, n), paw(i) {
     each(range(0, n), paw(j) { nya(i + j) })
   })

@@ -1,4 +1,4 @@
-meow boom() bool {
+pounce meow boom() bool {
   nya("evaluated")
   bring yarn
 }

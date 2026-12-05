@@ -9,7 +9,7 @@ meow shadow() int {
   bring count
 }
 
-meow blocks(n int) int {
+pounce meow blocks(n int) int {
   nyan total = n
   sniff (n > 0) {
     nyan total = n * 10
