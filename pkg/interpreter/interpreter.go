@@ -347,7 +347,7 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 			// it — an import said back without it is a different import.
 			spec += "@" + s.Version
 		}
-		panic(fmt.Sprintf("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
+		panic(meowrt.Defect("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
 	default:
 		// KittyStmt, CollarStmt, etc. already handled in Pass 1
 	}
@@ -846,7 +846,7 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	case *ast.MatchExpr:
 		return interp.evalMatch(e, env)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported expression: %T, nya~", expr))
+		panic(meowrt.Defect("Hiss! unsupported expression: %T, nya~", expr))
 	}
 }
 
@@ -858,7 +858,7 @@ func (interp *Interpreter) evalUnary(e *ast.UnaryExpr, env *Environment) meowrt.
 	case token.NOT:
 		return meowrt.Not(right)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported unary operator: %v, nya~", e.Op))
+		panic(meowrt.Defect("Hiss! unsupported unary operator: %v, nya~", e.Op))
 	}
 }
 
@@ -906,7 +906,7 @@ func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowr
 	case token.GTE:
 		return meowrt.GreaterEqual(left, right)
 	default:
-		panic(fmt.Sprintf("Hiss! unsupported binary operator: %v, nya~", e.Op))
+		panic(meowrt.Defect("Hiss! unsupported binary operator: %v, nya~", e.Op))
 	}
 }
 
@@ -931,7 +931,7 @@ func (interp *Interpreter) builtinValue(name string) (*meowrt.Func, bool) {
 
 func requireArgs(name string, args []meowrt.Value, count int) {
 	if len(args) != count {
-		panic(fmt.Sprintf("Hiss! %s requires %d argument(s), got %d, nya~", name, count, len(args)))
+		failArity(name, count, len(args))
 	}
 }
 
@@ -1034,7 +1034,7 @@ func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Va
 	if fn, ok := fnVal.(*meowrt.Func); ok {
 		return meowrt.Call(fn, args...)
 	}
-	panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+	return failNotCallable(fnVal)
 }
 
 // noteSite tells a function with a precondition where it is called from, now
@@ -1051,12 +1051,13 @@ func (interp *Interpreter) noteSite(ident *ast.Ident, nargs int) {
 }
 
 func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr, env *Environment) meowrt.Value {
+	// The receiver is worked out before the arguments, as the compiled program
+	// does.
+	obj := interp.evalExpr(member.Object, env)
 	args := make([]meowrt.Value, len(rawArgs))
 	for i, a := range rawArgs {
 		args[i] = interp.evalExpr(a, env)
 	}
-
-	obj := interp.evalExpr(member.Object, env)
 
 	// Method dispatch via registry
 	if k, ok := obj.(*meowrt.Kitty); ok {
@@ -1068,10 +1069,10 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		if fn, ok := field.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic(fmt.Sprintf("Hiss! %s.%s is not callable, nya~", k.TypeName, member.Member))
+		return failMemberNotCallable(k.TypeName, member.Member)
 	}
 
-	panic(fmt.Sprintf("Hiss! cannot call method %s on %s, nya~", member.Member, obj.Type()))
+	return failNoMethod(member.Member, obj)
 }
 
 // --- Lambda ---
@@ -1234,7 +1235,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 		if fn, ok := fnVal.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic("Hiss! pipe target is not callable, nya~")
+		panic(meowrt.Defect("Hiss! pipe target is not callable, nya~"))
 	}
 
 	// x |=| f → f(x).
@@ -1258,7 +1259,7 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if fn, ok := fnVal.(*meowrt.Func); ok {
 		return meowrt.Call(fn, left)
 	}
-	panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+	return failNotCallable(fnVal)
 }
 
 func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value, env *Environment) meowrt.Value {
@@ -1290,14 +1291,14 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 		if fn, ok := fnVal.(*meowrt.Func); ok {
 			return meowrt.Call(fn, args...)
 		}
-		panic(fmt.Sprintf("Hiss! %s is not callable, nya~", fnVal.Type()))
+		return failNotCallable(fnVal)
 	}
 
 	if f, ok := interp.notYetBound(name); ok {
 		return f
 	}
 
-	panic(fmt.Sprintf("Hiss! undefined function %s, nya~", name))
+	return failUndefinedFunc(name)
 }
 
 // notYetBound answers a name that a top-level `nyan` binds but that has not
@@ -1487,4 +1488,33 @@ func (interp *Interpreter) importAsWritten(s *ast.FetchStmt, spec string) string
 		what += fmt.Sprintf(" tag %s", s.Alias)
 	}
 	return what
+}
+
+// The failures below are kept out of the callers on purpose: a call frame that
+// carries the arguments of a message is larger for every call made, and the
+// depth limit counts on frames being small.
+
+//go:noinline
+func failNotCallable(v meowrt.Value) meowrt.Value {
+	return meowrt.Defect("Hiss! %s is not callable, nya~", v.Type())
+}
+
+//go:noinline
+func failMemberNotCallable(typeName, member string) meowrt.Value {
+	return meowrt.Defect("Hiss! %s.%s is not callable, nya~", typeName, member)
+}
+
+//go:noinline
+func failNoMethod(member string, obj meowrt.Value) meowrt.Value {
+	return meowrt.Defect("Hiss! cannot call method %s on %s, nya~", member, obj.Type())
+}
+
+//go:noinline
+func failUndefinedFunc(name string) meowrt.Value {
+	return meowrt.Defect("Hiss! undefined function %s, nya~", name)
+}
+
+//go:noinline
+func failArity(name string, want, got int) {
+	meowrt.Defect("Hiss! %s requires %d argument(s), got %d, nya~", name, want, got)
 }

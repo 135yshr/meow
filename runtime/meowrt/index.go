@@ -11,16 +11,17 @@ import "math"
 // Dispatch is on the runtime type of container, not on the static shape of the
 // index expression:
 //
-//	List — key must be an Int; out-of-range yields a Furball (see List.Get).
+//	List — key must be an Int; out-of-range is a defect (see List.Get).
 //	Map  — key must be a String; a missing key yields Nil.
 //
-// Anything else yields a Furball rather than panicking, so `~>` can recover.
+// Anything else, a key of the wrong kind or a failure used as one included, is
+// a defect: the program asked for something that cannot be done.
 func Index(container, key Value) Value {
 	switch obj := container.(type) {
 	case *List:
 		i, f := TryAsInt(key)
 		if f != nil {
-			return f
+			return Defect("%s", f.Msg())
 		}
 		// int is 32 bits on wasm, which backs the playground, so a large index
 		// would wrap around and silently select a valid element.
@@ -31,7 +32,7 @@ func Index(container, key Value) Value {
 	case *Map:
 		k, f := TryAsString(key)
 		if f != nil {
-			return f
+			return Defect("%s", f.Msg())
 		}
 		if v, ok := obj.Get(k); ok {
 			return v

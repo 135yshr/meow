@@ -140,7 +140,7 @@ func (v *Violation) KindWord() string { return Word(v.Kind) }
 // A dialect with a plain voice (it renames Yowl!) names the clause instead.
 func (v *Violation) Msg() string {
 	if v.Kind == KindDefect {
-		return v.Message
+		return Say(v.Message)
 	}
 	if plain, ok := words["Yowl!"]; ok && plain != "Yowl!" {
 		return fmt.Sprintf("%s %s %s %s", plain, v.Function, v.KindWord(), v.Clause)

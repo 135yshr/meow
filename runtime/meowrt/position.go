@@ -10,8 +10,8 @@ package meowrt
 //
 // It is a single variable rather than something carried on each Furball because
 // a Furball is built in a hundred places, and because the answer wanted is the
-// same either way: a failure propagates without running further statements, so
-// the last statement to start is the innermost one that was running.
+// same either way: a failure ends the work that raised it, so the last
+// statement to start is the innermost one that was running.
 var here string
 
 // Here records where the program is. Generated code calls it before each

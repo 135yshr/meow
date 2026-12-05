@@ -145,6 +145,11 @@ func subExprs(e ast.Expr) []ast.Expr {
 	case *ast.BinaryExpr:
 		return []ast.Expr{n.Left, n.Right}
 	case *ast.CallExpr:
+		// A method call runs its receiver, then its arguments; the method is
+		// not an expression of its own.
+		if m, ok := n.Fn.(*ast.MemberExpr); ok {
+			return append([]ast.Expr{m.Object}, n.Args...)
+		}
 		return append([]ast.Expr{n.Fn}, n.Args...)
 	case *ast.ListLit:
 		return n.Items

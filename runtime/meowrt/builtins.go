@@ -67,7 +67,7 @@ func Hiss(args ...Value) Value {
 
 // Call invokes a function value with the given arguments.
 // If the function has a fixed arity and fewer arguments are supplied,
-// it returns a partially applied function. Errors propagate as Furball.
+// it returns a partially applied function. Calling a failure is a defect.
 func Call(fn Value, args ...Value) Value {
 	if f, ok := fn.(*Furball); ok {
 		return f

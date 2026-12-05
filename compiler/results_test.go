@@ -1,6 +1,7 @@
 package compiler_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/dialect"
@@ -152,6 +153,84 @@ print(g(-1) catch "failed")
 			got := run(t, tt.d, tt.src)
 			if got.status != 0 || got.stdout != tt.stdout {
 				t.Errorf("%s %s: status %d, stdout %q, want %q (stderr %q)", tt.d.Name, name, got.status, got.stdout, tt.stdout, got.stderr)
+			}
+		}
+	}
+}
+
+// A `?` among a method call's arguments runs after the receiver is worked out
+// and before the call, and a failure in it ends the caller with that failure.
+func TestATryInAMethodCallsArgumentsKeepsOrder(t *testing.T) {
+	tests := []struct {
+		d      *dialect.Dialect
+		src    string
+		stdout string
+	}{
+		{dialect.Meow, `meow f(n int) int | furball {
+  sniff (n < 0) { bring hiss("neg") }
+  bring n
+}
+kitty Box { v: int }
+groom Box { meow plus(k int) int { bring self.v + k } }
+meow mk() Box {
+  nya("mk")
+  bring Box(1)
+}
+meow t(n int) int | furball {
+  bring mk().plus(f(n)?)
+}
+nya(t(2) ~> -1)
+nya(t(-2) ~> -1)
+`, "mk\n3\nmk\n-1\n"},
+	}
+	for _, tt := range tests {
+		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+			got := run(t, tt.d, tt.src)
+			if got.status != 0 || got.stdout != tt.stdout {
+				t.Errorf("%s %s: status %d, stdout %q, want %q (stderr %q)", tt.d.Name, name, got.status, got.stdout, tt.stdout, got.stderr)
+			}
+		}
+	}
+}
+
+// A failure is neither true nor false: used as a condition, or as the left of
+// || or &&, it is a defect that ends the program with status 3 on both backends.
+func TestAFailureUsedAsAConditionIsADefect(t *testing.T) {
+	for _, cond := range []string{`hiss("nope") || yarn`, `hiss("nope") && yarn`, "sniff"} {
+		src := `nya("before")
+`
+		switch cond {
+		case "sniff":
+			src += `sniff (hiss("nope")) { nya("yes") } scratch { nya("no") }` + "\n"
+		default:
+			src += "nya(" + cond + ")\n"
+		}
+		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+			got := run(t, dialect.Meow, src)
+			if got.status != 3 || got.stdout != "before\n" || !strings.Contains(got.stderr, "cannot be used as a condition") {
+				t.Errorf("%s %q: status %d, stdout %q, stderr %q", name, cond, got.status, got.stdout, got.stderr)
+			}
+		}
+	}
+}
+
+// An index out of range, or a failure used as an index, is a defect in either
+// dialect and on both backends; nothing can catch it.
+func TestIndexMisuseIsADefect(t *testing.T) {
+	tests := []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[5] ~> 0)\n", "out of range"},
+		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[hiss(\"k\")])\n", "k"},
+		{dialect.Whisker, "xs := [1, 2]\nprint(xs[5] catch 0)\n", "error: Index 5 out of range"},
+	}
+	for _, tt := range tests {
+		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
+			got := run(t, tt.d, tt.src)
+			if got.status != 3 || got.stdout != "" || !strings.Contains(got.stderr, tt.want) {
+				t.Errorf("%s %s %q: status %d, stdout %q, stderr %q", tt.d.Name, name, tt.src, got.status, got.stdout, got.stderr)
 			}
 		}
 	}

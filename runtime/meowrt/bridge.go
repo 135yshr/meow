@@ -321,16 +321,18 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 //
 // What is being called is someone else's code, reached by reflection. A
 // library that panics, or an argument reflection will not take after all,
-// would otherwise end the Meow program rather than be caught by gag like any
-// other failure.
+// would otherwise end the Meow program rather than be handled like any other
+// failure. Only the program's own endings (a broken contract, a defect, a failed
+// assertion, a scram) pass through: they are not the library's failure.
 func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			// A Go library calling back into the program may be running a
 			// function whose contract broke; that is the program's defect and
 			// goes on to end it, not a failure of the library.
-			if viol, ok := r.(*Violation); ok {
-				panic(viol)
+			switch r.(type) {
+			case *Violation, AssertionFailure, ScramSignal:
+				panic(r)
 			}
 			v = NewFurball("Hiss! %s came apart: %v, nya~", what, r)
 		}

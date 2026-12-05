@@ -185,6 +185,11 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		// it does not come back as a value: it is met here, and fails the case
 		// with its report and the input, as a Furball does.
 		fmt.Fprintf(&fb, "\t\tdefer func() {\n\t\t\tif __r := recover(); __r != nil {\n\t\t\t\tif __v, __ok := meow.AsViolation(__r); __ok {\n")
+		// A defect that is not a contract (an operation that cannot be done) is
+		// said as a failure of the case, not as a broken contract.
+		fmt.Fprintf(&fb, "\t\t\t\t\tif __v.Kind == meow.KindDefect {\n\t\t\t\t\t\t%s.Fatalf(%q, %s)\n\t\t\t\t\t}\n", tName,
+			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
+			strings.Join(append(fuzzRawArgs(ff.params), "__v.Report()"), ", "))
 		fmt.Fprintf(&fb, "\t\t\t\t\t%s.Fatalf(%q, %s)\n", tName,
 			fmt.Sprintf("Hiss! %s(%s) broke a contract, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
 			strings.Join(append(fuzzRawArgs(ff.params), "__v.Report()"), ", "))

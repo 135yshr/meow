@@ -210,7 +210,13 @@ func (e *Furball) said(text string) string {
 	}
 	return Say(text)
 }
-func (e *Furball) IsTruthy() bool { return false }
+
+// IsTruthy is a defect: a failure is neither true nor false, so a program that
+// tests one has not handled it. Handle it with ? or ~> before it is a condition.
+func (e *Furball) IsTruthy() bool {
+	Defect("Hiss! a failure cannot be used as a condition (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+	return false
+}
 
 // List represents a list value.
 type List struct {
@@ -239,8 +245,7 @@ func (l *List) Len() int {
 	return len(l.Items)
 }
 
-// Get returns the item at the given index. Returns a Furball if the index
-// is out of range, propagated as a value through the runtime.
+// Get returns the item at the given index. An index out of range is a defect.
 func (l *List) Get(index int) Value {
 	if index < 0 || index >= len(l.Items) {
 		return Defect("Hiss! Index %d out of range, nya~", index)
@@ -516,8 +521,8 @@ func AsInt(v Value) int64 {
 	return n
 }
 
-// AsByte extracts a byte from a Value. Panics on Furball input or type
-// mismatch (see AsInt for the rationale).
+// AsByte extracts a byte from a Value. A Furball or a type mismatch is a
+// defect (see AsInt for the rationale).
 func AsByte(v Value) byte {
 	n, f := TryAsByte(v)
 	if f != nil {

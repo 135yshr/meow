@@ -70,9 +70,22 @@ func constructed(v Value) Value {
 // test to see that a caught error never has its value formatted.
 var payloadFormats atomic.Int64
 
+// formatting is how many structuredMessage calls are running at once. The
+// program's own mew() runs inside one, and may fail with an error that is shown
+// by that same mew(): without a bound that ends in Go's stack overflow, which
+// nothing can report.
+var formatting atomic.Int64
+
+const maxFormatting = 64
+
 // structuredMessage is the message of an error that carries v.
 func structuredMessage(v Value) string {
 	payloadFormats.Add(1)
+	if formatting.Add(1) > maxFormatting {
+		formatting.Add(-1)
+		Defect("Hiss! an error's own mew() keeps raising errors shown by itself, nya~")
+	}
+	defer formatting.Add(-1)
 	// A type that says how its values read as an error (mew() in meow,
 	// message() in whisker) is shown by what that says, as an error whose text
 	// the type chose; any other is shown as it is written.

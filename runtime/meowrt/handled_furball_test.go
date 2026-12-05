@@ -18,12 +18,6 @@ func TestAFurballIsAnOrdinaryValue(t *testing.T) {
 	if n, ok := Len(ToString(e)).(*Int); !ok || n.Val != 7 {
 		t.Errorf("Len = %v", Len(ToString(e)))
 	}
-	if b, ok := Not(e).(*Bool); !ok || !b.Val {
-		t.Errorf("Not = %v", Not(e))
-	}
-	if s, ok := Or(e, NewString("alt")).(*String); !ok || s.Val != "alt" {
-		t.Errorf("Or = %v", Or(e, NewString("alt")))
-	}
 	if b, ok := Equal(e, handledFurball("Hiss! x")).(*Bool); !ok || !b.Val {
 		t.Errorf("Equal = %v", Equal(e, handledFurball("Hiss! x")))
 	}
@@ -31,6 +25,9 @@ func TestAFurballIsAnOrdinaryValue(t *testing.T) {
 	// has been misused, which is a defect.
 	raw := &Furball{Message: "Hiss! y"}
 	_ = violation(t, func() { Add(raw, NewInt(1)) })
+	// Nor is a failure a condition: it is neither true nor false.
+	_ = violation(t, func() { Not(e) })
+	_ = violation(t, func() { Or(e, NewString("alt")) })
 }
 
 func TestKittyEqualDifferentTypes(t *testing.T) {
