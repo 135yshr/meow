@@ -38,18 +38,20 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 30 identifiers are reserved as keywords:
+The following 27 identifiers are reserved as keywords:
 
 ```ebnf
 keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
-        | "purr"   | "paw"   | "nya"      | "lick"  | "picky"
-        | "curl"   | "peek"  | "hiss"     | "nab"   | "flaunt"
-        | "catnap" | "yarn"  | "hairball" | "kitty" | "breed"
+        | "paw"    | "nya"   | "lick"     | "picky" | "curl"
+        | "peek"   | "hiss"  | "nab"      | "flaunt" | "catnap"
+        | "yarn"   | "hairball" | "kitty" | "breed"
         | "collar" | "pose"  | "groom"    | "self"  | "trill"
-        | "bolt"   | "slink" | "beg"      | "vow"   | "prey" .
+        | "beg"    | "vow"   | "prey" .
 ```
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
+`purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: the loop forms were removed, and writing one is a syntax error that names the functions to iterate with instead. They have no other meaning.
 
 `beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan trill = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `requires := 1` is still a binding there.)
 
@@ -416,7 +418,7 @@ meow fact(n int) int {
 The arguments are worked out before the next turn begins, so
 `bring gcd(b, a % b)` swaps as a call would, and a lambda made on one turn keeps
 the values it saw then. A tail call may be written anywhere in the function's
-own body, including inside `sniff` and `purr`. Only a call of the function to
+own body, including inside `sniff`. Only a call of the function to
 itself counts: a call to another function, one inside a lambda or a nested
 `meow`, one written as a pipe (`bring x |=| f`), and a groomed method calling
 itself are ordinary calls.
@@ -563,13 +565,13 @@ risky() ~> err { handle(err) }       # handler block: err is the error
 risky() ~> handler                   # handler itself, as a value: not called
 ```
 
-`peek`, `sniff` and `purr` write their subject in parentheses, so a handler block inside them is always the handler form. (Whisker, which has no parentheses there, reads `x catch name {` in an `if`, `for` or `match` header as a default value followed by the body.)
+`peek` and `sniff` write their subject in parentheses, so a handler block inside them is always the handler form. (Whisker, which has no parentheses there, reads `x catch name {` in an `if` or `match` header as a default value followed by the body.)
 
 The `beg` and `vow` clauses of a function are headers in the same way: `beg n > 0 ~> ok {` reads `ok` as the default value, and the brace opens the function's body. Inside parentheses, brackets or braces the handler form is available again.
 
 A handler block ends the expression. Only another `~>` may follow it; anything else after the closing brace (`+ 100`, a call, `.name`, an index, `|=| g()`) is a parse error that asks for parentheses. In the default form `x ~> 1 + 100` the `+` belongs to the default value, and the handler form keeps to the same rule that `~>` is the lowest precedence operator. Write `(x ~> err { 1 }) + 100` to go on with the result.
 
-`bring`, `bolt` and `slink` are compile errors inside a handler block for now: the block is not the code around it. Make its last expression the value instead.
+`bring` is a compile error inside a handler block for now: the block is not the code around it. Make its last expression the value instead.
 
 The older handler `x ~> paw(err) { ... }`, which called the function, is a compile error that points at `x ~> err { ... }`; `meow fmt` rewrites it. A handler that is a variable, `x ~> handler`, used to be called and is not now, so `meow lint` flags it: write `x ~> err { handler(err) }`.
 
@@ -589,7 +591,7 @@ meow halve(a int, b int) int | furball {
 
 `?` is a postfix form like a call, a subscript and a member, so it binds tighter than any operator. It is a compile error where the enclosing function cannot return a failure: a function whose declared type does not say `| furball`, and a `?` on something that cannot fail. A function with no declared return type may use it and then counts as one that can fail. Inside a lambda it returns from the lambda. At the top level of a program, and in a `test_` or `example_` function, a failure that `?` meets ends the program with exit status 1 (the test fails), and the failure is reported as an error nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the default of a `~>`, in the condition of a `purr`, or in the guard or the body of a `peek` arm. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the default of a `~>`, or in the guard or the body of a `peek` arm. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -818,7 +820,7 @@ nyan Point = paw(n) { bring "not the constructor" }
 nya(Point(2))                   # => not the constructor
 ```
 
-A parameter and a loop variable are bindings too, so each takes the name for
+A parameter is a binding too, so it takes the name for
 the body it names. Taking a builtin's name this way is legal and quiet, so
 `meow lint` warns about it where the binding is written.
 
@@ -828,7 +830,7 @@ are keywords, so nothing can be bound under them.
 #### Nested Functions
 
 A `meow` may be declared inside another. It is visible only within the block it
-was written in — a `sniff` or `purr` body has its own scope, as it does for
+was written in — a `sniff` body has its own scope, as it does for
 ordinary bindings — it may read the enclosing scope, and it shadows a top-level
 function of the same name.
 
@@ -1044,7 +1046,7 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
-| `skipped: f (reason)` | outside what is translated: a loop, recursion, a float, a string, a litter or a basket | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a litter or a basket | 0 |
 
 A file with no `trill` function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
@@ -1078,68 +1080,6 @@ sniff (x > 0) {
   nya("negative")
 }
 ```
-
-### Loop Statement
-
-```ebnf
-RangeStmt = "purr" identifier [ "," identifier ] "(" RangeExpr ")" Block .
-RangeExpr = Expr [ ".." Expr ] .
-WhileStmt = "purr" "(" Expr ")" Block .
-BoltStmt  = "bolt" .
-SlinkStmt = "slink" .
-```
-
-Four forms:
-
-- **Count form**: `purr i (n)` — iterates `i` from `0` to `n-1`.
-- **Range form**: `purr i (a..b)` — iterates `i` from `a` to `b` (inclusive).
-- **Element form**: `purr x (litter)` — iterates over a litter's elements.
-  `purr i, x (litter)` also binds the index. Over a `basket`, `purr k (basket)`
-  binds each key and `purr k, v (basket)` binds key and value.
-- **Conditional form**: `purr (cond)` — repeats while `cond` holds, tested
-  before each turn. It has no loop variable, which is what tells it apart from
-  the forms above. As with `sniff`, `cond` must be a `bool`.
-
-```meow
-purr i (5) { nya(i) }         # 0, 1, 2, 3, 4
-purr i (1..5) { nya(i) }     # 1, 2, 3, 4, 5
-purr w (["a", "b"]) { nya(w) }        # a, b
-purr i, w (["a", "b"]) { nya(i) }     # 0, 1
-purr k ({"a": 1, "b": 2}) { nya(k) }         # a, b
-purr k, v ({"a": 1}) { nya(k + to_string(v)) }   # a1
-```
-
-`bolt` leaves the loop it is written in; `slink` ends that turn and starts the
-next. Both belong to the nearest enclosing `purr`, and neither may be written
-outside one — including inside a `paw` or a `meow` declared in a loop body, since
-those run when they are called rather than as part of the turn.
-
-```meow
-purr x ([1, 2, 3, 4]) {
-  sniff (x == 4) { bolt }     # stop here
-  sniff (x == 2) { slink }    # skip this one
-  nya(x)                       # 1, 3
-}
-```
-
-Because bindings are immutable, a conditional `purr` cannot count its own way to
-a stopping point: its condition is about something the loop does not change — a
-reply that has not arrived, a file that is not there yet — and it usually ends
-with `bolt` when the body has what it came for. A condition that is already
-false means the body never runs, and a failure while working the condition out
-ends the program rather than reading as false.
-
-A `basket` is walked in sorted key order. Go, which the compiler targets,
-randomizes map iteration, so walking one in its own order would give a program
-output that differed from run to run.
-
-The count and element forms are written the same way, so which one a `purr`
-means depends on what its subject turns out to be: a litter is walked element by
-element, and anything else is read as a count. When the subject's type is known
-ahead of time — a literal, a `litter`-annotated binding — the choice is settled
-while compiling; otherwise it is settled when the loop runs. Either way the
-answer is the same, so a `purr` over a call's result or a map lookup behaves
-like a `purr` over a litter written out in full.
 
 ### Nab Statement
 
@@ -1550,6 +1490,8 @@ nya(run_checks(-1) ~> 0)   # => 0
 | `append` | `append(list, value)` → list | New list with value appended |
 | `sort` | `sort(list)` → list | Elements in ascending order; a defect when they are not all one comparable kind |
 | `reverse` | `reverse(list)` → list | Elements in the opposite order |
+| `range` | `range(start, end)` → list | The integers from `start` up to, but not including, `end` |
+| `keys` | `keys(basket)` → list | The keys of a basket, sorted |
 
 ### Functional Operations
 
@@ -1558,6 +1500,8 @@ nya(run_checks(-1) ~> 0)   # => 0
 | `lick` | `lick(list, fn)` → list | Map: apply `fn` to each element. A `fn` that may fail gives a litter of results |
 | `picky` | `picky(list, fn)` → list | Filter: keep elements where `fn` returns truthy; `fn` may not be one that can fail |
 | `curl` | `curl(list, init, fn)` → value | Reduce: fold list with accumulator |
+| `each` | `each(list, fn)` → nothing useful | Call `fn` on each element for its effect |
+| `flat_map` | `flat_map(list, fn)` → list | Map, then join: `fn` gives a list for each element and the lists are concatenated |
 
 ### Strings
 
@@ -1658,7 +1602,7 @@ A function that can fail says so with `| furball` (see [Result Types](#result-ty
 
 An error is a `Furball`, a value that carries the message string and, for a structured error, the value it was made with. It travels like any other value: it can be returned, put in a litter, bound to a name, passed on. It fails nothing until it is handled or passed on. A `peek` on an error, in a `~>` handler, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `hiss(BadDigit("x"))` and binds `c` to `"x"`. An error with a message alone matches no constructor, so a `peek` that names constructors needs a `_` arm.
 
-An error is not a condition and not an operand: a `sniff` or `purr` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `~>`.
+An error is not a condition and not an operand: a `sniff` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `~>`.
 
 ### Handling errors
 
@@ -1742,10 +1686,8 @@ func main() {
 ## Truthiness
 
 All values have a truthiness, used by `!` and, whenever the value's type is
-only known at run time (an unannotated lambda parameter, say), by `sniff` and
-`purr` conditions and the logical operators `&&` and `||`. Where the checker
-*can* tell that a condition or a logical operand is not a `bool` — `sniff (5)`, `1 && 2`,
-`purr ("")` — the program is rejected with an error, so write the comparison
+only known at run time (an unannotated lambda parameter, say), by `sniff` conditions and the logical operators `&&` and `||`. Where the checker
+*can* tell that a condition or a logical operand is not a `bool` — `sniff (5)` or `1 && 2` — the program is rejected with an error, so write the comparison
 out (`n != 0`, `len(s) > 0`). Declaring the rule this way keeps the compiler's
 static checks; the dynamic case follows the table, which is why the same
 expression can be accepted in an unannotated lambda and rejected where its type

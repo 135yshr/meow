@@ -15,12 +15,11 @@ These eleven words cannot be used as names.
 | `return` | Return a value | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
-| `for` | Loop (condition, range, list, dict, or forever) | `for i in 1..10 { ... }` |
-| `break` | Leave the loop | `if found { break }` |
-| `continue` | On to the next turn | `if empty { continue }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
 | `type` | Declare a type | `type Point struct { x int, y int }` |
 | `import` | Import a Go package | `import go "net/http"` |
+
+`for`, `break` and `continue` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead.
 
 ## Contextual Keywords
 
@@ -32,7 +31,6 @@ Ordinary names everywhere except where this table says.
 | `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
 | `pure` | Before `fn`: a pure function | `pure fn square(x int) int { x * x }` |
 | `catch` | After an operand: catch its failure | `parse(s) catch 0`, `parse(s) catch err { 0 }` |
-| `in` | In `for`: the loop's subject | `for x in xs { ... }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
 
 ## Predeclared Names
@@ -125,7 +123,7 @@ print(int("cat") catch 0) // 0 — text that is not a number is an error to hand
 | `==` `!=` `<` `>` `<=` `>=` | Comparison |
 | `&&` `\|\|` `!` | Logic |
 | `\|>` | Pipe: `x \|> f(y)` is `f(x, y)` |
-| `..` | Inclusive range in `for` and in patterns |
+| `..` | Inclusive range in patterns |
 | `=>` | Match arm |
 | `.` | Member access |
 | `?` | Pass a failure on to the caller (postfix): `divide(a, b)?` |
@@ -181,17 +179,31 @@ if n % 15 == 0 {
 }
 ```
 
-### Loops
+### Iteration
+
+Whisker has no loops. `each` calls a function on each element of a list, and `range` makes the list of integers from a start up to, but not including, an end:
 
 ```whisker
-for i in 5 { print(i) }                  // 0, 1, 2, 3, 4
-for i in 1..5 { print(i) }               // 1 to 5
-for w in ["a", "b"] { print(w) }         // each element
-for i, w in ["a", "b"] { print(i, w) }   // index and element
-for k, v in {"a": 1} { print(k, v) }     // key and value
-ready := true
-for ready { break }                      // while ready holds
-for { break }                            // until break
+each(range(0, 5), fn(i) { print(i) })     // 0, 1, 2, 3, 4
+each(range(1, 6), fn(i) { print(i) })     // 1 to 5
+each(["a", "b"], fn(w) { print(w) })      // each element
+ws := ["a", "b"]
+each(range(0, len(ws)), fn(i) { print(i, ws[i]) })   // index and element
+d := {"a": 1}
+each(keys(d), fn(k) { print(k, d[k]) })   // key and value
+```
+
+Repeating while a condition holds is a function that calls itself:
+
+```whisker
+fn countdown(n int) {
+  if n > 0 {
+    print(n)
+    countdown(n - 1)
+  }
+}
+
+countdown(3)   // 3, 2, 1
 ```
 
 ### Pattern Matching

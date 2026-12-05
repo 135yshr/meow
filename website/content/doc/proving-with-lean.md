@@ -49,7 +49,7 @@ end Meow
 
 Every `trill` function becomes a `def`, each after the functions it calls. Every
 `vow` becomes a theorem: the `beg` clauses are its hypotheses (`h1`, `h2`, ...) and
-the `vow` is its conclusion. A function that cannot be written (a loop, a litter,
+the `vow` is its conclusion. A function that cannot be written (a litter,
 a basket, a parameter with no type) is reported on standard error as
 `skipped: f (reason)`, and so is any function that calls it. What is not `trill`
 is left out too, and said so: a function that is not is reported as

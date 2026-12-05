@@ -54,14 +54,16 @@ comments do not nest. Comments are treated as whitespace.
 
 ### Reserved Words
 
-Exactly these 11 words are reserved. None of them can be used as a name:
+Eleven words are reserved, and none of them can be used as a name. Eight are keywords:
 
 ```ebnf
-keyword = "let" | "fn"    | "return"   | "if"    | "else"   | "for"
-        | "break" | "continue" | "match" | "type" | "import" .
+keyword = "let" | "fn"    | "return"   | "if"    | "else"   | "match"
+        | "type" | "import" .
 ```
 
-`x := 1` binds `x`; `for := 1` is a syntax error. `let` is reserved but begins
+`for`, `break` and `continue` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead.
+
+`x := 1` binds `x`; `match := 1` is a syntax error. `let` is reserved but begins
 nothing: it was once how a binding was written, and it is kept only so that
 `let x = 1` can be refused with a pointer to `x := 1`. It cannot be a name
 either, so `let := 1` and `fn let()` are errors too.
@@ -79,10 +81,9 @@ everywhere else:
 | `catch` | after an operand | catches a failure of what is before it, see [Catch](#catch) |
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
-| `in` | after the loop variables of `for` | the subject of a loop |
 | `go` | directly after `import` | the path names a Go package |
 
-`in := 1`, `struct := 2`, `pure := 3`, `requires := 4` and `catch := 5` are valid bindings.
+`struct := 2`, `pure := 3`, `requires := 4` and `catch := 5` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -529,7 +530,7 @@ upper := fn(s) { "shadowed:" + s }
 print(upper("hi"))              // shadowed:hi
 ```
 
-A parameter and a loop variable are bindings too. `whisker lint` warns where a
+A parameter is a binding too. `whisker lint` warns where a
 binding hides a built-in.
 
 **Errors as arguments.** Calling a function value — a lambda, or a function
@@ -701,7 +702,7 @@ there is nothing to catch; remove the catch`).
 `catch` is a contextual keyword: it means something only after an operand, and
 is an ordinary name everywhere else, so `catch := 1` is a valid binding.
 
-In the header of an `if`, a `for` or a `match`, the brace after `x catch name`
+In the header of an `if` or a `match`, the brace after `x catch name`
 opens the body: it is read as the default-value form, the way Go does not read
 a composite literal there. Put the handler form in parentheses to use it in a
 header:
@@ -727,8 +728,8 @@ index or `|> g()`, is an error that asks for parentheses. In the default form
 keeps to the same rule that `catch` is the lowest precedence operator. Write
 `(x catch err { 1 }) + 100` to go on with the result.
 
-Inside the block of a handler, `return`, `break` and `continue` are compile
-errors for now, since the block is not the code around it; make the last
+Inside the block of a handler, `return` is a compile
+error for now, since the block is not the code around it; make the last
 expression the value instead.
 
 `recover(x, fallback)` and `x |> recover(fallback)`, which `catch` replaces,
@@ -756,7 +757,7 @@ fn halve(a int, b int) int | error {
 
 `?` is a postfix form like a call, an index and a member, so it binds tighter than any operator. It is a compile error where the enclosing function cannot return a failure: a function whose declared type does not say `| error`, and a `?` on something that cannot fail (`f(1) cannot fail, so there is nothing to pass on; remove the ?`). A function with no declared result type may use it and then counts as one that can fail. Inside a lambda it returns from the lambda. At the top level of a program, and in a `test_` or `example_` function, a failure that `?` meets ends the program with exit status 1 (the test fails), and the failure is reported as an error nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the fallback of a `catch`, in the condition of a `for`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first. `(x catch err { ... })?` needs its parentheses.
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the fallback of a `catch`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first. `(x catch err { ... })?` needs its parentheses.
 
 ### Match Expression
 
@@ -899,9 +900,9 @@ fn shadow() int {
 }
 
 total := 0
-for i in [1, 2, 3] {
+each([1, 2, 3], fn(i) {
   total = total + i             // error: total is already bound; use total := ...
-}
+})
 ```
 
 A binding in an inner scope is a new one, and hides a name from outside it
@@ -974,7 +975,7 @@ fn total(xs list) int {
 #### Nested Functions
 
 A function may be declared inside another. It is visible only within the block
-it is written in (an `if` or `for` body has its own scope), it may read the
+it is written in (an `if` body has its own scope), it may read the
 enclosing scope, and it hides a top-level function of the same name. A nested
 function may call itself, and a sibling written after it; calling one before
 its declaration has run is an error.
@@ -1257,7 +1258,7 @@ callee promises rather than on what it does.
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does; the clause it breaks follows | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per obligation) | 1 |
-| `skipped: f (reason)` | outside what is translated: a loop, recursion, a float, a string, a list or a dict | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a list or a dict | 0 |
 
 Without the `requires` clause, the `abs` above is disproved:
 
@@ -1304,56 +1305,6 @@ if n % 15 == 0 {
 }
 // Fizz
 ```
-
-### For Statement
-
-```ebnf
-ForStmt   = "for" [ Expr ] Block
-          | "for" identifier [ "," identifier ] "in" RangeExpr Block .
-RangeExpr = Expr [ ".." Expr ] .
-BreakStmt    = "break" .
-ContinueStmt = "continue" .
-```
-
-| Form | Meaning |
-|------|---------|
-| `for cond { … }` | repeat while `cond` holds, tested before each turn |
-| `for { … }` | repeat until `break` |
-| `for x in xs { … }` | each element of a list, or each key of a dict |
-| `for i, x in xs { … }` | index and element (key and value for a dict) |
-| `for i in a..b { … }` | `a` to `b`, inclusive |
-| `for i in n { … }` | `0` to `n - 1` |
-
-`break` leaves the nearest loop; `continue` starts its next turn. Both belong
-to the nearest enclosing `for`, and neither may be written outside one,
-including inside a lambda or a function declared in a loop body, since those
-run when they are called rather than as part of the turn.
-
-```whisker
-for x in [1, 2, 3, 4] {
-  if x == 4 { break }       // stop here
-  if x == 2 { continue }    // skip this one
-  print(x)                  // 1, 3
-}
-for k, v in {"b": 2, "a": 1} {
-  print(k + string(v))      // a1, b2
-}
-```
-
-The condition of `for cond` must be a `bool`. Because bindings cannot be
-rebound, such a loop cannot count its own way to a stopping point: its
-condition is about something the loop does not change, and it usually ends
-with `break` once the body has what it came for. A condition that is already
-false means the body never runs.
-
-A dict is walked in sorted key order, so a program's output does not change
-from run to run.
-
-The count and element forms are written the same way, so which one a loop
-means depends on its subject: a list is walked element by element, a dict by
-key, and anything else is read as a count. When the subject's type is known ahead of time the
-choice is made while compiling; otherwise it is made when the loop runs, with
-the same answer.
 
 ### Import Statement
 
@@ -1745,7 +1696,7 @@ A function that can fail says so with `| error` (see [Result Types](#result-type
 
 An error is a value of type `error` carrying its message and, for a structured error, the value it was made with. It travels like any other value: it can be returned, put in a list, bound to a name, passed on. It fails nothing until it is handled or passed on. A `match` on an error, in a `catch` handler, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `err(BadDigit("x"))` and binds `c` to `"x"`. An error with a message alone matches no constructor, so a `match` that names constructors needs a `_` arm. `e.message()` gives the text of an error, as it prints.
 
-An error is not a condition and not an operand: an `if` or `for` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `catch`.
+An error is not a condition and not an operand: an `if` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `catch`.
 
 ### Handling errors
 
@@ -1809,9 +1760,9 @@ A program's exit status says how it ended:
 
 ## Truthiness
 
-Conditions — of `if`, of `for cond`, and of a guard — and the operands of `&&`
+Conditions — of `if` and of a guard — and the operands of `&&`
 and `||` must be `bool` wherever the checker can tell their type: `if 5`,
-`1 && 2` and `for ""` are refused, so write the comparison out (`n != 0`,
+`1 && 2` are refused, so write the comparison out (`n != 0`,
 `len(s) > 0`). Only where a value's type is known only at run time, such as an
 unannotated lambda parameter, is it tested by its truthiness instead. `!`
 accepts any value, and inverts the truthiness of one that is not a `bool`. `&&` and `||` on such values answer with one of their

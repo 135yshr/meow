@@ -68,7 +68,7 @@ Hello, Nyantyu!
 
 ## Features
 
-- **Cat-themed syntax** — Every keyword is a cat word (`nyan`, `meow`, `sniff`, `purr`, ...)
+- **Cat-themed syntax** — Every keyword is a cat word (`nyan`, `meow`, `sniff`, `paw`, ...)
 - **Transpiles to Go** — Generates clean, readable Go code
 - **Native binaries** — Compiled output runs at full Go speed
 - **Gradual typing** — Annotate function signatures; everything else is inferred and boxed as `meow.Value`
@@ -125,13 +125,13 @@ fn greet(who string) string {
   return "Hello, " + who + "!"
 }
 
-for i in 1..3 {
+each(range(1, 4), fn(i) {
   if i % 2 == 0 {
     print(greet("Nyantyu"))
   } else {
     print(i)
   }
-}
+})
 ```
 
 Whisker files use the `.wsk` extension and the `whisker` command, which has the
@@ -211,20 +211,14 @@ sniff (x > 0) {
   nya("negative")
 }
 
-# loop, count form — 0 to n-1
-purr i (10) {
-  nya(i)
-}
+# 0 to 9
+each(range(0, 10), paw(i) { nya(i) })
 
-# loop, range form — a to b inclusive
-purr i (1..20) {
-  nya(i)
-}
+# 1 to 20
+each(range(1, 21), paw(i) { nya(i) })
 
-# loop over a list
-purr name (["Nyantyu", "Tyako"]) {
-  nya(name)
-}
+# over a list
+each(["Nyantyu", "Tyako"], paw(name) { nya(name) })
 ```
 
 ### Lambdas
@@ -309,7 +303,6 @@ nyan result = peek(score) {
 | `bring` | Return value | `bring x + 1` |
 | `sniff` | If condition | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
-| `purr` | Loop (count, range, or list) | `purr i (10) { ... }` |
 | `paw` | Lambda (anonymous function) | `paw(x) { x * 2 }` |
 | `nya` | Print | `nya("Hello!")` |
 | `lick` | Map over list | `lick(nums, paw(x) { x * 2 })` |

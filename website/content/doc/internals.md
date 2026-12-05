@@ -188,8 +188,6 @@ Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`. The postfix 
 | `GROOM` | `parseLearnStmt` |
 | other | `parseExprStmtOrAssign` |
 
-`parsePurrStmt` produces either a `RangeStmt` (the counted, `a..b`, and string forms) or a `WhileStmt` (the conditional form).
-
 ### Newline Handling
 
 Newlines are significant as statement terminators. The parser skips consecutive newlines and comments between statements via `skipNewlines()`. Inside a list literal `[...]` or a map literal `{...}`, newlines after the opening bracket, after each comma, and before the closing bracket are skipped, so those literals can be written down the page. An argument list `(...)` does not skip newlines.
@@ -258,10 +256,6 @@ classDiagram
     Stmt <|-- FuncStmt
     Stmt <|-- ReturnStmt
     Stmt <|-- IfStmt
-    Stmt <|-- RangeStmt
-    Stmt <|-- WhileStmt
-    Stmt <|-- BoltStmt
-    Stmt <|-- SlinkStmt
     Stmt <|-- FetchStmt
     Stmt <|-- KittyStmt
     Stmt <|-- BreedStmt
@@ -283,8 +277,6 @@ classDiagram
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
 - **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; generated as `meow.Recover` or `meow.RecoverWith`
 - **TryExpr**: `X?` — the value of `X`, or, when `X` holds a failure, a return of that failure from the enclosing function; lowered to statements by `pkg/codegen/try.go`
-- **RangeStmt**: The three forms of `purr` that walk something — count (`Start=nil`), range (`Start!=nil`, with `Inclusive` for `a..b`), and string, where `End` holds the string and `IndexVar` the optional second variable
-- **WhileStmt**: The conditional form `purr (cond) { ... }`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
 
 ## Type Checker (`pkg/checker/`)
@@ -322,7 +314,7 @@ type TypeInfo struct {
 
 `FuncRefs` records the identifier occurrences that reach a top-level function declaration rather than a local that took the name over. Which declaration a name reaches is settled in the scope it was written in and cannot be recovered from its type, so codegen reads the answer from here.
 
-`TailCalls` records the `bring f(...)` statements of a top-level function `f` that call `f` itself with every argument, where the name still reaches `f` (it is in `FuncRefs`). Only the function's own statements are looked at, through `sniff` and `purr` blocks, never a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
+`TailCalls` records the `bring f(...)` statements of a top-level function `f` that call `f` itself with every argument, where the name still reaches `f` (it is in `FuncRefs`). Only the function's own statements are looked at, through `sniff` blocks, never a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
 
 ### Gradual Typing
 
@@ -352,7 +344,7 @@ A function that can fail declares it: `int | furball` (Whisker `int | error`) is
 
 A call of such a function has the type `types.ResultType{Value}`: either the value or a failure. The checker lets a result be bound, stored in a list or basket and passed as an argument, and refuses to use it as the value it may hold (an operand, a condition, an index, a builtin's argument) until it is handled. The two forms that handle it are checked in `inferTry` and `inferCatch`:
 
-- `x?` needs an enclosing function that may fail (a function with no declared type, a lambda and the top level also count, and there it ends the run), and an operand that can fail. The checker's `lazy` counter is above zero while it checks a part that may not run (the right of `&&`/`||`, the default of a catch, an arm of a match, a loop's condition), and a `?` there is refused: codegen lowers `?` by hoisting, which would run it whether or not that part was reached.
+- `x?` needs an enclosing function that may fail (a function with no declared type, a lambda and the top level also count, and there it ends the run), and an operand that can fail. The checker's `lazy` counter is above zero while it checks a part that may not run (the right of `&&`/`||`, the default of a catch, an arm of a match), and a `?` there is refused: codegen lowers `?` by hoisting, which would run it whether or not that part was reached.
 - `x ~> ...` needs a left side that can fail; `rejectCatchOfNonFailing` refuses one known not to be a result.
 
 Results from outside are typed the same way: `to_int` and `to_float` of text, `file.snoop` and `file.stalk`, every `http` call (`stdPackageResult`), and a Go function that returns an `error` when it is reached with `nab go` (typed `any` statically, since the checker cannot see into the package, but a real failure value at run time).
@@ -518,7 +510,7 @@ __meow_tail:
 }
 ```
 
-The tail call evaluates every argument before assigning any, as a call binds them, and the label lets one written inside a `purr` reach the function's loop rather than the `purr`'s. A native-typed body that can run off its end leaves the loop with `break __meow_tail`, so Go still reports the missing return rather than looping forever.
+The tail call evaluates every argument before assigning any, as a call binds them, and the label keeps the `continue` aimed at the function's own loop, wherever in the body it is written. A native-typed body that can run off its end leaves the loop with `break __meow_tail`, so Go still reports the missing return rather than looping forever.
 
 In the interpreter, a statement in `TailCalls` evaluates its arguments and raises a `tailCallSignal`, which `callUserFunc` answers by running the body again with them in a fresh environment, without counting another level of depth.
 

@@ -15,9 +15,6 @@ A complete reference of all keywords, operators, and syntax in the Meow Programm
 | `bring` | Return a value | `bring x + 1` |
 | `sniff` | Conditional branch (if) | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
-| `purr` | Loop (count, range, list, or condition) | `purr i (10) { ... }`, `purr (ready) { ... }` |
-| `bolt` | Leave the loop | `sniff (found) { bolt }` |
-| `slink` | On to the next turn | `sniff (empty) { slink }` |
 | `paw` | Lambda (anonymous function) | `paw(x int) { x * 2 }` |
 | `nya` | Print values | `nya("Hello!")` |
 | `lick` | Transform each element in a list (map) | `lick(nums, paw(x) { x * 2 })` |
@@ -40,6 +37,8 @@ A complete reference of all keywords, operators, and syntax in the Meow Programm
 | `beg` | Precondition of a function (requires) | `beg x > 0` |
 | `vow` | Postcondition of a function (ensures) | `vow prey >= 0` |
 | `prey` | The returned value, inside a `vow` | `vow prey >= x` |
+
+`purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: a loop is a syntax error that names the functions to iterate with instead.
 
 ## Type Keywords
 
@@ -246,13 +245,11 @@ rather than a reassignment.
 
 ```meow
 nyan total = 0
-purr i (5) {
-  total = total + 1   # Hiss! Variable total is already bound and cannot be
-                      # reassigned — bindings are immutable, nya~
-}
+total = total + 1   # Hiss! Variable total is already bound and cannot be
+                    # reassigned — bindings are immutable, nya~
 ```
 
-Accumulate with `curl` instead of updating a variable in a loop:
+Accumulate with `curl` instead of updating a variable step by step:
 
 ```meow
 nyan total = curl([1, 2, 3, 4, 5], 0, paw(acc, x) { acc + x })
@@ -417,44 +414,51 @@ sniff (x > 0) {
 }
 ```
 
-### Loops
+### Iteration
 
-Count form — iterates from `0` to `n-1`:
+There are no loops. A function is called on each element of a list with `each`, and `range` makes the list of integers from a start up to, but not including, an end:
 
 ```meow
-purr i (10) {
-  nya(i)
-}
+each(range(0, 10), paw(i) { nya(i) })
 # prints 0, 1, 2, ..., 9
 ```
 
-Range form — iterates from `a` to `b` inclusive:
-
 ```meow
-purr i (1..20) {
-  nya(i)
-}
+each(range(1, 21), paw(i) { nya(i) })
 # prints 1, 2, 3, ..., 20
 ```
 
-Element form — iterates over the elements of a list (`litter`). Add a second name to bind the index as well:
+Element form: call a function on each element of a list:
 
 ```meow
-purr w (["a", "b"]) { nya(w) }        # a, b
-purr i, w (["a", "b"]) { nya(i) }     # 0, 1
+each(["a", "b"], paw(w) { nya(w) })   # a, b
 ```
 
-Basket form — iterates over the keys of a `basket`. Add a second name to bind the value as well:
+Index form: `range` over the length of the list gives the index:
 
 ```meow
-purr k ({"a": 1, "b": 2}) { nya(k) }          # a, b
-purr k, v ({"a": 1}) { nya(k + to_string(v)) } # a1
+nyan ws = ["a", "b"]
+each(range(0, len(ws)), paw(i) { nya(i) })   # 0, 1
 ```
 
-Conditional form — repeats while the condition holds, tested before each turn. It has no loop variable, and the condition must be a `bool`:
+Basket form: `keys` gives the keys of a `basket`, sorted, and the value is read by its key:
 
 ```meow
-purr (1 > 2) { nya("never printed") }   # the condition is false from the start, so the body never runs
+nyan m = {"a": 1}
+each(keys(m), paw(k) { nya(k + to_string(m[k])) })   # a1
+```
+
+Repeating while a condition holds is a function that calls itself:
+
+```meow
+meow countdown(n int) {
+  sniff (n > 0) {
+    nya(n)
+    countdown(n - 1)
+  }
+}
+
+countdown(3)   # 3, 2, 1
 ```
 
 ### Error Handling

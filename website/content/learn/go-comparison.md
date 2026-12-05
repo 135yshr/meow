@@ -17,8 +17,8 @@ A side-by-side reference for Go developers learning the Meow Programming Languag
 | If | `if x > 0 { }` | `sniff (x > 0) { }` |
 | Else | `} else { }` | `} scratch { }` |
 | Else if | `} else if x == 0 {` | `} scratch sniff (x == 0) {` |
-| For (counting) | `for i := 0; i < n; i++` | `purr i (n)` |
-| For (inclusive) | `for i := a; i <= b; i++` | `purr i (a..b)` |
+| For (counting) | `for i := 0; i < n; i++` | `each(range(0, n), paw(i) { ... })` |
+| For (inclusive) | `for i := a; i <= b; i++` | `each(range(a, b + 1), paw(i) { ... })` |
 | Lambda | `func(x int) int { return x*2 }` | `paw(x int) { x * 2 }` |
 | Print | `fmt.Println(x)` | `nya(x)` |
 | True | `true` | `yarn` |
@@ -120,7 +120,7 @@ nyan result = divide(10, 0) ~> err {
 nya("Result:", result)
 ```
 
-### Loops
+### Iteration
 
 **Go:**
 ```go
@@ -135,13 +135,9 @@ for i := 1; i <= 20; i++ {
 
 **Meow:**
 ```meow
-purr i (10) {
-  nya(i)
-}
+each(range(0, 10), paw(i) { nya(i) })
 
-purr i (1..20) {
-  nya(i)
-}
+each(range(1, 21), paw(i) { nya(i) })
 ```
 
 ### List/Slice Operations

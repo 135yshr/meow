@@ -20,7 +20,7 @@ Highlights:
 
 - File extension: `.nyan`
 - Pipeline: `.nyan` → Lexer → Parser → Checker → Codegen → Go source → `go build` → native binary
-- Cat-themed keywords such as `nyan` (var), `meow` (function), `purr` (loop), `peek` (pattern match), `hiss` (make an error), and `~>` (handle a failure)
+- Cat-themed keywords such as `nyan` (var), `meow` (function), `peek` (pattern match), `hiss` (make an error), and `~>` (handle a failure)
 - First-class functions, pattern matching, and a pipe operator (`|=|`)
 - Zero external runtime dependencies — the runtime is written in plain Go
 

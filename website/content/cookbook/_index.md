@@ -115,9 +115,7 @@ nyan cats = [
 ]
 
 # Print all cat names
-purr i (len(cats)) {
-  nya(cats[i].name + " is " + to_string(cats[i].age) + " years old")
-}
+each(cats, paw(c) { nya(c.name + " is " + to_string(c.age) + " years old") })
 ```
 
 Output:
@@ -138,9 +136,7 @@ meow fib(n int) int {
   bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}
+each(range(0, 10), paw(i) { nya(fib(i)) })
 ```
 
 Output:
@@ -173,9 +169,7 @@ meow classify_temp(celsius int) string {
 }
 
 nyan temps = [-10, 5, 20, 30, 42, 100]
-purr i (len(temps)) {
-  nya(to_string(temps[i]) + " C => " + classify_temp(temps[i]))
-}
+each(temps, paw(t) { nya(to_string(t) + " C => " + classify_temp(t)) })
 ```
 
 Output:

@@ -130,23 +130,17 @@ nya(check_age(3))    # => adult
 nya(check_age(10))   # => senior
 ```
 
-### Loops
+### Iteration
 
-**Count form** — iterates from `0` to `n-1`:
+Meow has no loops. `each` calls a function on each element of a list, and `range` makes a list of integers from a start up to, but not including, an end:
 
 ```meow
-purr i (5) {
-  nya(i)
-}
+each(range(0, 5), paw(i) { nya(i) })
 # Output: 0, 1, 2, 3, 4
 ```
 
-**Range form** — iterates from `a` to `b` inclusive:
-
 ```meow
-purr i (1..5) {
-  nya(i)
-}
+each(range(1, 6), paw(i) { nya(i) })
 # Output: 1, 2, 3, 4, 5
 ```
 
@@ -165,9 +159,7 @@ meow fizzbuzz(n int) string {
   }
 }
 
-purr i (1..20) {
-  nya(fizzbuzz(i))
-}
+each(range(1, 21), paw(i) { nya(fizzbuzz(i)) })
 ```
 
 ## 5. Lists and Functional Operations

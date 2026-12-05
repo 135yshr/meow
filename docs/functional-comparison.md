@@ -16,7 +16,7 @@ Meow の関数型プログラミング機能を Haskell / Elm と比較し、現
 
 ### breed / collar の詳細
 
-**breed（型エイリアス）** は Haskell の `type` に対応する透過的エイリアス。基底型と完全に互換で、条件式 (`sniff`)、ループ (`purr`)、算術演算、単項演算のすべてで基底型として振る舞う。前方参照やチェーン（`breed A = B` / `breed B = int`）にも対応。
+**breed（型エイリアス）** は Haskell の `type` に対応する透過的エイリアス。基底型と完全に互換で、条件式 (`sniff`)、算術演算、単項演算のすべてで基底型として振る舞う。前方参照やチェーン（`breed A = B` / `breed B = int`）にも対応。
 
 ```meow
 breed Score = int

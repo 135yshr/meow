@@ -50,7 +50,7 @@ those messages as they were.
 
 ### Error messages speak the program's dialect
 
-The checker writes its messages in meow's words — `bring`, `purr`, `basket`,
+The checker writes its messages in meow's words — `bring`, `basket`,
 `paw(int) int` — and a checker made with `checker.NewWithDialect` puts each
 through `Dialect.Term`, so a Whisker program reads `return used outside
 function` and `assigned fn(int) int`. Where a sentence takes a different shape
@@ -228,7 +228,7 @@ did. `BenchmarkIntOnlyMeow` measures that path.
 
 Whisker's own documents (`docs/whisker/`) describe it without reference to
 meow. This table is for the maintainers of both: every one of meow's 37
-keywords, and what it is in Whisker. **Reserved** means a Whisker reserved
+keywords, and what it is in Whisker, except the three loop words (`purr`, `bolt` and `slink`) that are reserved only so the parser can refuse them. **Reserved** means a Whisker reserved
 word; **contextual**, a contextual keyword; **predeclared**, a predeclared
 identifier; **syntax**, a form written without a word of its own; **removed**,
 no counterpart.
@@ -240,9 +240,6 @@ no counterpart.
 | `bring` | `return` | reserved |
 | `sniff` | `if` | reserved |
 | `scratch` | `else` | reserved |
-| `purr` | `for` | reserved |
-| `bolt` | `break` | reserved |
-| `slink` | `continue` | reserved |
 | `peek` | `match` | reserved |
 | `nab` | `import` | reserved |
 | `paw` | `fn(…) { … }` | syntax |
@@ -302,7 +299,7 @@ node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). The formatter
 leaves a `recover` whose fallback may be a function as written, since `catch`
 returns a function where `recover` called it. A dialect with
 parentheses around every header's subject, as meow has, needs no rule about a
-brace after a name; Whisker's parser reads `x catch name {` in an `if`, `for`
+brace after a name; Whisker's parser reads `x catch name {` in an `if`
 or `match` header as a default value, and the brace as the body.
 
 ### `int | error` and `int | furball` are one signature

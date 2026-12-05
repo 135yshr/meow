@@ -189,6 +189,14 @@ Map, then join: `fn` must answer a list for each element, and the lists are conc
 nya(flat_map([1, 2], paw(x) { [x, x * 10] }))   # => [1, 10, 2, 20]
 ```
 
+### `keys(dict)`
+
+The keys of a `basket`, sorted, so that a walk over them gives the same order on every run.
+
+```meow
+each(keys({"b": 2, "a": 1}), paw(k) { nya(k) })   # a, b
+```
+
 ### `to_int(v)`
 
 Convert a value to an integer.
@@ -980,8 +988,8 @@ meow read_page(group string, pattern string, want int, token string, found litte
 }
 ```
 
-Bindings are immutable, so this is written as recursion rather than as a loop
-with an accumulator. Three things in it are worth keeping in a program of your
+Bindings are immutable, so this is written as recursion, passing the accumulator on from one page
+to the next. Three things in it are worth keeping in a program of your
 own, all of which `aws.dig` did for you:
 
 - **A failure is passed on, not swallowed.** `?` hands it to the caller, so the
@@ -1046,9 +1054,7 @@ nab "json"
 nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\"}], \"count\": 1}")
 nya(doc["count"])            # => 1
 nya(len(doc["hits"]))        # => 1
-purr hit (doc["hits"]) {
-  nya(hit["marker"])         # => m1
-}
+each(doc["hits"], paw(hit) { nya(hit["marker"]) })   # => m1
 
 nya(json.unravel("<html>") ~> "not json")   # => not json
 ```
@@ -1172,7 +1178,7 @@ meow test_clamp_rejects_inverted_range() {
 A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
 `seed(...)` call written as a statement of its own directly in the function
 body adds one fixed input to the corpus that `meow test -fuzz` runs the
-function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff`, `purr` or other block, or used
+function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
 are passed to the function's parameters in order. In a `fuzz_` function each
 must be a literal: an int, float, string or bool, optionally with a leading `-`

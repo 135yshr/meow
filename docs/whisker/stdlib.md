@@ -110,6 +110,7 @@ called and keeps whatever it printed.
 | `range(start, end)` | The integers from `start` up to, but not including, `end`; `[]` when `end` is not above `start`; a defect when either is not an `int` |
 | `each(list, fn)` | Call `fn` on every element, in order, for what it does; not pure, and gives back `nil` |
 | `flat_map(list, fn)` | Map, then join: `fn` answers a list for each element and the lists are concatenated; a defect for anything else |
+| `keys(dict)` | The keys of a dict, sorted; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
 | `reverse(list)` | A copy in the opposite order |
 

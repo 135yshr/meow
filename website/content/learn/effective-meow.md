@@ -56,7 +56,7 @@ meow findMax(nums litter) int { ... }
 - **Test functions**: `test_` prefix — `test_addition`, `test_error_handling`
 - **Catwalk functions**: `catwalk_` prefix — `catwalk_hello`, `catwalk_output`
 - **Kitty types**: `PascalCase` — `Cat`, `Point`, `HttpResponse` (they are type names, like Go structs)
-- **Keywords**: single lowercase words — `nyan`, `meow`, `sniff`, `purr`
+- **Keywords**: single lowercase words — `nyan`, `meow`, `sniff`, `paw`
 
 ## Type Annotations
 
@@ -448,8 +448,8 @@ Current lint rules:
 - `snake-case` — identifiers must be snake_case
 - `unused-var` — a binding that is declared and never read
 - `unreachable-code` — statements after a `bring`
-- `empty-block` — a function, `sniff` or `purr` body with nothing in it
-- `shadows-builtin` — a binding, parameter or loop variable that takes a
+- `empty-block` — a function or `sniff` body with nothing in it
+- `shadows-builtin` — a binding or parameter that takes a
   builtin's name, or the name of a `kitty` or `collar` constructor. Doing so is
   legal and silent — the name reaches the binding from then on — so the warning
   is where the name is taken
