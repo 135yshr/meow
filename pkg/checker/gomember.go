@@ -80,8 +80,48 @@ func (c *Checker) inferGoField(m *ast.MemberExpr, owner types.GoType) types.Type
 		}
 		return types.AnyType{}
 	}
-	if sel.Kind == types.GoFieldMember && sel.Type != nil {
+	switch {
+	case sel.Kind == types.GoFieldMember && sel.Type != nil:
 		return sel.Type
+	case sel.Kind == types.GoMethodMember && sel.Func != nil:
+		return c.boundMethod(sel.Func, owner)
+	}
+	return types.AnyType{}
+}
+
+// boundMethod is the function a method is once it is named without being
+// called: the receiver is bound, so it takes what the method takes and gives
+// what a call of it gives. A variadic method stays open, since a function type
+// has no way to say its last parameter repeats.
+func (c *Checker) boundMethod(f *types.GoFunc, recv types.GoType) types.Type {
+	if f.Variadic {
+		return types.AnyType{}
+	}
+	params := make([]types.Type, len(f.Params))
+	for i, p := range f.Params {
+		params[i] = bridgeParam(p)
+	}
+	ret, fails := f.Outcome()
+	if len(f.Results) == 0 {
+		ret = recv
+	}
+	if fails {
+		ret = c.resultType(ret)
+	}
+	return types.FuncType{Params: params, Return: ret}
+}
+
+// bridgeParam is the type a function value is held to for a Go parameter. The
+// bridge takes more than the parameter's own type where a number goes for a
+// float, a basket for a struct, and () for a nil, and a function type cannot
+// say that, so those parameters are left open.
+func bridgeParam(p types.GoParam) types.Type {
+	if p.Nilable {
+		return types.AnyType{}
+	}
+	switch types.Unwrap(p.Type).(type) {
+	case types.IntType, types.StringType, types.BoolType:
+		return p.Type
 	}
 	return types.AnyType{}
 }

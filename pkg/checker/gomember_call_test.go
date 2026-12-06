@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/types"
 )
 
@@ -93,6 +94,56 @@ func TestOutParameterInAGoMethodCall(t *testing.T) {
 	if _, errs := goCheck(t, "nab go \"strings\"\nnyan d = {\"k\": 1}\nnyan x = d[\"k\"].load(_)\n", callGo); errs != nil && len(errs) > 0 {
 		t.Errorf("a call on an unknown value takes _: %s", messages(errs))
 	}
+}
+
+// [39] A method named without being called is a function of the arguments
+// Go gives it, so a pipe into it and a call of it are checked.
+func TestBoundGoMethodIsAFunction(t *testing.T) {
+	info, errs := goCheck(t, "nab go \"strings\"\nnab go \"p\"\nnyan b = strings.builder()\nnyan m = b.replace\nnyan g = b.grow\n", callGo)
+	if len(errs) > 0 {
+		t.Fatal(messages(errs))
+	}
+	m, ok := info.VarTypes["m"].(types.FuncType)
+	if !ok || len(m.Params) != 1 || m.Params[0].String() != "string" || m.Return.String() != "string" {
+		t.Errorf("b.replace has type %v, want a function from string to string", info.VarTypes["m"])
+	}
+	g, ok := info.VarTypes["g"].(types.FuncType)
+	if !ok || g.Return.String() != "strings.Builder" {
+		t.Errorf("b.grow has type %v, want a function that returns the receiver", info.VarTypes["g"])
+	}
+}
+
+func TestBoundGoMethodIsCheckedWherePiped(t *testing.T) {
+	if got, errs := callVar(t, "\"x\" |=| b.replace"); errs != "" || got != "string" {
+		t.Errorf("pipe: type %q, errors %q", got, errs)
+	}
+	if _, errs := callVar(t, "5 |=| b.replace"); !strings.Contains(errs, "Argument 1: expected string but got int") {
+		t.Errorf("a piped int: errors %q", errs)
+	}
+	if _, errs := goCheck(t, "nab go \"strings\"\nnab go \"p\"\nnyan b = strings.builder()\nnyan m = b.replace\nnyan x = m(5)\n", callGo); !strings.Contains(messages(errs), "Argument 1: expected string but got int") {
+		t.Errorf("a call of the bound method: errors %q", messages(errs))
+	}
+}
+
+// Whisker spells the pipe |>, and its types capitalised.
+func TestBoundGoMethodIsCheckedWherePipedInWhisker(t *testing.T) {
+	src := "import go \"strings\"\nimport go \"p\"\n\nb := strings.builder()\n"
+	if _, errs := goCheckIn(t, dialect.Whisker, src+"x := \"a\" |> b.replace\n", callGo); len(errs) > 0 {
+		t.Errorf("a piped string: %s", messages(errs))
+	}
+	_, errs := goCheckIn(t, dialect.Whisker, src+"x := 5 |> b.replace\n", callGo)
+	if !strings.Contains(messages(errs), "Argument 1: expected String but got Int") {
+		t.Errorf("a piped Int: errors %q", messages(errs))
+	}
+}
+
+func TestBoundGoMethodAsAnArgument(t *testing.T) {
+	if _, errs := callVar(t, "lick([\"a\"], b.replace)"); errs != "" {
+		t.Errorf("lick over strings: %s", errs)
+	}
+	// lick does not check its list's elements against any function (a user
+	// function included), so nothing more is asked of a bound method. The
+	// first version of this test expected an error here, and was wrong.
 }
 
 func TestGoMethodCallChecksItsArguments(t *testing.T) {

@@ -1614,6 +1614,13 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 				// which has to be what the function takes first.
 				c.checkPipedArg(e, ft, leftType)
 			}
+			if m, isMember := e.Right.(*ast.MemberExpr); isMember && len(ft.Params) > 0 {
+				// A method of a Go value named on the right is called with the
+				// value on the left, which has to be what it takes first.
+				if _, ok := goOwnerOf(c.typeOf(m.Object)); ok {
+					c.checkPipedArg(e, ft, leftType)
+				}
+			}
 			return ft.Return
 		}
 		return rightType
