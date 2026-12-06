@@ -62,8 +62,8 @@ func (c *Compiler) goEnv(prog *ast.Program, site *buildSite) (goEnv, error) {
 	}
 	var src gopkg.Source
 	dir := ""
-	switch {
-	case site == nil:
+	switch site {
+	case nil:
 		src = gopkg.Lenient(gopkg.NewSource(gopkg.GoList(""), paths...))
 	default:
 		if err := c.prepareBuildDir(site.dir, paths); err != nil {

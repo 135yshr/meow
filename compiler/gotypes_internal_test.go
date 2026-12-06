@@ -169,7 +169,7 @@ func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
 	if !ok {
 		t.Fatalf("url.URL is %T, want a type name", u.Scope().Lookup("URL"))
 	}
-	if _, ok := tn.Type().Underlying().(*gotypes.Struct); !ok {
+	if _, isStruct := tn.Type().Underlying().(*gotypes.Struct); !isStruct {
 		t.Errorf("url.URL is %s, want a struct", tn.Type().Underlying())
 	}
 	obj, _, _ := gotypes.LookupFieldOrMethod(gotypes.NewPointer(tn.Type()), true, u, "Hostname")
@@ -301,7 +301,7 @@ func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.recordGoPins(prog); err != nil {
+	if err = c.recordGoPins(prog); err != nil {
 		t.Fatal(err)
 	}
 	site, err := newBuildSite("meow-order-*")
