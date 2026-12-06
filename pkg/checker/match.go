@@ -369,7 +369,13 @@ func (c *Checker) columnConstructors(rows [][]ast.Pattern, t types.Type) []const
 func sumConstructors(st types.SumType) []constructor {
 	out := make([]constructor, len(st.Variants))
 	for i, v := range st.Variants {
-		out[i] = constructor{name: v.Name, arity: len(v.Fields)}
+		k := constructor{name: v.Name, arity: len(v.Fields)}
+		// A generic sum's variants hold what the sum was given: the Err of a
+		// landing[int, P] holds a P, which is what a nested arm is checked against.
+		for _, f := range v.Fields {
+			k.fields = append(k.fields, f.Type)
+		}
+		out[i] = k
 	}
 	return out
 }

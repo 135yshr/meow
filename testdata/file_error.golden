@@ -1,0 +1,4 @@
+missing /no/such/file.txt
+read 3
+denied /etc/shadow
+failed /dev/null

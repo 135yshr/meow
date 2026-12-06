@@ -143,6 +143,10 @@ func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value types.Type, ok
 		return nil, false
 	}
 	if subject == tryOption {
+		if lam, isLambda := e.Try.Map.(*ast.LambdaExpr); isLambda && len(lam.Params) > 0 {
+			c.addError(pos, "%s ? f calls f with nothing, because an Option holds no error: f takes no arguments, but this one takes %d", subjectText, len(lam.Params))
+			return nil, false
+		}
 		c.retargetTry(e)
 		return value, true
 	}

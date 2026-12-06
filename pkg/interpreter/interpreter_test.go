@@ -1764,6 +1764,10 @@ nya(g())`)
 // of those.
 func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 	for _, name := range []string{
+		// A failure is a value of a type the program names, and ? takes the
+		// forms the function around it allows.
+		"error_types",
+		"question",
 		// A binding takes a builtin's or a constructor's name wherever it is
 		// written (#154).
 		"binding_shadows_builtin",
@@ -1949,5 +1953,19 @@ nya(peek(Ok(1)) { Ok(x) => x, Err(w) => 0 })
 `)
 	if want := "3\n4\n1\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAnOptionQuestionMarkAtTheTopEndsTheProgram(t *testing.T) {
+	// A None ends the program the way an Err does: nothing after it runs.
+	got, err := runMeowErr(t, `nya("before")
+nya(head([])?)
+nya("after")
+`)
+	if err == nil {
+		t.Fatalf("the program went on: %q", got)
+	}
+	if got != "before\n" {
+		t.Errorf("printed %q before ending, want only the first line", got)
 	}
 }
