@@ -422,3 +422,45 @@ func TestATupleOfTheWrongLengthForAnArrayIsADefect(t *testing.T) {
 		t.Errorf("got %s, want the defect for a tuple of 3 as a [2]int", long)
 	}
 }
+
+// An element that does not fit the element type is named by its place, for a
+// slice and for an array alike.
+func TestATupleElementOfTheWrongTypeIsNamedForSliceAndArray(t *testing.T) {
+	bad := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("x"))
+	for name, fn := range map[string]func(){
+		"slice": func() { meowrt.CallGo("s", func(xs []int) int { return 0 }, bad) },
+		"array": func() { meowrt.CallGo("a", func(a [2]int) int { return 0 }, bad) },
+	} {
+		got := defectOf(t, func() meowrt.Value { fn(); return meowrt.NewUnit() })
+		if f, isDefect := got.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "element 2:") {
+			t.Errorf("%s: got %s, want a defect containing \"element 2:\"", name, got)
+		}
+	}
+}
+
+// A struct is not read from a tuple: its fields are named, and a tuple has none.
+// This is a regression guard, so it starts Green.
+func TestATupleIsNotReadAsAStruct(t *testing.T) {
+	type pt struct{ X, Y int }
+	called := false
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("pt", func(p pt) int { called = true; return p.X },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("x")))
+	})
+	if _, isDefect := got.(*meowrt.Furball); !isDefect || called {
+		t.Errorf("got %s (called=%v), want a defect and the body not run", got, called)
+	}
+}
+
+// A map is not read from a tuple either. This is a regression guard, so it
+// starts Green.
+func TestATupleIsNotReadAsAMap(t *testing.T) {
+	called := false
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("m", func(m map[string]int) int { called = true; return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	})
+	if _, isDefect := got.(*meowrt.Furball); !isDefect || called {
+		t.Errorf("got %s (called=%v), want a defect and the body not run", got, called)
+	}
+}
