@@ -98,7 +98,7 @@ func TestWhiskerHasExactlyFiveConversionsAndSpellsThemCamelCase(t *testing.T) {
 	}
 }
 
-func TestTheFiveConversionsTakeWhatTheyAreFor(t *testing.T) {
+func TestTheSevenConversionsTakeWhatTheyAreFor(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		arg  ast.Expr
@@ -106,8 +106,8 @@ func TestTheFiveConversionsTakeWhatTheyAreFor(t *testing.T) {
 	}{
 		{"parseInt", intLit(1), "parseInt takes a String, but this is Int"},
 		{"parseFloat", &ast.FloatLit{Value: 1}, "parseFloat takes a String, but this is Float"},
-		{"toFloat", &ast.StringLit{Value: "1"}, "toFloat takes an Int, but this is String: to read text, write parseFloat"},
-		{"toFloat", &ast.FloatLit{Value: 1}, "toFloat takes an Int, but this is Float"},
+		{"toFloat", &ast.StringLit{Value: "1"}, "toFloat takes an Int or a UInt, but this is String: to read text, write parseFloat"},
+		{"toFloat", &ast.FloatLit{Value: 1}, "toFloat takes an Int or a UInt, but this is Float"},
 		{"truncate", intLit(1), "truncate takes a Float, but this is Int"},
 	} {
 		_, stmt := call(tc.name, tc.arg)

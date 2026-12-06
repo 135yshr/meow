@@ -1958,6 +1958,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return c.parsedFrom(e, args, types.FloatType{})
 			case "clip":
 				return c.truncatedFrom(e, args)
+			case "sheathe":
+				return c.reboundFrom(e, args, types.IntType{}, types.UIntType{}, "an Int")
+			case "unsheathe":
+				return c.reboundFrom(e, args, types.UIntType{}, types.IntType{}, "a UInt")
 			case "voice":
 				return types.StringType{}
 			case "len":

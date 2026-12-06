@@ -11,8 +11,8 @@ var Meow = newDialect(&Dialect{
 	BlockClose:  "~-",
 	Pipe:        "|=|",
 	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
-	// The core has exactly five conversions (chew_int, chew_float, voice,
-	// fluff and clip); finer ones go through Go packages. Go members are
+	// The core has exactly seven conversions (chew_int, chew_float, voice,
+	// fluff, clip, sheathe and unsheathe); finer ones go through Go packages. Go members are
 	// written in snake_case, as meow writes every name.
 	Retired: map[string]string{
 		"to_int":   "chew_int(s) reads text, clip(x) drops the fraction of a float",

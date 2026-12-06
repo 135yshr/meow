@@ -25,7 +25,7 @@ var Whisker = newDialect(&Dialect{
 	// with one is refused with the name to write instead.
 	RetiredPrefixes: map[string]string{"catwalk_": "example", "test_": "test", "prop_": "prop", "fuzz_": "fuzz", "example_": "example"},
 	// meow's to_int, to_bytes, to_runes and round are not in the core: the core has
-	// exactly five conversions, and finer ones go through Go packages.
+	// exactly seven conversions, and finer ones go through Go packages.
 	Retired: map[string]string{
 		"to_int":   "parseInt(s) reads text, truncate(x) drops the fraction of a Float",
 		"to_bytes": "a conversion that fine is Go's: import go \"unicode/utf8\", or write it with split",
@@ -150,12 +150,14 @@ var Whisker = newDialect(&Dialect{
 	"snag":   "get",
 	"stalk":  "find",
 	"sift":   "partition",
-	// The core has exactly five conversions, and each is a camelCase word.
+	// The core has exactly seven conversions, and each is a camelCase word.
 	"chew_int":   "parseInt",
 	"chew_float": "parseFloat",
 	"voice":      "toString",
 	"fluff":      "toFloat",
 	"clip":       "truncate",
+	"sheathe":    "toUInt",
+	"unsheathe":  "toInt",
 	// The decoders: a decoder is read with as, a field with field, and a
 	// whole is built with the decode words.
 	"taste_int":    "asInt",

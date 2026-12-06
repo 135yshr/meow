@@ -46,3 +46,26 @@ func TestBoxedUIntOperators(t *testing.T) {
 	expectDefect(t, "Cannot compare UInt and Int", func() Value { return Equal(u(1), NewInt(1)) })
 	expectDefect(t, "Cannot negate UInt", func() Value { return Negate(u(1)) })
 }
+
+func TestUIntConversions(t *testing.T) {
+	if o := ToUInt(NewInt(7)); o.String() != Some(NewUInt(7)).String() {
+		t.Errorf("ToUInt(7) = %s", o)
+	}
+	if o := ToUInt(NewInt(-1)); o.String() != None().String() {
+		t.Errorf("ToUInt(-1) = %s, want none", o)
+	}
+	if o := UIntToInt(NewUInt(math.MaxInt64)); o.String() != Some(NewInt(math.MaxInt64)).String() {
+		t.Errorf("UIntToInt(max int) = %s", o)
+	}
+	if o := UIntToInt(NewUInt(math.MaxInt64 + 1)); o.String() != None().String() {
+		t.Errorf("UIntToInt(max int + 1) = %s, want none", o)
+	}
+	if f := ToFloat(NewUInt(math.MaxUint64)).(*Float).Val; f != 18446744073709551615.0 {
+		t.Errorf("ToFloat = %v", f)
+	}
+	if s := ToString(NewUInt(math.MaxUint64)).(*String).Val; s != "18446744073709551615" {
+		t.Errorf("ToString = %q", s)
+	}
+	expectDefect(t, "Cannot convert Float to UInt", func() Value { return ToUInt(NewFloat(1)) })
+	expectDefect(t, "Cannot convert Int to Int, only a UInt", func() Value { return UIntToInt(NewInt(1)) })
+}

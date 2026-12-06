@@ -375,13 +375,13 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 	argType := types.Unwrap(c.typeOf(args[0]))
 	if c.dialect != nil && c.dialect.ShortBinding {
 		switch argType.(type) {
-		case types.IntType, types.AnyType, nil:
+		case types.IntType, types.UIntType, types.AnyType, nil:
 		default:
 			hint := ""
 			if _, isText := argType.(types.StringType); isText {
 				hint = ": to read text, write parseFloat"
 			}
-			c.addError(args[0].Pos(), "toFloat takes an Int, but this is %s%s", c.typeName(argType), hint)
+			c.addError(args[0].Pos(), "toFloat takes an Int or a UInt, but this is %s%s", c.typeName(argType), hint)
 		}
 		return target
 	}
@@ -408,6 +408,23 @@ func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type
 		}
 	}
 	return c.optionType(target)
+}
+
+// reboundFrom is the type of sheathe and unsheathe: they take a number of one
+// integer type (from) and answer an Option of the other (to), since the value
+// may not fit. article is how the error names what they take.
+func (c *Checker) reboundFrom(e *ast.CallExpr, args []ast.Expr, from, to types.Type, article string) types.Type {
+	name := ast.ExprStringIn(e.Fn, c.dialect)
+	if len(args) == 1 {
+		switch t := types.Unwrap(c.typeOf(args[0])).(type) {
+		case types.AnyType, nil:
+		default:
+			if !from.Equals(t) {
+				c.addError(args[0].Pos(), "%s takes %s, but this is %s", name, article, c.typeName(t))
+			}
+		}
+	}
+	return c.optionType(to)
 }
 
 // truncatedFrom is the type of clip: a Float in, the Int nearest zero out.

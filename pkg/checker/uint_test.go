@@ -41,3 +41,28 @@ func TestWhiskerUIntIsSpelledUInt(t *testing.T) {
 		t.Errorf("errors: %v", errs)
 	}
 }
+
+func TestUIntConversionsAreTyped(t *testing.T) {
+	ok := "nyan a hunt[uint] = sheathe(5)\nnyan b hunt[int] = unsheathe(5u)\nnyan c = fluff(5u)\nnyan d string = voice(5u)\nnyan e float = fluff(1)\n"
+	if _, errs := check(t, ok); len(errs) > 0 {
+		t.Errorf("errors: %v", errs)
+	}
+	for name, tc := range map[string]struct{ src, want string }{
+		"sheathe wants int":    {"nyan a = sheathe(5u)\n", "sheathe takes an Int"},
+		"unsheathe wants uint": {"nyan a = unsheathe(5)\n", "unsheathe takes a UInt"},
+		"result is option":     {"nyan a uint = sheathe(5)\n", "uint"},
+	} {
+		_, errs := check(t, tc.src)
+		if !strings.Contains(messages(errs), tc.want) {
+			t.Errorf("%s: errors %q, want %q", name, messages(errs), tc.want)
+		}
+	}
+	wsk := "fn f(n Int, u UInt) Option[UInt] { return toUInt(n) }\nfn g(u UInt) Option[Int] { return toInt(u) }\nfn h(u UInt) Float { return toFloat(u) }\n"
+	if errs := wskCheck(t, wsk); len(errs) > 0 {
+		t.Errorf("whisker errors: %v", errs)
+	}
+	errs := wskCheck(t, "fn f(u UInt) Option[Int] { return toInt(1) }\n")
+	if !strings.Contains(messages(errs), "toInt takes a UInt, but this is Int") {
+		t.Errorf("whisker errors %q", messages(errs))
+	}
+}
