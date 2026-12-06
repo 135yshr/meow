@@ -320,3 +320,13 @@ func TestAMethodIsNotHiddenByAFieldThatDiffersInCase(t *testing.T) {
 		t.Errorf("v.reason gave %s, want the field", got)
 	}
 }
+
+// A tuple goes into a call taking anything as a slice of its elements, the way
+// a list does.
+func TestATupleGoesIntoAnyAsASlice(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("a"))
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	if got.String() != "[1 a]" {
+		t.Errorf("got %q, want [1 a]", got.String())
+	}
+}

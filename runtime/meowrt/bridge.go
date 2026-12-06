@@ -914,15 +914,9 @@ func toAny(v Value) (any, error) {
 	case *UnitValue:
 		return nil, nil
 	case *List:
-		out := make([]any, len(n.Items))
-		for i, item := range n.Items {
-			each, err := toAny(item)
-			if err != nil {
-				return nil, fmt.Errorf("element %d: %w", i+1, err)
-			}
-			out[i] = each
-		}
-		return out, nil
+		return anySlice(n.Items)
+	case *Tuple:
+		return anySlice(n.Elems)
 	case *Map:
 		out := make(map[string]any, len(n.Items))
 		for k, item := range n.Items {
@@ -935,6 +929,20 @@ func toAny(v Value) (any, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("cannot read a %s as a plain value", v.Type())
+}
+
+// anySlice reads the elements of a list or a tuple as a []any, each through
+// toAny.
+func anySlice(items []Value) ([]any, error) {
+	out := make([]any, len(items))
+	for i, item := range items {
+		each, err := toAny(item)
+		if err != nil {
+			return nil, fmt.Errorf("element %d: %w", i+1, err)
+		}
+		out[i] = each
+	}
+	return out, nil
 }
 
 // fromOrigin gives back the Go value a Meow one was read out of, as the type
