@@ -131,7 +131,7 @@ existing programs.**
 
 ### Known gaps
 
-- `verify`, `export lean` and `mutation` do not handle list patterns or tuples.
+- `verify` and `export lean` do not handle list patterns or tuples.
 - How to read JSON into your own types with decoders, as Elm does, is undecided;
   for now use `json.unmarshal(text, _)` from Go's `encoding/json`.
 - `return` / `bring` is deprecated, not yet removed.

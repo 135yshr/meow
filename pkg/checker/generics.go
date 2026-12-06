@@ -2,6 +2,7 @@ package checker
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -357,7 +358,7 @@ var genericBuiltins = func() map[string]types.FuncType {
 	sig := func(ret types.Type, ps ...types.Type) types.FuncType {
 		return types.FuncType{TypeParams: []types.TypeVar{a, b}, Params: ps, Return: ret}
 	}
-	return map[string]types.FuncType{
+	m := map[string]types.FuncType{
 		"sift":    sig(types.TupleType{Elems: []types.Type{listA, listB}}, types.ListType{Elem: res}),
 		"lick":    sig(listB, listA, fn(b, a)),
 		"picky":   sig(listA, listA, fn(types.BoolType{}, a)),
@@ -372,6 +373,8 @@ var genericBuiltins = func() map[string]types.FuncType {
 		"reverse": sig(listA, listA),
 		"sort":    sig(listA, listA),
 	}
+	maps.Copy(m, decoderBuiltins)
+	return m
 }()
 
 // --- operators ---

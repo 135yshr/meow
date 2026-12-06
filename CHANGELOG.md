@@ -1,3 +1,22 @@
+# [v0.45.0](https://github.com/135yshr/meow/compare/v0.44.0...v0.45.0) (2026-12-06)
+
+## ✨ New Features
+- [`14b2f90`](https://github.com/135yshr/meow/commit/14b2f90)  feat: Go の公開名を、パッケージが実際に公開している名前と照らし合わせて決める (#272) (#297) (Issues: [`#272`](https://github.com/135yshr/meow/issues/272) [`#297`](https://github.com/135yshr/meow/issues/297) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278) [`#279`](https://github.com/135yshr/meow/issues/279) [`#295`](https://github.com/135yshr/meow/issues/295))
+- [`d9c246d`](https://github.com/135yshr/meow/commit/d9c246d)  feat: if や match の分岐の中に ? を書けるようにする (#271) (#299) (Issues: [`#271`](https://github.com/135yshr/meow/issues/271) [`#299`](https://github.com/135yshr/meow/issues/299) [`#271`](https://github.com/135yshr/meow/issues/271))
+- [`bd1ffd1`](https://github.com/135yshr/meow/commit/bd1ffd1)  feat: タプルを Go の any・スライス・配列の引数に渡せるようにする (#273) (#300) (Issues: [`#273`](https://github.com/135yshr/meow/issues/273) [`#300`](https://github.com/135yshr/meow/issues/300) [`#273`](https://github.com/135yshr/meow/issues/273) [`#279`](https://github.com/135yshr/meow/issues/279) [`#295`](https://github.com/135yshr/meow/issues/295))
+- [`0bc3fce`](https://github.com/135yshr/meow/commit/0bc3fce)  feat: 型名 Dynamic / mystery と、Elm 式のデコーダ Decoder / palate を足す (#280, #268) (#301) (Issues: [`#280`](https://github.com/135yshr/meow/issues/280) [`#268`](https://github.com/135yshr/meow/issues/268) [`#301`](https://github.com/135yshr/meow/issues/301) [`#280`](https://github.com/135yshr/meow/issues/280) [`#268`](https://github.com/135yshr/meow/issues/268) [`#268`](https://github.com/135yshr/meow/issues/268) [`#280`](https://github.com/135yshr/meow/issues/280) [`#280`](https://github.com/135yshr/meow/issues/280) [`#268`](https://github.com/135yshr/meow/issues/268) [`#280`](https://github.com/135yshr/meow/issues/280))
+- [`89fa00b`](https://github.com/135yshr/meow/commit/89fa00b)  feat: playground から一部の Go パッケージを呼べるようにする (#279) (#295) (Issues: [`#279`](https://github.com/135yshr/meow/issues/279) [`#295`](https://github.com/135yshr/meow/issues/295) [`#279`](https://github.com/135yshr/meow/issues/279) [`#272`](https://github.com/135yshr/meow/issues/272) [`#272`](https://github.com/135yshr/meow/issues/272))
+
+## 🐛 Bug Fixes
+- [`c46ef6a`](https://github.com/135yshr/meow/commit/c46ef6a)  fix: レコードの関数フィールドへの _ をコンパイル時に断る (#281) (#296) (Issues: [`#281`](https://github.com/135yshr/meow/issues/281) [`#296`](https://github.com/135yshr/meow/issues/296) [`#281`](https://github.com/135yshr/meow/issues/281))
+
+# [v0.44.0](https://github.com/135yshr/meow/compare/v0.43.1...v0.44.0) (2026-12-06)
+
+## ✨ New Features
+- [`33e052b`](https://github.com/135yshr/meow/commit/33e052b)  feat: mutate tuples and list patterns in meow test -mutate (#298) (Issues: [`#298`](https://github.com/135yshr/meow/issues/298) [`#276`](https://github.com/135yshr/meow/issues/276) [`#276`](https://github.com/135yshr/meow/issues/276))
+- [`ecb8906`](https://github.com/135yshr/meow/commit/ecb8906)  feat: write lists, tuples and list patterns in meow export lean (#303) (Issues: [`#303`](https://github.com/135yshr/meow/issues/303) [`#275`](https://github.com/135yshr/meow/issues/275) [`#298`](https://github.com/135yshr/meow/issues/298) [`#298`](https://github.com/135yshr/meow/issues/298) [`#275`](https://github.com/135yshr/meow/issues/275))
+- [`c94f357`](https://github.com/135yshr/meow/commit/c94f357)  feat: verify lists, tuples and recursion on the rest of a list (#305) (Issues: [`#305`](https://github.com/135yshr/meow/issues/305) [`#269`](https://github.com/135yshr/meow/issues/269) [`#298`](https://github.com/135yshr/meow/issues/298) [`#298`](https://github.com/135yshr/meow/issues/298) [`#303`](https://github.com/135yshr/meow/issues/303) [`#269`](https://github.com/135yshr/meow/issues/269))
+
 # [v0.43.1](https://github.com/135yshr/meow/compare/v0.43.0...v0.43.1) (2026-12-06)
 
 ## 🐛 Bug Fixes

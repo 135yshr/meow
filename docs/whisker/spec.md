@@ -202,6 +202,8 @@ the parameters of a named function and on its result when it returns a value.
 | `Bool` | `true` or `false` |
 | `String` | UTF-8 text |
 | `Unit` | the type of what has no value |
+| `Decoder[T]` | a value that reads a `Dynamic` as a `T` (see [Decoders](#decoders)) |
+| `Dynamic` | the type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `Dynamic` goes where any type is wanted, and any value goes where a `Dynamic` is. It takes no type arguments. It is not reserved: a type the program declares as `Dynamic` wins |
 
 There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
 `uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
@@ -224,6 +226,44 @@ only how much is known about an element before the program runs.
 
 The program declares further types with `type`: aliases, new types, structs,
 and sum types (see [Type Declarations](#type-declarations)).
+
+### Decoders
+
+A `Decoder[T]` is a value that says how to read a value of no known type, a
+`Dynamic`, as a `T`. It is the way to take apart what Go hands back for an
+`any`, such as the result of `json.unmarshal(text, _)`, and to be told where it
+does not fit. It takes exactly one type argument; bare, `Decoder` reads a
+`Dynamic`. Like `Dynamic`, it is not reserved: a type the program declares as
+`Decoder` wins. Decoders are values, built and combined with builtins and
+applied with `decode`:
+
+```text
+decode(d, v) :: Decoder[T], Dynamic -> Result[T, String]
+```
+
+The builtins, and the semantics of each, are in
+[the standard library](stdlib.md#decoders). The rules that make decoders part of
+the language rather than a library are these:
+
+- `asInt`, `asFloat`, `asString` and `asBool` are **constants**: values of type
+  `Decoder[Int]` and so on, written as names and never called. Writing `asInt()`
+  is a compile error.
+- Every decoder builtin is **pure**. `decodeMap`, `decodeMap2` to `decodeMap8` and
+  `decodeAndThen` call the function they are given, and take its effect, as `map`
+  does: a pure function may not pass them a function that has effects.
+- A decoder **fails with a String** that says where, written `at <place>: expected
+  <type>, found <type>`. The place is `.name` for a field of a dict and `[i]` for
+  an element of a list, counted from 0, joined from the value decoded inwards, or
+  `the top` for the value itself. The first failure is the one reported: the
+  leftmost for `decodeMap2` and up, and the first key in sorted order for
+  `asDict`.
+- Reading a number: a `Float` is an `Int` when it holds a whole number that an
+  `Int` can, since JSON numbers arrive as floats. Anything else, including `NaN`,
+  an infinity or a number too large, fails.
+- A failure is a value (`Err`); handing a builtin the wrong kind of value, such as
+  `decode(1, v)`, is a defect.
+- Both execution backends, the compiled program and the playground's interpreter,
+  run the same runtime functions and give the same results and messages.
 
 ### Type Expressions
 
@@ -774,7 +814,18 @@ fn halve(a Int, b Int) Result[Int, String] {
 
 Where the enclosing function cannot give a failure back, `?` is a compile error that says why: a function that declares no result type, or one whose declared type is not a `Result` or an `Option`. A function that returns an `Option` may apply `?` to an `Option` and not to a `Result`, and a function that returns a `Result` may apply it to either, as the table under [Result Types](#result-types) says. With `r?` the error type of `r` has to be assignable to the error type of the function; when it is not, write `r ? f`. Inside a lambda it returns from the lambda, and a lambda declares no type, so the form is read when it runs. At the top level of a program, and in a `test` or `example` function, a failure that `?` meets ends the program with exit status 1 (the test fails), for a `None` as for an `Err`, and the failure is reported as one nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+`?` may stand in a branch of an `if` or an arm of a `match` that something follows, as a value or as a statement:
+
+```whisker
+fn plusOne(n Int) Result[Int, String] {
+  k := if n > 0 { half(n)? } else { 0 }
+  Ok(k + 1)
+}
+```
+
+When `half(n)` fails, `plusOne` gives that `Err`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and an `if` with no `else` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. A nested `if` or `match` works the same, from the inside out. An `if` that has both a `return` and a `?` in it is refused.
+
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `match` arm, nor in a `requires` or `ensures` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -815,8 +866,7 @@ or a string and a colon, `{ "a": 1 }`. Those two shapes are dicts, so a dict in
 an arm stays possible; a [record update](#record-update) in an arm is written in
 parentheses, `=> ({ u | age: 2 })`; a dict whose first key is not a string literal is written
 in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm may not use
-`return` or `?`, for the same reasons the branches of an `if` that is a value
-may not.
+`return`, for the same reason the branches of an `if` that is a value may not.
 
 When a `match` is the last expression of a function body (or of a branch of an
 `if` that is), each arm is in tail position: a call an arm ends in to the
@@ -1476,12 +1526,27 @@ whose proof relies on the contract of a callee that is not itself proved is
 reported as `unknown`, and so is a counterexample that depends on what a
 callee promises rather than on what it does.
 
+A tuple is its elements, one solver symbol each, so tuple values, tuple
+bindings (`(a, b) := p`) and tuple patterns are translated, and a
+counterexample shows a tuple parameter whole, as `p = (0, true)`. A `List` of
+integers, bools or lists of them is a list datatype, built from an empty list
+and a constructor that puts an element in front: a list pattern tests which
+built it and names what it takes off, a list literal is built from them, and
+two lists compare with `==` and `!=`. A counterexample shows a list as
+`xs = [3, 0]`. A `match` that takes a list or a tuple apart covers every value,
+as the checker made sure, and needs no `_` arm. A function may call itself on
+the rest a list pattern took at least one element off one of its parameters
+(`[x, ..rest] => larger(x, max0(rest))`), passed in that parameter's place: the
+call is replaced by the function's own contract, as a call of another function
+is, which is a proof by induction on the length of the list. Any other
+recursion is out of scope, and so is a list of tuples.
+
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does; the clause it breaks follows | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per obligation) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a list or a dict | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0 |
 
 Without the `requires` clause, the `abs` above is disproved:
 
@@ -1557,9 +1622,10 @@ if n % 15 == 0 {
 ```
 
 In a branch used as a value, `return` is refused, since it would leave the
-branch and not the function around it, and so is `?`, since the branch may not
-run. Give each branch its value as its last expression, and handle a failure
-before the `if`. An `if` at the end of a function body whose branches `return`
+branch and not the function around it. Give each branch its value as its last
+expression. A `?` is allowed there (see [Try](#try)): it passes its failure on
+as the value of the whole `if`, and the rest of that branch runs only when there
+is none. An `if` at the end of a function body whose branches `return`
 or end in expressions is not affected: each path returns.
 
 A self call that is the last expression of a function body, or of a branch of
@@ -1687,9 +1753,10 @@ levels down. A pointer to a plain number or text is read as that value, and
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read
 out of Go arrives as the Go value it was, and what the program wrote itself
-arrives as a plain one, a list as a slice and a dict as a map. A list of ints
-read from a Go `[]byte`, arrives as a `[]byte`; any other list
-of ints arrives as a slice of `int64`. A function that takes a context is
+arrives as a plain one, a list or a tuple as a slice and a dict as a map. A
+tuple can also be passed where Go wants a slice or an array, its elements
+converted to the element type. A list of ints read from a Go `[]byte`, arrives
+as a `[]byte`; any other list of ints arrives as a slice of `int64`. A function that takes a context is
 given one that lasts thirty seconds from the call.
 
 ```whisker
@@ -1705,8 +1772,15 @@ path names one with `@`: `import go "github.com/aws/aws-sdk-go-v2/aws/arn@v1.32.
 A package imported and never called is still imported, for what its `init`
 does, as Go's `import _` is: `import go "image/png"` registers the format.
 
-Generics, channels, and functions taking functions are not reached this way. A
-Go package is also out of reach in the playground, which has no Go toolchain.
+Generics, channels, and functions taking functions are not reached this way.
+
+The playground has no Go toolchain, so it reaches only the Go packages built
+into it: `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `regexp`,
+`encoding/json` and `time`. They are called as above, through the same bridge
+and under the same rules about effects. Any other `import go`, a pinned one
+(`@version`) included, is refused before the program runs, so that nothing it
+printed comes first; the refusal lists the packages the playground has and the
+command that runs the program with them all, `whisker run file.wsk`.
 
 #### Out-parameters: `_`
 
@@ -1757,6 +1831,12 @@ argument of a Go call, a function of a package taken in with `import go` or a
 member of a Go value; anywhere else it is a compile error: `_ marks a Go
 out-parameter, so it only goes in a call to a Go function`. A Go call is an
 effect, so it is made in `effect` code, as any other is.
+
+A function field of a record or sum type the program declares is not a Go
+function, so `_` is refused in a call of one as well, and the error names the
+field and its record: `h.run(_)` where `run` is a field of `Handler` is a compile
+error. The checker settles this from the receiver's type where it knows it; a
+receiver whose type it does not know keeps the run-time check.
 
 ### Type Declarations
 

@@ -131,6 +131,38 @@ func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 	}
 }
 
+// The decoders have a Whisker spelling for every canonical (meow) name, and
+// neither dialect reaches the other's.
+func TestWhiskerSpellsTheDecoderBuiltins(t *testing.T) {
+	spelled := map[string]string{
+		"asInt": "taste_int", "asFloat": "taste_float", "asString": "taste_string", "asBool": "taste_bool",
+		"asList": "taste_litter", "asDict": "taste_basket", "field": "sniff_out", "optionalField": "sniff_maybe",
+		"decode": "taste", "decodeMap": "taste_map", "decodeAndThen": "taste_then",
+		"decodeSucceed": "taste_serve", "decodeFail": "taste_spit", "decodeOneOf": "taste_any",
+		"decodeMap2": "taste_map2", "decodeMap3": "taste_map3", "decodeMap4": "taste_map4",
+		"decodeMap5": "taste_map5", "decodeMap6": "taste_map6", "decodeMap7": "taste_map7",
+		"decodeMap8": "taste_map8",
+	}
+	if len(spelled) != 21 {
+		t.Fatalf("%d spellings, want 21", len(spelled))
+	}
+	for name, canonical := range spelled {
+		got, ok := dialect.Whisker.Builtin(name)
+		if !ok || got != canonical {
+			t.Errorf("Whisker: Builtin(%q) = %q, %v; want %q", name, got, ok, canonical)
+		}
+		if _, ok := dialect.Whisker.Builtin(canonical); ok {
+			t.Errorf("Whisker reaches %s by its meow name", canonical)
+		}
+		if got, ok := dialect.Meow.Builtin(canonical); !ok || got != canonical {
+			t.Errorf("meow: Builtin(%q) = %q, %v", canonical, got, ok)
+		}
+		if _, ok := dialect.Meow.Builtin(name); ok {
+			t.Errorf("meow reaches %s, Whisker's spelling", name)
+		}
+	}
+}
+
 // The prefixes that mark a test function are part of the dialect's table:
 // only the one that compares printed output is spelled differently.
 func TestTestFunctionPrefixes(t *testing.T) {

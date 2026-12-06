@@ -1,0 +1,53 @@
+// equivalent: testdata/decoder.nyan
+// A decoder says which parts of a value of no known type to read, and as what.
+// json.unmarshal(text, _) gives the value; decode applies a decoder to it and
+// answers a Result: Ok of what was read, or Err with where it went wrong.
+import go "encoding/json"
+
+type User struct { name String, age Int, email Option[String] }
+
+user := decodeMap3(fn(n, a, e) { User(n, a, e) }, field("name", asString), field("age", asInt), optionalField("email", asString))
+
+team := field("users", asList(user))
+
+id := field("id", decodeOneOf([asInt, asString]))
+
+// decodeAndThen reads the same value again, at the same place, with the
+// decoder the function makes from what was read first.
+sized := field("item", decodeAndThen(fn(kind) { if kind == "big" { decodeSucceed("large") } else { decodeFail("only big is known") } }, field("kind", asString)))
+
+effect fn load(text String) Result[User, String] {
+  v := json.unmarshal(text, _)?
+  decode(user, v)
+}
+
+effect fn show(d Decoder[String], text String) String {
+  match json.unmarshal(text, _) {
+    Ok(v) => toString(decode(d, v)),
+    Err(e) => e
+  }
+}
+
+// A whole number that arrives as a float is an Int; a fraction is not.
+print(load("{\"name\": \"Tama\", \"age\": 3}"))
+print(load("{\"name\": \"Tama\", \"age\": 3.0, \"email\": \"tama@example.com\"}"))
+print(load("{\"name\": \"Tama\", \"age\": 3.5}"))
+print(load("{\"name\": \"Tama\", \"age\": \"three\"}"))
+print(load("{\"age\": 3}"))
+print(load("{\"name\": \"Tama\", \"age\": 3, \"email\": 7}"))
+print(load("{\"name\": \"Tama\", \"age\": 3, \"email\": null}"))
+print(load("[1, 2]"))
+
+// Where a failure is: a field is .name and a list element is [i], from 0.
+print(decode(team, {"users": [{"name": "A", "age": 1}, {"name": "B", "age": 2}, {"name": "C", "age": "x"}]}))
+
+// The first decoder that reads wins; when none does, each says why.
+print(decode(id, {"id": 7}))
+print(decode(id, {"id": "x7"}))
+print(decode(id, {"id": 1.5}))
+
+print(decode(sized, {"item": {"kind": "big"}}))
+print(decode(sized, {"item": {"kind": "small"}}))
+
+print(show(decodeSucceed("plain"), "{}"))
+print(show(decodeSucceed("plain"), "{"))

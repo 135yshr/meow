@@ -40,6 +40,9 @@ jobs:
       - name: Test
         run: go test ./... -v
 
+      - name: Test the playground as WASM
+        run: make test-wasm
+
   lint:
     runs-on: ubuntu-latest
     steps:

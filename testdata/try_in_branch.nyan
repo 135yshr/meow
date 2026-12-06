@@ -1,0 +1,145 @@
+# A ? in a branch of a sniff or an arm of a peek that something follows passes
+# the failure on and carries on with the rest of that branch.
+
+meow half(n int) landing[int, string] {
+  sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled("odd") }
+}
+
+# The tumbled of half(n) is the result of plus_one; the other branch gives 0.
+meow plus_one(n int) landing[int, string] {
+  nyan k = sniff (n > 0) { half(n)? } scratch { 0 }
+  landed(k + 1)
+}
+
+nya(plus_one(4))
+nya(plus_one(3))
+nya(plus_one(-1))
+
+# The ? may be in the scratch branch alone.
+meow only_else(n int) landing[int, string] {
+  nyan k = sniff (n > 0) { 7 } scratch { half(n)? }
+  landed(k + 1)
+}
+
+nya(only_else(1))
+nya(only_else(-4))
+nya(only_else(-3))
+
+# An arm of a peek, written as an expression and as a block.
+meow in_arm(n int) landing[int, string] {
+  nyan k = peek(n) {
+    0 => 1,
+    1 => half(n)?,
+    _ => {
+      nyan h = half(n)?
+      h * 10
+    }
+  }
+  landed(k)
+}
+
+nya(in_arm(0))
+nya(in_arm(1))
+nya(in_arm(8))
+nya(in_arm(9))
+
+# Two ? in one branch, each binding the rest of it.
+meow two(n int) landing[int, string] {
+  nyan k = sniff (n > 0) { half(n)? + half(n / 2)? } scratch { 0 }
+  landed(k)
+}
+
+nya(two(8))
+nya(two(6))
+nya(two(5))
+
+# A sniff in a sniff.
+meow nested(n int) landing[int, string] {
+  nyan k = sniff (n > 0) {
+    sniff (n > 5) { half(n)? } scratch { 1 }
+  } scratch { 0 }
+  landed(k + 1)
+}
+
+nya(nested(-1))
+nya(nested(3))
+nya(nested(10))
+nya(nested(11))
+
+# A sniff that is a statement, with no scratch, followed by more.
+meow check(n int) landing[unit, string] {
+  sniff (n < 0) { tumbled("negative") } scratch { landed(()) }
+}
+
+meow guarded(n int) landing[int, string] {
+  sniff (n > 100) { check(n - 200)? }
+  landed(n)
+}
+
+nya(guarded(5))
+nya(guarded(300))
+nya(guarded(150))
+
+# A function that returns a hunt.
+meow find(n int) hunt[int] {
+  sniff (n > 0) { caught(n) } scratch { missed }
+}
+
+meow option_fn(n int) hunt[int] {
+  nyan k = sniff (n > 1) { find(n)? } scratch { 0 }
+  caught(k + 1)
+}
+
+nya(option_fn(1))
+nya(option_fn(5))
+
+meow positive(n int) hunt[unit] {
+  sniff (n > 0) { caught(()) } scratch { missed }
+}
+
+meow option_unit(n int) hunt[int] {
+  sniff (n > 1) { positive(n - 3)? }
+  caught(n)
+}
+
+nya(option_unit(1))
+nya(option_unit(2))
+nya(option_unit(9))
+
+# x ? f gives tumbled(f(x)).
+meow code(e string) int { len(e) }
+
+meow mapped(n int) landing[int, int] {
+  nyan k = sniff (n > 0) { half(n) ? code } scratch { 0 }
+  landed(k)
+}
+
+nya(mapped(4))
+nya(mapped(5))
+
+# A failure skips the rest of the function.
+pounce meow noisy(n int) landing[int, string] {
+  nya("start")
+  nyan k = sniff (n > 0) { half(n)? } scratch { 0 }
+  nya("rest")
+  landed(k)
+}
+
+nya(noisy(4))
+nya(noisy(3))
+
+# What runs before the ? still runs first.
+pounce meow side() int {
+  nya("side")
+  1
+}
+
+meow add(a int, b int) int { a + b }
+
+pounce meow order(n int) landing[int, string] {
+  nya(add(side(), sniff (n > 0) { half(n)? } scratch { 0 }))
+  landed(n)
+}
+
+nya(order(4))
+nya(order(3))

@@ -27,7 +27,7 @@ import (
 //   - a function with effects is not a pure function: it may not be passed
 //     where a pure function type is wanted;
 //   - the builtins that call the function they are given (map, filter, fold,
-//     knead) take that function's effect: with a pure function the call is
+//     knead, decodeMap, decodeAndThen) take that function's effect: with a pure function the call is
 //     pure, with one that has effects the call has effects itself;
 //   - the top level and the tests are where effects happen, so both may
 //     call whatever they like;
@@ -46,7 +46,11 @@ func effectBuiltin(canon string) bool {
 }
 
 // callbackBuiltins call the function they are given, and have its effect.
-var callbackBuiltins = map[string]bool{"lick": true, "picky": true, "curl": true, "knead": true, "stalk": true}
+var callbackBuiltins = map[string]bool{
+	"lick": true, "picky": true, "curl": true, "knead": true, "stalk": true,
+	"taste_map": true, "taste_map2": true, "taste_map3": true, "taste_map4": true, "taste_map5": true,
+	"taste_map6": true, "taste_map7": true, "taste_map8": true, "taste_then": true,
+}
 
 // effectWord is the dialect's word for the marker: pounce, or effect.
 func (c *Checker) effectWord() string { return c.term("pounce") }
