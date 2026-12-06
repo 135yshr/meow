@@ -26,6 +26,7 @@ var holderType = types.GoType{Pkg: "p", Name: "Holder", Members: fakeMembers{
 }}
 
 var callGo = fakeGo{
+	"strings.Builder": {Kind: types.GoTypeMember, Path: "strings", Name: "Builder", Type: builderType},
 	"strings.builder": goFn("strings", "Builder", types.GoFunc{Results: []types.Type{builderType}}),
 	"p.holder":        goFn("p", "Holder", types.GoFunc{Results: []types.Type{holderType}}),
 }
@@ -157,5 +158,37 @@ func TestGoMethodCallChecksItsArguments(t *testing.T) {
 		if _, errs := callVar(t, tt.expr); !strings.Contains(errs, tt.want) {
 			t.Errorf("%s: errors %q, want %q", tt.expr, errs, tt.want)
 		}
+	}
+}
+
+// [47] Started green: what a call of a member of a Go value is allowed to do
+// is the rule it always had. A call on a value has no effect of its own (the
+// receiver was got by a call that had), and a function of a package does.
+func TestGoMemberCallEffectsAreAsTheyWere(t *testing.T) {
+	_, errs := goCheck(t, "nab go \"strings\"\nmeow f(b strings.Builder) int {\n  nyan _ = b.write_string(\"a\")\n  b.len()\n}\n", callGo)
+	if len(errs) > 0 {
+		t.Errorf("a method call in a pure function: %s", messages(errs))
+	}
+	_, errs = goCheck(t, "nab go \"strings\"\nmeow g() int {\n  nyan b = strings.builder()\n  b.len()\n}\n", callGo)
+	if !strings.Contains(messages(errs), "function g is pure, so it cannot call strings.builder, which has side effects") {
+		t.Errorf("a package function in a pure function: %q", messages(errs))
+	}
+}
+
+// [46] Started green: with no Go packages (the playground, verify, export) a
+// member, a method and an index are left to the running program as they were.
+func TestWithoutGoPackagesMembersAreUndetermined(t *testing.T) {
+	src := "nab go \"strings\"\nnyan b = strings.builder()\nnyan a = b.nope\nnyan c = b.nope(1, _)\nnyan d = b[\"nope\"]\nnyan e = b[\"x\"]\nnyan f = b.replace\n"
+	info, errs := goCheck(t, src, nil)
+	if len(errs) > 0 {
+		t.Fatal(messages(errs))
+	}
+	for _, v := range []string{"a", "c", "d", "e", "f"} {
+		if !types.IsAny(info.VarTypes[v]) {
+			t.Errorf("%s has type %v, want any", v, info.VarTypes[v])
+		}
+	}
+	if len(info.GoFieldIndexes) != 0 {
+		t.Errorf("recorded %v", info.GoFieldIndexes)
 	}
 }
