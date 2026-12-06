@@ -34,7 +34,7 @@ nya(fmt.sprintf("%s has %d paws", "nyan", 4))
 nya(voice(j.marshal({"name": "nyan", "paws": 4})?))
 
 # A call that can fail in Go gives a landing like any other.
-nya(settle(u.parse("://nope"), "not a url"))
+nya(peek(u.parse("://nope")) { landed(p) => "parsed", tumbled(e) => "not a url" })
 
 # A name holding an initialism cannot be spelled Meow's way — to_valid_utf8
 # would reach for ToValidUtf8 — so it is written the way Go writes it.
