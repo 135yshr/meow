@@ -265,6 +265,87 @@ func TestTasteMapNReportsTheLeftmostFailure(t *testing.T) {
 	}
 }
 
+func TestTasteThenAppliesTheDecoderFMakesToTheSameValueAndPath(t *testing.T) {
+	decoderWords(t)
+	// The kind field says how to read the value field of the same object.
+	pick := NewFunc("pick", func(args ...Value) Value {
+		if args[0].(*String).Val == "n" {
+			return SniffOut(NewString("value"), TasteInt)
+		}
+		return SniffOut(NewString("value"), TasteString)
+	})
+	d := SniffOut(NewString("item"), TasteThen(pick, SniffOut(NewString("kind"), TasteString)))
+	if got := decoded(d, dict("item", dict("kind", NewString("n"), "value", NewInt(5)))); got != "Ok(5)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, dict("item", dict("kind", NewString("n"), "value", NewString("x")))); got != "Err(at .item.value: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, dict("item", dict("kind", NewInt(1)))); got != "Err(at .item.kind: expected String, found Int)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteThenWithAFunctionThatDoesNotMakeADecoderIsADefect(t *testing.T) {
+	decoderWords(t)
+	notDecoder := NewFunc("f", func(args ...Value) Value { return NewInt(1) })
+	d := TasteThen(notDecoder, TasteInt)
+	got := defectAsFurball(func() Value { return Decode(d, NewInt(1)) })
+	f, ok := got.(*Furball)
+	if !ok || !strings.Contains(f.Message, "taste_then") {
+		t.Errorf("gave %v", got)
+	}
+}
+
+func TestTasteServeIgnoresTheInputAndTasteSpitFails(t *testing.T) {
+	decoderWords(t)
+	if got := decoded(TasteServe(NewInt(7)), NewString("anything")); got != "Ok(7)" {
+		t.Errorf("serve gave %q", got)
+	}
+	d := SniffOut(NewString("age"), TasteSpit(NewString("too young")))
+	if got := decoded(d, dict("age", NewInt(1))); got != "Err(at .age: too young)" {
+		t.Errorf("spit gave %q", got)
+	}
+	if got := decoded(TasteSpit(NewString("no")), NewInt(1)); got != "Err(at the top: no)" {
+		t.Errorf("spit at the top gave %q", got)
+	}
+}
+
+func TestTasteAnyTakesTheFirstDecoderThatReads(t *testing.T) {
+	decoderWords(t)
+	d := TasteAny(NewList(TasteInt, TasteString, TasteServe(NewString("never"))))
+	if got := decoded(d, NewInt(1)); got != "Ok(1)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewString("s")); got != "Ok(s)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteAnyListsEveryFailureWhenNoneReads(t *testing.T) {
+	decoderWords(t)
+	d := SniffOut(NewString("id"), TasteAny(NewList(TasteInt, TasteString)))
+	want := "Err(none of 2 decoders matched: (1) at .id: expected Int, found Float; (2) at .id: expected String, found Float)"
+	if got := decoded(d, dict("id", NewFloat(1.5))); got != want {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(TasteAny(NewList()), NewInt(1)); got != "Err(none of 0 decoders matched)" {
+		t.Errorf("an empty list gave %q", got)
+	}
+}
+
+func TestTasteAnyWithAnElementThatIsNoDecoderIsADefect(t *testing.T) {
+	decoderWords(t)
+	got := defectAsFurball(func() Value { return TasteAny(NewList(TasteInt, NewInt(1))) })
+	if f, ok := got.(*Furball); !ok || !strings.Contains(f.Message, "taste_any") {
+		t.Errorf("gave %v", got)
+	}
+	got = defectAsFurball(func() Value { return TasteAny(NewInt(1)) })
+	if f, ok := got.(*Furball); !ok || !strings.Contains(f.Message, "taste_any") {
+		t.Errorf("a non-list gave %v", got)
+	}
+}
+
 func TestSniffMaybeReadsAFieldThatMayBeAbsent(t *testing.T) {
 	decoderWords(t)
 	d := SniffMaybe(NewString("email"), TasteString)

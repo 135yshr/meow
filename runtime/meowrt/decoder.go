@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Decoders, in the way Elm has them: a Decoder says which parts of a value of
@@ -254,6 +255,67 @@ func TasteMap7(f, a, b, c, d, e, g, h Value) Value {
 }
 func TasteMap8(f, a, b, c, d, e, g, h, i Value) Value {
 	return mapN("taste_map8", f, a, b, c, d, e, g, h, i)
+}
+
+// TasteThen (taste_then) reads with d, then reads the same value, at the same
+// path, with the decoder f makes of what d read. A function that makes
+// anything else is a defect.
+func TasteThen(f, d Value) Value {
+	first := asDecoder("taste_then", d)
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		x, msg := first.run(v, path)
+		if msg != "" {
+			return nil, msg
+		}
+		next, ok := Call(f, x).(*Decoder)
+		if !ok {
+			Defect("Hiss! %s needs a function that makes a %s, nya~", Word("taste_then"), Word("palate"))
+		}
+		return next.run(v, path)
+	}}
+}
+
+// TasteServe (taste_serve) is a decoder that reads nothing and gives x.
+func TasteServe(x Value) Value {
+	return &Decoder{run: func(Value, string) (Value, string) { return x, "" }}
+}
+
+// TasteSpit (taste_spit) is a decoder that always fails, with msg and where it
+// failed.
+func TasteSpit(msg Value) Value {
+	text, f := TryAsString(msg)
+	if f != nil {
+		Defect("Hiss! %s needs a string for the message, got %s, nya~", Word("taste_spit"), typeNameOf(msg))
+	}
+	return &Decoder{run: func(_ Value, path string) (Value, string) { return nil, failure(path, text) }}
+}
+
+// TasteAny (taste_any) reads with the first decoder of the list that can. When
+// none can, the failure lists what each said.
+func TasteAny(list Value) Value {
+	l, f := TryAsList(list)
+	if f != nil {
+		Defect("Hiss! %s needs a %s of decoders, got %s, nya~", Word("taste_any"), Word("litter"), typeNameOf(list))
+	}
+	decs := make([]*Decoder, len(l.Items))
+	for i, d := range l.Items {
+		decs[i] = asDecoder("taste_any", d)
+	}
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		msgs := make([]string, len(decs))
+		for i, d := range decs {
+			x, msg := d.run(v, path)
+			if msg == "" {
+				return x, ""
+			}
+			msgs[i] = "(" + strconv.Itoa(i+1) + ") " + msg
+		}
+		out := "none of " + strconv.Itoa(len(decs)) + " decoders matched"
+		if len(msgs) > 0 {
+			out += ": " + strings.Join(msgs, "; ")
+		}
+		return nil, out
+	}}
 }
 
 // asDecoder reads what a builtin was given as a decoder; anything else is a
