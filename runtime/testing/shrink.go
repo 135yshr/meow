@@ -11,7 +11,7 @@ const MaxShrinkSteps = 1000
 type FailKind int
 
 const (
-	// FailAssert is a failed assertion, or a Furball the property returned.
+	// FailAssert is a failed assertion.
 	FailAssert FailKind = iota + 1
 	// FailPanic is a panic inside the property.
 	FailPanic

@@ -782,10 +782,10 @@ type builtinFn func(interp *Interpreter, args []meowrt.Value) meowrt.Value
 // output, and scram leaves by panicking.
 //
 // The assertions are the very functions the compiled path calls, rather than
-// a second reading of what they ought to mean: an assertion that fails answers
-// with a Furball carrying the message `meow test` would print after FAIL. The
-// playground has no test harness to report into, so that Furball is left to
-// propagate like any other.
+// a second reading of what they ought to mean: an assertion that fails panics
+// with the AssertionFailure `meow test` would print after FAIL. The
+// playground has no test harness to report into, so it is left to end the
+// program like any other.
 //
 // seed is the runtime's own function too, so that an argument which failed is
 // passed on the way codegen passes it on (#151).
@@ -1131,7 +1131,7 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 // looking for a missing declaration rather than at the order of the lines, and
 // a call said "undefined function" where the compiled program said "undefined
 // variable" (#161). The compiled program starts every top-level binding as
-// this Furball, so it is a value here too.
+// this placeholder, so it is a value here too.
 //
 // It is asked only once the environment has nothing under the name: anything
 // bound in the meantime, at any depth, is what the name reaches.

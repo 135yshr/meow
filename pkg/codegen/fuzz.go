@@ -178,13 +178,13 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			argNames[i] = p.Name
 		}
 
-		// Call the body and report a Furball it did not handle. A failure
+		// Call the body and report an Err it returned unhandled. A failure
 		// reaching here is precisely what the fuzzer was run to find, so it
 		// fails the case and names both the assertion and the input that
 		// provoked it, rather than being unwound in silence.
-		// A contract that breaks inside the body is a defect, not a Furball, so
+		// A contract that breaks inside the body is a defect, not an Err, so
 		// it does not come back as a value: it is met here, and fails the case
-		// with its report and the input, as a Furball does.
+		// with its report and the input, as an Err does.
 		fmt.Fprintf(&fb, "\t\tdefer func() {\n\t\t\tif __r := recover(); __r != nil {\n\t\t\t\tif __v, __ok := meow.AsViolation(__r); __ok {\n")
 		// A defect that is not a contract (an operation that cannot be done) is
 		// said as a failure of the case, not as a broken contract.
@@ -219,11 +219,11 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 // function: parameters as meow.Value, a meow.Value result.
 //
 // The body cannot be generated into the f.Fuzz closure, because genStmt ends
-// every statement with `return __f` for a Furball, and that closure returns
-// nothing — the compile error #143 is about. Giving the body a function of its
-// own gives that return somewhere to go, and gives the closure a value to look
-// at afterwards, which is how `meow test` already treats a test function's
-// Furball.
+// a `return` that hands back a value, and that closure returns nothing — the
+// compile error #143 is about. Giving the body a function of its own gives
+// that return somewhere to go, and gives the closure a value to look at
+// afterwards (an Err is a failure of the case), which is how `meow test`
+// already treats a test function's result.
 //
 // Seed calls are dropped: they are the corpus, handed to f.Add instead.
 func (g *Generator) genFuzzBodyFunc(fn *ast.FuncStmt) string {

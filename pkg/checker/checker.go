@@ -1799,8 +1799,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			case "nya":
 				return types.UnitType{}
 			// scram does not come back, so it has no result worth a type. It still
-			// answers with a Furball when the status it was given is not one a
-			// process can report.
+			// ends the program with a defect when the status it was given is not one
+			// a process can report.
 			case "scram":
 				return types.AnyType{}
 			case "head":
