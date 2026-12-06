@@ -146,8 +146,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | Type | Description |
 |------|-------------|
 | `unit` | The type of what has no value, with the one value `()`: an `sniff` with no `scratch`, a call of `nya` or `prowl`, a function with no declared result type. There is no `catnap`: it is reserved, and writing it is a compile error that points at `missed` (a `hunt`, for a missing value) and `()` |
-
-| `mystery` | The type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `mystery` goes where any type is wanted, and any value goes where a `mystery` is. It takes no type arguments. It is not a reserved word: it is read as a type name only where a type is expected, so a variable may still be called `mystery`, and a type the program declares under that name wins | `meow name_of(v mystery) mystery { v["name"] }` |
+| `mystery` | The type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `mystery` goes where any type is wanted, and any value goes where a `mystery` is. It takes no type arguments. It is not a reserved word: it is read as a type name only where a type is expected, so a variable may still be called `mystery`, and a type the program declares under that name wins (`meow name_of(v mystery) mystery { v["name"] }`) |
 
 ### Composite Types
 
