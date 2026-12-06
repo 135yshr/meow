@@ -43,3 +43,48 @@ func TestFmtRewritesGoFieldIndexes(t *testing.T) {
 		})
 	}
 }
+
+// [55] Started green: what is not a Go struct keeps its brackets, the result
+// is the same when formatted again, and comments and blank lines stay.
+func TestFmtLeavesOtherIndexesAndIsIdempotent(t *testing.T) {
+	src := "nab go \"net/url\"\n\n# a comment\nnyan q = url.parse_query(\"b=1\")?\nnyan m = {\"name\": 1}\nnya(q[\"b\"])\nnya(m[\"name\"])\n\n\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u[\"path\"]) # tail\n"
+	want := "nab go \"net/url\"\n\n# a comment\nnyan q = url.parse_query(\"b=1\")?\nnyan m = {\"name\": 1}\nnya(q[\"b\"])\nnya(m[\"name\"])\n\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u.path) # tail\n"
+	got := fmtWithGo(dialect.Meow, src)
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if again := fmtWithGo(dialect.Meow, got); again != got {
+		t.Errorf("not idempotent: %q", again)
+	}
+}
+
+// [56] A refused index is still rewritten when the program has other type
+// errors; when the package cannot be loaded nothing is rewritten.
+func TestFmtRewritesDespiteOtherErrorsAndSkipsWhenGoCannotBeRead(t *testing.T) {
+	bad := "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnyan n = 1 + \"x\"\nnya(u[\"path\"])\n"
+	if got, want := fmtWithGo(dialect.Meow, bad), "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnyan n = 1 + \"x\"\nnya(u.path)\n"; got != want {
+		t.Errorf("other errors: got %q, want %q", got, want)
+	}
+	missing := "nab go \"example.invalid/nope\"\nnyan u = nope.make()\nnya(u[\"path\"])\n"
+	if got := fmtWithGo(dialect.Meow, missing); got != missing {
+		t.Errorf("unloadable package: got %q", got)
+	}
+}
+
+// With no toolchain on the path, nothing is rewritten and nothing breaks.
+func TestFmtWithoutToolchainRewritesNothing(t *testing.T) {
+	t.Setenv("PATH", "")
+	src := "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u[\"path\"])\n"
+	if got := fmtWithGo(dialect.Meow, src); got != src {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A program with no Go import does not start the Go toolchain.
+func TestFmtWithoutGoImportsDoesNotNeedGo(t *testing.T) {
+	t.Setenv("PATH", "")
+	src := "nyan m = {\"a\": 1}\nnya(m[\"a\"])\n"
+	if got := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow); got != src {
+		t.Errorf("got %q", got)
+	}
+}

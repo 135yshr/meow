@@ -492,7 +492,9 @@ func runFmtCommand(args []string) {
 			os.Exit(1)
 		}
 		checkSource(f)
-		formatted := formatter.FormatSourceIn(d, string(source), f)
+		// Go struct fields written as indexes become dots first; the rest is
+		// laid out as any source. Files with no `nab go` never reach the toolchain.
+		formatted := formatter.FormatSourceIn(d, compiler.RewriteGoFieldIndexes(string(source), f, d), f)
 		if write {
 			info, err := os.Stat(f)
 			if err != nil {
