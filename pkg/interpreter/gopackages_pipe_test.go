@@ -1,6 +1,7 @@
 package interpreter
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/dialect"
@@ -36,5 +37,18 @@ show()
 	}
 	if out != "CAT\ncatcat\nOk({a: 1})\n" {
 		t.Errorf("whisker: got %q", out)
+	}
+}
+
+// An import inside a function is met before the program runs, as one at the top
+// is, so a package that cannot be reached refuses the whole program and not
+// the part after what it has printed.
+func TestRefusalOfNestedImportComesBeforeAnyOutput(t *testing.T) {
+	out, err := runGo(t, dialect.Meow, handTable(), "nya(\"before\")\nmeow f() int {\n  nab go \"net/http\"\n  bring 1\n}\nnya(f())\n")
+	if out != "" || err == nil {
+		t.Fatalf("out %q, err %v", out, err)
+	}
+	if !strings.Contains(err.Error(), `nab go "net/http"`) || !strings.Contains(err.Error(), "test.nyan:3:3") {
+		t.Errorf("got %q", err)
 	}
 }

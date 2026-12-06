@@ -234,6 +234,15 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 		}
 	}()
 
+	// Every import is looked at before any statement runs, wherever it stands,
+	// so a program that cannot run is refused whole rather than part-way, after
+	// it has already printed something.
+	for n := range ast.Preorder(prog) {
+		if f, ok := n.(*ast.FetchStmt); ok {
+			interp.importPackage(f)
+		}
+	}
+
 	// Pass 1: collect declarations
 	for _, stmt := range prog.Stmts {
 		switch s := stmt.(type) {
@@ -260,11 +269,6 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			}
 		case *ast.BreedStmt:
 			// type-level declarations, nothing to do at runtime
-		case *ast.FetchStmt:
-			// Every import is looked at before any statement runs, so a program
-			// that cannot run is refused whole rather than part-way, after it
-			// has already printed something.
-			interp.importPackage(s)
 		}
 	}
 
