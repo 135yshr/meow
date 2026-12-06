@@ -156,6 +156,26 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			"prog.nyan:4:29: Hiss! later is used before it is bound, nya~",
 		},
 		{
+			// A name copied into another is read where it is copied, even
+			// when the copy is never used (#288).
+			"copied into a name that is never read",
+			"pounce meow run() {\n  nyan y = later\n  nya(\"copied\")\n}\nrun()\nnyan later = 1\n",
+			"",
+			"prog.nyan:2:3: Hiss! later is used before it is bound, nya~",
+		},
+		{
+			"copied at the top level, above the binding",
+			"nyan y = later\nnya(\"top\")\nnyan later = 1\n",
+			"",
+			"prog.nyan:1:1: Hiss! later is used before it is bound, nya~",
+		},
+		{
+			"discarded",
+			"pounce meow run() {\n  nyan _ = later\n  nya(\"discarded\")\n}\nrun()\nnyan later = 1\n",
+			"",
+			"prog.nyan:2:3: Hiss! later is used before it is bound, nya~",
+		},
+		{
 			"read in order around a ?",
 			"meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\nmeow pair(a int, b int) int { a + b }\npounce meow t(s string, n int) int { nya(s)\n bring n }\n" +
 				"pounce meow g() landing[int, string] {\n  landed(pair(t(\"first\", 1), t(\"second\", half(4)?)))\n}\nnya(g())\n",

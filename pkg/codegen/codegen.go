@@ -1008,22 +1008,28 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	return code
 }
 
-// readSpilled is the line that makes a spilled name be read where it is
-// spilled. The desugaring of ? copies the operands written before one into
-// names of their own, so that they are read in order; a boxed copy of a name
-// not bound yet would carry the placeholder along unread, and a ? that returns
-// first would never find the mistake. Reading its type is a defect on the
-// placeholder and nothing on anything else.
+// readSpilled is the line that makes a name copied into another be read
+// where it is copied. A boxed copy of a name not bound yet carries the
+// placeholder along unread, and the mistake goes unreported if the copy is
+// never used, or if a ? returns first: the desugaring of ? copies the operands
+// written before one into names of their own, so that they are read in order.
+// The playground reads the name at the copy, so this keeps the backends alike
+// (#288). Reading its type is a defect on the placeholder and nothing on
+// anything else.
 func (g *Generator) readSpilled(s *ast.VarStmt) string {
-	if _, ok := s.Value.(*ast.Ident); !ok || !isGeneratedName(s.Name) {
+	if _, ok := s.Value.(*ast.Ident); !ok {
 		return ""
 	}
 	return fmt.Sprintf("\n_ = (%s).Type()", g.genExpr(s.Value))
 }
 
 // genDiscard is `_ = value`: the value is worked out and bound to nothing, so
-// it may be written again and again in one scope.
+// it may be written again and again in one scope. A bare name is read, so
+// that discarding one not bound yet is reported as using it would be.
 func (g *Generator) genDiscard(s *ast.VarStmt) string {
+	if _, ok := s.Value.(*ast.Ident); ok {
+		return fmt.Sprintf("_ = (%s).Type()", g.genExpr(s.Value))
+	}
 	return "_ = " + g.genExpr(s.Value)
 }
 
