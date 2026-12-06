@@ -6,37 +6,79 @@ import (
 )
 
 // dropReturns removes the `return` (meow: `bring`) that can go without
-// changing what the program does. A body is an expression and its last
-// expression is its value, so in a function that declares a result type:
+// changing what the program does and without writing any code twice. A body is
+// an expression and its last expression is its value, so in a function that
+// declares a result type, and in a lambda whose returns all give a value:
 //
 //   - a `return e` that ends the body becomes `e`;
 //   - an if/else, or a match, that ends the body and gives its value with
 //     `return` in each branch (an else-if chain, or a match arm written as a
 //     block, included) gives it without;
-//   - an early exit, `if c { return a }` directly in the body with the rest of
-//     the body after it, becomes `if c { a } else { rest }`, when the rest is
-//     itself written in one of these forms.
+//   - an early exit, `if c { return a }` with the rest of the block after it,
+//     becomes `if c { a } else { rest }`, when the rest is itself written in
+//     one of these forms. It may stand in any block whose closing brace can be
+//     found: the body, a branch of an if, a match arm, a lambda. An else-if
+//     chain is one exit: `if a { return 1 } else if b { return 2 }` and the
+//     rest becomes `if a { 1 } else if b { 2 } else { rest }`.
 //
-// In a function with no result type, or one that gives none (`unit`, `error`),
-// a bare `return` that ends the body is dropped.
+// In a function with no result type, or one that gives none (`unit`), and in a
+// lambda whose returns are all bare, nothing is returned whatever the body ends
+// with, so:
 //
-// A function is rewritten whole or not at all: one return that cannot be
-// removed, such as one inside a binding or in a branch that is not the last,
-// leaves the function as written. So does a function with a contract. A
-// return in a lambda or a handler belongs to that lambda and is not touched.
+//   - a bare `return` that ends a block goes, as one that ends a branch of an
+//     if or a match arm does;
+//   - an early exit, `if c { a; return }` and the rest, becomes
+//     `if c { a } else { rest }`, as above;
+//   - a `return x` (in a function with no result type only) loses its keyword:
+//     x is still evaluated, and its value was thrown away.
+//
+// A function or lambda is rewritten whole or not at all, on its own: one return
+// that cannot be removed, such as one inside a binding, one whose removal would
+// copy the rest of a block into more than one branch, or, in a lambda, a mix of
+// bare returns and returns with a value, leaves that function or lambda as
+// written. A lambda inside it is planned by itself. A contract does not matter.
 func dropReturns(m *migration, prog *ast.Program) {
 	u := &unreturn{m: m}
-	for node := range ast.Preorder(prog) {
-		f, ok := node.(*ast.FuncStmt)
-		if !ok || len(f.Body) == 0 || len(f.Requires) > 0 || len(f.Ensures) > 0 {
-			continue
+	var visit func(n ast.Node)
+	visit = func(n ast.Node) {
+		switch n := n.(type) {
+		case nil:
+			return
+		case *ast.FuncStmt:
+			if len(n.Body) > 0 {
+				u.function(n)
+			}
+			for _, s := range n.Body {
+				visit(s)
+			}
+			for _, c := range n.Requires {
+				visit(c)
+			}
+			for _, c := range n.Ensures {
+				visit(c)
+			}
+			return
+		case *ast.LambdaExpr:
+			u.lambda(n)
 		}
-		u.function(f)
+		for _, c := range children(n) {
+			visit(c)
+		}
 	}
+	visit(prog)
 }
 
 type unreturn struct {
 	m *migration
+}
+
+// mode is what a block's last expression is wanted for.
+type mode struct {
+	// unit is true when the block gives no value: what it ends with is thrown
+	// away.
+	unit bool
+	// values is true, in unit mode, when a `return x` may lose its keyword.
+	values bool
 }
 
 // edits are the changes that make one function's returns go: tokens to delete,
@@ -59,36 +101,64 @@ func (e *edits) add(o edits) {
 }
 
 func (u *unreturn) function(f *ast.FuncStmt) {
-	if f.ReturnType == nil || givesNoValue(f.ReturnType) {
-		// Only a bare return that ends the body: the function gives nothing
-		// either way.
-		if len(f.Body) < 2 {
-			return
-		}
-		ret, ok := f.Body[len(f.Body)-1].(*ast.ReturnStmt)
-		if !ok || ret.Token.Type != token.RETURN || ret.Value != nil {
-			return
-		}
-		if i, ok := u.returnToken(ret); ok {
-			e := edits{del: []int{i}}
-			if i+1 < len(u.m.toks) && u.m.toks[i+1].Type == token.NEWLINE {
-				e.del = append(e.del, i+1)
-			}
-			u.commit(e)
-		}
+	md := mode{}
+	switch {
+	case f.ReturnType == nil:
+		md = mode{unit: true, values: true}
+	case givesNoValue(f.ReturnType):
+		md = mode{unit: true}
+	}
+	if !u.hasReturnIn(f.Body) {
 		return
 	}
-	end := u.bodyEnd(f)
+	open, end := u.braces(f.Token)
+	if end < 0 || !u.contractsBefore(f, open) {
+		return
+	}
+	if e, ok := u.block(f.Body, end, md); ok {
+		u.commit(e)
+	}
+}
+
+// lambda plans a lambda written as a block. It declares no result type, so what
+// its returns say decides: all with a value, it is a function with a result;
+// all bare, one that gives none; a mix is left as written.
+func (u *unreturn) lambda(l *ast.LambdaExpr) {
+	if l.Block == nil {
+		return
+	}
+	var rets []*ast.ReturnStmt
+	for _, s := range l.Block {
+		u.writtenReturns(s, &rets)
+	}
+	if len(rets) == 0 {
+		return
+	}
+	valued := 0
+	for _, r := range rets {
+		if r.Value != nil {
+			valued++
+		}
+	}
+	md := mode{}
+	switch valued {
+	case len(rets):
+	case 0:
+		md = mode{unit: true}
+	default:
+		return
+	}
+	_, end := u.braces(l.Token)
 	if end < 0 {
 		return
 	}
-	if e, ok := u.body(f.Body, true, end); ok {
+	if e, ok := u.block(l.Block, end, md); ok {
 		u.commit(e)
 	}
 }
 
 // givesNoValue is true for the result types of a function that has no value to
-// give: `unit`, and `error` alone.
+// give: `unit`.
 func givesNoValue(t ast.TypeExpr) bool {
 	bt, ok := t.(*ast.BasicType)
 	return ok && bt.Name == "unit"
@@ -120,15 +190,18 @@ func (u *unreturn) returnToken(r *ast.ReturnStmt) (int, bool) {
 	return i, true
 }
 
-// bodyEnd is the index of the brace that closes a function's body, or -1.
-func (u *unreturn) bodyEnd(f *ast.FuncStmt) int {
+// braces are the indexes of the brace that opens the block that follows the
+// token (the keyword of a function, a lambda or an if) and of the one that
+// closes it; end is -1 when they cannot be found. Brackets and parentheses
+// before the block are the signature's or the condition's own.
+func (u *unreturn) braces(tok token.Token) (open, end int) {
 	toks := u.m.toks
-	i, ok := u.m.at[pos(f.Token.Pos)]
+	i, ok := u.m.at[pos(tok.Pos)]
 	if !ok {
-		return -1
+		return -1, -1
 	}
-	parens, brackets, open := 0, 0, -1
-	for ; i < len(toks) && open < 0; i++ {
+	parens, brackets := 0, 0
+	for ; i < len(toks); i++ {
 		switch toks[i].Type {
 		case token.LPAREN:
 			parens++
@@ -140,28 +213,43 @@ func (u *unreturn) bodyEnd(f *ast.FuncStmt) int {
 			brackets--
 		case token.LBRACE:
 			if parens == 0 && brackets == 0 {
-				open = i
+				return i, matching(toks, i)
 			}
 		case token.EOF:
-			return -1
+			return -1, -1
 		}
 	}
-	if open < 0 {
-		return -1
-	}
-	depth := 0
-	for j := open; j < len(toks); j++ {
-		switch toks[j].Type {
-		case token.LBRACE:
-			depth++
-		case token.RBRACE:
-			depth--
-			if depth == 0 {
-				return j
+	return -1, -1
+}
+
+// contractsBefore is true when nothing a function's contract holds is written
+// at or after the brace of its body: the brace found is then the body's, and
+// not one in a contract.
+func (u *unreturn) contractsBefore(f *ast.FuncStmt, open int) bool {
+	at := u.m.toks[open].Pos
+	for _, list := range [][]ast.Expr{f.Requires, f.Ensures} {
+		for _, c := range list {
+			if !allBefore(c, at) {
+				return false
 			}
 		}
 	}
-	return -1
+	return true
+}
+
+func allBefore(n ast.Node, p token.Position) bool {
+	if n == nil {
+		return true
+	}
+	if q := n.Pos(); q.Line > p.Line || (q.Line == p.Line && q.Column >= p.Column) {
+		return false
+	}
+	for _, c := range children(n) {
+		if !allBefore(c, p) {
+			return false
+		}
+	}
+	return true
 }
 
 // hasReturn reports whether a node holds a return the program wrote that
@@ -196,14 +284,33 @@ func (u *unreturn) hasReturnIn(stmts []ast.Stmt) bool {
 	return false
 }
 
-// body plans the removal of every return in a block whose value is wanted. It
-// fails when a return would stay, or when a path would not end in a value.
-// top is true for the body of the function, where an early exit may be turned
-// into an else: end is then the brace that closes it.
-func (u *unreturn) body(stmts []ast.Stmt, top bool, end int) (edits, bool) {
+// writtenReturns collects the returns the program wrote that leave the
+// function or lambda around n.
+func (u *unreturn) writtenReturns(n ast.Node, out *[]*ast.ReturnStmt) {
+	switch n := n.(type) {
+	case nil:
+		return
+	case *ast.ReturnStmt:
+		if n.Token.Type == token.RETURN {
+			*out = append(*out, n)
+		}
+	case *ast.LambdaExpr, *ast.FuncStmt:
+		return
+	}
+	for _, c := range children(n) {
+		u.writtenReturns(c, out)
+	}
+}
+
+// block plans the removal of every return in a block whose value is wanted
+// (or, in unit mode, whose end is where the function ends). It fails when a
+// return would stay, or when a path would not end in a value. end is the brace
+// that closes the block, or -1 when that is not known, where an early exit may
+// not be turned into an else.
+func (u *unreturn) block(stmts []ast.Stmt, end int, md mode) (edits, bool) {
 	var e edits
 	if len(stmts) == 0 {
-		return e, false
+		return e, md.unit
 	}
 	last := len(stmts) - 1
 	for i, s := range stmts[:last] {
@@ -211,107 +318,179 @@ func (u *unreturn) body(stmts []ast.Stmt, top bool, end int) (edits, bool) {
 			continue
 		}
 		ifs, isIf := s.(*ast.IfStmt)
-		if !top || !isIf || len(ifs.ElseBody) > 0 || !u.exits(ifs.Body) {
+		if !isIf || end < 0 {
 			return e, false
 		}
-		be, ok := u.body(ifs.Body, false, 0)
+		chain, ok := u.exitChain(ifs, md)
 		if !ok {
 			return e, false
 		}
-		rest := stmts[i+1:]
-		re, ok := u.body(rest, true, end)
+		for _, c := range chain {
+			be, bok := u.block(c.Body, u.ifEnd(c), md)
+			if !bok {
+				return e, false
+			}
+			e.add(be)
+		}
+		re, ok := u.block(stmts[i+1:], end, md)
 		if !ok {
 			return e, false
 		}
-		closeAt, ok := u.closingBrace(ifs)
-		if !ok {
-			return e, false
-		}
-		elseWord, ok1 := u.m.d.Spelling(token.ELSE)
-		if !ok1 {
-			return e, false
-		}
-		at := u.m.toks[closeAt].Pos
-		e.add(be)
 		e.add(re)
+		elseWord, ok := u.m.d.Spelling(token.ELSE)
+		if !ok {
+			return e, false
+		}
+		closeAt := u.ifEnd(chain[len(chain)-1])
+		at := u.m.toks[closeAt].Pos
 		e.after = append(e.after, edit{closeAt, []token.Token{
 			{Type: token.ELSE, Literal: elseWord, Pos: at},
 			{Type: token.LBRACE, Literal: "{", Pos: at},
 		}})
-		e.before = append(e.before, edit{end, []token.Token{{Type: token.RBRACE, Literal: "}", Pos: at}}})
+		closing := []token.Token{{Type: token.RBRACE, Literal: "}", Pos: at}}
+		if u.m.toks[end-1].Type == token.NEWLINE {
+			// The block's own brace is on a line of its own: so is this one.
+			closing = append(closing, token.Token{Type: token.NEWLINE, Literal: "\n", Pos: at})
+		}
+		e.before = append(e.before, edit{end, closing})
 		return e, true
 	}
-	te, ok := u.tail(stmts[last])
+	te, ok := u.tail(stmts[last], md)
 	e.add(te)
 	return e, ok
 }
 
-// closingBrace is the index of the brace that closes the body of an if.
-func (u *unreturn) closingBrace(s *ast.IfStmt) (int, bool) {
-	toks := u.m.toks
+// exitChain is the ifs that an early exit is made of: an if that exits, and the
+// else-if after it, and so on to one that has no else. Every branch must exit,
+// so that what follows the chain is reached by none of them.
+func (u *unreturn) exitChain(first *ast.IfStmt, md mode) ([]*ast.IfStmt, bool) {
+	var chain []*ast.IfStmt
+	for cur := first; ; {
+		if u.hasReturn(cur.Condition) || !u.exits(cur.Body, md) || u.ifEnd(cur) < 0 {
+			return nil, false
+		}
+		chain = append(chain, cur)
+		if len(cur.ElseBody) == 0 {
+			return chain, true
+		}
+		next, ok := u.elseIf(cur)
+		if !ok {
+			return nil, false
+		}
+		cur = next
+	}
+}
+
+// elseIf is the if that an else-if is: the else of s is that one if, written
+// `else if`.
+func (u *unreturn) elseIf(s *ast.IfStmt) (*ast.IfStmt, bool) {
+	if len(s.ElseBody) != 1 {
+		return nil, false
+	}
+	var inner *ast.IfStmt
+	switch x := s.ElseBody[0].(type) {
+	case *ast.IfStmt:
+		inner = x
+	case *ast.ExprStmt:
+		inner, _ = x.Expr.(*ast.IfStmt)
+	}
+	if inner == nil {
+		return nil, false
+	}
+	i, ok := u.m.at[pos(inner.Token.Pos)]
+	if !ok || i == 0 || u.m.toks[i].Type != token.IF || u.m.toks[i-1].Type != token.ELSE {
+		return nil, false
+	}
+	return inner, true
+}
+
+// ifEnd is the index of the brace that closes the body of an if, or -1.
+func (u *unreturn) ifEnd(s *ast.IfStmt) int {
 	i, ok := u.m.at[pos(s.Token.Pos)]
-	if !ok || toks[i].Type != token.IF {
-		return 0, false
+	if !ok || u.m.toks[i].Type != token.IF {
+		return -1
 	}
-	parens, brackets, open := 0, 0, -1
-	for ; i < len(toks) && open < 0; i++ {
-		switch toks[i].Type {
-		case token.LPAREN:
-			parens++
-		case token.RPAREN:
-			parens--
-		case token.LBRACKET:
-			brackets++
-		case token.RBRACKET:
-			brackets--
-		case token.LBRACE:
-			if parens == 0 && brackets == 0 {
-				open = i
-			}
-		case token.EOF:
-			return 0, false
-		}
+	_, end := u.braces(s.Token)
+	return end
+}
+
+// elseEnd is the index of the brace that closes the else of an if written as a
+// block, or -1: there is none, or it is an else-if, which has no braces of its
+// own around it.
+func (u *unreturn) elseEnd(s *ast.IfStmt) int {
+	toks := u.m.toks
+	j := u.ifEnd(s)
+	if j < 0 {
+		return -1
 	}
-	if open < 0 {
-		return 0, false
+	j = u.skipTrivia(j + 1)
+	if j >= len(toks) || toks[j].Type != token.ELSE {
+		return -1
 	}
-	depth := 0
-	for j := open; j < len(toks); j++ {
-		switch toks[j].Type {
-		case token.LBRACE:
-			depth++
-		case token.RBRACE:
-			depth--
-			if depth == 0 {
-				return j, true
-			}
-		}
+	j = u.skipTrivia(j + 1)
+	if j >= len(toks) || toks[j].Type != token.LBRACE {
+		return -1
 	}
-	return 0, false
+	return matching(toks, j)
+}
+
+// skipTrivia is the index of the first token from i that is not a line break or
+// a comment.
+func (u *unreturn) skipTrivia(i int) int {
+	for i < len(u.m.toks) && (u.m.toks[i].Type == token.NEWLINE || u.m.toks[i].Type == token.COMMENT) {
+		i++
+	}
+	return i
+}
+
+// blockEnd is the index of the brace that closes a block written as an
+// expression, a match arm, or -1.
+func (u *unreturn) blockEnd(b *ast.BlockExpr) int {
+	i, ok := u.m.at[pos(b.Token.Pos)]
+	if !ok || u.m.toks[i].Type != token.LBRACE {
+		return -1
+	}
+	return matching(u.m.toks, i)
+}
+
+// leaves reports whether a return the program wrote can go in a block that
+// ends in it: in a mode that wants a value it has one; in unit mode it has none,
+// or it is one whose value is thrown away.
+func (u *unreturn) leaves(r *ast.ReturnStmt, md mode) bool {
+	if _, written := u.returnToken(r); !written || u.hasReturn(r.Value) {
+		return false
+	}
+	if !md.unit {
+		return r.Value != nil
+	}
+	return r.Value == nil || md.values
 }
 
 // exits reports whether every path through a block ends in a return the
-// program wrote, with a value.
-func (u *unreturn) exits(stmts []ast.Stmt) bool {
+// program wrote, that can go.
+func (u *unreturn) exits(stmts []ast.Stmt, md mode) bool {
 	if len(stmts) == 0 {
 		return false
 	}
 	switch s := stmts[len(stmts)-1].(type) {
 	case *ast.ReturnStmt:
-		_, ok := u.returnToken(s)
-		return ok && s.Value != nil
+		return u.leaves(s, md)
 	case *ast.IfStmt:
-		return len(s.ElseBody) > 0 && u.exits(s.Body) && u.exits(s.ElseBody)
+		return u.exitsIf(s, md)
 	case *ast.ExprStmt:
 		if ife, ok := s.Expr.(*ast.IfStmt); ok {
-			return len(ife.ElseBody) > 0 && u.exits(ife.Body) && u.exits(ife.ElseBody)
+			return u.exitsIf(ife, md)
 		}
 	}
 	return false
 }
 
+func (u *unreturn) exitsIf(s *ast.IfStmt, md mode) bool {
+	return len(s.ElseBody) > 0 && u.exits(s.Body, md) && u.exits(s.ElseBody, md)
+}
+
 // tail plans the last statement of a block whose value is wanted.
-func (u *unreturn) tail(s ast.Stmt) (edits, bool) {
+func (u *unreturn) tail(s ast.Stmt, md mode) (edits, bool) {
 	var e edits
 	switch s := s.(type) {
 	case *ast.ReturnStmt:
@@ -320,42 +499,49 @@ func (u *unreturn) tail(s ast.Stmt) (edits, bool) {
 			// The parser's own: the body already ends in a value. A match
 			// it holds has arms to read.
 			if m, ok := s.Value.(*ast.MatchExpr); ok {
-				return u.match(m)
+				return u.match(m, md)
 			}
 			return e, !u.hasReturn(s.Value)
 		}
-		if s.Value == nil || u.hasReturn(s.Value) {
+		if !u.leaves(s, md) {
 			return e, false
 		}
 		e.del = append(e.del, i)
+		if s.Value == nil && i+1 < len(u.m.toks) && u.m.toks[i+1].Type == token.NEWLINE {
+			e.del = append(e.del, i+1)
+		}
 		return e, true
 	case *ast.IfStmt:
-		return u.ifTail(s)
+		return u.ifTail(s, md)
 	case *ast.ExprStmt:
 		switch x := s.Expr.(type) {
 		case *ast.IfStmt:
-			return u.ifTail(x)
+			return u.ifTail(x, md)
 		case *ast.MatchExpr:
-			return u.match(x)
+			return u.match(x, md)
 		}
 		return e, !u.hasReturn(s)
 	}
-	return e, false
+	// Anything else gives no value, which only a block that wants none can do.
+	return e, md.unit && !u.hasReturn(s)
 }
 
-func (u *unreturn) ifTail(s *ast.IfStmt) (edits, bool) {
+func (u *unreturn) ifTail(s *ast.IfStmt, md mode) (edits, bool) {
 	var e edits
 	if u.hasReturn(s.Condition) {
 		return e, false
 	}
 	if len(s.ElseBody) == 0 {
+		if md.unit {
+			return u.block(s.Body, u.ifEnd(s), md)
+		}
 		return e, !u.hasReturnIn(s.Body)
 	}
-	be, ok := u.body(s.Body, false, 0)
+	be, ok := u.block(s.Body, u.ifEnd(s), md)
 	if !ok {
 		return e, false
 	}
-	ee, ok := u.body(s.ElseBody, false, 0)
+	ee, ok := u.block(s.ElseBody, u.elseEnd(s), md)
 	if !ok {
 		return e, false
 	}
@@ -364,7 +550,7 @@ func (u *unreturn) ifTail(s *ast.IfStmt) (edits, bool) {
 	return e, true
 }
 
-func (u *unreturn) match(m *ast.MatchExpr) (edits, bool) {
+func (u *unreturn) match(m *ast.MatchExpr, md mode) (edits, bool) {
 	var e edits
 	if u.hasReturn(m.Subject) {
 		return e, false
@@ -380,7 +566,7 @@ func (u *unreturn) match(m *ast.MatchExpr) (edits, bool) {
 			}
 			continue
 		}
-		ae, ok := u.body(blk.Stmts, false, 0)
+		ae, ok := u.block(blk.Stmts, u.blockEnd(blk), md)
 		if !ok {
 			return e, false
 		}
