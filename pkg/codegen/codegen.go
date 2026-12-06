@@ -36,6 +36,7 @@ type Generator struct {
 	// Its table says which prefixes mark a test function.
 	dialect           *dialect.Dialect
 	mutations         map[ast.Expr][]mutation.MutationEntry
+	listMutations     map[*ast.ListPattern][]mutation.MutantID
 	coverEnabled      bool
 	coverFilename     string
 	coverBlocks       []coverBlock
@@ -334,6 +335,31 @@ func (g *Generator) SetCatwalkOutput(co CatwalkOutput) {
 // SetMutations sets the mutation schema for schemata-based mutation testing.
 func (g *Generator) SetMutations(m map[ast.Expr][]mutation.MutationEntry) {
 	g.mutations = m
+}
+
+// SetListMutations sets the list patterns whose length a mutant changes: the
+// pattern asks for a rest when it has none, or for none when it has one, while
+// one of those mutants runs.
+func (g *Generator) SetListMutations(m map[*ast.ListPattern][]mutation.MutantID) {
+	g.listMutations = m
+}
+
+// listHasRest is the Go bool that says whether a list pattern takes a rest:
+// whether it has one, unless a mutant that swaps that is running.
+func (g *Generator) listHasRest(p *ast.ListPattern) string {
+	ids := g.listMutations[p]
+	if len(ids) == 0 {
+		return fmt.Sprintf("%t", p.Rest != nil)
+	}
+	conds := make([]string, len(ids))
+	for i, id := range ids {
+		conds[i] = fmt.Sprintf("__mutant == %d", id)
+	}
+	swapped := strings.Join(conds, " || ")
+	if p.Rest != nil {
+		return "!(" + swapped + ")"
+	}
+	return "(" + swapped + ")"
 }
 
 // EnableCoverage activates statement coverage instrumentation.
@@ -2620,7 +2646,7 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 			rest := fmt.Sprintf("meow.ListRest(%s, %d)", subject, len(p.Elems))
 			return g.genArmPattern(rest, p.Rest, inner)
 		}
-		return fmt.Sprintf("if meow.MatchList(%s, %d, %t) {\n%s}\n", subject, len(p.Elems), p.Rest != nil, elems(0))
+		return fmt.Sprintf("if meow.MatchList(%s, %d, %s) {\n%s}\n", subject, len(p.Elems), g.listHasRest(p), elems(0))
 	case *ast.TuplePattern:
 		var elems func(i int) string
 		elems = func(i int) string {
@@ -2649,7 +2675,7 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 		}
 		return strings.Join(conds, " && ")
 	case *ast.ListPattern:
-		conds := []string{fmt.Sprintf("meow.MatchList(%s, %d, %t)", subject, len(p.Elems), p.Rest != nil)}
+		conds := []string{fmt.Sprintf("meow.MatchList(%s, %d, %s)", subject, len(p.Elems), g.listHasRest(p))}
 		for i, a := range p.Elems {
 			c := g.genPatternCond(fmt.Sprintf("meow.ListElem(%s, %d)", subject, i), a)
 			if c != "true" {

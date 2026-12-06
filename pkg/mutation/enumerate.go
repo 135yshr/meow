@@ -184,12 +184,63 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 				// arm holds the rest of the block, which is the program's.
 				continue
 			}
+			e.enumPattern(arm.Pattern)
 			if arm.Guard != nil {
 				e.enumExpr(arm.Guard)
 			}
 			e.enumExpr(arm.Body)
 		}
 	}
+}
+
+// enumPattern mutates the values a pattern compares with, as those values are
+// mutated anywhere else, and the length a list pattern asks for.
+func (e *enumerator) enumPattern(p ast.Pattern) {
+	switch p := p.(type) {
+	case *ast.LiteralPattern:
+		e.enumExpr(p.Value)
+	case *ast.RangePattern:
+		e.enumExpr(p.Low)
+		e.enumExpr(p.High)
+	case *ast.ConstructorPattern:
+		for _, a := range p.Args {
+			e.enumPattern(a)
+		}
+	case *ast.TuplePattern:
+		for _, el := range p.Elems {
+			e.enumPattern(el)
+		}
+	case *ast.ListPattern:
+		e.enumListLength(p)
+		for _, el := range p.Elems {
+			e.enumPattern(el)
+		}
+	}
+}
+
+// enumListLength makes a list pattern of an exact length match longer lists
+// too, and one that throws its rest away match that length only. A rest bound
+// to a name is left alone: the arm reads it, so without it the mutant would not
+// build.
+func (e *enumerator) enumListLength(p *ast.ListPattern) {
+	n := len(p.Elems)
+	var desc string
+	var mutated ast.Pattern
+	switch p.Rest.(type) {
+	case nil:
+		desc = fmt.Sprintf("let list pattern of %d match longer lists at %s", n, p.Pos())
+		mutated = &ast.WildcardPattern{Token: p.Token}
+	case *ast.WildcardPattern:
+		desc = fmt.Sprintf("let list pattern of %d or more match %d only at %s", n, n, p.Pos())
+	default:
+		return
+	}
+	orig := p.Rest
+	e.add(desc, p.Pos(), ListLengthSwap,
+		func() { p.Rest = mutated },
+		func() { p.Rest = orig },
+	)
+	e.mutants[len(e.mutants)-1].List = p
 }
 
 var arithmeticSwaps = map[token.TokenType]token.TokenType{

@@ -267,10 +267,49 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 			if e.Try != nil && i != 0 {
 				continue
 			}
+			walkPatternExprs(arm.Pattern, fn)
 			if arm.Guard != nil {
 				walkExprTree(arm.Guard, fn)
 			}
 			walkExprTree(arm.Body, fn)
 		}
 	}
+}
+
+// walkPatternExprs walks the values a pattern compares with, which the
+// enumerator mutates as it does any other expression.
+func walkPatternExprs(p ast.Pattern, fn func(ast.Expr)) {
+	switch p := p.(type) {
+	case *ast.LiteralPattern:
+		walkExprTree(p.Value, fn)
+	case *ast.RangePattern:
+		walkExprTree(p.Low, fn)
+		walkExprTree(p.High, fn)
+	case *ast.ConstructorPattern:
+		for _, a := range p.Args {
+			walkPatternExprs(a, fn)
+		}
+	case *ast.TuplePattern:
+		for _, el := range p.Elems {
+			walkPatternExprs(el, fn)
+		}
+	case *ast.ListPattern:
+		for _, el := range p.Elems {
+			walkPatternExprs(el, fn)
+		}
+	}
+}
+
+// BuildListSchema maps each list pattern a ListLengthSwap changes to the
+// mutants that change it. The generated code tests the pattern's length with or
+// without a rest depending on the running mutant, which works wherever the
+// peek is generated, a peek a function returns included.
+func BuildListSchema(mutants []Mutant) map[*ast.ListPattern][]MutantID {
+	schema := make(map[*ast.ListPattern][]MutantID)
+	for _, m := range mutants {
+		if m.Kind == ListLengthSwap && m.List != nil {
+			schema[m.List] = append(schema[m.List], m.ID)
+		}
+	}
+	return schema
 }

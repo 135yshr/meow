@@ -31,6 +31,11 @@ func assertEveryMutantInSchema(t *testing.T, src string) {
 			embedded[e.ID] = true
 		}
 	}
+	for _, ids := range mutation.BuildListSchema(mutants) {
+		for _, id := range ids {
+			embedded[id] = true
+		}
+	}
 	for _, m := range mutants {
 		if !embedded[m.ID] {
 			t.Errorf("mutant [%d] %s is not in the schema", m.ID, m.Description)

@@ -119,6 +119,30 @@ func TestMutationKillsMutantsAroundAReturnedErr(t *testing.T) {
 	}
 }
 
+// A list pattern's length is mutated in a peek a function returns, which is
+// generated as statements rather than as a value: a test that tells the lengths
+// apart kills the mutants.
+func TestMutationKillsListLengthSwaps(t *testing.T) {
+	out := runMutation(t,
+		"meow shape(xs litter[int]) string {\n  peek(xs) {\n    [] => \"none\",\n    [a] => \"one\",\n    [a, .._] => \"many\"\n  }\n}\n",
+		"meow test_shape() {\n  expect(shape([]), \"none\")\n  expect(shape([1]), \"one\")\n  expect(shape([1, 2]), \"many\")\n}\n")
+	// [] and [a] match longer lists; [a, .._] matches one element only.
+	if strings.Count(out, "let list pattern") != 0 || !strings.Contains(out, "Total mutants: 7") || !strings.Contains(out, "Survived: 0") {
+		t.Errorf("want the three length swaps, the three strings and the return all killed:\n%s", out)
+	}
+}
+
+// The literals a pattern compares with and the elements of a tuple are
+// mutated, and a test that reads them kills the mutants.
+func TestMutationKillsMutantsInPatternsAndTuples(t *testing.T) {
+	out := runMutation(t,
+		"meow first(xs litter[int]) (int, string) {\n  peek(xs) {\n    [7, .._] => (1, \"seven\"),\n    _ => (0, \"other\")\n  }\n}\n",
+		"meow test_first() {\n  expect(first([7, 3]), (1, \"seven\"))\n  expect(first([0]), (0, \"other\"))\n  expect(first([]), (0, \"other\"))\n}\n")
+	if strings.Contains(out, "Total mutants: 0") || !strings.Contains(out, "Survived: 0") {
+		t.Errorf("want every mutant killed:\n%s", out)
+	}
+}
+
 // A peek a function returns is generated as statements, each arm returning on
 // its own; replacing what is returned has to reach it all the same.
 func TestMutationReplacesAReturnedPeek(t *testing.T) {
