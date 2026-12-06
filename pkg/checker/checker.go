@@ -2333,8 +2333,9 @@ func (c *Checker) methodsGone() string {
 
 // markTailCalls records the calls of fn to itself in tail position: a body
 // that ends in `fn(a, b)`, with every argument supplied and the name still
-// reaching fn where it is written. The parser made that last expression the
-// returned value (ast.ImplicitReturn), so it is the value of a ReturnStmt.
+// reaching fn where it is written. When fn declares a result type other than
+// unit, the parser made that last expression the returned value
+// (ast.ImplicitReturn), so it is the value of a ReturnStmt.
 //
 // Only the body's own statements are looked at, through the branches of a
 // sniff and the arms of a peek that end it. A lambda or a nested meow is a

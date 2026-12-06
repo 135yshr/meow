@@ -298,7 +298,7 @@ type TypeInfo struct {
 
 `FuncRefs` records the identifier occurrences that reach a top-level function declaration rather than a local that took the name over. Which declaration a name reaches is settled in the scope it was written in and cannot be recovered from its type, so codegen reads the answer from here.
 
-`TailCalls` records the calls of a top-level function `f` to `f` itself, with every argument, that are the last expression of `f`'s body, where the name still reaches `f` (it is in `FuncRefs`). The parser has already made a last expression the function's returned value (`ast.ImplicitReturn`), so each such call is the value of a `ReturnStmt`, and that statement is what the map holds. A call the body ends in counts through the branches of a `sniff` that ends the body and the arms of a `peek` that does, never inside a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
+`TailCalls` records the calls of a top-level function `f` to `f` itself, with every argument, that are the last expression of `f`'s body, where the name still reaches `f` (it is in `FuncRefs`). For a function that declares a result type other than `unit`, the parser has already made the last expression the returned value (`ast.ImplicitReturn`), so each such call is the value of a `ReturnStmt`, and that statement is what the map holds. A call the body ends in counts through the branches of a `sniff` that ends the body and the arms of a `peek` that does, never inside a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
 
 ### Gradual Typing
 

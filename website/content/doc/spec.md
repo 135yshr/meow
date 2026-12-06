@@ -507,11 +507,12 @@ nothing catches it. The limit
 is 250000 calls for the interpreter by default and 10000 in the playground, so
 a deeply recursive program can succeed when compiled and fail there.
 
-A *self tail call* takes no depth at all. When the last expression of a
-top-level function's body is a call of that same function with every
-argument, as in `count(n - 1, acc + 1)` below, there is nothing left for the
-function to do afterwards, so both backends start the function over with the
-new arguments instead of nesting a call. Such a recursion runs in constant space however
+A *self tail call* takes no depth at all. When a top-level function declares
+a result type (other than `unit`) and the last expression of its body is a
+call of that same function with every argument, as in
+`count(n - 1, acc + 1)` below, there is nothing left for the function to do
+afterwards, so both backends start the function over with the new arguments
+instead of nesting a call. Such a recursion runs in constant space however
 deep it goes, and is never stopped by the depth limit:
 
 ```meow
@@ -530,12 +531,14 @@ meow fact(n int) int {
 ```
 
 The arguments are worked out before the next turn begins, so a body that
-ends in `gcd(b, a % b)` swaps as a call would, and a lambda made on one turn keeps
-the values it saw then. A tail call is the last expression of the body, or of a
-branch of a `sniff` that ends the body, however deeply they nest, or of a
-`peek` arm that ends the function (see [Match Expression](#match-expression)). Only a call of the function to
-itself counts: a call to another function, one inside a lambda or a nested
-`meow`, and one written as a pipe (`x |=| f`) are ordinary calls.
+ends in `gcd(b, a % b)` swaps as a call would, and a lambda made on one turn
+keeps the values it saw then. A tail call is the last expression of the body,
+or of a branch of a `sniff` or an arm of a `peek` that ends the body, however
+deeply these nest (see [Match Expression](#match-expression)). Only a call of
+the function to itself counts: a call to another function, one inside a lambda
+or a nested `meow`, and one written as a pipe (`x |=| f`) are ordinary calls.
+A function that declares no result type, or `unit`, returns nothing, so a call
+it ends in is an ordinary call.
 
 ### Lambda Expression
 

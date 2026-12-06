@@ -885,9 +885,9 @@ func (g *Generator) isTailCall(s *ast.ReturnStmt) bool {
 	return g.tailFn != nil && g.typeInfo != nil && g.typeInfo.TailCalls[s]
 }
 
-// genTailCall turns a body that ends in `f(a, b)` into the next turn of f's loop: every
-// argument is worked out first, against the current turn's values, and only
-// then assigned, as a call would bind them.
+// genTailCall turns `f(a, b)`, a call f's body ends in, into the next turn of
+// f's loop: every argument is worked out first, against the current turn's
+// values, and only then assigned, as a call would bind them.
 func (g *Generator) genTailCall(s *ast.ReturnStmt, genArg func(ast.Expr) string) string {
 	call := s.Value.(*ast.CallExpr)
 	targets := make([]string, len(call.Args))
