@@ -78,6 +78,15 @@ func (interp *Interpreter) goPackageOf(e ast.Expr) (map[string]reflect.Value, bo
 	return members, ok
 }
 
+// goPackageOfMember answers the members of the Go package a member expression
+// is a member of, if it is one; a nil expression is not.
+func (interp *Interpreter) goPackageOfMember(m *ast.MemberExpr) (map[string]reflect.Value, bool) {
+	if m == nil {
+		return nil, false
+	}
+	return interp.goPackageOf(m.Object)
+}
+
 // goMember finds the Go name a program means by member in a package, written
 // as the program calls the package. Failing to find one is a defect.
 func (interp *Interpreter) goMember(wrote string, members map[string]reflect.Value, member string) reflect.Value {

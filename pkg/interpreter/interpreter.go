@@ -918,9 +918,7 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 	}
 
 	if goPkg {
-		wrote := member.Object.(*ast.Ident).Name
-		fn := interp.goMember(wrote, pkg, member.Member)
-		return meowrt.CallGo(wrote+"."+member.Member, fn.Interface(), args...)
+		return interp.callGoMember(member, pkg, args)
 	}
 
 	if k, ok := obj.(*meowrt.Kitty); ok {
@@ -934,6 +932,14 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 
 	// A method on a value held from Go.
 	return meowrt.CallMember(obj, member.Member, args...)
+}
+
+// callGoMember calls a function of a Go package, which is how a call written
+// as pkg.f(...) and a pipe into pkg.f both end.
+func (interp *Interpreter) callGoMember(member *ast.MemberExpr, pkg map[string]reflect.Value, args []meowrt.Value) meowrt.Value {
+	wrote := member.Object.(*ast.Ident).Name
+	fn := interp.goMember(wrote, pkg, member.Member)
+	return meowrt.CallGo(wrote+"."+member.Member, fn.Interface(), args...)
 }
 
 // --- Lambda ---
@@ -1080,8 +1086,18 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if call, ok := e.Right.(*ast.CallExpr); ok {
 		args := make([]meowrt.Value, 0, len(call.Args)+1)
 		args = append(args, left)
+		member, _ := call.Fn.(*ast.MemberExpr)
+		pkg, goPkg := interp.goPackageOfMember(member)
 		for _, a := range call.Args {
+			// _ is where a Go function writes its result, here as in a call.
+			if id, ok := a.(*ast.Ident); ok && goPkg && id.Name == "_" {
+				args = append(args, meowrt.Out())
+				continue
+			}
 			args = append(args, interp.evalExpr(a, env))
+		}
+		if goPkg {
+			return interp.callGoMember(member, pkg, args)
 		}
 
 		// Handle ident call
@@ -1112,6 +1128,12 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if ident, ok := e.Right.(*ast.Ident); ok {
 		interp.noteSite(ident, 1)
 		return interp.evalCallByName(ident, []meowrt.Value{left}, env)
+	}
+
+	if member, ok := e.Right.(*ast.MemberExpr); ok {
+		if pkg, goPkg := interp.goPackageOfMember(member); goPkg {
+			return interp.callGoMember(member, pkg, []meowrt.Value{left})
+		}
 	}
 
 	// A Furball target is handed on, as evalCall does.
