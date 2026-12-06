@@ -1,6 +1,6 @@
 pounce meow boom() bool {
   nya("evaluated")
-  bring yarn
+  yarn
 }
 nya(hairball && boom())
 nya(yarn || boom())

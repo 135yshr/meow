@@ -14,14 +14,14 @@ func TestACallerOfAnUnprovedCalleeWithNoEnsuresIsNotProved(t *testing.T) {
 	out, code := verifyFile(t, dialect.Whisker, `fn helper(x Int) Int
   requires x >= 0
 {
-  return 10 / x
+  10 / x
 }
 fn f(x Int) Int
   requires x >= 0
   ensures result == 0
 {
   y := helper(x)
-  return 0
+  0
 }
 `)
 	if strings.Contains(out, "proved: f") || code == 0 {
@@ -37,13 +37,13 @@ func TestACounterexampleThroughACalleesContractIsInconclusive(t *testing.T) {
   requires x >= 0
   ensures result >= 0
 {
-  return x
+  x
 }
 fn f(x Int) Int
   requires x >= 0
   ensures result == x
 {
-  return helper(x)
+  helper(x)
 }
 `)
 	if strings.Contains(out, "counterexample: f") || !strings.Contains(out, "unknown: f") || !strings.Contains(out, "may not be a real counterexample") || code == 0 {

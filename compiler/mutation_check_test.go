@@ -40,13 +40,14 @@ func TestMutationRunsTheCheckerSoATryIsDesugared(t *testing.T) {
 	test := filepath.Join(dir, "guard_test.nyan")
 	if err := os.WriteFile(src, []byte(`meow check(x int) landing[int, string] {
   sniff (x < 0) {
-    bring tumbled("negative")
+    tumbled("negative")
+  } scratch {
+    landed(7)
   }
-  bring landed(7)
 }
 meow twice(x int) landing[int, string] {
   nyan v = check(x)?
-  bring landed(v * 2)
+  landed(v * 2)
 }
 `), 0o644); err != nil {
 		t.Fatal(err)
@@ -101,7 +102,7 @@ func runMutation(t *testing.T, source, test string) string {
 // has to honor the mutants too: a test that checks the sum kills them both.
 func TestMutationKillsMutantsInATypedFunction(t *testing.T) {
 	out := runMutation(t,
-		"meow add(a int, b int) int {\n  bring a + b\n}\n",
+		"meow add(a int, b int) int {\n  a + b\n}\n",
 		"meow test_add() {\n  expect(add(2, 3), 5, \"sum\")\n}\n")
 	if !strings.Contains(out, "Total mutants: 2") || !strings.Contains(out, "Killed: 2") || !strings.Contains(out, "Survived: 0") {
 		t.Errorf("want both mutants killed:\n%s", out)
@@ -112,7 +113,7 @@ func TestMutationKillsMutantsInATypedFunction(t *testing.T) {
 // mutants that change it.
 func TestMutationKillsMutantsAroundAReturnedErr(t *testing.T) {
 	out := runMutation(t,
-		"meow check(x int) landing[int, string] {\n  sniff (x < 0) {\n    bring tumbled(\"neg\")\n  }\n  bring landed(x + 1)\n}\n",
+		"meow check(x int) landing[int, string] {\n  sniff (x < 0) {\n    tumbled(\"neg\")\n  } scratch {\n    landed(x + 1)\n  }\n}\n",
 		"meow test_check() {\n  expect(check(1), landed(2))\n  expect(check(-5), tumbled(\"neg\"))\n  expect(check(0), landed(1))\n}\n")
 	if !strings.Contains(out, "Survived: 0") {
 		t.Errorf("want every mutant killed:\n%s", out)
@@ -159,7 +160,7 @@ func TestMutationReportsWhatTheCheckerRefuses(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "bad.nyan")
 	test := filepath.Join(dir, "bad_test.nyan")
-	if err := os.WriteFile(src, []byte("meow f(x int) int {\n  bring x + 1\n}\nnyan n int = \"a\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte("meow f(x int) int {\n  x + 1\n}\nnyan n int = \"a\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(test, []byte("meow test_f() {\n  expect(f(1), 2)\n}\n"), 0o644); err != nil {

@@ -68,16 +68,16 @@ func TestWhiskerGoldenFiles(t *testing.T) {
 // error says which name to write.
 func TestRemovedNumericTypesAreCompileErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"b uint8 := 3\n":                   "Unknown type uint8; uint8 is gone: every integer is an Int",
-		"fn f(a int32) Int { return a }\n": "Unknown type int32; int32 is gone",
-		"r rune := 65\n":                   "Unknown type rune; rune is gone",
-		"x byte := 1\n":                    "Unknown type byte; byte is gone",
-		"f float32 := 1.5\n":               "Unknown type float32; float32 is gone: every floating-point number is a Float",
-		"f float64 := 1.5\n":               "Unknown type float64; float64 is gone: every floating-point number is a Float",
-		"print(uint8(3))\n":                "undefined variable uint8; uint8 is gone: every integer is an Int",
-		"print(int64(3))\n":                "undefined variable int64; int64 is gone",
-		"print(float64(3))\n":              "undefined variable float64; float64 is gone",
-		"print([1] |> map(uint16))\n":      "undefined variable uint16; uint16 is gone",
+		"b uint8 := 3\n":              "Unknown type uint8; uint8 is gone: every integer is an Int",
+		"fn f(a int32) Int { a }\n":   "Unknown type int32; int32 is gone",
+		"r rune := 65\n":              "Unknown type rune; rune is gone",
+		"x byte := 1\n":               "Unknown type byte; byte is gone",
+		"f float32 := 1.5\n":          "Unknown type float32; float32 is gone: every floating-point number is a Float",
+		"f float64 := 1.5\n":          "Unknown type float64; float64 is gone: every floating-point number is a Float",
+		"print(uint8(3))\n":           "undefined variable uint8; uint8 is gone: every integer is an Int",
+		"print(int64(3))\n":           "undefined variable int64; int64 is gone",
+		"print(float64(3))\n":         "undefined variable float64; float64 is gone",
+		"print([1] |> map(uint16))\n": "undefined variable uint16; uint16 is gone",
 	} {
 		err := compileWhisker(src)
 		if err == nil || !strings.Contains(err.Error(), want) {

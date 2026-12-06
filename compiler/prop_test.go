@@ -134,9 +134,10 @@ func TestPropHandledErrIsNotAFailure(t *testing.T) {
 	out, failed := runProps(t, `
 meow refuse_zero(x int) landing[int, string] {
   sniff (x == 0) {
-    bring tumbled("zero")
+    tumbled("zero")
+  } scratch {
+    landed(x)
   }
-  bring landed(x)
 }
 
 meow prop_recovered(x int) {

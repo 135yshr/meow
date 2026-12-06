@@ -53,7 +53,7 @@ func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
 
 // (In meow, which keeps snake_case names.) A parameter called x_1 and a local called x must not become the same symbol.
 func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
-	v, err := translate(t, "meow f(x_1 int) int\n  vow prey == x_1\n{\n  nyan x = x_1\n  bring x\n}\n", "f")
+	v, err := translate(t, "meow f(x_1 int) int\n  vow prey == x_1\n{\n  nyan x = x_1\n  x\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,17 +68,17 @@ func TestContractsThatCallEachOtherAreRefused(t *testing.T) {
 	_, err := translate(t, `fn a(n Int) Int
   ensures b(result) > 0
 {
-  return n
+  n
 }
 fn b(n Int) Int
   ensures a(result) > 0
 {
-  return n
+  n
 }
 fn f(n Int) Int
   ensures result == a(n)
 {
-  return a(n)
+  a(n)
 }
 `, "f")
 	var u *verify.Unsupported
@@ -92,7 +92,7 @@ func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
 	v, err := translate(t, `fn f(x Int) Int
   ensures result == 0
 {
-  return match x {
+  match x {
     0 => 0,
     1 if 10 / (x - 1) > 0 => 0,
     _ => 0
@@ -124,14 +124,14 @@ func TestEveryCalleeIsRecorded(t *testing.T) {
 	v, err := translate(t, `fn helper(x Int) Int
   requires x >= 0
 {
-  return 10 / x
+  10 / x
 }
 fn f(x Int) Int
   requires x >= 0
   ensures result == 0
 {
   y := helper(x)
-  return 0
+  0
 }
 `, "f")
 	if err != nil {

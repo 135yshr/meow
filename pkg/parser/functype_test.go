@@ -8,7 +8,7 @@ import (
 
 func TestFuncTypeAnnotations(t *testing.T) {
 	prog := parse(t, `meow apply(f paw(int, paw(string) bool) int, g paw(), x int) paw(int) {
-  bring f
+  f
 }`)
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	f, ok := fn.Params[0].TypeAnn.(*ast.FuncTypeExpr)

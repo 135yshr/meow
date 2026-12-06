@@ -194,8 +194,8 @@ func TestArmsThatDisagreeAreSaidInTheTypesTheyGive(t *testing.T) {
 }
 
 func TestWhatTryCannotBeNoLongerSaysABlockThatSomethingFollows(t *testing.T) {
-	pre := "fn ok(b Bool) Result[Bool, String] {\n  return Ok(b)\n}\n"
-	got := wskErrs(t, pre+"fn g(a Bool) Result[Bool, String] {\n  return Ok(a && ok(true)?)\n}\n")
+	pre := "fn ok(b Bool) Result[Bool, String] {\n  Ok(b)\n}\n"
+	got := wskErrs(t, pre+"fn g(a Bool) Result[Bool, String] {\n  Ok(a && ok(true)?)\n}\n")
 	if !strings.Contains(got, "? cannot be used here") {
 		t.Fatalf("errors = %q", got)
 	}

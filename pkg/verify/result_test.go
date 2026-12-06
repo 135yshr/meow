@@ -7,33 +7,29 @@ import "testing"
 func TestAFunctionThatMayFailBesideAPureOneDoesNotGetInTheWay(t *testing.T) {
 	for name, src := range map[string]string{
 		"whisker": `fn parse(s String) Result[Int, String] {
-  if s == "" { return Err("empty") }
-  return Ok(1)
+  if s == "" { Err("empty") } else { Ok(1) }
 }
 fn check(x Int) Result[Unit, String] {
-  if x < 0 { return Err("negative") }
-  return Ok(())
+  if x < 0 { Err("negative") } else { Ok(()) }
 }
 fn double(x Int) Int
   requires x > 0
   ensures result > x
 {
-  return x + x
+  x + x
 }
 `,
 		"meow": `meow parse(s string) landing[int, string] {
-  sniff (s == "") { bring tumbled("empty") }
-  bring landed(1)
+  sniff (s == "") { tumbled("empty") } scratch { landed(1) }
 }
 meow check(x int) landing[unit, string] {
-  sniff (x < 0) { bring tumbled("negative") }
-  bring landed(())
+  sniff (x < 0) { tumbled("negative") } scratch { landed(()) }
 }
 meow double(x int) int
   beg x > 0
   vow prey > x
 {
-  bring x + x
+  x + x
 }
 `,
 	} {

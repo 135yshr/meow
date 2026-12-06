@@ -48,7 +48,7 @@ pounce meow shout(s string) string {
 
 pounce meow whole_ms(text string) landing[int, string] {
   nyan d = time.parse_duration(text)?
-  bring landed(d / 1000000 + strings.count(text, "m"))
+  landed(d / 1000000 + strings.count(text, "m"))
 }
 
 pounce meow count_all(words litter[string]) int {

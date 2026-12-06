@@ -133,12 +133,12 @@ func TestGoldenTestFiles(t *testing.T) {
 
 // A function that is not marked pounce cannot print.
 func TestEffectsAreChecked(t *testing.T) {
-	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
+	const src = "meow f(x int) int {\n  nya(x)\n  x\n}\nnya(f(1))\n"
 	_, err := compiler.New(nil).CompileToGo(src, "e.nyan")
 	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call nya") {
 		t.Fatalf("expected an effect error, got: %v", err)
 	}
-	const marked = "pounce meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
+	const marked = "pounce meow f(x int) int {\n  nya(x)\n  x\n}\nnya(f(1))\n"
 	if _, err := compiler.New(nil).CompileToGo(marked, "e.nyan"); err != nil {
 		t.Fatalf("a pounce function may print, got: %v", err)
 	}
@@ -297,7 +297,7 @@ func TestRunReportsNoErrorWhenTheProgramSucceeds(t *testing.T) {
 func TestScramRefusedInsideATypedFunction(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "pounce meow f() int {\n  scram(300)\n  bring 7\n}\nnya(voice(f()))\n"
+	source := "pounce meow f() int {\n  scram(300)\n  7\n}\nnya(voice(f()))\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -335,8 +335,8 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) landing[float, string] {\n  sniff (b == 0) {\n    bring tumbled(\"cannot divide by zero\")\n  }\n  bring landed(fluff(a) / fluff(b))\n}\nnya(voice(ratio(1, 0)?))\n",
-			"prog.nyan:7:1: Hiss! cannot divide by zero",
+			"meow ratio(a int, b int) landing[float, string] {\n  sniff (b == 0) {\n    tumbled(\"cannot divide by zero\")\n  } scratch {\n    landed(fluff(a) / fluff(b))\n  }\n}\nnya(voice(ratio(1, 0)?))\n",
+			"prog.nyan:8:1: Hiss! cannot divide by zero",
 		},
 	}
 	for _, tt := range tests {
@@ -380,14 +380,14 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The call succeeds; the failure is in the next argument.
 			"after a call that succeeded",
-			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(voice(ok(1)), voice(1 / 0))\n",
+			"meow ok(n int) int {\n  nyan doubled = n * 2\n  doubled\n}\nnya(\"starting\")\nnya(voice(ok(1)), voice(1 / 0))\n",
 			"prog.nyan:6:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"pounce meow bad(n int) int {\n  nya(\"dividing\")\n  bring 10 / n\n}\nnya(bad(0))\n",
-			"prog.nyan:3:3: Hiss! Division by zero, nya~",
+			"pounce meow bad(n int) int {\n  nya(\"dividing\")\n  10 / n\n}\nnya(bad(0))\n",
+			"prog.nyan:3:6: Hiss! Division by zero, nya~",
 		},
 	}
 	for _, tt := range tests {

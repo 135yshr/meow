@@ -42,7 +42,7 @@ nya(double)
 # function, which has the same type as the one it shadows and so can only be
 # told apart by where each was written.
 meow shadowed_by_a_function() litter {
-  nyan double = paw(x) { bring x + 100 }
+  nyan double = paw(x) { x + 100 }
   lick([1, 2], double)
 }
 nya(shadowed_by_a_function())
@@ -70,7 +70,7 @@ nya(lick([1, 2], double))
 # Calling through a name a local took over goes to the local, and is checked
 # against what the local is rather than against the function it shadows.
 meow called_through_a_local() string {
-  nyan double = paw(a, b) { bring a + "/" + b }
+  nyan double = paw(a, b) { a + "/" + b }
   double("x", "y")
 }
 nya(called_through_a_local())

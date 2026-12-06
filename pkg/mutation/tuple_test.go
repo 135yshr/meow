@@ -67,13 +67,13 @@ func TestEnumerateDestructValue(t *testing.T) {
 func TestSchemaReachesTuples(t *testing.T) {
 	assertEveryMutantInSchema(t, `meow f(x int) int {
   nyan (a, b) = (x + 1, x * 2)
-  bring a - b
+  a - b
 }`)
 }
 
 func TestSchemaReachesATupleInABlockLambda(t *testing.T) {
 	assertEveryMutantInSchema(t, `nyan g = paw(x int) {
   nyan (a, b) = (x + 1, 0)
-  bring a
+  a
 }`)
 }

@@ -7,7 +7,7 @@ import (
 
 func TestListPatternsMatchByLengthAndElements(t *testing.T) {
 	prelude := `meow shape(xs litter[int]) string {
-  bring peek(xs) {
+  peek(xs) {
     [] => "empty",
     [0] => "zero",
     [x] => "one",
@@ -32,7 +32,7 @@ func TestListPatternsMatchByLengthAndElements(t *testing.T) {
 
 func TestListPatternRestIsAList(t *testing.T) {
 	got := runMeow(t, `meow tail_of(xs litter[int]) litter[int] {
-  bring peek(xs) { [_, ..r] => r, _ => [] }
+  peek(xs) { [_, ..r] => r, _ => [] }
 }
 nya(tail_of([1, 2, 3]))
 nya(tail_of([1]))
@@ -46,7 +46,7 @@ nya(tail_of([]))
 func TestListPatternsNest(t *testing.T) {
 	got := runMeow(t, `kitty Option { Some(value), None }
 meow f(xs litter[Option]) string {
-  bring peek(xs) {
+  peek(xs) {
     [Some(a), Some(b)] => "two " + voice(a + b),
     [Some(a), ..r] => "some " + voice(a),
     [None, ..r] => "none first",
@@ -58,7 +58,7 @@ nya(f([Some(1)]))
 nya(f([None, Some(1)]))
 nya(f([]))
 meow g(xss litter[litter[int]]) int {
-  bring peek(xss) { [[a, ..r], ..t] => a, [[], ..t] => 0, [] => -1 }
+  peek(xss) { [[a, ..r], ..t] => a, [[], ..t] => 0, [] => -1 }
 }
 nya(g([[5, 6], [7]]))
 nya(g([[], [7]]))
@@ -80,7 +80,7 @@ nya(f([]), f([1]), f(3), f("ab"))
 
 func TestListPatternWithAGuard(t *testing.T) {
 	got := runMeow(t, `meow f(xs litter[int]) string {
-  bring peek(xs) { [x, .._] sniff (x > 5) => "big", [_, .._] => "small", [] => "none" }
+  peek(xs) { [x, .._] sniff (x > 5) => "big", [_, .._] => "small", [] => "none" }
 }
 nya(f([9]), f([1]), f([]))
 `)
@@ -118,7 +118,7 @@ func TestLiteralPatternOfAnotherKindDoesNotMatch(t *testing.T) {
 	prelude := `kitty Option { Some(value), None }
 
 meow describe(found Option) string {
-  bring peek(found) {
+  peek(found) {
     Some(0) => "zero",
     Some(Some(x)) => "nested " + voice(x),
     Some(x) => "got " + voice(x),

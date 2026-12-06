@@ -42,7 +42,7 @@ func failureOf(t *testing.T, d *dialect.Dialect, src string) interpreter.Failure
 // The framing of a report is in the dialect's voice and its values are the
 // program's own: a string that holds Hiss! or nya~ is shown as it is.
 func TestADefectsValuesAreNotPutInTheDialectsVoice(t *testing.T) {
-	const wsk = "fn f(s String) String\n  requires s == \"\"\n{\n  return s\n}\n_ := f(\"Hiss! mine, nya~\")\n"
+	const wsk = "fn f(s String) String\n  requires s == \"\"\n{\n  s\n}\n_ := f(\"Hiss! mine, nya~\")\n"
 	f := failureOf(t, dialect.Whisker, wsk)
 	if !f.Defect {
 		t.Fatal("not a defect")
@@ -50,7 +50,7 @@ func TestADefectsValuesAreNotPutInTheDialectsVoice(t *testing.T) {
 	if want := `playground.wsk:6:6: contract violated: f requires s == ""` + "\n" + `  s = "Hiss! mine, nya~"`; f.Message != want {
 		t.Errorf("message = %q, want %q", f.Message, want)
 	}
-	const nyan = "meow f(s string) string\n  beg s == \"\"\n{\n  bring s\n}\nnyan _ = f(\"Hiss! mine, nya~\")\n"
+	const nyan = "meow f(s string) string\n  beg s == \"\"\n{\n  s\n}\nnyan _ = f(\"Hiss! mine, nya~\")\n"
 	f = failureOf(t, dialect.Meow, nyan)
 	if !strings.Contains(f.Message, `s = "Hiss! mine, nya~"`) || !strings.Contains(f.Message, "Yowl! f's beg was ignored") {
 		t.Errorf("message = %q", f.Message)
@@ -59,11 +59,11 @@ func TestADefectsValuesAreNotPutInTheDialectsVoice(t *testing.T) {
 
 // Whatever came before it, a defect has a heading, in the dialect's voice.
 func TestADefectHasAHeadingInTheDialectsVoice(t *testing.T) {
-	meow := failureOf(t, dialect.Meow, "meow f(n int) int\n  beg n > 0\n{\n  bring n\n}\nnyan _ = f(0)\n")
+	meow := failureOf(t, dialect.Meow, "meow f(n int) int\n  beg n > 0\n{\n  n\n}\nnyan _ = f(0)\n")
 	if want := "--- Yowl! A contract was broken and the program stopped (status 3), nya~ ---"; meow.Heading != want {
 		t.Errorf("meow heading = %q, want %q", meow.Heading, want)
 	}
-	wsk := failureOf(t, dialect.Whisker, "fn f(n Int) Int\n  requires n > 0\n{\n  return n\n}\n_ := f(0)\n")
+	wsk := failureOf(t, dialect.Whisker, "fn f(n Int) Int\n  requires n > 0\n{\n  n\n}\n_ := f(0)\n")
 	if want := "--- contract violated: the program stopped (status 3) ---"; wsk.Heading != want {
 		t.Errorf("whisker heading = %q, want %q", wsk.Heading, want)
 	}

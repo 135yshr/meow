@@ -4,13 +4,11 @@
 # program only; tail_calls.nyan covers both backends.
 
 meow count(n int, acc int) int {
-  sniff (n == 0) { bring acc }
-  bring count(n - 1, acc + 1)
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
 }
 
 meow drain(xs litter, n int) int {
-  sniff (n == 0) { bring len(xs) }
-  bring drain(xs, n - 1)
+  sniff (n == 0) { len(xs) } scratch { drain(xs, n - 1) }
 }
 
 nya(count(10000000, 0))
@@ -56,6 +54,6 @@ meow count_nested(n int, acc int) int {
   }
 }
 
-meow catnap_to_zero() int { bring 0 }
+meow catnap_to_zero() int { 0 }
 
 nya(count_nested(10000000, 0))

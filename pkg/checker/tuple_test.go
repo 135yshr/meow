@@ -31,7 +31,7 @@ func messages(errs []*checker.TypeError) string {
 func TestTupleTypesAreChecked(t *testing.T) {
 	for name, src := range map[string]string{
 		"literal against its type": "nyan p (int, string) = (1, \"a\")\n",
-		"result":                   "meow f() (int, string) { bring (1, \"a\") }\nnyan (a, b) = f()\nnya(a + 1, b + \"x\")\n",
+		"result":                   "meow f() (int, string) { (1, \"a\") }\nnyan (a, b) = f()\nnya(a + 1, b + \"x\")\n",
 		"in a list":                "nyan xs litter[(int, int)] = [(1, 2)]\n",
 		"generic":                  "meow first[A, B](p (A, B)) A { peek(p) { (a, _) => a } }\nnya(first((1, \"x\")) + 1)\n",
 		"equality":                 "nya((1, \"a\") == (1, \"a\"))\n",
@@ -49,7 +49,7 @@ func TestTupleTypesAreChecked(t *testing.T) {
 		"not a tuple":    {"nyan (a, b) = 3\n", "a tuple pattern can never match a value of type int"},
 		"arity":          {"nyan (a, b, c) = (1, 2)\n", "a tuple pattern of 3 elements can never match a value of type (int, int), which has 2"},
 		"bound twice":    {"nyan (a, a) = (1, 2)\n", "already declared in this scope"},
-		"result type":    {"meow f() (int, string) { bring (1, 2) }\n", ""},
+		"result type":    {"meow f() (int, string) { (1, 2) }\n", ""},
 	} {
 		_, errs := check(t, tc.src)
 		if tc.want == "" {
@@ -85,7 +85,7 @@ func TestBindingTypesComeFromTheTuple(t *testing.T) {
 }
 
 // resultPair is the four ways two results can come out.
-const resultPair = "kitty E { A, B }\nmeow f(a landing[int, E], b landing[string, E]) int {\n  bring peek((a, b)) {\n%s\n  }\n}\n"
+const resultPair = "kitty E { A, B }\nmeow f(a landing[int, E], b landing[string, E]) int {\n  peek((a, b)) {\n%s\n  }\n}\n"
 
 func TestTuplePatternsThatCoverEveryCase(t *testing.T) {
 	for _, arms := range []string{
@@ -121,33 +121,33 @@ func TestTuplePatternsThatMissAShape(t *testing.T) {
 }
 
 func TestTuplePatternsOverLiterals(t *testing.T) {
-	_, errs := check(t, "meow f(p (int, int)) int { bring peek(p) { (0, _) => 0, (_, 0) => 1 } }\n")
+	_, errs := check(t, "meow f(p (int, int)) int { peek(p) { (0, _) => 0, (_, 0) => 1 } }\n")
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "does not cover (_, _)") {
 		t.Errorf("got %v", errs)
 	}
-	_, errs = check(t, "meow f(p (int, int)) int { bring peek(p) { (0, _) => 0, (_, 0) => 1, (_, _) => 2 } }\n")
+	_, errs = check(t, "meow f(p (int, int)) int { peek(p) { (0, _) => 0, (_, 0) => 1, (_, _) => 2 } }\n")
 	if len(errs) > 0 {
 		t.Errorf("unexpected errors %v", errs)
 	}
-	_, errs = check(t, "meow f(p (bool, bool)) int { bring peek(p) { (yarn, _) => 0, (hairball, yarn) => 1 } }\n")
+	_, errs = check(t, "meow f(p (bool, bool)) int { peek(p) { (yarn, _) => 0, (hairball, yarn) => 1 } }\n")
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "does not cover (hairball, hairball)") {
 		t.Errorf("got %v", errs)
 	}
 }
 
 func TestNestedAndListPatternsInATuple(t *testing.T) {
-	_, errs := check(t, "meow f(p ((int, int), litter[int])) int { bring peek(p) { ((a, b), []) => 0, ((a, b), [_, .._]) => 1 } }\n")
+	_, errs := check(t, "meow f(p ((int, int), litter[int])) int { peek(p) { ((a, b), []) => 0, ((a, b), [_, .._]) => 1 } }\n")
 	if len(errs) > 0 {
 		t.Errorf("unexpected errors %v", errs)
 	}
-	_, errs = check(t, "meow f(p ((int, int), litter[int])) int { bring peek(p) { ((a, b), []) => 0 } }\n")
+	_, errs = check(t, "meow f(p ((int, int), litter[int])) int { peek(p) { ((a, b), []) => 0 } }\n")
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "does not cover ((_, _), [_, .._])") {
 		t.Errorf("got %v", errs)
 	}
 }
 
 func TestTuplePatternBindingTypes(t *testing.T) {
-	_, errs := check(t, "meow f(p (int, string)) int { bring peek(p) { (a, b) => b } }\n")
+	_, errs := check(t, "meow f(p (int, string)) int { peek(p) { (a, b) => b } }\n")
 	if len(errs) != 0 {
 		// The arm gives a string where the function says int.
 		if !strings.Contains(messages(errs), "string") {
@@ -156,11 +156,11 @@ func TestTuplePatternBindingTypes(t *testing.T) {
 	} else {
 		t.Error("want b to be a string, so the arm is not an int")
 	}
-	_, errs = check(t, "meow f(p (int, string)) int { bring peek(p) { (a, b) => a + len(b) } }\n")
+	_, errs = check(t, "meow f(p (int, string)) int { peek(p) { (a, b) => a + len(b) } }\n")
 	if len(errs) > 0 {
 		t.Errorf("unexpected errors %v", errs)
 	}
-	_, errs = check(t, "meow f(p (int, int)) int { bring peek(p) { (a, a) => a } }\n")
+	_, errs = check(t, "meow f(p (int, int)) int { peek(p) { (a, a) => a } }\n")
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "a is bound twice") {
 		t.Errorf("got %v", errs)
 	}
@@ -168,9 +168,9 @@ func TestTuplePatternBindingTypes(t *testing.T) {
 
 func TestTuplePatternNeverMatches(t *testing.T) {
 	for name, src := range map[string]string{
-		"an int":      "meow f(n int) int { bring peek(n) { (a, b) => 1, _ => 0 } }\n",
-		"a list":      "meow f(n litter[int]) int { bring peek(n) { (a, b) => 1, _ => 0 } }\n",
-		"other arity": "meow f(n (int, int, int)) int { bring peek(n) { (a, b) => 1, _ => 0 } }\n",
+		"an int":      "meow f(n int) int { peek(n) { (a, b) => 1, _ => 0 } }\n",
+		"a list":      "meow f(n litter[int]) int { peek(n) { (a, b) => 1, _ => 0 } }\n",
+		"other arity": "meow f(n (int, int, int)) int { peek(n) { (a, b) => 1, _ => 0 } }\n",
 	} {
 		_, errs := check(t, src)
 		if !strings.Contains(messages(errs), "can never match") {
@@ -232,7 +232,7 @@ func TestSiftIsPartitionInWhisker(t *testing.T) {
 }
 
 func TestSiftIsPure(t *testing.T) {
-	_, errs := check(t, "meow f(rs litter[landing[int, string]]) int {\n  nyan (oks, errs) = sift(rs)\n  bring len(oks)\n}\nnya(f([]))\n")
+	_, errs := check(t, "meow f(rs litter[landing[int, string]]) int {\n  nyan (oks, errs) = sift(rs)\n  len(oks)\n}\nnya(f([]))\n")
 	if len(errs) > 0 {
 		t.Errorf("unexpected errors %v", errs)
 	}

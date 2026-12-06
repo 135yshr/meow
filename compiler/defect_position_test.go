@@ -13,13 +13,13 @@ import (
 // each shape here is run both ways and held to the same report.
 
 const (
-	posClampMeow = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  bring x\n}\n"
-	posZeroMeow  = "meow zero() int\n  beg 1 > 2\n{\n  bring 1\n}\n"
-	posOneMeow   = "meow pos(x int) int\n  beg x > 0\n{\n  bring x\n}\n"
+	posClampMeow = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  x\n}\n"
+	posZeroMeow  = "meow zero() int\n  beg 1 > 2\n{\n  1\n}\n"
+	posOneMeow   = "meow pos(x int) int\n  beg x > 0\n{\n  x\n}\n"
 
-	posClampWsk = "fn clamp(x Int, lo Int, hi Int) Int\n  requires lo <= hi\n{\n  return x\n}\n"
-	posZeroWsk  = "fn zero() Int\n  requires 1 > 2\n{\n  return 1\n}\n"
-	posOneWsk   = "fn pos(x Int) Int\n  requires x > 0\n{\n  return x\n}\n"
+	posClampWsk = "fn clamp(x Int, lo Int, hi Int) Int\n  requires lo <= hi\n{\n  x\n}\n"
+	posZeroWsk  = "fn zero() Int\n  requires 1 > 2\n{\n  1\n}\n"
+	posOneWsk   = "fn pos(x Int) Int\n  requires x > 0\n{\n  x\n}\n"
 )
 
 func TestACallsPositionIsTheSameInBothBackends(t *testing.T) {
@@ -68,9 +68,9 @@ func TestAFailureAfterARecoveredViolationIsReportedWhereItHappened(t *testing.T)
 		src  string
 		want string
 	}{
-		{dialect.Meow, "meow abs(x int) int\n  vow prey >= 0\n{\n  nyan y = x\n  bring y\n}\nexpect(betray(paw() { abs(0 - 3) }).kind, \"beg\")\n", "prog.nyan:7:1:"},
+		{dialect.Meow, "meow abs(x int) int\n  vow prey >= 0\n{\n  nyan y = x\n  y\n}\nexpect(betray(paw() { abs(0 - 3) }).kind, \"beg\")\n", "prog.nyan:7:1:"},
 		{dialect.Meow, posClampMeow + "expect(betray(paw() { clamp(1, 5, 2) }).kind, \"vow\")\n", "prog.nyan:6:1:"},
-		{dialect.Whisker, "fn abs(x Int) Int\n  ensures result >= 0\n{\n  y := x\n  return y\n}\nassertEq(assertViolates(fn() { abs(-3) }).kind, \"requires\")\n", "prog.wsk:7:1:"},
+		{dialect.Whisker, "fn abs(x Int) Int\n  ensures result >= 0\n{\n  y := x\n  y\n}\nassertEq(assertViolates(fn() { abs(-3) }).kind, \"requires\")\n", "prog.wsk:7:1:"},
 	} {
 		bin := runBinary(t, tt.d, tt.src)
 		interp := runInterp(t, tt.d, tt.src)

@@ -10,16 +10,13 @@ const resultPrelude = `kitty ParseError {
   BadDigit(ch: string)
 }
 meow parse(s string) landing[int, string] {
-  sniff (s == "") { bring tumbled("empty") }
-  bring landed(1)
+  sniff (s == "") { tumbled("empty") } scratch { landed(1) }
 }
 meow strict(s string) landing[int, ParseError] {
-  sniff (s == "") { bring tumbled(Empty) }
-  sniff (s == "x") { bring tumbled(BadDigit("x")) }
-  bring landed(2)
+  sniff (s == "") { tumbled(Empty) } scratch sniff (s == "x") { tumbled(BadDigit("x")) } scratch { landed(2) }
 }
 meow show(e ParseError) string {
-  bring peek(e) { Empty => "empty", BadDigit(c) => c }
+  peek(e) { Empty => "empty", BadDigit(c) => c }
 }
 `
 
@@ -33,12 +30,12 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		output  string
 		failure string
 	}{
-		{"flows to the caller", "meow f(s string) landing[int, string] {\n  bring landed(parse(s)? + 1)\n}\nnya(settle(f(\"a\"), 0))\nnya(settle(f(\"\"), 0))\n", "2\n0\n", ""},
-		{"flows out unhandled", "meow f(s string) landing[int, string] {\n  bring landed(parse(s)? + 1)\n}\nnya(f(\"\")?)\n", "", "Hiss! empty"},
+		{"flows to the caller", "meow f(s string) landing[int, string] {\n  landed(parse(s)? + 1)\n}\nnya(settle(f(\"a\"), 0))\nnya(settle(f(\"\"), 0))\n", "2\n0\n", ""},
+		{"flows out unhandled", "meow f(s string) landing[int, string] {\n  landed(parse(s)? + 1)\n}\nnya(f(\"\")?)\n", "", "Hiss! empty"},
 		{"a typed binding with a default", "nyan n int = settle(parse(\"\"), 7)\nnya(n)\n", "7\n", ""},
 		{
 			"the Result is a value until it is read",
-			"meow f(s string) landing[int, string] {\n  nyan r = parse(s)\n  bring r\n}\nnya(f(\"a\"))\nnya(f(\"\"))\n",
+			"meow f(s string) landing[int, string] {\n  nyan r = parse(s)\n  r\n}\nnya(f(\"a\"))\nnya(f(\"\"))\n",
 			"landed(1)\ntumbled(empty)\n", "",
 		},
 		{
@@ -50,12 +47,12 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 		},
 		{
 			"the error type is kept by ?",
-			"meow g(s string) landing[int, ParseError] {\n  nyan n = strict(s)?\n  bring landed(n + 1)\n}\nnya(peek(g(\"x\")) { landed(n) => \"ok\", tumbled(e) => show(e) })\nnya(peek(g(\"a\")) { landed(n) => voice(n), tumbled(e) => show(e) })\n",
+			"meow g(s string) landing[int, ParseError] {\n  nyan n = strict(s)?\n  landed(n + 1)\n}\nnya(peek(g(\"x\")) { landed(n) => \"ok\", tumbled(e) => show(e) })\nnya(peek(g(\"a\")) { landed(n) => voice(n), tumbled(e) => show(e) })\n",
 			"x\n3\n", "",
 		},
 		{
 			"a plain value of a named type",
-			"meow make() ParseError {\n  bring Empty\n}\nnya(peek(make()) { Empty => \"empty\", _ => \"other\" })\n",
+			"meow make() ParseError {\n  Empty\n}\nnya(peek(make()) { Empty => \"empty\", _ => \"other\" })\n",
 			"empty\n", "",
 		},
 	}
@@ -81,11 +78,11 @@ func TestAFunctionThatMayFailBehavesTheSameCompiledAndInterpreted(t *testing.T) 
 // still a tail call and runs in constant stack.
 func TestATailCallAfterATryStillRunsInConstantDepth(t *testing.T) {
 	src := `meow step(n int) landing[int, string] {
-  sniff (n < 0) { bring tumbled("negative") } scratch { bring landed(n) }
+  sniff (n < 0) { tumbled("negative") } scratch { landed(n) }
 }
 meow count(n int, acc int) landing[int, string] {
   nyan m = step(n)?
-  sniff (m == 0) { bring landed(acc) } scratch { bring count(m - 1, acc + 1) }
+  sniff (m == 0) { landed(acc) } scratch { count(m - 1, acc + 1) }
 }
 nya(settle(count(3000000, 0), -1))
 `
@@ -99,11 +96,10 @@ nya(settle(count(3000000, 0), -1))
 func TestSeveralTriesRunLeftToRightAndStopAtTheFirstErr(t *testing.T) {
 	src := `pounce meow half(n int) landing[int, string] {
   nya("half " + voice(n))
-  sniff (n % 2 != 0) { bring tumbled("odd " + voice(n)) }
-  bring landed(n / 2)
+  sniff (n % 2 != 0) { tumbled("odd " + voice(n)) } scratch { landed(n / 2) }
 }
 pounce meow both(a int, b int) landing[int, string] {
-  bring landed(half(a)? + half(b)?)
+  landed(half(a)? + half(b)?)
 }
 nya(both(4, 8))
 nya(both(3, 8))

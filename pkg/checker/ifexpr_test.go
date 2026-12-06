@@ -31,20 +31,20 @@ func TestBranchesOfDifferentTypesAreRefused(t *testing.T) {
 }
 
 func TestABranchThatMayFailMakesAResult(t *testing.T) {
-	src := `fn parse(s String) Result[Int, String] { return Ok(1) }
+	src := `fn parse(s String) Result[Int, String] { Ok(1) }
 fn pick(c Bool) Result[Int, String] {
   if c { parse("1") } else { Ok(2) }
 }
 fn viaBinding(c Bool) Result[Int, String] {
   r := if c { parse("1") } else { Ok(2) }
-  return r
+  r
 }
 `
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
 	// The value is a result, so it is not an int until it is handled.
-	got := wskErrs(t, "fn parse(s String) Result[Int, String] { return Ok(1) }\nx Int := if true { parse(\"1\") } else { Ok(2) }\nprint(x)\n")
+	got := wskErrs(t, "fn parse(s String) Result[Int, String] { Ok(1) }\nx Int := if true { parse(\"1\") } else { Ok(2) }\nprint(x)\n")
 	if !strings.Contains(got, "declared as Int") {
 		t.Errorf("errors %q, want the result refused as an int", got)
 	}
@@ -84,14 +84,14 @@ func TestBringIsRefusedInAnIfThatIsAValue(t *testing.T) {
 }
 
 func TestATryIsAcceptedInABranchOfAnIfValue(t *testing.T) {
-	src := "fn parse(s String) Result[Int, String] { return Ok(1) }\nfn f(c Bool) Result[Int, String] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
+	src := "fn parse(s String) Result[Int, String] { Ok(1) }\nfn f(c Bool) Result[Int, String] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
 }
 
 func TestATryIsRefusedInABranchOfAnIfOnTheRightOfAnAnd(t *testing.T) {
-	src := "fn parse(s String) Result[Int, String] { return Ok(1) }\nfn f(c Bool) Result[Bool, String] {\n  x := c && if c { parse(\"1\")? > 0 } else { false }\n  Ok(x)\n}\n"
+	src := "fn parse(s String) Result[Int, String] { Ok(1) }\nfn f(c Bool) Result[Bool, String] {\n  x := c && if c { parse(\"1\")? > 0 } else { false }\n  Ok(x)\n}\n"
 	if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used here") {
 		t.Errorf("errors %q, want ? refused", got)
 	}

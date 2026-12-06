@@ -13,13 +13,13 @@ func TestTypedReturnChecksFollowTheDeclarationThatRuns(t *testing.T) {
 	}{
 		{
 			"a nested function shadowing a typed top-level one",
-			"meow pick() int {\n  bring 1\n}\nmeow outer() string {\n  meow pick() string {\n    bring \"s\"\n  }\n  bring pick()\n}\nnya(outer(), pick())\n",
+			"meow pick() int {\n  1\n}\nmeow outer() string {\n  meow pick() string {\n    \"s\"\n  }\n  pick()\n}\nnya(outer(), pick())\n",
 			"s 1\n",
 			"",
 		},
 		{
 			"a mismatch is blamed on the returning line",
-			"pounce meow s(x int) string {\n  nya(\"in\")\n  nyan id = paw(v) { v }\n  bring id(x)\n}\nnya(s(2))\n",
+			"pounce meow s(x int) string {\n  nya(\"in\")\n  nyan id = paw(v) { v }\n  id(x)\n}\nnya(s(2))\n",
 			"in\n",
 			"prog.nyan:4:3: Hiss! expected string but got Int, nya~",
 		},

@@ -12,13 +12,12 @@ import (
 // intOnly is a meow program that does nothing but int arithmetic: the path a
 // sized integer must not slow down.
 const intOnly = `meow fib(n int) int {
-  sniff (n <= 1) { bring n }
-  bring fib(n - 1) + fib(n - 2)
+  sniff (n <= 1) { n } scratch { fib(n - 1) + fib(n - 2) }
 }
 
 meow sum_to(n int) int {
   nyan total = curl(pace(0, n), 0, paw(a int, x int) { a + x * x % 7 })
-  bring total
+  total
 }
 
 nyan a = fib(18)

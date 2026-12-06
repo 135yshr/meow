@@ -163,7 +163,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		{"fn sq(x Int) Int { x * x }\nprint(sq(5))\n", "25\n"},
 		{"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n", "neg\n"},
 		{"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n", "once\n()\n"},
-		{"fn early(n Int) Int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n", "0 5\n"},
+		{"fn early(n Int) Int {\n  if n < 0 {\n    0\n  } else {\n    n\n  }\n}\nprint(early(-1), early(5))\n", "0 5\n"},
 	} {
 		src, want := tc.src, tc.want
 		if got := interpret(t, dialect.Whisker, src); got != want {
@@ -401,8 +401,8 @@ func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
 		"x := 1 /*\n*/ y := 2\nprint(x + y)\n": "3\n",
 		"true := 1\nprint(true)\n":             "1\n",
-		"type Box struct { n Int }\nfn get(true Box) Int { return true.n }\nprint(get(Box(3)))\n": "3\n",
-		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                         "cat\n",
+		"type Box struct { n Int }\nfn get(true Box) Int { true.n }\nprint(get(Box(3)))\n": "3\n",
+		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                  "cat\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

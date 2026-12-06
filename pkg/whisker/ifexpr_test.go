@@ -88,7 +88,7 @@ func TestTheLastExpressionOfAFunctionBodyIsItsResult(t *testing.T) {
 }
 
 func TestReturnOfAnIfReturnsFromEachBranch(t *testing.T) {
-	prog := parseWsk(t, "fn g(c Bool) Int {\n  return if c { 1 } else { 2 }\n}\n")
+	prog := parseWsk(t, "fn g(c Bool) Int {\n  if c { 1 } else { 2 }\n}\n")
 	g := prog.Stmts[0].(*ast.FuncStmt)
 	ife, ok := g.Body[0].(*ast.IfStmt)
 	if !ok {

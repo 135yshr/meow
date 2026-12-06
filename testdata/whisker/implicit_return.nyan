@@ -1,11 +1,11 @@
 # The meow program testdata/whisker/implicit_return.wsk is held to: the same
-# functions, each with an explicit bring.
+# functions, each ending in its value.
 meow double(x int) int {
-  bring x * 2
+  x * 2
 }
 
 meow total(xs litter) int {
-  bring xs |=| picky(paw(x) { x > 0 }) |=| curl(0, paw(a, x) { a + x })
+  xs |=| picky(paw(x) { x > 0 }) |=| curl(0, paw(a, x) { a + x })
 }
 
 kitty User {
@@ -13,7 +13,7 @@ kitty User {
 }
 
 meow greet(u User) string {
-  bring "Hi, " + u.name
+  "Hi, " + u.name
 }
 
 nya(double(4))

@@ -41,7 +41,7 @@ func generateFuzz(t *testing.T, input string) (helpers, tests string) {
 }
 
 const fuzzSource = `meow half(x int) int {
-  bring x / 2
+  x / 2
 }
 
 meow fuzz_half_round_trip(x int) {

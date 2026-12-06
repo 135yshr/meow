@@ -76,7 +76,7 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 	}{
 		{
 			"read from a typed function",
-			"meow greet() string { bring label }\nnya(greet())\nnyan label = \"tama\"\n",
+			"meow greet() string { label }\nnya(greet())\nnyan label = \"tama\"\n",
 			"",
 			"prog.nyan:1:23: Hiss! label is used before it is bound, nya~",
 		},
@@ -88,19 +88,19 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 		},
 		{
 			"called",
-			"pounce meow run() { nya(other(\"x\")) }\nrun()\nnyan other = paw(s) { bring s }\n",
+			"pounce meow run() { nya(other(\"x\")) }\nrun()\nnyan other = paw(s) { s }\n",
 			"",
 			"prog.nyan:1:21: Hiss! other is used before it is bound, nya~",
 		},
 		{
 			"called from a typed function",
-			"meow run() string { bring other(\"x\") }\nnya(run())\nnyan other = paw(s) { bring s }\n",
+			"meow run() string { other(\"x\") }\nnya(run())\nnyan other = paw(s) { s }\n",
 			"",
 			"prog.nyan:1:21: Hiss! other is used before it is bound, nya~",
 		},
 		{
 			"piped into",
-			"pounce meow run() { nya(\"x\" |=| other) }\nrun()\nnyan other = paw(s) { bring s }\n",
+			"pounce meow run() { nya(\"x\" |=| other) }\nrun()\nnyan other = paw(s) { s }\n",
 			"",
 			"prog.nyan:1:21: Hiss! other is used before it is bound, nya~",
 		},
@@ -108,7 +108,7 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			// Since #154 a top-level binding can take a builtin's name, so an
 			// ordinary builtin can be the name that is not bound yet.
 			"called over a builtin's name",
-			"pounce meow run() { nya(trim(\"  x  \")) }\nrun()\nnyan trim = paw(s) { bring s }\n",
+			"pounce meow run() { nya(trim(\"  x  \")) }\nrun()\nnyan trim = paw(s) { s }\n",
 			"",
 			"prog.nyan:1:21: Hiss! trim is used before it is bound, nya~",
 		},
@@ -117,25 +117,25 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			// first, and calling what that gives has to say the name is not
 			// bound yet, not refuse it as something that cannot be called.
 			"called through a subscript",
-			"nya([later][0]())\nnyan later = paw() { bring 1 }\n",
+			"nya([later][0]())\nnyan later = paw() { 1 }\n",
 			"",
 			"prog.nyan:1:1: Hiss! later is used before it is bound, nya~",
 		},
 		{
 			"called through parentheses",
-			"nya((later)())\nnyan later = paw() { bring 1 }\n",
+			"nya((later)())\nnyan later = paw() { 1 }\n",
 			"",
 			"prog.nyan:1:1: Hiss! later is used before it is bound, nya~",
 		},
 		{
 			"piped into through a subscript",
-			"nya(1 |=| [later][0])\nnyan later = paw(n) { bring n }\n",
+			"nya(1 |=| [later][0])\nnyan later = paw(n) { n }\n",
 			"",
 			"prog.nyan:1:1: Hiss! later is used before it is bound, nya~",
 		},
 		{
 			"piped into a call through a subscript",
-			"nya(1 |=| [later][0](2))\nnyan later = paw(a, b) { bring a + b }\n",
+			"nya(1 |=| [later][0](2))\nnyan later = paw(a, b) { a + b }\n",
 			"",
 			"prog.nyan:1:1: Hiss! later is used before it is bound, nya~",
 		},
@@ -177,7 +177,7 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 		},
 		{
 			"read in order around a ?",
-			"meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\nmeow pair(a int, b int) int { a + b }\npounce meow t(s string, n int) int { nya(s)\n bring n }\n" +
+			"meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\nmeow pair(a int, b int) int { a + b }\npounce meow t(s string, n int) int { nya(s)\n n }\n" +
 				"pounce meow g() landing[int, string] {\n  landed(pair(t(\"first\", 1), t(\"second\", half(4)?)))\n}\nnya(g())\n",
 			"first\nsecond\nlanded(3)\n",
 			"",

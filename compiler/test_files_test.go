@@ -38,7 +38,7 @@ func buildAndRun(t *testing.T, c *compiler.Compiler, path string, extraEnv ...st
 // errors in the companion at the companion's file and line.
 func TestCompanionErrorPositions(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"math.nyan":      "meow add(a int, b int) int {\n  bring a + b\n}\n\n\n\n\n\n\n\nnyan bad = 1 + \"x\"\n",
+		"math.nyan":      "meow add(a int, b int) int {\n  a + b\n}\n\n\n\n\n\n\n\nnyan bad = 1 + \"x\"\n",
 		"math_test.nyan": "nab \"testing\"\nmeow test_ok() {\n  expect(1, 1)\n}\nnya(undefined_thing)\n",
 	})
 	_, err := buildAndRun(t, compiler.New(nil), filepath.Join(dir, "math_test.nyan"))
@@ -57,7 +57,7 @@ func TestCompanionErrorPositions(t *testing.T) {
 // 3-D08: coverage includes the code under test, with positions per file.
 func TestCompanionCoverage(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"m.nyan":      "meow used(x int) int {\n  bring x + 1\n}\nmeow unused(x int) int {\n  bring x + 2\n}\n",
+		"m.nyan":      "meow used(x int) int {\n  x + 1\n}\nmeow unused(x int) int {\n  x + 2\n}\n",
 		"m_test.nyan": "nab \"testing\"\nmeow test_used() {\n  expect(used(1), 2)\n}\n",
 	})
 	profile := filepath.Join(dir, "cover.out")
@@ -74,7 +74,7 @@ func TestCompanionCoverage(t *testing.T) {
 	if !strings.Contains(got, "m.nyan:2.") || !strings.Contains(got, "m.nyan:5.") {
 		t.Errorf("profile should cover m.nyan statements:\n%s", got)
 	}
-	if !strings.Contains(got, "m.nyan:5.3,5.4 1 0") {
+	if !strings.Contains(got, "m.nyan:5.5,5.6 1 0") {
 		t.Errorf("unused function body should be recorded as not hit:\n%s", got)
 	}
 }

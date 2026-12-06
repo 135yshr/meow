@@ -17,7 +17,7 @@ func TestAFuzzedContractViolationIsReported(t *testing.T) {
 	src := `meow positive(x int) int
   beg x > 0
 {
-  bring x
+  x
 }
 
 meow fuzz_positive(x int) {

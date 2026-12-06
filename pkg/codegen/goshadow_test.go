@@ -14,7 +14,7 @@ import (
 // the parameter is, with the way out.
 func TestAParameterNamedLikeAGoPackageIsRefused(t *testing.T) {
 	tests := map[string]string{
-		"a function": "nab go \"net/url\"\nmeow host_of(url basket) string {\n  bring url.hostname()\n}\n",
+		"a function": "nab go \"net/url\"\nmeow host_of(url basket) string {\n  url.hostname()\n}\n",
 		"a lambda":   "nab go \"net/url\"\nnyan f = paw(url) { url.hostname() }\n",
 	}
 	for name, src := range tests {
@@ -31,7 +31,7 @@ func TestAParameterNamedLikeAGoPackageIsRefused(t *testing.T) {
 	}
 
 	// Tagged, the package is out of the way.
-	src := "nab go \"net/url\" tag u\nmeow host_of(url basket) string {\n  bring url.hostname()\n}\n"
+	src := "nab go \"net/url\" tag u\nmeow host_of(url basket) string {\n  url.hostname()\n}\n"
 	prog, errs := parser.New(lexer.New(src, "t.nyan").Tokens()).Parse()
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)

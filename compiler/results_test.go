@@ -16,8 +16,7 @@ func TestAResultIsAValueHandledWhereItIsUsed(t *testing.T) {
 		stdout string
 	}{
 		{dialect.Meow, `meow half(n int) landing[int, string] {
-  sniff (n % 2 == 1) { bring tumbled("odd") }
-  bring landed(n / 2)
+  sniff (n % 2 == 1) { tumbled("odd") } scratch { landed(n / 2) }
 }
 nyan r = half(3)
 nyan xs = [half(2), half(3), half(4)]
@@ -30,8 +29,7 @@ show(half(5))
 show(half(6))
 `, "-1\n1 -1 2\n3\n[landed(1), tumbled(odd), landed(2)]\n0\n3\n"},
 		{dialect.Whisker, `fn half(n Int) Result[Int, String] {
-  if n % 2 == 1 { return Err("odd") }
-  return Ok(n / 2)
+  if n % 2 == 1 { Err("odd") } else { Ok(n / 2) }
 }
 r := half(3)
 xs := [half(2), half(3), half(4)]
@@ -64,30 +62,28 @@ func TestATryInTheMiddleOfAStatementKeepsTheOrderOfEvaluation(t *testing.T) {
 	}{
 		{dialect.Meow, `pounce meow ok(n int) landing[int, string] {
   nya("ok")
-  sniff (n < 0) { bring tumbled("neg") }
-  bring landed(n)
+  sniff (n < 0) { tumbled("neg") } scratch { landed(n) }
 }
 pounce meow say(s string) string {
   nya(s)
-  bring s
+  s
 }
 pounce meow g(n int) landing[string, string] {
-  bring landed(say("first") + voice(ok(n)?) + say("last"))
+  landed(say("first") + voice(ok(n)?) + say("last"))
 }
 nya(settle(g(1), "failed"))
 nya(settle(g(-1), "failed"))
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
 		{dialect.Whisker, `effect fn ok(n Int) Result[Int, String] {
   print("ok")
-  if n < 0 { return Err("neg") }
-  return Ok(n)
+  if n < 0 { Err("neg") } else { Ok(n) }
 }
 effect fn say(s String) String {
   print(s)
-  return s
+  s
 }
 effect fn g(n Int) Result[String, String] {
-  return Ok(say("first") + toString(ok(n)?) + say("last"))
+  Ok(say("first") + toString(ok(n)?) + say("last"))
 }
 print(unwrapOr(g(1), "failed"))
 print(unwrapOr(g(-1), "failed"))
@@ -107,17 +103,16 @@ print(unwrapOr(g(-1), "failed"))
 // worked out and before the call, and an Err in it ends the caller with that Err.
 func TestATryInACallsArgumentsKeepsOrder(t *testing.T) {
 	src := `meow f(n int) landing[int, string] {
-  sniff (n < 0) { bring tumbled("neg") }
-  bring landed(n)
+  sniff (n < 0) { tumbled("neg") } scratch { landed(n) }
 }
 kitty Box { v: int }
-meow plus(b Box, k int) int { bring b.v + k }
+meow plus(b Box, k int) int { b.v + k }
 pounce meow mk() Box {
   nya("mk")
-  bring Box(1)
+  Box(1)
 }
 pounce meow t(n int) landing[int, string] {
-  bring landed(plus(mk(), f(n)?))
+  landed(plus(mk(), f(n)?))
 }
 nya(settle(t(2), -1))
 nya(settle(t(-2), -1))
@@ -154,16 +149,15 @@ func TestIndexMisuseIsADefect(t *testing.T) {
 // A fully typed function that binds a Result keeps it until it is read.
 func TestATypedFunctionKeepsABoundResultUntilItIsHandled(t *testing.T) {
 	src := `meow f(n int) landing[int, string] {
-  sniff (n < 0) { bring tumbled("neg") }
-  bring landed(n)
+  sniff (n < 0) { tumbled("neg") } scratch { landed(n) }
 }
 meow g(n int) int {
   nyan r = f(n)
-  bring settle(r, -1)
+  settle(r, -1)
 }
 meow h(n int) landing[int, string] {
   nyan r = f(n)
-  bring landed(r? + 1)
+  landed(r? + 1)
 }
 nya(g(2))
 nya(g(-2))

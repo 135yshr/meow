@@ -79,7 +79,7 @@ func TestAVariadicBuiltinTakesAnyNumberOfArguments(t *testing.T) {
 // the form the tutorial teaches.
 func TestAPipeSuppliesAnArgumentToTheCallOnItsRight(t *testing.T) {
 	for _, src := range []string{
-		`nya([1, 2, 3] |=| lick(paw(x) { bring x * 2 }))`,
+		`nya([1, 2, 3] |=| lick(paw(x) { x * 2 }))`,
 		`nya([3, 1, 2] |=| sort)`,
 		`nya("  a  " |=| trim |=| upper)`,
 		`nya([1, 2, 3] |=| nya)`,
@@ -111,7 +111,7 @@ func TestAPipeIntoABuiltinWantingMoreIsStillWrong(t *testing.T) {
 // through that read is the binding's arity. The builtin's must not be imposed
 // on it.
 func TestABuiltinsArityIsNotImposedOnAValueHoldingSomethingElse(t *testing.T) {
-	src := `nyan f = paw(a, b) { bring a + b }
+	src := `nyan f = paw(a, b) { a + b }
 nya(f(1, 2))`
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)
@@ -123,12 +123,12 @@ nya(f(1, 2))`
 // peek arm's pattern is inferred as a reference as well as matched — and a
 // count reported per walk would say the same thing twice about one call.
 func TestAWrongCountIsReportedOncePerCall(t *testing.T) {
-	src := `meow inAFunction() string { bring lower() }
-meow inAPureFunction() int { bring len() }
-nyan inALambda = paw() { bring upper() }
+	src := `meow inAFunction() string { lower() }
+meow inAPureFunction() int { len() }
+nyan inALambda = paw() { upper() }
 pounce meow inAnEffect() int {
   nya(trim())
-  bring 1
+  1
 }
 nyan inAnArm = peek(1) {
   1 => sort(),

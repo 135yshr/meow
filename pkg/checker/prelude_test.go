@@ -42,7 +42,7 @@ func TestOptionMatchMustBeExhaustive(t *testing.T) {
 func TestResultWithAnotherErrorTypeIsAnOrdinarySum(t *testing.T) {
 	_, errs := check(t, `
 meow f(r landing[int, string]) string {
-  bring peek(r) { landed(n) => "n", tumbled(why) => why }
+  peek(r) { landed(n) => "n", tumbled(why) => why }
 }
 nya(f(landed(1)))
 `)
@@ -51,7 +51,7 @@ nya(f(landed(1)))
 	}
 	_, errs = check(t, `
 meow f(r landing[int, string]) string {
-  bring peek(r) { landed(n) => "n" }
+  peek(r) { landed(n) => "n" }
 }
 `)
 	if len(errs) == 0 || !strings.Contains(errs[0].Message, "does not cover tumbled(_)") {
@@ -61,8 +61,7 @@ meow f(r landing[int, string]) string {
 
 const failable = `
 meow half(n int) landing[int, string] {
-  sniff (n % 2 != 0) { bring tumbled("odd") }
-  bring landed(n / 2)
+  sniff (n % 2 != 0) { tumbled("odd") } scratch { landed(n / 2) }
 }
 `
 

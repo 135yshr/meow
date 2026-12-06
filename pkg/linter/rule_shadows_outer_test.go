@@ -27,7 +27,7 @@ func TestAColonEqualsHidingAnOuterBlocksNameIsReported(t *testing.T) {
     total := n
     print(total)
   }
-  return total
+  total
 }
 `), "shadows-outer")
 	if len(diags) != 1 {
@@ -54,7 +54,7 @@ func TestAColonEqualsHidingAParameterIsReported(t *testing.T) {
     x := 1
     print(x)
   }
-  return 0
+  0
 }
 `), "shadows-outer")
 	if len(diags) != 2 {
@@ -70,7 +70,7 @@ func TestAColonEqualsHidingATopLevelNameIsNotReported(t *testing.T) {
 
 fn f() Int {
   count := 5
-  return count
+  count
 }
 
 if true {
@@ -94,7 +94,7 @@ func TestAColonEqualsInSiblingBlocksIsNotReported(t *testing.T) {
     a := 2
     print(a)
   }
-  return 0
+  0
 }
 `), "shadows-outer")
 	if len(diags) != 0 {
@@ -112,7 +112,7 @@ func TestAColonEqualsInALambdaHidingTheFunctionsNameIsReported(t *testing.T) {
     print(base)
   }
   g(base)
-  return base
+  base
 }
 `), "shadows-outer")
 	if len(diags) != 1 {
@@ -128,7 +128,7 @@ func TestMeowHasNoShadowsOuterRule(t *testing.T) {
     nyan total = n
     nya(total)
   }
-  bring total
+  total
 }
 nya(f(1))`), "shadows-outer")
 	if len(diags) != 0 {

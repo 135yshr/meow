@@ -16,14 +16,14 @@ func compileWhisker(source string) error {
 }
 
 func TestANewTypeIsNotTheTypeItWraps(t *testing.T) {
-	err := compileWhisker("type Age Int\nfn years(n Int) Int { return n }\na := Age(3)\nprint(years(a))\n")
+	err := compileWhisker("type Age Int\nfn years(n Int) Int { n }\na := Age(3)\nprint(years(a))\n")
 	if err == nil {
 		t.Fatal("passing an Age where an int is wanted compiled, want a type error")
 	}
 }
 
 func TestAnAliasIsTheTypeItNames(t *testing.T) {
-	if err := compileWhisker("type Age = Int\nfn years(n Int) Int { return n }\na Age := 3\nprint(years(a))\n"); err != nil {
+	if err := compileWhisker("type Age = Int\nfn years(n Int) Int { n }\na Age := 3\nprint(years(a))\n"); err != nil {
 		t.Fatalf("passing an alias of int as an int: %v", err)
 	}
 }

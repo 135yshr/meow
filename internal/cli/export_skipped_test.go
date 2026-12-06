@@ -7,7 +7,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 )
 
-const impureMeow = "pounce meow impure(x int) int {\n  nya(x)\n  bring x\n}\n"
+const impureMeow = "pounce meow impure(x int) int {\n  nya(x)\n  x\n}\n"
 
 func TestExportReportsAFunctionThatIsNotPure(t *testing.T) {
 	_, errOut, code := exportFile(t, dialect.Meow, absTrill+impureMeow)
@@ -17,8 +17,8 @@ func TestExportReportsAFunctionThatIsNotPure(t *testing.T) {
 }
 
 func TestExportReportsSkipsInFileOrder(t *testing.T) {
-	src := "pounce meow first(x int) int {\n  bring x\n}\n" +
-		"meow loopy(n int) int {\n  nyan t = voice(n)\n  bring n\n}\n" +
+	src := "pounce meow first(x int) int {\n  x\n}\n" +
+		"meow loopy(n int) int {\n  nyan t = voice(n)\n  n\n}\n" +
 		absTrill
 	_, errOut, code := exportFile(t, dialect.Meow, src)
 	got := strings.Split(strings.TrimSpace(errOut), "\n")
@@ -37,13 +37,13 @@ func TestExportOfOnlyAFunctionThatIsNotPureFailsAfterSayingSo(t *testing.T) {
 }
 
 func TestWhiskerReportsWhatMeowDoes(t *testing.T) {
-	src := "effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n" +
-		"fn id(x Int) Int { return x }\n"
+	src := "effect fn impure(x Int) Int {\n  print(x)\n  x\n}\n" +
+		"fn id(x Int) Int { x }\n"
 	out, errOut, code := exportFile(t, dialect.Whisker, src)
 	if code != 0 || out == "" || errOut != "skipped: impure (has side effects)\n" {
 		t.Errorf("code %d, stderr %q", code, errOut)
 	}
-	_, errOut, code = exportFile(t, dialect.Whisker, "effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n")
+	_, errOut, code = exportFile(t, dialect.Whisker, "effect fn impure(x Int) Int {\n  print(x)\n  x\n}\n")
 	if code != 1 || !strings.HasPrefix(errOut, "skipped: impure (has side effects)\n") {
 		t.Errorf("code %d, stderr %q", code, errOut)
 	}

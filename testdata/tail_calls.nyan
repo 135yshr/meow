@@ -4,67 +4,60 @@
 
 # typed, accumulator
 meow count(n int, acc int) int {
-  sniff (n == 0) { bring acc }
-  bring count(n - 1, acc + 1)
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
 }
 nya(count(400000, 0))
 
 # boxed: a litter parameter keeps the function off the native path
 meow drain(xs litter, n int) int {
-  sniff (n == 0) { bring len(xs) }
-  bring drain(xs, n - 1)
+  sniff (n == 0) { len(xs) } scratch { drain(xs, n - 1) }
 }
 nya(drain([1, 2, 3], 300000))
 
 # a list walked head to tail
 meow sum_list(xs litter, acc int) int {
-  sniff (len(xs) == 0) { bring acc }
-  bring sum_list(tail(xs), acc + settle(head(xs), 0))
+  sniff (len(xs) == 0) { acc } scratch { sum_list(tail(xs), acc + settle(head(xs), 0)) }
 }
 nya(sum_list([1, 2, 3, 4, 5], 0))
 
 # arguments see the current turn: swap
 meow gcd(a int, b int) int {
-  sniff (b == 0) { bring a }
-  bring gcd(b, a % b)
+  sniff (b == 0) { a } scratch { gcd(b, a % b) }
 }
 nya(gcd(1071, 462))
 
 # closures made on different turns keep their own values
 meow collect(n int, fs litter) litter {
-  sniff (n == 0) { bring fs }
-  bring collect(n - 1, append(fs, paw() { n }))
+  sniff (n == 0) { fs } scratch { collect(n - 1, append(fs, paw() { n })) }
 }
 nya(lick(collect(3, []), paw(f) { f() }))
 
-# a tail call in one branch, a plain return in the other
+# a tail call in one branch, a plain value in the other
 pounce meow countdown(n int) string {
   sniff (n > 0) {
     nya(n)
-    bring countdown(n - 1)
+    countdown(n - 1)
+  } scratch {
+    "liftoff"
   }
-  bring "liftoff"
 }
 nya(countdown(2))
 
 # not a tail call: still recursion
 meow fact(n int) int {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }
 nya(fact(10))
 
 
 # A function of no arguments can call itself in tail position too.
 meow rest() int {
-  sniff (yarn) { bring 7 }
-  bring rest()
+  sniff (yarn) { 7 } scratch { rest() }
 }
 nya(rest())
 
 # A parameter may have any name, even one the generated loop uses for itself.
 meow shadow(n int, __tail_n int) int {
-  sniff (n == 0) { bring __tail_n }
-  bring shadow(n - 1, __tail_n + 1)
+  sniff (n == 0) { __tail_n } scratch { shadow(n - 1, __tail_n + 1) }
 }
 nya(shadow(3, 0))

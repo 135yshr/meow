@@ -6,18 +6,17 @@ import "testing"
 // diagnostic, and a binding named err shadows nothing: err is not a builtin.
 func TestTheResultFormsRaiseNoFalsePositivesInMeow(t *testing.T) {
 	diags := lint(t, `meow parse(s string) landing[int, string] {
-  sniff (s == "") { bring tumbled("empty") }
-  bring landed(1)
+  sniff (s == "") { tumbled("empty") } scratch { landed(1) }
 }
 meow twice(s string) landing[int, string] {
   nyan n = parse(s)?
-  bring landed(n * 2)
+  landed(n * 2)
 }
 meow safe(s string) int {
-  bring settle(parse(s), 0)
+  settle(parse(s), 0)
 }
 meow handled(s string) int {
-  bring peek(parse(s)) { landed(n) => n, tumbled(err) => 0 }
+  peek(parse(s)) { landed(n) => n, tumbled(err) => 0 }
 }
 nya(safe("1"), handled("2"))
 `)
@@ -28,15 +27,14 @@ nya(safe("1"), handled("2"))
 
 func TestTheResultFormsRaiseNoFalsePositivesInWhisker(t *testing.T) {
 	diags := lintWhisker(t, `fn parse(s String) Result[Int, String] {
-  if s == "" { return Err("empty") }
-  return Ok(1)
+  if s == "" { Err("empty") } else { Ok(1) }
 }
 fn twice(s String) Result[Int, String] {
   n := parse(s)?
-  return Ok(n * 2)
+  Ok(n * 2)
 }
-fn safe(s String) Int { return unwrapOr(parse(s), 0) }
-fn handled(s String) Int { return match parse(s) { Ok(n) => n, Err(err) => 0 } }
+fn safe(s String) Int { unwrapOr(parse(s), 0) }
+fn handled(s String) Int { match parse(s) { Ok(n) => n, Err(err) => 0 } }
 print(safe("1"), handled("2"))
 `)
 	if got := only(diags, "shadows-builtin"); len(got) > 0 {

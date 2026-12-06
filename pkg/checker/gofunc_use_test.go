@@ -31,7 +31,7 @@ func TestAnUnhandledGoResultIsNotANumber(t *testing.T) {
 		t.Errorf("errors %q", got)
 	}
 	ok := []string{
-		"pounce meow f(s string) landing[int, string] { nyan n = strconv.atoi(s)?\n bring landed(n + 1) }\n",
+		"pounce meow f(s string) landing[int, string] { nyan n = strconv.atoi(s)?\n landed(n + 1) }\n",
 		"nyan x = settle(strconv.atoi(\"5\"), 0) + 1\n",
 		"nyan x = peek(strconv.atoi(\"5\")) { landed(n) => n, tumbled(e) => 0 } + 1\n",
 	}

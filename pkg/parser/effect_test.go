@@ -10,7 +10,7 @@ import (
 )
 
 func TestPounceMarksAFunction(t *testing.T) {
-	prog := parse(t, "pounce meow show(x int) {\n  nya(x)\n}\nmeow plain(x int) int { bring x }")
+	prog := parse(t, "pounce meow show(x int) {\n  nya(x)\n}\nmeow plain(x int) int { x }")
 	if fn := prog.Stmts[0].(*ast.FuncStmt); !fn.Effect || fn.Name != "show" {
 		t.Errorf("show: Effect = %v, want true", fn.Effect)
 	}
@@ -40,7 +40,7 @@ pounce paw(x int) { nya(x) }(1)`)
 }
 
 func TestPounceInParameterAndResultTypes(t *testing.T) {
-	prog := parse(t, "meow run(f pounce paw(int), n int) pounce paw() {\n  bring f\n}")
+	prog := parse(t, "meow run(f pounce paw(int), n int) pounce paw() {\n  f\n}")
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if ft, ok := fn.Params[0].TypeAnn.(*ast.FuncTypeExpr); !ok || !ft.Effect {
 		t.Errorf("f: %#v", fn.Params[0].TypeAnn)
@@ -67,7 +67,7 @@ nyan r = http.pounce("x")`)
 // trill is gone: functions are pure by default. It stays reserved so that the
 // old spelling is told what to write instead.
 func TestTrillIsRefusedWithAMessage(t *testing.T) {
-	_, errs := parser.New(lexer.New("trill meow f(x int) int {\n  bring x\n}\nnya(f(1))\n", "t.nyan").Tokens()).Parse()
+	_, errs := parser.New(lexer.New("trill meow f(x int) int {\n  x\n}\nnya(f(1))\n", "t.nyan").Tokens()).Parse()
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "functions are pure by default; remove trill (mark side effects with pounce instead)") {
 		t.Fatalf("errors = %v", errs)
 	}

@@ -44,8 +44,7 @@ meow clamp(x int) int
   vow prey >= 0
   vow prey <= 100
 {
-  sniff (x > 100) { bring 100 }
-  bring x
+  sniff (x > 100) { 100 } scratch { x }
 }
 `, anyTest)
 	if failed || !strings.Contains(out, "PASS: contract of clamp (100 cases)") {
@@ -58,8 +57,7 @@ func TestABrokenContractIsFalsifiedAndShrunk(t *testing.T) {
 meow bad(x int) int
   vow prey >= 0
 {
-  sniff (x >= 10) { bring 0 - 1 }
-  bring 0
+  sniff (x >= 10) { 0 - 1 } scratch { 0 }
 }
 `
 	out, failed := runWithCompanion(t, src, anyTest, "MEOW_PROP_SEED=7")
@@ -75,14 +73,14 @@ meow bad(x int) int
 
 func TestInputsThatBreakRequiresAreDroppedNotCounted(t *testing.T) {
 	// Half of all ints are positive, so 100 valid cases need about 200 tries.
-	out, failed := runWithCompanion(t, "meow f(x int) int\n  beg x > 0\n  vow prey > 0\n{\n  bring x\n}\n", anyTest)
+	out, failed := runWithCompanion(t, "meow f(x int) int\n  beg x > 0\n  vow prey > 0\n{\n  x\n}\n", anyTest)
 	if failed || !strings.Contains(out, "(100 cases)") {
 		t.Errorf("failed=%v:\n%s", failed, out)
 	}
 }
 
 func TestAContractThatAlmostNothingSatisfiesIsSkipped(t *testing.T) {
-	out, failed := runWithCompanion(t, "meow f(x int) int\n  beg x == 123456789\n  vow prey > 0\n{\n  bring x\n}\n", anyTest)
+	out, failed := runWithCompanion(t, "meow f(x int) int\n  beg x == 123456789\n  vow prey > 0\n{\n  x\n}\n", anyTest)
 	if failed {
 		t.Errorf("a skip is not a failure:\n%s", out)
 	}
@@ -96,17 +94,17 @@ func TestOnlyPureFunctionsWithGeneratableParamsAreTried(t *testing.T) {
 pounce meow impure(x int) int
   vow prey >= 0
 {
-  bring 0 - 1
+  0 - 1
 }
 meow takes_a_basket(b basket) int
   vow prey >= 0
 {
-  bring 0 - 1
+  0 - 1
 }
 meow no_ensures(x int) int
   beg x > 0
 {
-  bring x
+  x
 }
 `, anyTest)
 	if failed || strings.Contains(out, "contract of") {
@@ -115,7 +113,7 @@ meow no_ensures(x int) int
 }
 
 func TestContractChecksFollowSeedAndPropCount(t *testing.T) {
-	out, _ := runWithCompanion(t, "meow f(x int) int\n  vow prey == x\n{\n  bring x\n}\n", anyTest, "MEOW_PROP_COUNT=7")
+	out, _ := runWithCompanion(t, "meow f(x int) int\n  vow prey == x\n{\n  x\n}\n", anyTest, "MEOW_PROP_COUNT=7")
 	if !strings.Contains(out, "PASS: contract of f (7 cases)") {
 		t.Errorf("-prop-count should apply:\n%s", out)
 	}
