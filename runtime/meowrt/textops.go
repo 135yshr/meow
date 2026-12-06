@@ -118,7 +118,7 @@ func Sort(v Value) Value {
 			return items[i].(*String).Val < items[j].(*String).Val
 		})
 	case "UInt":
-		// Compared as uint64: past 2^53 a float cannot tell neighbours apart.
+		// Compared as uint64: past 2^53 a float cannot tell neighbors apart.
 		sort.SliceStable(items, func(i, j int) bool {
 			return items[i].(*UInt).Val < items[j].(*UInt).Val
 		})
