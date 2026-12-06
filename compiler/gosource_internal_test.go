@@ -54,6 +54,35 @@ func writeProgram(t *testing.T, name, src string) string {
 	return path
 }
 
+// checkPrepared is what every way of building asserts of the injected source.
+func checkPrepared(t *testing.T, stub *stubSource) {
+	t.Helper()
+	if stub.calls != 1 {
+		t.Fatalf("newGoSource called %d times, want once", stub.calls)
+	}
+	if !stub.goMod {
+		t.Error("go.mod was not in the directory when the names were read")
+	}
+	if !strings.Contains(stub.mainGo, `_ "time"`) {
+		t.Errorf("the directory held no stub importing time:\n%s", stub.mainGo)
+	}
+}
+
+func TestBuildTestReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
+	c := New(nil)
+	c.SetDialect(dialect.Whisker)
+	stub := inject(c)
+	path := writeProgram(t, "p_test.wsk", "import go \"time\"\n\nfn testLayout() {\n  assertEq(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n")
+	bin := filepath.Join(t.TempDir(), "p")
+	if err := c.BuildTest(path, bin); err != nil {
+		t.Fatal(err)
+	}
+	checkPrepared(t, stub)
+	if _, err := os.Stat(bin); err != nil {
+		t.Errorf("the binary was not built: %v", err)
+	}
+}
+
 // The names are read from a directory that is already a module and imports the
 // program's Go packages, which is what lets go list reach one that has to be
 // fetched; the same directory then gets the real main.go and is built.

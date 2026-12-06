@@ -396,44 +396,19 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 		}
 	}
 
-	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)}, nil)
+	site, err := newBuildSite("meow-test-build-*")
 	if err != nil {
 		return err
 	}
+	defer os.RemoveAll(site.dir)
+	tmpDir := site.dir
 
-	tmpDir, err := os.MkdirTemp("", "meow-test-build-*")
-	if err != nil {
-		return fmt.Errorf("Hiss! Cannot create temp dir, nya~: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	goFile := filepath.Join(tmpDir, "main.go")
-	if err = os.WriteFile(goFile, []byte(goCode), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
-	}
-	if wordsErr := c.writeDialectWords(tmpDir); wordsErr != nil {
-		return wordsErr
-	}
-
-	modRoot := c.findModuleRoot()
-	goVersion := goVersionFor(modRoot)
-	modContent, err := buildModContent(goVersion, modRoot)
+	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)}, site)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
-	}
-
-	if err := c.fetchGoPins(tmpDir); err != nil {
+	if err = c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
 		return err
-	}
-
-	tidyCmd := exec.Command("go", "mod", "tidy")
-	tidyCmd.Dir = tmpDir
-	tidyCmd.Stderr = os.Stderr
-	if err := tidyCmd.Run(); err != nil {
-		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
 
 	if outputPath == "" {
