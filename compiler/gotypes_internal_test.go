@@ -116,6 +116,42 @@ func TestGoPackagesMemberSeveralCandidates(t *testing.T) {
 	}
 }
 
+func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
+	load := newTypesLoader("", nil)
+
+	strs, err := load("strings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn, ok := strs.Scope().Lookup("ToUpper").(*gotypes.Func)
+	if !ok {
+		t.Fatalf("strings.ToUpper is %T, want a func", strs.Scope().Lookup("ToUpper"))
+	}
+	if got := fn.Type().String(); got != "func(s string) string" {
+		t.Errorf("strings.ToUpper has type %s", got)
+	}
+
+	u, err := load("net/url")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, ok := u.Scope().Lookup("URL").(*gotypes.TypeName)
+	if !ok {
+		t.Fatalf("url.URL is %T, want a type name", u.Scope().Lookup("URL"))
+	}
+	if _, ok := tn.Type().Underlying().(*gotypes.Struct); !ok {
+		t.Errorf("url.URL is %s, want a struct", tn.Type().Underlying())
+	}
+	obj, _, _ := gotypes.LookupFieldOrMethod(gotypes.NewPointer(tn.Type()), true, u, "Hostname")
+	m, ok := obj.(*gotypes.Func)
+	if !ok {
+		t.Fatalf("(*url.URL).Hostname is %v, want a method", obj)
+	}
+	if got := m.Type().(*gotypes.Signature).Results().At(0).Type().String(); got != "string" {
+		t.Errorf("Hostname returns %s, want string", got)
+	}
+}
+
 func TestGoPackagesMemberNone(t *testing.T) {
 	_, err := memGoPackages(t).Member("example.com/p", "nope")
 	var me *types.GoMemberError

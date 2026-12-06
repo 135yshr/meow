@@ -2,6 +2,8 @@ package compiler
 
 import (
 	"fmt"
+	"go/importer"
+	"go/token"
 	gotypes "go/types"
 	"sync"
 
@@ -74,6 +76,27 @@ func (g *goPackages) types(path string) (*gotypes.Package, error) {
 	pkg, err := g.load(path)
 	g.cache[path] = typesResult{pkg, err}
 	return pkg, err
+}
+
+// newTypesLoader returns a function that reads the types of a package from
+// its source, the way a program that imports it from dir would see it: dir is
+// where the module's go.mod is, so a package that has to be fetched is
+// reachable once the directory is prepared. An empty dir reads the standard
+// library from wherever the process is.
+//
+// imp, when not nil, stands in for the go/build based source importer. The
+// importer keeps what it read, so a loader reads each package once.
+func newTypesLoader(dir string, imp gotypes.ImporterFrom) func(importPath string) (*gotypes.Package, error) {
+	if imp == nil {
+		imp = importer.ForCompiler(token.NewFileSet(), "source", nil).(gotypes.ImporterFrom)
+	}
+	return func(importPath string) (*gotypes.Package, error) {
+		pkg, err := imp.ImportFrom(importPath, dir, 0)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the types of %s: %w", importPath, err)
+		}
+		return pkg, nil
+	}
 }
 
 // unavailable marks err as a package that could not be read, keeping the cause.
