@@ -78,7 +78,12 @@ type mode struct {
 	// away.
 	unit bool
 	// values is true, in unit mode, when a `return x` may lose its keyword.
+	// It only touches programs the checker already refuses: a function with no
+	// result type may not return a value.
 	values bool
+	// strict is true for a lambda whose returns branch: a path that ends in
+	// anything but a return, whose type is not known, is not rewritten.
+	strict bool
 }
 
 // edits are the changes that make one function's returns go: tokens to delete,
@@ -120,32 +125,30 @@ func (u *unreturn) function(f *ast.FuncStmt) {
 	}
 }
 
-// lambda plans a lambda written as a block. It declares no result type, so what
-// its returns say decides: all with a value, it is a function with a result;
-// all bare, one that gives none; a mix is left as written.
+// lambda plans a lambda written as a block. It declares no result type, so
+// the values of its returns may be of different types, and the branches of an
+// if must agree: a lambda is rewritten only when no types can come apart.
+//
+//   - Its only return is the one that ends the block: the keyword goes.
+//   - Its returns all give a literal of one kind (all strings, all ints, all
+//     floats, all bools), and every path ends in one of them: they branch
+//     as a function with a result does.
+//
+// A lambda with a bare return, or with both kinds, is left as written.
 func (u *unreturn) lambda(l *ast.LambdaExpr) {
 	if l.Block == nil {
 		return
 	}
-	var rets []*ast.ReturnStmt
-	for _, s := range l.Block {
-		u.writtenReturns(s, &rets)
-	}
+	rets := u.returnsIn(l.Block)
 	if len(rets) == 0 {
 		return
 	}
-	valued := 0
-	for _, r := range rets {
-		if r.Value != nil {
-			valued++
-		}
-	}
-	md := mode{}
-	switch valued {
-	case len(rets):
-	case 0:
-		md = mode{unit: true}
-	default:
+	md := mode{strict: true}
+	last, endsInReturn := l.Block[len(l.Block)-1].(*ast.ReturnStmt)
+	if len(rets) == 1 && endsInReturn && last == rets[0] && last.Value != nil {
+		// No branching: nothing to agree.
+		md.strict = false
+	} else if !sameLiteralKind(rets) {
 		return
 	}
 	_, end := u.braces(l.Token)
@@ -155,6 +158,31 @@ func (u *unreturn) lambda(l *ast.LambdaExpr) {
 	if e, ok := u.block(l.Block, end, md); ok {
 		u.commit(e)
 	}
+}
+
+// sameLiteralKind is true when every return gives a literal, all of one kind.
+func sameLiteralKind(rets []*ast.ReturnStmt) bool {
+	kind := ""
+	for _, r := range rets {
+		k := ""
+		switch r.Value.(type) {
+		case *ast.IntLit:
+			k = "int"
+		case *ast.FloatLit:
+			k = "float"
+		case *ast.StringLit:
+			k = "string"
+		case *ast.BoolLit:
+			k = "bool"
+		default:
+			return false
+		}
+		if kind != "" && k != kind {
+			return false
+		}
+		kind = k
+	}
+	return kind != ""
 }
 
 // givesNoValue is true for the result types of a function that has no value to
@@ -252,41 +280,18 @@ func allBefore(n ast.Node, p token.Position) bool {
 	return true
 }
 
-// hasReturn reports whether a node holds a return the program wrote that
-// leaves the function around it. A lambda, a handler and a nested function
-// have returns of their own.
-func (u *unreturn) hasReturn(n ast.Node) bool {
-	switch n := n.(type) {
-	case nil:
-		return false
-	case *ast.ReturnStmt:
-		if n.Token.Type == token.RETURN {
-			return true
-		}
-		return u.hasReturn(n.Value)
-	case *ast.LambdaExpr, *ast.FuncStmt:
-		return false
-	}
-	for _, c := range children(n) {
-		if u.hasReturn(c) {
-			return true
-		}
-	}
-	return false
-}
-
-func (u *unreturn) hasReturnIn(stmts []ast.Stmt) bool {
+// returnsIn collects the returns the program wrote that leave the function or
+// lambda around the statements. A lambda and a nested function have returns of
+// their own.
+func (u *unreturn) returnsIn(stmts []ast.Stmt) []*ast.ReturnStmt {
+	var out []*ast.ReturnStmt
 	for _, s := range stmts {
-		if u.hasReturn(s) {
-			return true
-		}
+		collectReturns(s, &out)
 	}
-	return false
+	return out
 }
 
-// writtenReturns collects the returns the program wrote that leave the
-// function or lambda around n.
-func (u *unreturn) writtenReturns(n ast.Node, out *[]*ast.ReturnStmt) {
+func collectReturns(n ast.Node, out *[]*ast.ReturnStmt) {
 	switch n := n.(type) {
 	case nil:
 		return
@@ -298,8 +303,20 @@ func (u *unreturn) writtenReturns(n ast.Node, out *[]*ast.ReturnStmt) {
 		return
 	}
 	for _, c := range children(n) {
-		u.writtenReturns(c, out)
+		collectReturns(c, out)
 	}
+}
+
+// hasReturn reports whether a node holds a return the program wrote that
+// leaves the function around it.
+func (u *unreturn) hasReturn(n ast.Node) bool {
+	var out []*ast.ReturnStmt
+	collectReturns(n, &out)
+	return len(out) > 0
+}
+
+func (u *unreturn) hasReturnIn(stmts []ast.Stmt) bool {
+	return len(u.returnsIn(stmts)) > 0
 }
 
 // block plans the removal of every return in a block whose value is wanted
@@ -404,13 +421,18 @@ func (u *unreturn) elseIf(s *ast.IfStmt) (*ast.IfStmt, bool) {
 	return inner, true
 }
 
-// ifEnd is the index of the brace that closes the body of an if, or -1.
+// ifEnd is the index of the brace that closes the body of an if, or -1. The
+// brace found is the body's only if the condition ends before it: a match or a
+// map literal in the condition has braces of its own.
 func (u *unreturn) ifEnd(s *ast.IfStmt) int {
 	i, ok := u.m.at[pos(s.Token.Pos)]
 	if !ok || u.m.toks[i].Type != token.IF {
 		return -1
 	}
-	_, end := u.braces(s.Token)
+	open, end := u.braces(s.Token)
+	if end < 0 || !allBefore(s.Condition, u.m.toks[open].Pos) {
+		return -1
+	}
 	return end
 }
 
@@ -501,7 +523,7 @@ func (u *unreturn) tail(s ast.Stmt, md mode) (edits, bool) {
 			if m, ok := s.Value.(*ast.MatchExpr); ok {
 				return u.match(m, md)
 			}
-			return e, !u.hasReturn(s.Value)
+			return e, !md.strict && !u.hasReturn(s.Value)
 		}
 		if !u.leaves(s, md) {
 			return e, false
@@ -520,7 +542,7 @@ func (u *unreturn) tail(s ast.Stmt, md mode) (edits, bool) {
 		case *ast.MatchExpr:
 			return u.match(x, md)
 		}
-		return e, !u.hasReturn(s)
+		return e, !md.strict && !u.hasReturn(s)
 	}
 	// Anything else gives no value, which only a block that wants none can do.
 	return e, md.unit && !u.hasReturn(s)
@@ -561,7 +583,7 @@ func (u *unreturn) match(m *ast.MatchExpr, md mode) (edits, bool) {
 		}
 		blk, ok := arm.Body.(*ast.BlockExpr)
 		if !ok {
-			if u.hasReturn(arm.Body) {
+			if md.strict || u.hasReturn(arm.Body) {
 				return e, false
 			}
 			continue
