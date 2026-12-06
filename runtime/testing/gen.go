@@ -39,13 +39,15 @@ func NewRand(seed uint64) *rand.Rand {
 	return rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 }
 
-// GenFor returns the generator of a type by name: int, float, bool, string,
+// GenFor returns the generator of a type by name: int, uint, float, bool, string,
 // or list (of int). The bool result
 // is false for a type it does not know.
 func GenFor(typeName string) (Gen, bool) {
 	switch typeName {
 	case "int":
 		return IntGen(), true
+	case "uint":
+		return UIntGen(), true
 	case "float":
 		return FloatGen(), true
 	case "bool":
@@ -90,6 +92,35 @@ func IntGen() Gen {
 			var out []meowrt.Value
 			for _, c := range shrinkInt64(n.Val) {
 				out = append(out, meowrt.NewInt(c))
+			}
+			return out
+		},
+	}
+}
+
+// UIntGen generates unsigned ints over the full range 0 to 2^64-1. Edges: 0,
+// 1, the largest, 2^63, one past the largest Int, and the largest Int.
+func UIntGen() Gen {
+	edges := []uint64{0, 1, math.MaxUint64, 1 << 63, math.MaxInt64 + 1, math.MaxInt64}
+	return Gen{
+		Name: "uint",
+		Generate: func(r *rand.Rand, i int) meowrt.Value {
+			if v, ok := pick(edges, i); ok {
+				return meowrt.NewUInt(v)
+			}
+			if r.IntN(2) == 0 {
+				return meowrt.NewUInt(uint64(r.IntN(201)))
+			}
+			return meowrt.NewUInt(r.Uint64())
+		},
+		Shrink: func(v meowrt.Value) []meowrt.Value {
+			n, ok := v.(*meowrt.UInt)
+			if !ok {
+				return nil
+			}
+			var out []meowrt.Value
+			for _, c := range shrinkUint64(n.Val) {
+				out = append(out, meowrt.NewUInt(c))
 			}
 			return out
 		},

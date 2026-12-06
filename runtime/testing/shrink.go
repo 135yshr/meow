@@ -95,3 +95,16 @@ func shrinkInt64(x int64) []int64 {
 	}
 	return out
 }
+
+// shrinkUint64 lists unsigned integers nearer 0 than x, the nearest first: 0,
+// then x moved toward 0 by halves of its size. Nothing goes below 0.
+func shrinkUint64(x uint64) []uint64 {
+	if x == 0 {
+		return nil
+	}
+	out := []uint64{0}
+	for d := x / 2; d != 0; d /= 2 {
+		out = append(out, x-d)
+	}
+	return out
+}
