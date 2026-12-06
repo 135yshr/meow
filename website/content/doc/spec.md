@@ -1458,7 +1458,7 @@ nab go "net/url" tag u
 
 nya(strings.to_upper("nyan"))          # => NYAN
 
-nyan parsed = u.parse("https://example.com/a/b")
+nyan parsed = u.parse("https://example.com/a/b")?
 nya(parsed["host"])                    # => example.com
 ```
 
@@ -1509,11 +1509,11 @@ call as itself:
 nab go "net/url" tag u
 nab go "time"
 
-nyan p = u.parse("https://example.com/a/b?x=1")
+nyan p = u.parse("https://example.com/a/b?x=1")?
 nya(p.host)                            # => example.com
 nya(p.hostname())                      # => example.com
 
-nyan d = time.ParseDuration("90m")
+nyan d = time.ParseDuration("90m")?
 nya(d)                                 # => 5400000000000
 nya(d.minutes())                       # => 90
 ```
@@ -1572,7 +1572,7 @@ called on:
 ```meow
 nab go "net/url" tag u
 
-nyan q = u.ParseQuery("x=1&y=2")
+nyan q = u.ParseQuery("x=1&y=2")?
 nya(q.set("z", "9"))                   # => {x: [1], y: [2], z: [9]}
 nya(q)                                 # => {x: [1], y: [2]}
 ```

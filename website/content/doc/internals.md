@@ -148,7 +148,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
         if prec <= minPrec {
             break
         }
-        left = p.parseInfix(left, prec)  // Parse infix (binary, pipe, catch)
+        left = p.parseInfix(left, prec)  // Parse infix (binary, pipe, compose)
     }
     return left
 }
@@ -294,9 +294,8 @@ type TypeInfo struct {
     KittyTypes  map[string]types.KittyType
     AliasTypes  map[string]types.AliasType
     CollarTypes map[string]types.CollarType
-    TrickTypes  map[string]types.TrickType
-    LearnImpls  map[string]map[string]types.FuncType // typeName → methodName → FuncType
-    ImportNames map[string]string                    // effective name → package path
+    SumTypes    map[string]types.SumType
+    ImportNames map[string]string // effective name → package path
     FuncRefs    map[*ast.Ident]bool
 }
 ```
@@ -393,7 +392,7 @@ func isNativeType(t types.Type) bool {
 | `bool` | `bool` |
 | a `breed` alias | whatever it unwraps to |
 
-Everything else — `litter`, `basket`, `furball`, a `kitty`, a `collar`, and of course an unannotated parameter — is `meow.Value`.
+Everything else — `litter`, `basket`, a `kitty`, a `collar`, and of course an unannotated parameter — is `meow.Value`.
 
 `isFullyTypedFuncType` then applies that test to a whole signature: the return type and *every* parameter must be native. One `litter` parameter puts the entire function back on the boxed path, return type included:
 
