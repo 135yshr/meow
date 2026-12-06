@@ -36,7 +36,7 @@ func (m goMembers) Lookup(name string) (types.GoSelector, bool) {
 	switch obj := obj.(type) {
 	case *gotypes.Var:
 		if obj.IsField() {
-			return types.GoSelector{Kind: types.GoFieldMember, Name: name, Type: convertGoType(obj.Type())}, true
+			return types.GoSelector{Kind: types.GoFieldMember, Name: name, Type: convertResult(obj.Type())}, true
 		}
 	case *gotypes.Func:
 		return types.GoSelector{Kind: types.GoMethodMember, Name: name, Func: convertSignature(obj.Type().(*gotypes.Signature))}, true

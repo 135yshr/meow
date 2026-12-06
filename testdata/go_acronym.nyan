@@ -8,6 +8,6 @@ nab go "time"
 nab go "strings"
 
 nyan parsed = url.parse_request_uri("/cats?name=tama")?
-nya(parsed["path"])
+nya(parsed.path)
 nya(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))
 nya(strings.to_upper("nyan"))

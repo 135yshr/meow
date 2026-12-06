@@ -66,7 +66,11 @@ func (c *Checker) resultType(value types.Type) types.Type {
 
 // checkGoCall checks a call of a Go function against its signature, and gives
 // the type of what it answers.
-func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string) types.Type {
+//
+// recv is the Go value a method is called on, and nil for a function. A method
+// with nothing of its own to answer returns its receiver when the program runs,
+// so that is the type of the call.
+func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string, recv types.Type) types.Type {
 	args := c.callArgs(e)
 	var outAt []int
 	for i, a := range args {
@@ -79,6 +83,9 @@ func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string) typ
 		}
 	}
 	value, fails := f.Outcome(outAt...)
+	if recv != nil && len(outAt) == 0 && len(f.Results) == 0 {
+		value = recv
+	}
 	if fails {
 		value = c.resultType(value)
 	}

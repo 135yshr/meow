@@ -16,7 +16,7 @@ var (
 
 func prm(t types.Type) types.GoParam { return types.GoParam{Type: t, Go: t.String()} }
 
-func ptrPrm(target types.Type) types.GoParam { //nolint:unused // the output-argument tests of #278 D use it
+func ptrPrm(target types.Type) types.GoParam {
 	return types.GoParam{Type: target, Go: "*" + target.String(), Out: target, Nilable: true}
 }
 

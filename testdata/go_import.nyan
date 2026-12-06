@@ -18,9 +18,9 @@ nya(strings.count("nyanyanya", "nya"))
 
 # A record comes back as a basket, under the names a Meow program writes.
 nyan parsed = u.parse("https://example.com/a/b?x=1")?
-nya(parsed["scheme"])
-nya(parsed["host"])
-nya(parsed["path"])
+nya(parsed.scheme)
+nya(parsed.host)
+nya(parsed.path)
 
 # A handle is held rather than read, so the next call can be made on it.
 nyan swap = strings.new_replacer("cat", "nyan", "dog", "woof")
