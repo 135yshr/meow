@@ -49,9 +49,6 @@ func (c *Checker) rejectUnused(e ast.Expr, t types.Type) {
 // themselves, so the `? f` that makes the error is checked here.
 func (c *Checker) inferTryMatch(e *ast.MatchExpr) types.Type {
 	t := c.inferExpr(e.Subject)
-	if e.Try.Map != nil {
-		c.inferExpr(e.Try.Map)
-	}
 	value, ok := c.tryRules(e, t)
 	if !ok {
 		return types.AnyType{}
@@ -97,6 +94,9 @@ func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value types.Type, ok
 		}
 	}
 	if e.Try.Exit {
+		if !c.checkExitMapper(e, t, subject) {
+			return nil, false
+		}
 		if subject == tryOption {
 			c.retargetTry(e)
 		}
@@ -147,6 +147,48 @@ func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value types.Type, ok
 		}
 	}
 	return value, true
+}
+
+// checkExitMapper checks the f of `x ? f` where there is no function to return
+// from, as the arms make it for the other forms: a Result passes its error to
+// f, an Option calls f with nothing. The arms of the exit form are not read, so
+// the call is made here and checked as it would be there.
+func (c *Checker) checkExitMapper(e *ast.MatchExpr, t types.Type, subject tryKind) bool {
+	f := e.Try.Map
+	if f == nil {
+		return true
+	}
+	before := len(c.errors)
+	switch subject {
+	case tryOption:
+		if lam, isLambda := f.(*ast.LambdaExpr); isLambda && len(lam.Params) > 0 {
+			c.addError(e.Try.Token.Pos, "%s ? f calls f with nothing, because an Option holds no error: f takes no arguments, but this one takes %d", ast.ExprStringIn(e.Subject, c.dialect), len(lam.Params))
+			return false
+		}
+		c.requireWholeCall(e, f, c.inferExpr(&ast.CallExpr{Token: e.Try.Token, Fn: f}), "nothing")
+	default:
+		call, isCall := e.Arms[1].Body.(*ast.CallExpr)
+		if !isCall || len(call.Args) != 1 {
+			c.inferExpr(f)
+			break
+		}
+		c.pushScope()
+		c.checkPattern(e.Arms[1].Pattern, c.completeType(types.Unwrap(t)))
+		c.requireWholeCall(e, f, c.inferExpr(call.Args[0]), "the error")
+		c.popScope()
+	}
+	return len(c.errors) == before
+}
+
+// requireWholeCall refuses an f that the call of a `? f` leaves half applied.
+// Inside a function the Err(f(x)) it makes would not match the error type the
+// function declares; with no function to say what the error is, the call has
+// to give the error itself and not a function that waits for more arguments.
+func (c *Checker) requireWholeCall(e *ast.MatchExpr, f ast.Expr, made types.Type, given string) {
+	if _, partial := types.Unwrap(made).(types.FuncType); partial {
+		c.addError(e.Try.Token.Pos, "%s ? f calls f with %s, but %s takes more arguments than that, so the call gives a function and not an error",
+			ast.ExprStringIn(e.Subject, c.dialect), given, ast.ExprStringIn(f, c.dialect))
+	}
 }
 
 // fnName is the name of the function around a `?`, for a message.
