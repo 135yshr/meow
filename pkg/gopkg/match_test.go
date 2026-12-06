@@ -23,6 +23,12 @@ func TestMatch(t *testing.T) {
 		// Starts Green: the exact spelling is tried before folding.
 		{"exact wins, first letter", "foo", []string{"Foo", "FOO"}, "Foo", nil},
 		{"exact wins, all capitals", "fOO", []string{"Foo", "FOO"}, "FOO", nil},
+		// Cases 7-9 start Green: the fold already yields nothing for them.
+		{"none", "nope", []string{"ToUpper"}, "", nil},
+		{"empty written", "", []string{"ToUpper"}, "", nil},
+		{"underscore only", "_", []string{"ToUpper"}, "", nil},
+		{"no names", "toUpper", nil, "", nil},
+		{"go underscores are not removed", "o_rdonly", []string{"O_RDONLY", "O_WRONLY"}, "", nil},
 		{"ambiguous lists sorted candidates", "foo", []string{"FOO", "FOo"}, "", []string{"FOO", "FOo"}},
 	}
 	for _, tt := range tests {
