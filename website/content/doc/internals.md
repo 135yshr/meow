@@ -565,11 +565,13 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 `CompileTestToGo`, `CompileFuzzToGo` and `RunMutationTest` follow the same shape with a different `codegen` entry point; each lexes the source again rather than reusing a spent iterator.
 
 For `Build` and `Run`, the compiler:
-1. Creates a temporary directory
-2. Writes a `go.mod` and `main.go` with the generated code
-3. Fetches the versions any `nab go` pinned, then runs `go mod tidy`
+1. Creates a temporary directory, before any Go is generated
+2. If the program has a `nab go`: writes a `go.mod`, fetches the versions any `nab go` pinned, writes a stub `main.go` that only imports the Go packages, and runs `go mod tidy`; then `go list` and `go/parser` (`pkg/gopkg`) read the exported names of each package, which codegen matches a member written as `time.rfc3339` against (`RFC3339`). A program with no `nab go` skips this step
+3. Generates the Go and writes it as `main.go`, writes the `go.mod` and fetches the pins if step 2 did not, then runs `go mod tidy`
 4. Runs `go build` in the temp directory
 5. Copies or executes the resulting binary
+
+`BuildTest`, `RunFuzz` and `RunMutationTest` do the same. `CompileToGo` and the other `Compile*ToGo` functions have no directory to build in: they read the standard library with `go list` outside any module, and a package that cannot be read that way leaves its members spelled by rule alone.
 
 ## Runtime (`runtime/meowrt/`)
 

@@ -347,7 +347,7 @@ effect fn save(path String, text String) Result[Unit, String] {
 | Read a file's lines | `os`, `strings` | `strings.split(strings.trimSuffix(os.readFile(path), "\n"), "\n")` |
 | Read an environment variable | `os` | `os.getenv(name)`, or `os.lookupEnv(name)` for `[value, isSet]` |
 | Read the program's arguments | `os` | `tail(os.args)`, since the first element is the program itself |
-| Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.rFC3339)` |
+| Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.rfc3339)` |
 | Wait | `time` | `time.sleep(100 * time.millisecond)` |
 | Pick a random number | `math/rand/v2` | `rand.intN(n)` below `n`, `rand.float64()` below 1 |
 | Write JSON | `encoding/json` | `json.marshal(value)`, which is the JSON text |
