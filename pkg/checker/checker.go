@@ -1692,6 +1692,32 @@ func isOutParam(arg ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
+// fieldOwner names the record or sum type that a member call takes its member
+// from, when the receiver's type is one the program declares and the member is
+// one of its fields. Nothing else says the member is a function of meow's.
+func (c *Checker) fieldOwner(m *ast.MemberExpr, recv types.Type) (string, bool) {
+	if m == nil || recv == nil {
+		return "", false
+	}
+	switch t := c.completeType(types.Unwrap(recv)).(type) {
+	case types.KittyType:
+		for _, f := range t.Fields {
+			if f.Name == m.Member {
+				return t.Name, true
+			}
+		}
+	case types.SumType:
+		for _, v := range t.Variants {
+			for _, f := range v.Fields {
+				if f.Name == m.Member {
+					return t.Name, true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
 // takesOutParam reports whether a call is one to Go: a function of a package
 // imported with `nab go`, or a member of a value, which is a Go value's method
 // or a field holding a function. A function of Meow's own packages is not, and
@@ -1712,12 +1738,26 @@ func (c *Checker) takesOutParam(e *ast.CallExpr) bool {
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	builtin := c.builtinCallee(e)
 	gc := c.beginGenericCall(e)
+	// The receiver of a member call is inferred once, here: the out-parameter
+	// rule reads its type, and the call below reads the same type rather than
+	// inferring the receiver again, which would report its errors twice.
+	callee, isMember := e.Fn.(*ast.MemberExpr)
+	var recv types.Type
+	if isMember {
+		recv = c.inferValue(callee.Object)
+	}
+	fieldRefused := false
 	for i, arg := range e.Args {
 		if isOutParam(arg) {
 			// _ is where a Go function writes its result, so it is an argument
 			// of nothing else. It has no value of its own to infer.
 			if !c.takesOutParam(e) {
 				c.addError(arg.Pos(), "%s", outParamOutsideGo)
+			} else if owner, ok := c.fieldOwner(callee, recv); ok && !fieldRefused {
+				// A field of a record the program declares holds a meow function.
+				// The call is refused once, however many _ it has.
+				c.addError(arg.Pos(), "%s: %s is a field of %s, not a Go function", outParamOutsideGo, callee.Member, owner)
+				fieldRefused = true
 			}
 			c.setType(arg, types.AnyType{})
 			continue
@@ -1906,7 +1946,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		if name, ok := c.effectfulMember(member); ok {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
-		objType := types.Unwrap(c.inferValue(member.Object))
+		objType := types.Unwrap(recv)
 		typeName := ""
 		switch tt := objType.(type) {
 		case types.KittyType:
