@@ -220,8 +220,8 @@ the parameters of a named function and on its result when it returns a value.
 There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
 `uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
 are not names of anything: writing one is a compile error that says to write
-`Int` or `Float`, or `UInt` for `uint64` and `uintptr`. (`uint` is meow's spelling of
-`UInt`; Whisker's is PascalCase.)
+`Int` or `Float`, or `UInt` for `uint`, `uint64` and `uintptr`. (`uint` is meow's
+spelling of `UInt`; Whisker's is PascalCase.)
 
 ### Other Types
 
