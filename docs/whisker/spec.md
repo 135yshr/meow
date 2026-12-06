@@ -587,7 +587,7 @@ value of the branch taken); a body that does neither yields `()`.
 
 ```whisker
 double := fn(x) { x * 2 }
-add := fn(a Int, b Int) { return a + b }
+add := fn(a Int, b Int) { a + b }
 twice := fn(x) {
   y := x * 2
   y                  // the result
@@ -871,8 +871,8 @@ type Option struct {
 
 describe := fn(found) {
   match found {
-    Some(0) => "zero",
     Some(Some(x)) => "nested " + toString(x),
+    Some(0) => "zero",
     Some(x) => "got " + toString(x),
     None => "nothing"
   }
@@ -1246,15 +1246,14 @@ fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 ```
 
 Every clause is checked each time the function runs, under `whisker run`,
 `whisker build` and `whisker test` alike: the `requires` clauses on the way in,
 in order, and the `ensures` clauses on the value about to be returned,
-whichever `return` it comes from.
+whichever path of the body it comes from.
 
 A clause that does not hold is a *defect*, not an error. A contract is the
 program's own promise about itself: a `requires` that does not hold means a
@@ -1292,7 +1291,7 @@ limit := 10
 fn below(x Int, y Int) Int
   ensures result < limit
 {
-  return x
+  x
 }
 print(assertViolates(fn() { below(50, 7) }).values)   // {result: 50}
 ```
@@ -1347,9 +1346,7 @@ what lies behind that check:
 fn clamp(x Int, lo Int, hi Int) Int
   requires lo <= hi
 {
-  if x < lo { return lo }
-  if x > hi { return hi }
-  return x
+  if x < lo { lo } else if x > hi { hi } else { x }
 }
 
 // The door: the range comes from outside, so it is checked as an error.
@@ -1377,7 +1374,7 @@ fn percent(part Int, whole Int) Int
   requires part >= 0
   ensures result >= 0
 {
-  return part * 100 / whole
+  part * 100 / whole
 }
 
 // The entrance: both numbers arrive as text from outside, so every way they
@@ -1590,7 +1587,7 @@ import go u "net/url"
 
 print(strings.toUpper("whisker"))       // WHISKER
 
-parsed := u.parse("https://example.com/a/b")
+parsed := u.parse("https://example.com/a/b")?
 print(parsed.host)                       // example.com
 ```
 
@@ -1628,11 +1625,11 @@ on and handed to the next call as itself:
 import go u "net/url"
 import go "time"
 
-p := u.parse("https://example.com/a/b?x=1")
+p := u.parse("https://example.com/a/b?x=1")?
 print(p.host)                            // example.com
 print(p.hostname())                      // example.com
 
-d := time.parseDuration("90m")
+d := time.parseDuration("90m")?
 print(d)                                 // 5400000000000
 print(d.minutes())                       // 90
 ```
@@ -1651,7 +1648,7 @@ change has somewhere to show:
 ```whisker
 import go u "net/url"
 
-q := u.parseQuery("x=1&y=2")
+q := u.parseQuery("x=1&y=2")?
 print(q.set("z", "9"))                   // {x: [1], y: [2], z: [9]}
 print(q)                                 // {x: [1], y: [2]}
 ```

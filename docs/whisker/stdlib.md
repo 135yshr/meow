@@ -335,7 +335,7 @@ spells.
 import go "os"
 
 effect fn save(path String, text String) Result[Unit, String] {
-  return os.writeFile(path, text, 420)    // 420 is 0644, the permission bits
+  os.writeFile(path, text, 420)    // 420 is 0644, the permission bits
 }
 ```
 
@@ -359,7 +359,7 @@ import go "os"
 import go "strings"
 
 // cats.txt holds the lines Tama, Mike and Kuro.
-names := strings.split(strings.trimSuffix(os.readFile("cats.txt"), "\n"), "\n")
+names := strings.split(strings.trimSuffix(os.readFile("cats.txt")?, "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
 print(match os.readFile("missing.txt") { Ok(b) => "read it", Err(why) => "no such file" })   // no such file
 ```
@@ -371,9 +371,9 @@ by Go and read with `io.readAll`.
 import go "net/http"
 import go "io"
 
-resp := http.get("https://example.com/")
+resp := http.get("https://example.com/")?
 print(resp.statusCode)                       // 200
-page := io.readAll(resp.body)
+page := io.readAll(resp.body)?
 resp.body.close()
 print(len(page) > 0)                          // true
 ```
@@ -435,7 +435,7 @@ the AWS CLI does on the same machine:
 import go cfg "github.com/aws/aws-sdk-go-v2/config"
 import go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-conf := cfg.loadDefaultConfig()
+conf := cfg.loadDefaultConfig()?
 client := sts.newFromConfig(conf)
 
 // A failure from the SDK is a result: `?` ends the program here, with the

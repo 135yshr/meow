@@ -7,7 +7,7 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | Meow | Meaning | Example |
 |------|---------|---------|
 | `nyan` | Variable declaration | `nyan x = 42` |
-| `meow` | Function definition | `meow add(a int, b int) int { bring a + b }` |
+| `meow` | Function definition (gives its last expression) | `meow add(a int, b int) int { a + b }` |
 | `bring` | Return a value (deprecated: make the value the last expression) | `bring x + 1` |
 | `sniff` | Conditional branch (if) | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
@@ -315,15 +315,14 @@ context. Calling a value of unknown type is not checked.
 
 ### Contracts (Beg and Vow)
 
-A named function or method may say what it needs (`beg`) and what it promises (`vow`) between its signature and its body. Inside a `vow`, `prey` is the value returned.
+A named function may say what it needs (`beg`) and what it promises (`vow`) between its signature and its body. Inside a `vow`, `prey` is the value returned.
 
 ```meow
 meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring -x }
-  bring x
+  sniff (x < 0) { -x } scratch { x }
 }
 ```
 
@@ -631,11 +630,11 @@ nya(double(5))   # => 10
 
 A lambda body may also be a block of statements, so control flow is available
 inside `paw`. A trailing expression is the result, just as in the
-single-expression form, and `bring` returns from the lambda:
+single-expression form:
 
 ```meow
 nyan classify = paw(n) {
-  sniff (n > 10) { bring "big" } scratch { bring "small" }
+  sniff (n > 10) { "big" } scratch { "small" }
 }
 nya(classify(50))   # => big
 
@@ -800,7 +799,7 @@ nab go "net/url" tag u                              # name it yourself
 nab go "github.com/Masterminds/semver/v3@v3.3.1"    # pin a version
 
 nya(strings.to_upper("nyan"))
-nyan parsed = u.parse("https://example.com/a/b")
+nyan parsed = u.parse("https://example.com/a/b")?
 nya(parsed["host"])
 ```
 
@@ -816,7 +815,7 @@ for what comes back and how it is read.
 
 ### Member Access
 
-The `.` operator accesses fields on `kitty` instances, reads fields that hold functions, and calls functions on imported packages and methods of values from Go:
+The `.` operator accesses fields on `kitty` instances, reads fields that hold functions, and calls functions on imported packages and methods of values from Go (the language has no methods of its own):
 
 ```meow
 # Kitty field access

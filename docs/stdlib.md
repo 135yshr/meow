@@ -43,9 +43,7 @@ shell would see only the low eight bits, and `scram(256)` would arrive as 0 — 
 program asking to fail would be read as having succeeded.
 
 On a status a process can report, nothing after `scram` runs: the program is
-over. A typed function that ends in `scram` still needs a
-`bring` after it, since the checker reads the function as having a path with no
-return.
+over.
 
 In the playground there is no process to end, so the run simply stops where
 `scram` was called and keeps whatever it printed on the way.
@@ -707,7 +705,7 @@ library, with [`nab go`](reference.md#import-nab):
 nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg
 nab go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-nyan conf = cfg.load_default_config()
+nyan conf = cfg.load_default_config()?
 nyan client = sts.new_from_config(conf)
 
 # A failure from the SDK is a `landing`: `?` ends the program here, with the
@@ -748,7 +746,7 @@ or empty — page while more results remain, so one call is not enough. Follow
 nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg
 nab go "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs" tag logs
 
-nyan conf = cfg.load_default_config()
+nyan conf = cfg.load_default_config()?
 nyan client = logs.new_from_config(conf)
 
 # The API takes at most 10000 events per page, so a larger want is asked for

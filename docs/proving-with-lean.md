@@ -18,8 +18,7 @@ meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 ```
 

@@ -259,7 +259,7 @@ other elements `rest` is bound to; `.._` ignores them. The rest goes last, and
 elements are any pattern:
 
 ```whisker
-sum := fn(xs List[Int], acc Int) Int {
+fn sum(xs List[Int], acc Int) Int {
   match xs {
     [] => acc,
     [x, ..rest] => sum(rest, acc + x)
@@ -498,8 +498,7 @@ fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 ```
 
