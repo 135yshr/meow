@@ -1692,10 +1692,6 @@ func isOutParam(arg ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
-// takesOutParam reports whether a call is one to Go: a function of a package
-// imported with `nab go`, or a member of a value, which is a Go value's method
-// or a field holding a function. A function of Meow's own packages is not, and
-// neither is a call of a name.
 // fieldOwner names the record or sum type that a member call takes its member
 // from, when the receiver's type is one the program declares and the member is
 // one of its fields. Nothing else says the member is a function of meow's.
@@ -1722,6 +1718,10 @@ func (c *Checker) fieldOwner(m *ast.MemberExpr, recv types.Type) (string, bool) 
 	return "", false
 }
 
+// takesOutParam reports whether a call is one to Go: a function of a package
+// imported with `nab go`, or a member of a value, which is a Go value's method
+// or a field holding a function. A function of Meow's own packages is not, and
+// neither is a call of a name.
 func (c *Checker) takesOutParam(e *ast.CallExpr) bool {
 	m, ok := e.Fn.(*ast.MemberExpr)
 	if !ok {
@@ -1753,7 +1753,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// of nothing else. It has no value of its own to infer.
 			if !c.takesOutParam(e) {
 				c.addError(arg.Pos(), "%s", outParamOutsideGo)
-			} else if owner, ok := c.fieldOwner(callee, recv); isMember && ok && !fieldRefused {
+			} else if owner, ok := c.fieldOwner(callee, recv); ok && !fieldRefused {
 				// A field of a record the program declares holds a meow function.
 				// The call is refused once, however many _ it has.
 				c.addError(arg.Pos(), "%s: %s is a field of %s, not a Go function", outParamOutsideGo, callee.Member, owner)
