@@ -32,7 +32,8 @@ func Match(written string, names []string) (pick string, candidates []string) {
 	if len(found) == 1 {
 		return found[0], nil
 	}
-	return "", nil
+	slices.Sort(found)
+	return "", found
 }
 
 // Spell is the name Go would write for a name spelled the meow way: the first

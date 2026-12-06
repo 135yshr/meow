@@ -20,6 +20,10 @@ func TestMatch(t *testing.T) {
 		{"acronym inside a name", "htmlEscape", []string{"HTMLEscape", "HTMLEscapeString", "Marshal"}, "HTMLEscape", nil},
 		{"meow underscores acronym", "html_escape", []string{"HTMLEscape", "Marshal"}, "HTMLEscape", nil},
 		{"meow underscores plain", "new_from_config", []string{"NewFromConfig", "New"}, "NewFromConfig", nil},
+		// Starts Green: the exact spelling is tried before folding.
+		{"exact wins, first letter", "foo", []string{"Foo", "FOO"}, "Foo", nil},
+		{"exact wins, all capitals", "fOO", []string{"Foo", "FOO"}, "FOO", nil},
+		{"ambiguous lists sorted candidates", "foo", []string{"FOO", "FOo"}, "", []string{"FOO", "FOo"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
