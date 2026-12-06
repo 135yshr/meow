@@ -911,11 +911,13 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		obj = interp.evalExpr(member.Object, env)
 	}
 	args := make([]meowrt.Value, len(rawArgs))
+	sawOut := false
 	for i, a := range rawArgs {
 		// _ is where a Go function writes its result: the bridge makes the
 		// target.
 		if id, ok := a.(*ast.Ident); ok && id.Name == "_" {
 			args[i] = meowrt.Out()
+			sawOut = true
 			continue
 		}
 		args[i] = interp.evalExpr(a, env)
@@ -926,6 +928,10 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 	}
 
 	if k, ok := obj.(*meowrt.Kitty); ok {
+		// _ only goes in a call to Go, and a field of a kitty is not one.
+		if sawOut {
+			panic(meowrt.Defect("Hiss! _ marks a Go out-parameter, so it only goes in a call to a Go function, nya~"))
+		}
 		// Kitty field that is a function
 		field := k.GetField(member.Member)
 		if fn, ok := field.(*meowrt.Func); ok {

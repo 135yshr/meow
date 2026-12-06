@@ -52,3 +52,21 @@ func TestRefusalOfNestedImportComesBeforeAnyOutput(t *testing.T) {
 		t.Errorf("got %q", err)
 	}
 }
+
+// A callback that ignores its argument must not take _ for one: the
+// out-parameter is for a Go call, and a field of a kitty is not one.
+func TestOutParameterIsRefusedInAKittyFieldCall(t *testing.T) {
+	out, err := runGo(t, dialect.Meow, handTable(), `
+kitty Box[T] {
+  run: T
+}
+pounce meow go_[T](c T) int {
+  c.run(_)
+}
+nyan b = Box(paw(x) { 7 })
+nya(go_(b))
+`)
+	if err == nil || !strings.Contains(err.Error(), "_ marks a Go out-parameter, so it only goes in a call to a Go function") {
+		t.Errorf("out %q, err %v", out, err)
+	}
+}
