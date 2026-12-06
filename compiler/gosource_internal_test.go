@@ -1,0 +1,81 @@
+package compiler
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/gopkg"
+)
+
+// stubSource stands in for the toolchain in the build directory: it answers
+// with the names of the packages it was told about, and notes what the
+// directory held when it was asked for the first time.
+type stubSource struct {
+	names map[string][]string
+	// dir, goMod and mainGo describe the build directory when it was first
+	// given a Source.
+	dir    string
+	goMod  bool
+	mainGo string
+	calls  int
+}
+
+func (s *stubSource) Package(path string) (gopkg.Package, error) {
+	return gopkg.Package{Info: gopkg.Info{ImportPath: path}, Exports: s.names[path]}, nil
+}
+
+// inject sets newGoSource on c and returns the stub it hands out, which
+// records the build directory it was made for.
+func inject(c *Compiler) *stubSource {
+	stub := &stubSource{names: map[string][]string{"time": {"RFC3339", "Now", "Date", "UTC"}}}
+	c.newGoSource = func(dir string) gopkg.Source {
+		stub.calls++
+		stub.dir = dir
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			stub.goMod = true
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "main.go")); err == nil {
+			stub.mainGo = string(b)
+		}
+		return stub
+	}
+	return stub
+}
+
+func writeProgram(t *testing.T, name, src string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The names are read from a directory that is already a module and imports the
+// program's Go packages, which is what lets go list reach one that has to be
+// fetched; the same directory then gets the real main.go and is built.
+func TestBuildReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
+	c := New(nil)
+	c.SetDialect(dialect.Whisker)
+	stub := inject(c)
+	path := writeProgram(t, "p.wsk", "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n")
+	bin := filepath.Join(t.TempDir(), "p")
+	if err := c.Build(path, bin); err != nil {
+		t.Fatal(err)
+	}
+	if stub.calls != 1 {
+		t.Fatalf("newGoSource called %d times, want once", stub.calls)
+	}
+	if !stub.goMod {
+		t.Error("go.mod was not in the directory when the names were read")
+	}
+	if !strings.Contains(stub.mainGo, `_ "time"`) {
+		t.Errorf("the directory held no stub importing time:\n%s", stub.mainGo)
+	}
+	if _, err := os.Stat(bin); err != nil {
+		t.Errorf("the binary was not built: %v", err)
+	}
+}

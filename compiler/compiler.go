@@ -22,6 +22,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/codegen"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/gopkg"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
 )
@@ -42,6 +43,10 @@ type Compiler struct {
 	goPins map[string]string
 	// dialect is the surface language read; nil reads meow.
 	dialect *dialect.Dialect
+	// newGoSource, when set, replaces the go list reader of the build
+	// directory, so that a test can see when the directory is read from and
+	// answer without a toolchain.
+	newGoSource func(dir string) gopkg.Source
 }
 
 // New creates a new Compiler.
@@ -81,6 +86,12 @@ func (c *Compiler) EnableCoverage(profile string) {
 
 // CompileToGo compiles a .nyan file to Go source code.
 func (c *Compiler) CompileToGo(source, filename string) (string, error) {
+	return c.compileToGo(source, filename, nil)
+}
+
+// compileToGo is CompileToGo, reading the names of the program's Go packages
+// from site when there is one (see goPackages).
+func (c *Compiler) compileToGo(source, filename string, site *buildSite) (string, error) {
 	prog, err := c.parse(source, filename)
 	if err != nil {
 		return "", err
@@ -106,7 +117,11 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 	// The generator says a contract's clause in the program's own words.
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	gen.SetGoPackages(c.stdlibSource(prog))
+	goSrc, err := c.goPackages(prog, site)
+	if err != nil {
+		return "", err
+	}
+	gen.SetGoPackages(goSrc)
 	raw, err := gen.Generate(prog)
 	if err != nil {
 		return "", err
@@ -195,47 +210,21 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 		return &ReadError{Path: nyanPath, Err: err}
 	}
 
-	goCode, err := c.CompileToGo(string(source), filepath.Base(nyanPath))
+	// The directory comes first: the names a Go package exports are read from
+	// it while the Go is being made.
+	site, err := newBuildSite("meow-build-*")
 	if err != nil {
 		return err
 	}
+	defer os.RemoveAll(site.dir)
+	tmpDir := site.dir
 
-	tmpDir, err := os.MkdirTemp("", "meow-build-*")
-	if err != nil {
-		return fmt.Errorf("Hiss! Cannot create temp dir, nya~: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	goFile := filepath.Join(tmpDir, "main.go")
-	if err = os.WriteFile(goFile, []byte(goCode), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
-	}
-	if wordsErr := c.writeDialectWords(tmpDir); wordsErr != nil {
-		return wordsErr
-	}
-
-	// Create go.mod in temp dir
-	modRoot := c.findModuleRoot()
-	goVersion := goVersionFor(modRoot)
-	modContent, err := buildModContent(goVersion, modRoot)
+	goCode, err := c.compileToGo(string(source), filepath.Base(nyanPath), site)
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
-	}
-
-	err = c.fetchGoPins(tmpDir)
-	if err != nil {
+	if err = c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
 		return err
-	}
-
-	// Run go mod tidy to generate go.sum
-	tidyCmd := exec.Command("go", "mod", "tidy")
-	tidyCmd.Dir = tmpDir
-	tidyCmd.Stderr = os.Stderr
-	if err = tidyCmd.Run(); err != nil {
-		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
 
 	if outputPath == "" {
@@ -294,7 +283,7 @@ func (c *Compiler) Run(nyanPath string, args ...string) error {
 
 // CompileTestToGo compiles a .nyan file to Go source in test mode.
 func (c *Compiler) CompileTestToGo(source, filename string) (string, error) {
-	return c.compileTestFiles(nil, sourceFile{name: filename, text: source})
+	return c.compileTestFiles(nil, sourceFile{name: filename, text: source}, nil)
 }
 
 // sourceFile is one .nyan source together with the name its positions carry.
@@ -307,7 +296,7 @@ type sourceFile struct {
 // source it tests. Each file is lexed and parsed on its own, so every position
 // (compile errors, runtime locations, coverage blocks) names the file and line
 // it really came from; only the parsed statements are joined, companion first.
-func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (string, error) {
+func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site *buildSite) (string, error) {
 	files := []sourceFile{test}
 	if companion != nil {
 		files = []sourceFile{*companion, test}
@@ -364,7 +353,11 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	gen.SetGoPackages(c.stdlibSource(prog))
+	goSrc, err := c.goPackages(prog, site)
+	if err != nil {
+		return "", err
+	}
+	gen.SetGoPackages(goSrc)
 	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
@@ -403,7 +396,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 		}
 	}
 
-	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)})
+	goCode, err := c.compileTestFiles(companion, sourceFile{name: filepath.Base(nyanPath), text: string(source)}, nil)
 	if err != nil {
 		return err
 	}
@@ -488,7 +481,11 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 	gen := codegen.New()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	gen.SetGoPackages(c.stdlibSource(prog))
+	goSrc, err := c.goPackages(prog, nil)
+	if err != nil {
+		return "", "", nil, err
+	}
+	gen.SetGoPackages(goSrc)
 	helpers, fuzzTests, fuzzNames, err = gen.GenerateFuzz(prog)
 	if err != nil {
 		return "", "", nil, err
@@ -690,7 +687,11 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	gen.SetGoPackages(c.stdlibSource(combinedProg))
+	goSrc, err := c.goPackages(combinedProg, nil)
+	if err != nil {
+		return err
+	}
+	gen.SetGoPackages(goSrc)
 	gen.SetMutations(schema)
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {
