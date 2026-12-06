@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -134,6 +135,51 @@ func TestInterpreterMatchesCompiledProgramsThatCallGo(t *testing.T) {
 	}
 	if ran < 2 || refused == 0 {
 		t.Errorf("ran %d programs and refused %d: the testdata no longer covers both", ran, refused)
+	}
+}
+
+// examplesOf reads the code of each example the playground offers.
+func examplesOf(t *testing.T) map[string]string {
+	t.Helper()
+	js, err := os.ReadFile(filepath.Join("..", "..", "playground", "examples.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := regexp.MustCompile("(?s)name: \"([^\"]+)\",\\s*code: `(.*?[^\\\\])`\\s*\\}")
+	unescape := strings.NewReplacer("\\\\", "\\", "\\`", "`", "\\$", "$")
+	out := map[string]string{}
+	for _, m := range entry.FindAllStringSubmatch(string(js), -1) {
+		out[m[1]] = unescape.Replace(m[2])
+	}
+	if len(out) < 8 {
+		t.Fatalf("read only %d examples from examples.js", len(out))
+	}
+	return out
+}
+
+// Every example in the playground runs as it is, and some of them show off
+// the Go packages the playground can reach.
+func TestPlaygroundExamplesRun(t *testing.T) {
+	var withStrings, withJSON bool
+	for name, code := range examplesOf(t) {
+		t.Run(name, func(t *testing.T) {
+			out, err := run(t, code)
+			if err != nil {
+				t.Fatalf("stopped after printing\n%s\n%v", out, err)
+			}
+			if strings.Contains(code, "nab go \"strings\"") {
+				withStrings = true
+			}
+			if strings.Contains(code, "json.unmarshal(") && strings.Contains(code, ", _)") {
+				withJSON = true
+			}
+		})
+	}
+	if !withStrings {
+		t.Error("no example calls the strings package")
+	}
+	if !withJSON {
+		t.Error("no example calls json.unmarshal(text, _)")
 	}
 }
 

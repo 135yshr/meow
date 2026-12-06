@@ -200,5 +200,34 @@ show("Area:", area(4, 5))
 #     nya(a)
 #     a
 # }`
+    },
+    {
+        name: "Go Strings",
+        code: `# nab go reaches a Go package. The playground can call these:
+# strings, strconv, math, unicode, unicode/utf8, regexp,
+# encoding/json and time. Anything else needs the meow command line.
+nab go "strings"
+
+# Go's ToUpper is written to_upper, the way Meow writes names.
+nya(strings.to_upper("nyan"))
+nya(strings.repeat("nya", 3))
+nya(strings.split("a,b,c", ","))
+nya(strings.contains("hairball", "air"))`
+    },
+    {
+        name: "Go JSON",
+        code: `# \`_\` in a call to Go marks the out-parameter: json.unmarshal(text, _)
+# answers what Go wrote, as a landing: landed(value) or tumbled(error).
+nab go "encoding/json"
+
+pounce meow show_cat(text string) string {
+    peek(json.unmarshal(text, _)) {
+        landed(cat) => cat["name"] + " is " + voice(cat["age"]),
+        tumbled(e) => "not JSON: " + e
+    }
+}
+
+nya(show_cat("{\\"name\\": \\"Tama\\", \\"age\\": 3}"))
+nya(show_cat("{\\"name\\": "))`
     }
 ];
