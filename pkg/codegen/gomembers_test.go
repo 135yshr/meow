@@ -143,3 +143,31 @@ func TestWithoutASourceMembersAreSpelledByRule(t *testing.T) {
 		}
 	}
 }
+
+func TestAMemberThePackageLacksIsRefused(t *testing.T) {
+	t.Run("meow", func(t *testing.T) {
+		_, err := generateMeowWith(t, "nab go \"time\"\nnyan x = time.nope\n", newFakeGoSource())
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		for _, want := range []string{"a_test.nyan:2", "time.nope", `"time"`, "Hiss!", "nya~"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+	})
+	t.Run("whisker", func(t *testing.T) {
+		_, err := generateWhiskerWith(t, "import go \"time\"\n\nx := time.nope\n", newFakeGoSource())
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		for _, want := range []string{"calc_test.wsk:3", "time.nope", `"time"`, "error:"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "Hiss") || strings.Contains(err.Error(), "nya") {
+			t.Errorf("error %q is not in Whisker's voice", err)
+		}
+	})
+}

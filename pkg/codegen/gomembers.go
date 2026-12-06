@@ -1,7 +1,10 @@
 package codegen
 
 import (
+	"fmt"
+
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/gopkg"
 )
 
@@ -61,12 +64,25 @@ func (g *Generator) resolveGoMembers(prog *ast.Program) error {
 			names[path] = exports
 		}
 		pick, _ := gopkg.Match(m.Member, exports)
+		if pick == "" {
+			return g.goMemberError(m, obj.Name, path)
+		}
 		if g.goMembers == nil {
 			g.goMembers = make(map[goMember]string)
 		}
 		g.goMembers[key] = pick
 	}
 	return nil
+}
+
+// goMemberError says that a package has no member of the name written, in the
+// voice of the program's dialect.
+func (g *Generator) goMemberError(m *ast.MemberExpr, written, path string) error {
+	pos := m.Token.Pos
+	if g.dialect != nil && g.dialect != dialect.Meow {
+		return fmt.Errorf("%s: error: Go package %q has no member for %s.%s", pos, path, written, m.Member)
+	}
+	return fmt.Errorf("%s: Hiss! Go package %q has no member for %s.%s, nya~", pos, path, written, m.Member)
 }
 
 // isGoSpelled reports whether a member is already written the way Go does: it
