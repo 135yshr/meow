@@ -111,6 +111,30 @@ func TestGoPackagesMemberPrefersTheExactName(t *testing.T) {
 	}
 }
 
+func TestGoPackagesMemberCarriesTheTypeOfAVarConstAndType(t *testing.T) {
+	gp := memGoPackages(t)
+	for written, want := range map[string]string{
+		"pi":       "float",
+		"max_size": "int",
+		"client":   "p.Client",
+	} {
+		m, err := gp.Member("example.com/p", written)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Type == nil || m.Type.String() != want {
+			t.Errorf("%s has type %v, want %s", written, m.Type, want)
+		}
+	}
+	m, err := gp.Member("example.com/p", "parse_url")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Type != nil {
+		t.Errorf("a function has no type until signatures are read, got %v", m.Type)
+	}
+}
+
 func TestGoPackagesMemberSeveralCandidates(t *testing.T) {
 	_, err := memGoPackages(t).Member("example.com/p", "foo")
 	var me *types.GoMemberError
