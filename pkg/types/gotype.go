@@ -39,6 +39,14 @@ type GoMembers interface {
 	Names() []string
 }
 
+// GoAssigner is what a GoType's Members may also answer: whether a value of the
+// type can be passed where dst is wanted, which for an interface is Go's own
+// rule of assignability. It is how the checker accepts a strings.Reader where
+// an io.Reader is wanted without knowing go/types.
+type GoAssigner interface {
+	AssignableTo(dst GoType) bool
+}
+
 // GoSelector is a field or a method of a GoType.
 type GoSelector struct {
 	// Kind is GoFieldMember or GoMethodMember.

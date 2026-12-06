@@ -91,7 +91,64 @@ func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string) typ
 		c.addError(e.Token.Pos, "%s expects %s but got %d", name, plural(lo, "argument"), len(args))
 		return value
 	}
+	for i, a := range args {
+		p, ok := f.ParamAt(i)
+		if !ok || isOutParam(a) {
+			continue
+		}
+		if got := c.typeOf(a); got != nil && !c.goFits(p, got) {
+			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s", i+1, p.Type, got)
+		}
+	}
 	return value
+}
+
+// goFits reports whether an argument of type got may be passed where the Go
+// parameter p is. It follows what the bridge accepts when the call runs: a
+// number goes where a float is asked for, a basket where a struct is, text
+// where bytes are, and () where Go has a nil.
+func (c *Checker) goFits(p types.GoParam, got types.Type) bool {
+	if _, unit := types.Unwrap(got).(types.UnitType); unit && p.Nilable {
+		return true
+	}
+	return goFitsType(p.Type, got)
+}
+
+func goFitsType(want, got types.Type) bool {
+	want, got = types.Unwrap(want), types.Unwrap(got)
+	if types.IsAny(want) || types.IsAny(got) {
+		return true
+	}
+	if w, ok := want.(types.GoType); ok {
+		if g, ok := got.(types.GoType); ok {
+			if w.Equals(g) {
+				return true
+			}
+			if a, ok := g.Members.(types.GoAssigner); ok && a.AssignableTo(w) {
+				return true
+			}
+		}
+		if w.Repr != nil {
+			return goFitsType(w.Repr, got)
+		}
+		// A basket stands for a struct, as it does when the program runs.
+		_, isBasket := got.(types.MapType)
+		return isBasket
+	}
+	if g, ok := got.(types.GoType); ok && g.Repr != nil {
+		return goFitsType(want, g.Repr)
+	}
+	switch w := want.(type) {
+	case types.FloatType:
+		return types.IsNumeric(got)
+	case types.ListType:
+		g, ok := got.(types.ListType)
+		return ok && goFitsType(w.Elem, g.Elem)
+	case types.MapType:
+		g, ok := got.(types.MapType)
+		return ok && goFitsType(w.Val, g.Val)
+	}
+	return want.Equals(got)
 }
 
 func plural(n int, word string) string {
