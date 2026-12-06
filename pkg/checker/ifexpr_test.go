@@ -83,10 +83,17 @@ func TestBringIsRefusedInAnIfThatIsAValue(t *testing.T) {
 	}
 }
 
-func TestATryIsRefusedInABranchOfAnIfValue(t *testing.T) {
+func TestATryIsAcceptedInABranchOfAnIfValue(t *testing.T) {
 	src := "fn parse(s String) Result[Int, String] { return Ok(1) }\nfn f(c Bool) Result[Int, String] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
+	if got := wskErrs(t, src); got != "" {
+		t.Errorf("errors %q, want none", got)
+	}
+}
+
+func TestATryIsRefusedInABranchOfAnIfOnTheRightOfAnAnd(t *testing.T) {
+	src := "fn parse(s String) Result[Int, String] { return Ok(1) }\nfn f(c Bool) Result[Bool, String] {\n  x := c && if c { parse(\"1\")? > 0 } else { false }\n  Ok(x)\n}\n"
 	if got := wskErrs(t, src); !strings.Contains(got, "? cannot be used here") {
-		t.Errorf("errors %q, want ? refused in a branch", got)
+		t.Errorf("errors %q, want ? refused", got)
 	}
 }
 

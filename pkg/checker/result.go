@@ -264,6 +264,69 @@ func (c *Checker) retargetTry(e *ast.MatchExpr) {
 	e.Arms[1].Tail = []ast.Stmt{&ast.ReturnStmt{Token: e.Try.Token, Synthetic: true, Value: failure}}
 }
 
+// checkBranchFailure holds the failure arm of a `?` that ends a branch, which
+// is a value and not a return, to the error type of the Result the function
+// returns, as a return of it would be: Err(f(x)) has to give an error the
+// function can pass on.
+func (c *Checker) checkBranchFailure(e *ast.MatchExpr, failure types.Type) {
+	f := c.fn
+	if f == nil || f.lambda || !f.declared || types.IsAny(f.ret) {
+		return
+	}
+	_, want, ok := c.resultOf(f.ret)
+	if !ok {
+		return
+	}
+	_, got, ok := c.resultOf(failure)
+	if !ok || types.IsAny(want) || types.IsAny(got) || c.assignable(want, got) {
+		return
+	}
+	c.addError(e.Try.Token.Pos, "Return type mismatch: expected %s but got %s", f.ret, failure)
+}
+
+// retargetWraps makes the Ok(…) that the desugaring put around the values of
+// the branches of an if or a match Some(…) when the failure the `?` around it
+// passes on is an Option, before the if or match is checked, so that every
+// branch is typed as what it is. A function that declares what it returns says
+// which it is; where it does not (a lambda, or a result of anything) the
+// operand of the first `?` in a branch does.
+func (c *Checker) retargetWraps(e *ast.MatchExpr) {
+	if len(e.Try.Wraps) == 0 {
+		return
+	}
+	c.wrapped[e.Subject] = true
+	if !c.failureIsOption(e) {
+		return
+	}
+	for _, w := range e.Try.Wraps {
+		if id, ok := w.Fn.(*ast.Ident); ok && id.Name == prelude.Ok {
+			id.Name = prelude.Some
+			id.Token.Literal = prelude.Some
+		}
+	}
+}
+
+// failureIsOption says whether the branches of the if or match that e binds
+// give an Option rather than a Result.
+func (c *Checker) failureIsOption(e *ast.MatchExpr) bool {
+	if f := c.fn; f != nil && !f.lambda && f.declared && !types.IsAny(f.ret) {
+		_, isOption := c.optionOf(f.ret)
+		return isOption
+	}
+	for n := range ast.Preorder(e.Subject) {
+		m, ok := n.(*ast.MatchExpr)
+		if !ok || m.Try == nil || !m.Try.Branch {
+			continue
+		}
+		before := len(c.errors)
+		t := types.Unwrap(c.inferExpr(m.Subject))
+		c.errors = c.errors[:before]
+		_, isOption := c.optionOf(t)
+		return isOption && m.Try.Map == nil
+	}
+	return false
+}
+
 // isNullaryVariant reports whether name is a variant that takes no fields.
 func (c *Checker) isNullaryVariant(name string) bool {
 	if c.info.VariantSum[name] == "" {
@@ -280,7 +343,7 @@ func (c *Checker) isNullaryVariant(name string) bool {
 // unplacedTry is the refusal of a `?` the desugar pass could not bind over the
 // rest of its block.
 func (c *Checker) unplacedTry(e *ast.TryExpr) types.Type {
-	c.addError(e.Token.Pos, "? cannot be used here: it passes an Err on and carries on with the rest of the block, so it has to be in a statement of the function's own body, or of a branch or an arm that ends it, and not in a part that may not run (the right side of && or ||, a guard, a contract clause) or in a block that something follows: work it out on a line of its own first")
+	c.addError(e.Token.Pos, "? cannot be used here: it passes an Err on and carries on with the rest of the block, so it has to be in a statement of the function's own body, or of a branch of an if or an arm of a match in it, and not in a part that may not run (the right side of && or ||, a guard, a contract clause): work it out on a line of its own first")
 	c.inferExpr(e.X)
 	return types.AnyType{}
 }

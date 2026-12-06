@@ -19,6 +19,9 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 	if e.Try != nil && e.Try.Exit {
 		return c.inferTryMatch(e)
 	}
+	if e.Try != nil {
+		c.retargetWraps(e)
+	}
 	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
 	if e.Try != nil {
 		if _, ok := c.tryRules(e, subjectType); !ok {
@@ -53,8 +56,15 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = t
 			continue
 		}
-		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
+		if e.Try != nil && e.Try.Branch {
+			c.checkBranchFailure(e, t)
+		}
+		held, heldNow := armType, t
+		if c.wrapped[e] && !types.IsAny(armType) && !types.IsAny(t) {
+			held, heldNow = c.heldType(armType), c.heldType(t)
+		}
+		if !types.IsAny(armType) && !types.IsAny(t) && !held.Equals(heldNow) {
+			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", held, heldNow)
 			armType = types.AnyType{}
 		}
 	}

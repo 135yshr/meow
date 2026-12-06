@@ -29,10 +29,33 @@
 // Tail and Try set): each arm is the statements that return its value, so a
 // call to the function itself that REST ends in is still a tail call.
 //
+// A `?` in a branch of an if or an arm of a match that something follows (the
+// rest of the block, or the rest of the statement it is in) cannot bind over
+// that rest from inside the branch: the branch does not end the function, and
+// copying the rest into every branch would end a tail call it holds. The if or
+// match is instead made a value of the failure the function gives, and bound
+// by a `?` of its own:
+//
+//	k := if c { f(x)? } else { 0 }; REST
+//
+// becomes
+//
+//	match (if c { match f(x) { Ok(v) => Ok(v), Err(e) => Err(e) } } else { Ok(0) }) {
+//	    Ok(k) => { REST }, Err(x) => Err(x) }
+//
+// Every branch ends in the Ok of its value (Ok(()) when it is a statement or
+// has no else, which is added), and a `?` in a branch binds over the rest of
+// that branch, as a match that is not a tail match (ast.TryOrigin.Branch)
+// whose Err arm is the failure as the value of the branch. The outer `?` binds
+// over REST by the rule above, so REST is not copied and a tail call it ends in
+// stays one. Nested ifs and matches are rewritten from the inside out. The Ok
+// calls are recorded in ast.TryOrigin.Wraps, for the checker to make Some when
+// the failure is an Option.
+//
 // Only a place that always runs can hold a `?` this way. One in an operand
-// that may not run (the right of && and ||, an arm of a match that is not in
-// tail position, a guard, a contract clause) or in a block that does not end
-// the function is left as a TryExpr, and the checker refuses it.
+// that may not run (the right of && and ||, a guard, a contract clause), or in
+// an if that also has a bring in it, is left as a TryExpr, and the checker
+// refuses it.
 //
 // Where there is no function to return from, at the top level of a program and
 // in a test function, an Err ends the program (or the test) with the error
@@ -71,7 +94,7 @@ func Program(prog *ast.Program, d *dialect.Dialect) {
 	if d == nil {
 		d = dialect.Meow
 	}
-	r := &rewriter{dialect: d, memo: map[*ast.TryExpr]*ast.MatchExpr{}}
+	r := &rewriter{dialect: d, memo: map[*ast.TryExpr]*ast.MatchExpr{}, done: map[ast.Node]bool{}}
 	for _, s := range prog.Stmts {
 		r.stmt(s)
 	}
@@ -87,6 +110,11 @@ type rewriter struct {
 	// value a function returns is held twice, as an expression and as the
 	// statements of its arms, and both hold the same node.
 	memo map[*ast.TryExpr]*ast.MatchExpr
+	// done are the ifs and matches that have been made values of a Result
+	// already, so that a visit to the same place does not do it twice.
+	done map[ast.Node]bool
+	// wraps collects the Ok(…) calls made for the if or match being wrapped.
+	wraps *[]*ast.CallExpr
 }
 
 func (r *rewriter) isTest(name string) bool {
@@ -129,7 +157,7 @@ func (r *rewriter) lambda(n *ast.LambdaExpr) {
 	r.inFunc = true
 	defer func() { r.inFunc = prev }()
 	if n.Body != nil {
-		if hasTry(n.Body) {
+		if r.needsRewrite(n.Body) {
 			ret := &ast.ReturnStmt{Token: n.Token, Value: n.Body}
 			n.Block = r.body([]ast.Stmt{ret}, false)
 			n.Body = nil
@@ -139,7 +167,7 @@ func (r *rewriter) lambda(n *ast.LambdaExpr) {
 		return
 	}
 	for _, s := range n.Block {
-		if sl, ok := headerSlot(s); ok && hasTry(sl.get()) {
+		if sl, ok := headerSlot(s); ok && r.needsRewrite(sl.get()) {
 			// The block's value is its last expression: written as the
 			// return it stands for, so that the rest of the block can be
 			// bound over.
@@ -159,10 +187,14 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 		if i > 0 || !walked {
 			r.tailStmt(s, last)
 		}
+		_, isIf := s.(*ast.IfStmt)
+		s = r.wrapStmt(s, last && isIf && len(s.(*ast.IfStmt).ElseBody) > 0)
+		stmts[i] = s
 		sl, ok := headerSlot(s)
 		if !ok {
 			continue
 		}
+		r.branching(sl, true)
 		try, spills, found := findTry(sl)
 		if !found {
 			continue
@@ -170,15 +202,7 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 		t := try.get().(*ast.TryExpr)
 		pos := t.Token.Pos
 		use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(pos, name), Name: name} }
-		var out []ast.Stmt
-		out = append(out, stmts[:i]...)
-		for _, sp := range spills {
-			name := r.fresh("spill")
-			out = append(out, &ast.VarStmt{Token: t.Token, Name: name, Value: sp.get()})
-			sp.set(use(name))
-		}
-		v, x := r.fresh("try_v"), r.fresh("try_e")
-		try.set(use(v))
+		out, v, x := r.bindTry(stmts, i, try, spills, t)
 		rest := r.body(append([]ast.Stmt{s}, stmts[i+1:]...), true)
 		errRet := &ast.ReturnStmt{
 			Token:     t.Token,
@@ -189,7 +213,7 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 			Token:   t.Token,
 			Subject: t.X,
 			Tail:    true,
-			Try:     &ast.TryOrigin{Token: t.Token, Map: t.Map},
+			Try:     &ast.TryOrigin{Token: t.Token, Map: t.Map, Wraps: t.Wraps},
 			Arms: []ast.MatchArm{
 				{Pattern: pat(pos, prelude.Ok, v), Body: &ast.BlockExpr{Token: t.Token, Stmts: rest}, Tail: rest},
 				{Pattern: pat(pos, prelude.Err, x), Body: errRet.Value, Tail: []ast.Stmt{errRet}},
@@ -198,6 +222,22 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 		return append(out, &ast.ReturnStmt{Token: t.Token, Synthetic: true, Value: m})
 	}
 	return stmts
+}
+
+// bindTry makes ready what the match of a `?` is made of: the statements before
+// the one that holds it, the spills of what runs before it, and the names its
+// two arms bind. The `?` is replaced by the name of the Ok arm's value.
+func (r *rewriter) bindTry(stmts []ast.Stmt, i int, try slot, spills []slot, t *ast.TryExpr) (out []ast.Stmt, v, x string) {
+	use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(t.Token.Pos, name), Name: name} }
+	out = append(out, stmts[:i]...)
+	for _, sp := range spills {
+		name := r.fresh("spill")
+		out = append(out, &ast.VarStmt{Token: t.Token, Name: name, Value: sp.get()})
+		sp.set(use(name))
+	}
+	v, x = r.fresh("try_v"), r.fresh("try_e")
+	try.set(use(v))
+	return out, v, x
 }
 
 // tailStmt walks one statement of a block that ends the function. A branch of
@@ -531,4 +571,220 @@ func evalOrder(e ast.Expr) []slot {
 		return out
 	}
 	return nil
+}
+
+// needsRewrite reports whether e holds a `?` the pass will bind: one of its
+// own, or one in a branch of an if or an arm of a match in it.
+func (r *rewriter) needsRewrite(e ast.Expr) bool {
+	if e == nil {
+		return false
+	}
+	return hasTry(e) || r.branching(slot{&e}, false)
+}
+
+// branching finds the ifs and matches in sl that run, and hold a `?` in a
+// branch or an arm, and, when apply is set, makes each a value of a Result
+// that is bound with a `?` of its own (see wrapIf). It says whether there was
+// one. An if is not worked out before its condition, nor a match before its
+// subject, so what they hold goes first.
+func (r *rewriter) branching(sl slot, apply bool) bool {
+	found := false
+	switch n := sl.get().(type) {
+	case nil:
+		return false
+	case *ast.TryExpr:
+		return r.branching(slot{&n.X}, apply)
+	case *ast.IfStmt:
+		found = r.branching(slot{&n.Condition}, apply)
+		if r.done[n] || !holdsTry(n.Body, n.ElseBody) || ast.ContainsReturn(n.Body) || ast.ContainsReturn(n.ElseBody) {
+			return found
+		}
+		if apply {
+			sl.set(r.wrapIf(n, false))
+		}
+		return true
+	case *ast.MatchExpr:
+		if n.Try != nil {
+			return false
+		}
+		found = r.branching(slot{&n.Subject}, apply)
+		if n.Tail || r.done[n] || !armsHoldTry(n) {
+			return found
+		}
+		if apply {
+			sl.set(r.wrapMatch(n))
+		}
+		return true
+	}
+	for _, c := range evalOrder(sl.get()) {
+		if r.branching(c, apply) {
+			found = true
+		}
+	}
+	return found
+}
+
+// wrapStmt makes an if that is a statement, has a `?` in a branch and is not
+// the end of the function a value of a Result, as wrapIf does, bound by a `?`
+// that is a statement of its own. An if with a bring in it stays as it is.
+func (r *rewriter) wrapStmt(s ast.Stmt, ends bool) ast.Stmt {
+	n, ok := s.(*ast.IfStmt)
+	if !ok || ends || r.done[n] || !holdsTry(n.Body, n.ElseBody) || ast.ContainsReturn(n.Body) || ast.ContainsReturn(n.ElseBody) {
+		return s
+	}
+	return &ast.ExprStmt{Token: n.Token, Expr: r.wrapIf(n, true)}
+}
+
+// wrapIf rewrites an if to the value of a Result: each branch ends in the Ok of
+// its value (Ok(()) when it is a statement, or has no else), and a `?` in a
+// branch binds over the rest of that branch. It answers the `?` that binds the
+// if over what follows it.
+func (r *rewriter) wrapIf(n *ast.IfStmt, unit bool) *ast.TryExpr {
+	r.done[n] = true
+	wraps := r.collect(func() {
+		n.Body = r.valueBranch(n.Body, n.Token, unit)
+		n.ElseBody = r.valueBranch(n.ElseBody, n.Token, unit)
+	})
+	return &ast.TryExpr{Token: n.Token, X: n, Wraps: wraps}
+}
+
+// wrapMatch is wrapIf for a match: every arm gives the Ok of its value.
+func (r *rewriter) wrapMatch(n *ast.MatchExpr) *ast.TryExpr {
+	r.done[n] = true
+	wraps := r.collect(func() {
+		for i := range n.Arms {
+			arm := &n.Arms[i]
+			var stmts []ast.Stmt
+			tok := arm.Body.Pos().AsToken()
+			b, isBlock := arm.Body.(*ast.BlockExpr)
+			if isBlock {
+				stmts, tok = b.Stmts, b.Token
+			} else {
+				stmts = []ast.Stmt{&ast.ExprStmt{Token: tok, Expr: arm.Body}}
+			}
+			stmts = r.valueBranch(stmts, tok, false)
+			if es, single := stmts[0].(*ast.ExprStmt); single && len(stmts) == 1 {
+				arm.Body = es.Expr
+				continue
+			}
+			arm.Body = &ast.BlockExpr{Token: tok, Stmts: stmts}
+		}
+	})
+	return &ast.TryExpr{Token: n.Token, X: n, Wraps: wraps}
+}
+
+// collect runs f and answers the Ok calls it made.
+func (r *rewriter) collect(f func()) []*ast.CallExpr {
+	prev := r.wraps
+	var list []*ast.CallExpr
+	r.wraps = &list
+	f()
+	r.wraps = prev
+	return list
+}
+
+// ok wraps e in Ok(e), and notes the call as one the checker may make a Some.
+func (r *rewriter) ok(tok token.Token, e ast.Expr) *ast.CallExpr {
+	call := &ast.CallExpr{Token: tok, Fn: &ast.Ident{Token: ident(tok.Pos, prelude.Ok), Name: prelude.Ok}, Args: []ast.Expr{e}}
+	if r.wraps != nil {
+		*r.wraps = append(*r.wraps, call)
+	}
+	return call
+}
+
+// valueBranch is a branch whose value is the Ok of what it gave, with a `?` in
+// it bound over the rest of the branch. unit says the branch is a statement:
+// what it ends in is not its value, and it gives Ok(()).
+func (r *rewriter) valueBranch(stmts []ast.Stmt, tok token.Token, unit bool) []ast.Stmt {
+	out := append([]ast.Stmt(nil), stmts...)
+	if n := len(out); n > 0 {
+		tok = out[n-1].Pos().AsToken()
+		if es, ok := out[n-1].(*ast.ExprStmt); ok && !unit {
+			out[n-1] = &ast.ExprStmt{Token: es.Token, Expr: r.ok(es.Token, es.Expr)}
+			return r.branch(out)
+		}
+	}
+	out = append(out, &ast.ExprStmt{Token: tok, Expr: r.ok(tok, &ast.UnitLit{Token: tok})})
+	return r.branch(out)
+}
+
+// branch binds each `?` in the statements of a branch over the rest of it, as
+// body does for the statements of a function; the match it makes is the value
+// the branch gives, and its Err arm is the failure as that value.
+func (r *rewriter) branch(stmts []ast.Stmt) []ast.Stmt {
+	for i, s := range stmts {
+		s = r.wrapStmt(s, false)
+		stmts[i] = s
+		sl, ok := headerSlot(s)
+		if !ok {
+			continue
+		}
+		r.branching(sl, true)
+		try, spills, found := findTry(sl)
+		if !found {
+			continue
+		}
+		t := try.get().(*ast.TryExpr)
+		pos := t.Token.Pos
+		use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(pos, name), Name: name} }
+		out, v, x := r.bindTry(stmts, i, try, spills, t)
+		rest := r.branch(append([]ast.Stmt{s}, stmts[i+1:]...))
+		m := &ast.MatchExpr{
+			Token:   t.Token,
+			Subject: t.X,
+			Try:     &ast.TryOrigin{Token: t.Token, Branch: true, Map: t.Map, Wraps: t.Wraps},
+			Arms: []ast.MatchArm{
+				{Pattern: pat(pos, prelude.Ok, v), Body: &ast.BlockExpr{Token: t.Token, Stmts: rest}},
+				{Pattern: pat(pos, prelude.Err, x), Body: &ast.CallExpr{Token: t.Token, Fn: use(prelude.Err), Args: []ast.Expr{mapped(t, use(x))}}},
+			},
+		}
+		return append(out, &ast.ExprStmt{Token: t.Token, Expr: m})
+	}
+	return stmts
+}
+
+// holdsTry reports whether the statements hold a `?` that is still to be
+// rewritten, not counting those of a lambda or a function inside them, which
+// belong to it.
+func holdsTry(branches ...[]ast.Stmt) bool {
+	all := map[*ast.TryExpr]bool{}
+	inner := map[*ast.TryExpr]bool{}
+	for _, stmts := range branches {
+		for _, s := range stmts {
+			for n := range ast.Preorder(s) {
+				switch n := n.(type) {
+				case *ast.TryExpr:
+					all[n] = true
+				case *ast.LambdaExpr, *ast.FuncStmt:
+					for m := range ast.Preorder(n) {
+						if t, ok := m.(*ast.TryExpr); ok {
+							inner[t] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	for t := range all {
+		if !inner[t] {
+			return true
+		}
+	}
+	return false
+}
+
+// armsHoldTry is holdsTry for the arms of a match.
+func armsHoldTry(m *ast.MatchExpr) bool {
+	for _, arm := range m.Arms {
+		var stmts []ast.Stmt
+		if b, ok := arm.Body.(*ast.BlockExpr); ok {
+			stmts = b.Stmts
+		} else {
+			stmts = []ast.Stmt{&ast.ExprStmt{Expr: arm.Body}}
+		}
+		if holdsTry(stmts) {
+			return true
+		}
+	}
+	return false
 }
