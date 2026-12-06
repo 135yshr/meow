@@ -1,3 +1,8 @@
+# [v0.50.0](https://github.com/135yshr/meow/compare/v0.49.0...v0.50.0) (2026-12-06)
+
+## ✨ New Features
+- [`fe41871`](https://github.com/135yshr/meow/commit/fe41871)  feat: fmt が Go の struct への v[&quot;x&quot;] を v.x に書き換える（#278 E） (#309) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#309`](https://github.com/135yshr/meow/issues/309) [`#278`](https://github.com/135yshr/meow/issues/278) [`#308`](https://github.com/135yshr/meow/issues/308) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.49.0](https://github.com/135yshr/meow/compare/v0.48.0...v0.49.0) (2026-12-06)
 
 ## ✨ New Features
