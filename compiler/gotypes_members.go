@@ -39,7 +39,7 @@ func (m goMembers) Lookup(name string) (types.GoSelector, bool) {
 			return types.GoSelector{Kind: types.GoFieldMember, Name: name, Type: convertGoType(obj.Type())}, true
 		}
 	case *gotypes.Func:
-		return types.GoSelector{Kind: types.GoMethodMember, Name: name}, true
+		return types.GoSelector{Kind: types.GoMethodMember, Name: name, Func: convertSignature(obj.Type().(*gotypes.Signature))}, true
 	}
 	return types.GoSelector{}, false
 }

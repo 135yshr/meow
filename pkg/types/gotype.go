@@ -45,9 +45,11 @@ type GoSelector struct {
 	Kind GoMemberKind
 	// Name is the member's name as Go spells it.
 	Name string
-	// Type is the type of a field. It is nil for a method: the types of
-	// signatures are not read yet.
+	// Type is the type of a field. It is nil for a method, which has Func.
 	Type Type
+	// Func is the signature of a method, receiver left out; nil for a field,
+	// and for a method that is not checked (a generic one).
+	Func *GoFunc
 }
 
 func (g GoType) pkgName() string {
