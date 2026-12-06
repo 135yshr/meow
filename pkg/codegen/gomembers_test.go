@@ -144,6 +144,48 @@ func TestWithoutASourceMembersAreSpelledByRule(t *testing.T) {
 	}
 }
 
+func TestAnAmbiguousMemberListsTheCandidates(t *testing.T) {
+	t.Run("meow", func(t *testing.T) {
+		_, err := generateMeowWith(t, "nab go \"example.com/amb\" tag amb\nnyan x = amb.foo\n", newFakeGoSource())
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		for _, want := range []string{"a_test.nyan:2", "amb.foo", "FOO", "FOo", "Hiss!", "nya~"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+	})
+	t.Run("whisker", func(t *testing.T) {
+		_, err := generateWhiskerWith(t, "import go amb \"example.com/amb\"\n\nx := amb.foo\n", newFakeGoSource())
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		for _, want := range []string{"calc_test.wsk:3", "amb.foo", "FOO", "FOo", "error:"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "Hiss") {
+			t.Errorf("error %q is not in Whisker's voice", err)
+		}
+	})
+}
+
+func TestAPackageThatCannotBeReadIsRefusedWithItsPath(t *testing.T) {
+	source := newFakeGoSource()
+	source.errs["time"] = fmt.Errorf("cannot read package time: boom")
+	_, err := generateMeowWith(t, "nab go \"time\"\nnyan x = time.rfc3339\n", source)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, want := range []string{"time", "boom"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
 func TestAMemberThePackageLacksIsRefused(t *testing.T) {
 	t.Run("meow", func(t *testing.T) {
 		_, err := generateMeowWith(t, "nab go \"time\"\nnyan x = time.nope\n", newFakeGoSource())

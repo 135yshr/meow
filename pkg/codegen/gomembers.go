@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
@@ -63,9 +64,9 @@ func (g *Generator) resolveGoMembers(prog *ast.Program) error {
 			exports = pkg.Exports
 			names[path] = exports
 		}
-		pick, _ := gopkg.Match(m.Member, exports)
+		pick, candidates := gopkg.Match(m.Member, exports)
 		if pick == "" {
-			return g.goMemberError(m, obj.Name, path)
+			return g.goMemberError(m, obj.Name, path, candidates)
 		}
 		if g.goMembers == nil {
 			g.goMembers = make(map[goMember]string)
@@ -77,12 +78,22 @@ func (g *Generator) resolveGoMembers(prog *ast.Program) error {
 
 // goMemberError says that a package has no member of the name written, in the
 // voice of the program's dialect.
-func (g *Generator) goMemberError(m *ast.MemberExpr, written, path string) error {
+//
+// With candidates, the name matched several that differ in case alone, and the
+// message lists them so the program can write the one it means in Go's spelling.
+func (g *Generator) goMemberError(m *ast.MemberExpr, written, path string, candidates []string) error {
 	pos := m.Token.Pos
-	if g.dialect != nil && g.dialect != dialect.Meow {
-		return fmt.Errorf("%s: error: Go package %q has no member for %s.%s", pos, path, written, m.Member)
+	var what string
+	if len(candidates) > 0 {
+		what = fmt.Sprintf("Go package %q has several names for %s.%s (%s); write the one you mean as Go spells it",
+			path, written, m.Member, strings.Join(candidates, ", "))
+	} else {
+		what = fmt.Sprintf("Go package %q has no member for %s.%s", path, written, m.Member)
 	}
-	return fmt.Errorf("%s: Hiss! Go package %q has no member for %s.%s, nya~", pos, path, written, m.Member)
+	if g.dialect != nil && g.dialect != dialect.Meow {
+		return fmt.Errorf("%s: error: %s", pos, what)
+	}
+	return fmt.Errorf("%s: Hiss! %s, nya~", pos, what)
 }
 
 // isGoSpelled reports whether a member is already written the way Go does: it
