@@ -351,6 +351,7 @@ effect fn save(path String, text String) Result[Unit, String] {
 | Wait | `time` | `time.sleep(100 * time.millisecond)` |
 | Pick a random number | `math/rand/v2` | `rand.intN(n)` below `n`, `rand.float64()` below 1 |
 | Write JSON | `encoding/json` | `json.marshal(value)`, which is the JSON text |
+| Read JSON | `encoding/json` | `json.unmarshal(text, _)`, which is the dict or list the text spells (see [Reading JSON](#reading-json)) |
 | Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.readAll(resp.body)`, which is the text of the body |
 
 ```whisker
@@ -377,11 +378,30 @@ resp.body.close()
 print(len(page) > 0)                          // true
 ```
 
+### Reading JSON
+
+Go's `json.unmarshal` writes what it reads into a place the caller made. A `_`
+in that place's argument has the bridge make it and hand back what was written
+(see [Out-parameters](spec.md#out-parameters-_)). An object is a `Dict`, an array a
+`List`, and every number is a `Float`, as Go reads them. A text that is not JSON
+is an `Err` holding Go's message.
+
+```whisker
+import go "encoding/json"
+
+effect fn show(text String) String {
+  match json.unmarshal(text, _) {
+    Ok(cat) => cat["name"] + " has " + toString(len(cat["tags"])) + " tags",
+    Err(why) => why
+  }
+}
+
+print(show("{\"name\": \"Tama\", \"tags\": [\"calico\", \"loaf\"]}"))   // Tama has 2 tags
+print(show("{\"name\": "))                                              // unexpected end of JSON input
+```
+
 ### What a program cannot do
 
-- **Read JSON into a value.** `json.marshal` and `json.valid` work, but
-  `json.unmarshal` fills a Go value that a program has no way to make, so JSON
-  text cannot be turned into a dict or list.
 - **Use a Go type as a value.** `time.second` is a constant and can be
   multiplied, but `time.Duration(90)` names a type, and is a build error.
 - **Run in the playground.** It can load no Go package.

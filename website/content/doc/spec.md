@@ -1629,6 +1629,56 @@ Generics, channels, and functions taking functions are not reached this way. A
 Go package is also out of reach in the playground, which has no Go toolchain —
 as every `nab` already is.
 
+#### Out-parameters: `_`
+
+Some Go functions do not return what they find; they write it through a pointer
+the caller made — `json.Unmarshal(data, &v)`. A program has no pointer to make,
+so an argument written `_` stands for one: the bridge makes the target, hands
+the function a pointer to it, and after the call gives the target's value back
+as the result of the call.
+
+```meow
+nab go "encoding/json"
+
+pounce meow name_of(text string) landing[string, string] {
+  nyan cat = json.unmarshal(text, _)?
+  landed(cat["name"])
+}
+
+nya(name_of("{\"name\": \"Tama\", \"age\": 3}"))   # => landed(Tama)
+nya(name_of("{\"name\": "))                          # => tumbled(unexpected end of JSON input)
+```
+
+What gets made depends on the Go parameter `_` lands on:
+
+- A pointer, `*T`: a `T` is made and a pointer to it passed. What comes back is
+  that `T`, read the way any Go value is.
+- `any`, `interface{}`: an `any` is made and a pointer to it passed, which is
+  what `json.Unmarshal`, `gob` and the decoders like them want. What was
+  written is read as Go's plain values are: a `map[string]any` is a `basket`, a
+  `[]any` a `litter`, a `string` a `string`, a `bool` a `bool`, a `float64` a
+  `float` and `nil` is `()`. A JSON number is always a `float`, as Go reads it.
+- Anything else is a defect: `_ marks where a Go function writes its result, so
+  the parameter has to be a pointer or any; this one is int`.
+
+What the call answers is the out-value together with whatever the function
+returns itself:
+
+| The Go function returns | The call answers |
+|-------------------------|------------------|
+| nothing | the out-value |
+| only an `error` | `landing[out, string]`: `landed` of the out-value, or `tumbled` of Go's error text |
+| results `R...` | the tuple `(out, R...)` |
+| results `R...` and an `error` | `landing[(out, R...), string]` |
+
+With more than one `_` in a call, the out-values come back as a tuple in the
+order they are written, ahead of the function's own results. The type of an
+out-value is not known to the checker, like any result from Go. `_` is only an
+argument of a Go call, a function of a package taken in with `nab go` or a member
+of a Go value; anywhere else it is a compile error: `_ marks a Go out-parameter,
+so it only goes in a call to a Go function`. A Go call is an effect, so it is
+made in `pounce` code, as any other is.
+
 ### Kitty Statement
 
 ```ebnf

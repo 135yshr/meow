@@ -1702,6 +1702,56 @@ does, as Go's `import _` is: `import go "image/png"` registers the format.
 Generics, channels, and functions taking functions are not reached this way. A
 Go package is also out of reach in the playground, which has no Go toolchain.
 
+#### Out-parameters: `_`
+
+Some Go functions do not return what they find; they write it through a pointer
+the caller made, as `json.Unmarshal(data, &v)` does. A program has no pointer to
+make, so an argument written `_` stands for one: the bridge makes the target,
+hands the function a pointer to it, and after the call gives the target's value
+back as the result of the call.
+
+```whisker
+import go "encoding/json"
+
+effect fn nameOf(text String) Result[String, String] {
+  cat := json.unmarshal(text, _)?
+  Ok(cat["name"])
+}
+
+print(nameOf("{\"name\": \"Tama\", \"age\": 3}"))   // Ok(Tama)
+print(nameOf("{\"name\": "))                          // Err(unexpected end of JSON input)
+```
+
+What gets made depends on the Go parameter `_` lands on:
+
+- A pointer, `*T`: a `T` is made and a pointer to it passed. What comes back is
+  that `T`, read the way any Go value is.
+- `any`, `interface{}`: an `any` is made and a pointer to it passed, which is
+  what `json.Unmarshal`, `gob` and the decoders like them want. What was
+  written is read as Go's plain values are: a `map[string]any` is a `Dict`, a
+  `[]any` a `List`, a `string` a `String`, a `bool` a `Bool`, a `float64` a
+  `Float` and `nil` is `()`. A JSON number is always a `Float`, as Go reads it.
+- Anything else is a defect: `_ marks where a Go function writes its result, so
+  the parameter has to be a pointer or any; this one is int`.
+
+What the call answers is the out-value together with whatever the function
+returns itself:
+
+| The Go function returns | The call answers |
+|-------------------------|------------------|
+| nothing | the out-value |
+| only an `error` | `Result[out, String]`: `Ok` of the out-value, or `Err` of Go's error text |
+| results `R...` | the tuple `(out, R...)` |
+| results `R...` and an `error` | `Result[(out, R...), String]` |
+
+With more than one `_` in a call, the out-values come back as a tuple in the
+order they are written, ahead of the function's own results. The type of an
+out-value is not known to the checker, like any result from Go. `_` is only an
+argument of a Go call, a function of a package taken in with `import go` or a
+member of a Go value; anywhere else it is a compile error: `_ marks a Go
+out-parameter, so it only goes in a call to a Go function`. A Go call is an
+effect, so it is made in `effect` code, as any other is.
+
 ### Type Declarations
 
 ```ebnf

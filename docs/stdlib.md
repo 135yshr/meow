@@ -428,7 +428,7 @@ Go wants a `[]byte`, as its bytes, and a `[]byte` that Go hands back is the
 | `http.pounce(url)` | `http.get(url)`, then `resp.status_code`, and `io.read_all(resp.body)` for the body |
 | `http.toss(url, body)` | `http.post(url, "application/json", strings.new_reader(body))` |
 | `json.wind(value)` | `json.marshal(value)` from `encoding/json` |
-| `json.unravel(text)` | `json.valid(text)` asks whether text is JSON; reading it into a value is not reachable through the bridge, which cannot make the pointer `json.Unmarshal` fills in |
+| `json.unravel(text)` | `json.unmarshal(text, _)`, which gives the basket or litter the text spells (see [JSON](#json)) |
 
 ### Files
 
@@ -471,6 +471,26 @@ nab go "encoding/json" tag j
 pounce meow body(name string) landing[string, string] {
   j.marshal({"name": name, "paws": 4})
 }
+```
+
+Reading JSON is `json.unmarshal(text, _)`. Go's `Unmarshal` writes what it
+reads into a place the caller made, and the `_` has the bridge make that place
+and hand back what was written (see
+[Out-parameters](spec.md#out-parameters-_)). An object is a `basket`, an array a
+`litter`, and every number is a `float`, as Go reads them. A basket is read with
+brackets, `cat["name"]`. Text that is not JSON is a `tumbled` holding Go's
+message.
+
+```meow
+nab go "encoding/json"
+
+pounce meow tag_count(text string) landing[int, string] {
+  nyan cat = json.unmarshal(text, _)?
+  landed(len(cat["tags"]))
+}
+
+nya(tag_count("{\"name\": \"Tama\", \"tags\": [\"calico\", \"loaf\"]}"))   # => landed(2)
+nya(tag_count("{\"name\": "))                                              # => tumbled(unexpected end of JSON input)
 ```
 
 ---
