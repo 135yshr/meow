@@ -5,6 +5,13 @@ package meowrt
 // evaluated at the match site. A bound that is not a number, or a subject that
 // is not a number, never matches.
 func MatchRangeValue(v, low, high Value) bool {
+	// A UInt compares with UInts alone, and exactly: a float cannot tell
+	// neighbors apart past 2^53, and an Int is no UInt.
+	if vu, ok := v.(*UInt); ok {
+		lu, lok := low.(*UInt)
+		hu, hok := high.(*UInt)
+		return lok && hok && vu.Val >= lu.Val && vu.Val <= hu.Val
+	}
 	lo, ok := numericBound(low)
 	if !ok {
 		return false

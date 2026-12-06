@@ -444,7 +444,7 @@ func previousNonTriviaType(toks []token.Token, idx int) token.TokenType {
 
 func isExpressionEnd(t token.TokenType) bool {
 	switch t {
-	case token.IDENT, token.INT, token.FLOAT, token.STRING,
+	case token.IDENT, token.INT, token.UINT, token.FLOAT, token.STRING,
 		token.RPAREN, token.RBRACKET, token.RBRACE, token.QUESTION,
 		token.TRUE, token.FALSE, token.NONE:
 		return true

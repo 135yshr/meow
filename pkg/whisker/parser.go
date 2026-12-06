@@ -991,6 +991,7 @@ func (p *Parser) skipBraces() {
 var basicTypes = map[string]string{
 	"Int":    "int",
 	"Float":  "float",
+	"UInt":   "uint",
 	"String": "string",
 	"Bool":   "bool",
 	"List":   "litter",
@@ -1003,6 +1004,7 @@ var basicTypes = map[string]string{
 var lowercaseTypes = map[string]string{
 	"int":    "Int",
 	"float":  "Float",
+	"uint":   "UInt",
 	"string": "String",
 	"bool":   "Bool",
 	"list":   "List",
@@ -1282,6 +1284,13 @@ func (p *Parser) parsePrefix() ast.Expr {
 	switch p.cur.Type {
 	case token.INT:
 		return p.parseInt()
+	case token.UINT:
+		tok := p.advance()
+		val, err := strconv.ParseUint(strings.TrimSuffix(tok.Literal, "u"), 10, 64)
+		if err != nil {
+			p.errorf(tok.Pos, "%s overflows uint", tok.Literal)
+		}
+		return &ast.UIntLit{Token: tok, Value: val}
 	case token.FLOAT:
 		tok := p.advance()
 		val, err := strconv.ParseFloat(tok.Literal, 64)

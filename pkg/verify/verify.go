@@ -10,7 +10,7 @@
 // solver's wrapped value is not one it can produce. No overflow side condition
 // is generated yet.
 //
-// Only a small, exact part of the language is translated: integers and bools,
+// Only a small, exact part of the language is translated: integers (signed and unsigned) and bools,
 // tuples of them (one symbol per element) and lists (an algebraic datatype per
 // element type), arithmetic and comparison, `if`, `peek` over literals, ranges,
 // lists and tuples, tuple bindings, early `return`, and calls to other pure
@@ -153,6 +153,8 @@ func sortOf(t types.Type) (s sort, reason string) {
 	switch t := types.Unwrap(t).(type) {
 	case types.IntType:
 		return sort{bits: 64, signed: true}, ""
+	case types.UIntType:
+		return sort{bits: 64}, ""
 	case types.BoolType:
 		return boolSort, ""
 	case nil:
@@ -177,7 +179,7 @@ func sortOf(t types.Type) (s sort, reason string) {
 		}
 		return sort{elems: elems}, ""
 	default:
-		return sort{}, fmt.Sprintf("the type %s is not supported (only integers, bools, lists and tuples of them are)", t)
+		return sort{}, fmt.Sprintf("the type %s is not supported (only integers, unsigned integers, bools, lists and tuples of them are)", t)
 	}
 }
 
@@ -771,7 +773,7 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 // type is whatever its neighbour's is.
 func isLiteral(e ast.Expr) bool {
 	switch e := e.(type) {
-	case *ast.IntLit:
+	case *ast.IntLit, *ast.UIntLit:
 		return true
 	case *ast.UnaryExpr:
 		_, ok := e.Right.(*ast.IntLit)
@@ -816,6 +818,9 @@ func (t *translator) expr(e ast.Expr, env scope, hint *sort) (val, error) {
 	case *ast.IntLit:
 		s := t.litSort(e, hint)
 		return val{term: bvLit(e.Value, s), sort: s}, nil
+	case *ast.UIntLit:
+		s := t.litSort(e, hint)
+		return val{term: bvLit(int64(e.Value), s), sort: s}, nil
 	case *ast.BoolLit:
 		return val{term: fmt.Sprintf("%t", e.Value), sort: boolSort}, nil
 	case *ast.ResultExpr:

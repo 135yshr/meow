@@ -1,6 +1,9 @@
 package meowrt
 
-import "math"
+import (
+	"math"
+	"math/bits"
+)
 
 // An int is 64 bits wide and does not wrap around: an operation whose result
 // does not fit is a defect, as division by zero is. The compiled program calls
@@ -73,4 +76,53 @@ func NegInt(a int64) int64 {
 		Defect("Hiss! Integer overflow: negating %d does not fit in an int, nya~", a)
 	}
 	return -a
+}
+
+// A uint is 64 bits wide and does not wrap around either: what does not fit is
+// a defect, said the way an int's is.
+
+func overflowU(a uint64, op string, b uint64) {
+	Defect("Hiss! Integer overflow: %d %s %d does not fit in a uint, nya~", a, op, b)
+}
+
+// AddUInt returns a + b, or ends the program when the sum does not fit.
+func AddUInt(a, b uint64) uint64 {
+	c := a + b
+	if c < a {
+		overflowU(a, "+", b)
+	}
+	return c
+}
+
+// SubUInt returns a - b, or ends the program when b is larger than a.
+func SubUInt(a, b uint64) uint64 {
+	if b > a {
+		overflowU(a, "-", b)
+	}
+	return a - b
+}
+
+// MulUInt returns a * b, or ends the program when the product does not fit.
+func MulUInt(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	if hi != 0 {
+		overflowU(a, "*", b)
+	}
+	return lo
+}
+
+// DivUInt returns a / b. A zero divisor ends the program.
+func DivUInt(a, b uint64) uint64 {
+	if b == 0 {
+		Defect("Hiss! Division by zero, nya~")
+	}
+	return a / b
+}
+
+// ModUInt returns a % b. A zero divisor ends the program.
+func ModUInt(a, b uint64) uint64 {
+	if b == 0 {
+		Defect("Hiss! Division by zero, nya~")
+	}
+	return a % b
 }

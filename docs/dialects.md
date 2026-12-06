@@ -23,7 +23,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 
 | Field | What it holds | meow | Whisker |
 |---|---|---|---|
-| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (37 words) | `let`→`LET` (reserved, but no longer a binding), `fn`→`FUNC`, ... (11 words) |
+| keywords | the reserved words and the token each lexes to | `nyan`→`LET`, `meow`→`FUNC`, ... (45 words) | `let`→`LET` (reserved, but no longer a binding), `fn`→`FUNC`, ... (11 words) |
 | builtins | each builtin name the dialect accepts → its canonical name | identity: `nya`→`nya` | `print`→`nya`, `map`→`lick`, ... |
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
@@ -171,29 +171,37 @@ the top level is not reported.
 
 ## Numbers
 
-Both dialects have exactly two numeric types: `int`, 64-bit signed, and
-`float`, IEEE 754 binary64. Whisker's parser does not know `int8` … `uint64`,
-`uint`, `byte`, `rune`, `float32` or `float64` as type names; they reach the
-checker as unknown names, and `removedNumericHint` adds what to write instead.
+Both dialects have exactly three numeric types: `int` (Whisker `Int`), 64-bit
+signed; `uint` (`UInt`), 64-bit unsigned; and `float` (`Float`), IEEE 754
+binary64. `uint` is a reserved word in meow, a type keyword with its own token
+(`TYPE_UINT`); in Whisker `UInt` is a predeclared name, like `Int`. An unsigned
+literal is written with the suffix `u` (`1024u`), the same in both: the lexer
+reads it as `UINT`, and a literal past `18446744073709551615` is a parse error. The three
+are never mixed: `h % 1024` with a `uint` is a type error, and `-1u` is one too.
+Whisker's parser does not know `int8` … `uint64`, `uintptr`, `byte`, `rune`,
+`float32` or `float64` as type names; they reach the checker as unknown names,
+and `removedNumericHint` adds what to write instead.
 
 An `int` does not wrap around. An operation that leaves the range — `+`, `-`,
 `*`, unary `-` of the smallest `int`, and `/` or `%` of it by `-1` — is a
 defect, as a division by zero is, and ends the program with status 3. A
-literal past `9223372036854775807` is a parse error.
+literal past `9223372036854775807` is a parse error. A `uint` does not wrap
+either: `+`, `-` and `*` that leave 0 … 18446744073709551615 are the same defect.
 
 All three backends share one set of checked helpers in `runtime/meowrt`
-(`AddInt`, `SubInt`, `MulInt`, `DivInt`, `ModInt`, `NegInt`):
+(`AddInt`, `SubInt`, `MulInt`, `DivInt`, `ModInt`, `NegInt`, and `AddUInt`,
+`SubUInt`, `MulUInt`, `DivUInt`, `ModUInt` for `uint`):
 
 - The boxed operators (`meow.Add` …) call them on two `Int` values.
-- Typed codegen, where both operands are native `int64`, writes the call
-  (`meow.AddInt(a, b)`) in place of Go's operator. `float` arithmetic stays
+- Typed codegen, where both operands are native `int64` (or `uint64`), writes the call
+  (`meow.AddInt(a, b)`, `meow.AddUInt(a, b)`) in place of Go's operator. `float` arithmetic stays
   Go's own.
 - The interpreter uses the boxed operators, so it needs nothing of its own.
 
 ## How Whisker corresponds to meow
 
 Whisker's own documents (`docs/whisker/`) describe it without reference to
-meow. This table is for the maintainers of both: every one of meow's 37
+meow. This table is for the maintainers of both: every one of meow's 45
 keywords, and what it is in Whisker, except the three loop words (`purr`, `bolt` and `slink`) that are reserved only so the parser can refuse them. **Reserved** means a Whisker reserved
 word; **contextual**, a contextual keyword; **predeclared**, a predeclared
 identifier; **syntax**, a form written without a word of its own; **removed**,
@@ -215,10 +223,11 @@ no counterpart.
 | `curl` | `fold` | predeclared |
 | `yarn` | `true` | predeclared |
 | `hairball` | `false` | predeclared |
-| `int` | `int` | predeclared |
-| `float` | `float` | predeclared |
-| `string` | `string` | predeclared |
-| `bool` | `bool` | predeclared |
+| `int` | `Int` | predeclared |
+| `uint` | `UInt` | predeclared |
+| `float` | `Float` | predeclared |
+| `string` | `String` | predeclared |
+| `bool` | `Bool` | predeclared |
 | `litter` | `list` | predeclared |
 | `basket` | `dict` | predeclared |
 | `kitty` | `type X struct { … }` | contextual (`struct`) |

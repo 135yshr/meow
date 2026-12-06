@@ -373,14 +373,15 @@ func TestLambdaUntypedParam(t *testing.T) {
 
 func TestFuncNotAllPathsReturn(t *testing.T) {
 	_, errs := check(t, `
-meow abs(x int) int {
-  sniff (x < 0) {
-    -x
-  }
+meow f(x int) int {
+  nyan y = x
 }
 `)
 	if len(errs) == 0 {
 		t.Fatal("expected error for not returning on all paths, got none")
+	}
+	if !strings.Contains(errs[0].Message, "does not return on all paths") {
+		t.Errorf("error = %q, want it to say the function does not return on all paths", errs[0].Message)
 	}
 }
 

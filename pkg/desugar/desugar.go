@@ -503,7 +503,7 @@ func findTry(sl slot) (try slot, spills []slot, found bool) {
 // read has to happen in its place, before the `?` can return.
 func stable(e ast.Expr) bool {
 	switch e.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr:
+	case *ast.IntLit, *ast.UIntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr:
 		return true
 	}
 	return false

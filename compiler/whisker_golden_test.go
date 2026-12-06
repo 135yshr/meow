@@ -78,6 +78,8 @@ func TestRemovedNumericTypesAreCompileErrors(t *testing.T) {
 		"print(int64(3))\n":           "undefined variable int64; int64 is gone",
 		"print(float64(3))\n":         "undefined variable float64; float64 is gone",
 		"print([1] |> map(uint16))\n": "undefined variable uint16; uint16 is gone",
+		"x uint := 1u\n":              "uint is not a type: the built-in types are capitalised, so write UInt",
+		"print(uint(3))\n":            "undefined variable uint; uint is gone: a 64-bit unsigned integer is a UInt",
 	} {
 		err := compileWhisker(src)
 		if err == nil || !strings.Contains(err.Error(), want) {
