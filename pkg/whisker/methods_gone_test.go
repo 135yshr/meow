@@ -16,7 +16,7 @@ const (
 // each one error that names the function to write, and nothing else.
 func TestAMethodDeclarationIsRefused(t *testing.T) {
 	for name, src := range map[string]string{
-		"method":         "type Box struct { n Int }\nfn (b Box) get() Int { return b.n }\nprint(1)\n",
+		"method":         "type Box struct { n Int }\nfn (b Box) get() Int { b.n }\nprint(1)\n",
 		"effect method":  "type Box struct { n Int }\neffect fn (b Box) show() { print(b.n) }\nprint(1)\n",
 		"generic method": "type Box[T] struct { v T }\nfn (b Box[T]) get() T { b.v }\nprint(1)\n",
 	} {

@@ -62,8 +62,7 @@ const absWhisker = `fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 `
 
@@ -71,8 +70,7 @@ const absMeow = `meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring -x }
-  bring x
+  sniff (x < 0) { -x } scratch { x }
 }
 `
 
@@ -103,7 +101,7 @@ func TestContractClausesKeepTheirOrder(t *testing.T) {
   requires x > 3
   ensures result > 4
 {
-  return x
+  x
 }
 `)[0]
 	if len(fn.Requires) != 2 || len(fn.Ensures) != 2 {
@@ -122,8 +120,8 @@ func TestContractClausesKeepTheirOrder(t *testing.T) {
 }
 
 func TestContractOnOneLineIsTheSameAsOnSeveral(t *testing.T) {
-	one := funcs(t, dialect.Whisker, "fn f(x Int) Int requires x > 0 ensures result > 0 {\n  return x\n}\n")[0]
-	many := funcs(t, dialect.Whisker, "fn f(x Int) Int\n  requires x > 0\n  ensures result > 0\n{\n  return x\n}\n")[0]
+	one := funcs(t, dialect.Whisker, "fn f(x Int) Int requires x > 0 ensures result > 0 {\n  x\n}\n")[0]
+	many := funcs(t, dialect.Whisker, "fn f(x Int) Int\n  requires x > 0\n  ensures result > 0\n{\n  x\n}\n")[0]
 	if a, b := shape(reflect.ValueOf(one)), shape(reflect.ValueOf(many)); a != b {
 		t.Errorf("differ:\n%s\n%s", a, b)
 	}
@@ -158,8 +156,8 @@ func TestContractNeedsAnExpression(t *testing.T) {
 		d   *dialect.Dialect
 		src string
 	}{
-		"whisker": {dialect.Whisker, "fn f(x Int) Int\n  requires\n{\n  return x\n}\n"},
-		"meow":    {dialect.Meow, "meow f(x int) int\n  beg\n{\n  bring x\n}\n"},
+		"whisker": {dialect.Whisker, "fn f(x Int) Int\n  requires\n{\n  x\n}\n"},
+		"meow":    {dialect.Meow, "meow f(x int) int\n  beg\n{\n  x\n}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, errs := parse(tc.d, tc.src)
@@ -191,7 +189,7 @@ func TestContractOnALambdaIsRefused(t *testing.T) {
 }
 
 func TestPreyOnlyMeansSomethingInAVowClause(t *testing.T) {
-	_, errs := parse(dialect.Meow, "meow f(x int) int {\n  bring prey\n}\n")
+	_, errs := parse(dialect.Meow, "meow f(x int) int {\n  prey\n}\n")
 	if len(errs) == 0 {
 		t.Error("prey outside a vow clause should be a syntax error")
 	}

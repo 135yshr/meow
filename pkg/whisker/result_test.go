@@ -22,10 +22,10 @@ func parseErrors(src string) string {
 // A result type is the prelude's Result[T, E], an ordinary generic type.
 func TestResultIsAnOrdinaryGenericType(t *testing.T) {
 	prog, errs := whisker.Parse(`fn divide(a Int, b Int) Result[Int, String] {
-  return Ok(a / b)
+  Ok(a / b)
 }
 fn validate(x Int) Result[Unit, String] {
-  return Ok(())
+  Ok(())
 }
 `, "prog.wsk")
 	if len(errs) > 0 {
@@ -43,10 +43,10 @@ fn validate(x Int) Result[Unit, String] {
 // what to write.
 func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 	for name, src := range map[string]string{
-		"function":      "fn f() Int | Error {\n  return 1\n}\n",
+		"function":      "fn f() Int | Error {\n  1\n}\n",
 		"function type": "f fn(String) Int | Error := parse\n",
 		"binding":       "x Int | Error := 1\n",
-		"parameter":     "fn f(x Int | Error) Int {\n  return 1\n}\n",
+		"parameter":     "fn f(x Int | Error) Int {\n  1\n}\n",
 		"field":         "type Box struct { n Int | Error }\n",
 	} {
 		got := parseErrors(src)
@@ -58,8 +58,8 @@ func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 
 func TestTheErrorTypeIsGoneEverywhere(t *testing.T) {
 	for _, src := range []string{
-		"fn check(x Int) Error {\n  return ()\n}\n",
-		"fn show(e Error) String {\n  return \"x\"\n}\n",
+		"fn check(x Int) Error {\n  ()\n}\n",
+		"fn show(e Error) String {\n  \"x\"\n}\n",
 	} {
 		got := parseErrors(src)
 		for _, want := range []string{"no built-in error type", "String for a message", "Option[T]"} {
@@ -68,7 +68,7 @@ func TestTheErrorTypeIsGoneEverywhere(t *testing.T) {
 			}
 		}
 	}
-	if got := parseErrors("type Error struct { Bad }\nfn f(e Error) Int {\n  return 1\n}\n"); got != "" {
+	if got := parseErrors("type Error struct { Bad }\nfn f(e Error) Int {\n  1\n}\n"); got != "" {
 		t.Errorf("a type the program declares itself was refused: %q", got)
 	}
 }

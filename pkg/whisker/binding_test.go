@@ -35,11 +35,11 @@ func TestAColonEqualsBindsAName(t *testing.T) {
 
 func TestTheRetiredBindingsPointAtColonEquals(t *testing.T) {
 	for src, want := range map[string]string{
-		"let x = 1\n":                            "x := ...",
-		"let x Int = 1\n":                        "x Int := ...",
-		"x = 1\n":                                "x := ...",
-		"x Int = 1\n":                            "x Int := ...",
-		"fn f() Int {\n  y = 2\n  return y\n}\n": "y := ...",
+		"let x = 1\n":                     "x := ...",
+		"let x Int = 1\n":                 "x Int := ...",
+		"x = 1\n":                         "x := ...",
+		"x Int = 1\n":                     "x Int := ...",
+		"fn f() Int {\n  y = 2\n  y\n}\n": "y := ...",
 	} {
 		_, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) == 0 {
@@ -122,7 +122,7 @@ func TestAColonEqualsInAFunctionHidesTheOuterName(t *testing.T) {
 
 fn f() Int {
   count := 5
-  return count
+  count
 }
 
 print(f())

@@ -27,7 +27,7 @@ func exportFile(t *testing.T, dl *dialect.Dialect, src string, extra ...string) 
 	return out.String(), errOut.String(), code
 }
 
-const absTrill = "meow abs(x int) int\n  beg x > 0 - 9223372036854775807\n  vow prey >= 0\n{\n  sniff (x < 0) { bring 0 - x }\n  bring x\n}\n"
+const absTrill = "meow abs(x int) int\n  beg x > 0 - 9223372036854775807\n  vow prey >= 0\n{\n  sniff (x < 0) { 0 - x } scratch { x }\n}\n"
 
 func TestExportLeanWritesToStandardOutput(t *testing.T) {
 	out, _, code := exportFile(t, dialect.Meow, absTrill)
@@ -50,14 +50,14 @@ func TestExportLeanToAFile(t *testing.T) {
 }
 
 func TestExportSaysWhatItSkipped(t *testing.T) {
-	_, errOut, code := exportFile(t, dialect.Meow, absTrill+"meow loopy(n int) int {\n  nyan t = voice(n)\n  bring n\n}\n")
+	_, errOut, code := exportFile(t, dialect.Meow, absTrill+"meow loopy(n int) int {\n  nyan t = voice(n)\n  n\n}\n")
 	if code != 0 || !strings.Contains(errOut, "skipped: loopy (") || !strings.Contains(errOut, "builtin") {
 		t.Errorf("a skip is on stderr and is not a failure; code %d:\n%s", code, errOut)
 	}
 }
 
 func TestExportWithNothingToWriteFails(t *testing.T) {
-	_, errOut, code := exportFile(t, dialect.Meow, "pounce meow f(x int) int {\n  bring x\n}\n")
+	_, errOut, code := exportFile(t, dialect.Meow, "pounce meow f(x int) int {\n  x\n}\n")
 	if code == 0 || !strings.Contains(errOut, "No functions to export") {
 		t.Errorf("code %d:\n%s", code, errOut)
 	}
@@ -72,8 +72,8 @@ func TestExportOfAnotherFormatListsTheFormats(t *testing.T) {
 }
 
 func TestWhiskerExportsWhatMeowDoes(t *testing.T) {
-	wsk := "fn abs(x Int) Int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
-	meow := "meow abs(x int) int\n  beg x > -9223372036854775807\n  vow prey >= 0\n{\n  sniff (x < 0) { bring -x }\n  bring x\n}\n"
+	wsk := "fn abs(x Int) Int\n  requires x > -9223372036854775807\n  ensures result >= 0\n{\n  if x < 0 { -x } else { x }\n}\n"
+	meow := "meow abs(x int) int\n  beg x > -9223372036854775807\n  vow prey >= 0\n{\n  sniff (x < 0) { -x } scratch { x }\n}\n"
 	w, _, wcode := exportFile(t, dialect.Whisker, wsk)
 	m, _, mcode := exportFile(t, dialect.Meow, meow)
 	// The file names its own language and tool, and is otherwise the same.

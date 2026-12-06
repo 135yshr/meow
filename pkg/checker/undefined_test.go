@@ -29,7 +29,7 @@ func TestUndefinedNamesAreReported(t *testing.T) {
 		{"unknown function", `nya(values({"a": 1}))`, "undefined variable values"},
 		{"a Go builtin is not a Meow one", `nya(min(1, 2))`, "undefined variable min"},
 		{"misspelled builtin", `nya(lenn("ab"))`, "undefined variable lenn"},
-		{"unknown name inside a function", `meow f(n int) int { bring n + missing }
+		{"unknown name inside a function", `meow f(n int) int { n + missing }
 nya(f(1))`, "undefined variable missing"},
 	}
 	for _, tt := range tests {
@@ -56,21 +56,20 @@ func TestKnownNamesAreAccepted(t *testing.T) {
 		{"top-level binding", `nyan limit = 5
 nya(limit)`},
 		{"top-level binding from a function", `nyan limit = 5
-meow under(n int) bool { bring n < limit }
+meow under(n int) bool { n < limit }
 nya(under(1))`},
-		{"user function", `meow f(n int) int { bring n }
+		{"user function", `meow f(n int) int { n }
 nya(f(1))`},
 		{"nested function", `meow outer(x int) int {
-  meow inner(y int) int { bring x + y }
-  bring inner(10)
+  meow inner(y int) int { x + y }
+  inner(10)
 }
 nya(outer(5))`},
 		{"recursive nested function", `meow outer(x int) int {
   meow down(y int) int {
-    sniff (y <= 0) { bring 0 }
-    bring down(y - 1)
+    sniff (y <= 0) { 0 } scratch { down(y - 1) }
   }
-  bring down(x)
+  down(x)
 }
 nya(outer(3))`},
 		{"lambda parameter", `nyan double = paw(n int) { n * 2 }
@@ -81,14 +80,14 @@ nya(clock.now() > 0)`},
 		// A function may be written above a binding it reads and still be called
 		// after that binding runs — the compiler hoists top-level bindings to
 		// package scope, and the interpreter runs the declarations first.
-		{"a global bound after the function that reads it", `meow f() int { bring clip(x) }
+		{"a global bound after the function that reads it", `meow f() int { clip(x) }
 nyan x = 1
 nya(f())`},
 		// Functions written side by side can call each other in either order.
 		{"a nested function calling a later sibling", `meow outer(n int) int {
-  meow first(y int) int { bring second(y) + 1 }
-  meow second(y int) int { bring y * 2 }
-  bring first(n)
+  meow first(y int) int { second(y) + 1 }
+  meow second(y int) int { y * 2 }
+  first(n)
 }
 nya(outer(3))`},
 		{"aliased package", `nab "clock" tag t

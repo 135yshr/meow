@@ -121,7 +121,7 @@ func TestInferComparison(t *testing.T) {
 func TestUntypedParamRequiresAnnotation(t *testing.T) {
 	_, errs := check(t, `
 meow greet(name) {
-  bring "Hello, " + name
+  "Hello, " + name
 }
 `)
 	if len(errs) == 0 {
@@ -132,7 +132,7 @@ meow greet(name) {
 func TestMissingReturnTypeWithBring(t *testing.T) {
 	_, errs := check(t, `
 meow greet(name string) {
-  bring "Hello, " + name
+  "Hello, " + name
 }
 `)
 	if len(errs) == 0 {
@@ -154,7 +154,7 @@ meow noop() {
 func TestTypedFuncCallTypeCheck(t *testing.T) {
 	_, errs := check(t, `
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nyan result = add(1, 2)
 `)
@@ -166,7 +166,7 @@ nyan result = add(1, 2)
 func TestTypedFuncCallTypeMismatch(t *testing.T) {
 	_, errs := check(t, `
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nyan result = add(1, "two")
 `)
@@ -178,7 +178,7 @@ nyan result = add(1, "two")
 func TestInferFuncReturnType(t *testing.T) {
 	info, errs := check(t, `
 meow double(x int) int {
-  bring x + x
+  x + x
 }
 nyan result = double(5)
 `)
@@ -213,7 +213,7 @@ func TestToStringReturnsString(t *testing.T) {
 func TestReturnTypeMismatch(t *testing.T) {
 	_, errs := check(t, `
 meow greet(name string) int {
-  bring "hello"
+  "hello"
 }
 `)
 	if len(errs) == 0 {
@@ -224,7 +224,7 @@ meow greet(name string) int {
 func TestReturnTypeMatch(t *testing.T) {
 	_, errs := check(t, `
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 `)
 	if len(errs) > 0 {
@@ -235,7 +235,7 @@ meow add(a int, b int) int {
 func TestUntypedFunctionRejected(t *testing.T) {
 	_, errs := check(t, `
 meow identity(x) {
-  bring x
+  x
 }
 `)
 	if len(errs) == 0 {
@@ -246,7 +246,7 @@ meow identity(x) {
 func TestTypedIdentityPasses(t *testing.T) {
 	_, errs := check(t, `
 meow identity(x int) int {
-  bring x
+  x
 }
 `)
 	if len(errs) > 0 {
@@ -326,7 +326,7 @@ func TestAndNonBoolOperands(t *testing.T) {
 func TestFuncArityTooMany(t *testing.T) {
 	_, errs := check(t, `
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nyan x = add(1, 2, 3)
 `)
@@ -338,7 +338,7 @@ nyan x = add(1, 2, 3)
 func TestFuncPartialApplication(t *testing.T) {
 	info, errs := check(t, `
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nyan x = add(1)
 nyan y = x(2)
@@ -373,14 +373,15 @@ func TestLambdaUntypedParam(t *testing.T) {
 
 func TestFuncNotAllPathsReturn(t *testing.T) {
 	_, errs := check(t, `
-meow abs(x int) int {
-  sniff (x < 0) {
-    bring -x
-  }
+meow f(x int) int {
+  nyan y = x
 }
 `)
 	if len(errs) == 0 {
 		t.Fatal("expected error for not returning on all paths, got none")
+	}
+	if !strings.Contains(errs[0].Message, "does not return on all paths") {
+		t.Errorf("error = %q, want it to say the function does not return on all paths", errs[0].Message)
 	}
 }
 
@@ -388,9 +389,9 @@ func TestFuncAllPathsReturn(t *testing.T) {
 	_, errs := check(t, `
 meow abs(x int) int {
   sniff (x < 0) {
-    bring -x
+    -x
   } scratch {
-    bring x
+    x
   }
 }
 `)
@@ -750,7 +751,7 @@ func TestPureFuncCallsImpureBuiltin(t *testing.T) {
 	_, errs := check(t, `
 meow noisy(a int) int {
   nya(a)
-  bring a
+  a
 }
 `)
 	if !hasPurityError(errs) {
@@ -762,7 +763,7 @@ meow noisy(a int) int {
 func TestPureFuncMakesAnErr(t *testing.T) {
 	_, errs := check(t, `
 meow boom(a int) landing[int, string] {
-  bring tumbled("bad")
+  tumbled("bad")
 }
 `)
 	if hasPurityError(errs) || len(errs) > 0 {
@@ -774,7 +775,7 @@ func TestPureFuncCallsNyaAsAnExpressionStatement(t *testing.T) {
 	_, errs := check(t, `
 meow loud(a int) int {
   nya(a)
-  bring a
+  a
 }
 `)
 	if !hasPurityError(errs) {
@@ -786,10 +787,10 @@ func TestPureFuncCallsNonPureFunc(t *testing.T) {
 	_, errs := check(t, `
 pounce meow helper(a int) int {
   nya(a)
-  bring a + 1
+  a + 1
 }
 meow user(a int) int {
-  bring helper(a)
+  helper(a)
 }
 `)
 	if !hasPurityError(errs) {
@@ -801,7 +802,7 @@ func TestPureFuncCallsImportedPackage(t *testing.T) {
 	_, errs := check(t, `
 nab "http"
 meow grab(url string) landing[any, string] {
-  bring http.pounce(url)
+  http.pounce(url)
 }
 `)
 	if !hasPurityError(errs) {
@@ -815,9 +816,9 @@ func TestPureFuncDefinesImpureNestedFunc(t *testing.T) {
 meow f(x int) int {
   meow noisy(y int) int {
     nya(y)
-    bring y
+    y
   }
-  bring x
+  x
 }
 `)
 	if !hasPurityError(errs) {
@@ -828,7 +829,7 @@ meow f(x int) int {
 func TestPureFuncPassesImpureLambdaToLick(t *testing.T) {
 	_, errs := check(t, `
 meow shout(xs litter) litter {
-  bring lick(xs, paw(x int) { nya(x) })
+  lick(xs, paw(x int) { nya(x) })
 }
 `)
 	if !hasPurityError(errs) {
@@ -839,13 +840,13 @@ meow shout(xs litter) litter {
 func TestPureFuncCallsPureFuncAndBuiltins(t *testing.T) {
 	_, errs := check(t, `
 meow inc(a int) int {
-  bring a + 1
+  a + 1
 }
 meow twice(a int) int {
-  bring inc(inc(a))
+  inc(inc(a))
 }
 meow sized(xs litter) int {
-  bring len(xs)
+  len(xs)
 }
 `)
 	if len(errs) > 0 {
@@ -857,7 +858,7 @@ func TestPureFuncFullyPure(t *testing.T) {
 	_, errs := check(t, `
 meow square(a int) int {
   nyan r = a * a
-  bring r
+  r
 }
 `)
 	if len(errs) > 0 {
@@ -873,11 +874,11 @@ func TestPureFuncBindsEffectFuncAsValue(t *testing.T) {
 	_, errs := check(t, `
 pounce meow helper(a int) int {
   nya(a)
-  bring a
+  a
 }
 meow user(a int) int {
   nyan f = helper
-  bring a
+  a
 }
 `)
 	if len(errs) > 0 {
@@ -886,11 +887,11 @@ meow user(a int) int {
 	_, errs = check(t, `
 pounce meow helper(a int) int {
   nya(a)
-  bring a
+  a
 }
 meow user(a int) int {
   nyan f = helper
-  bring f(a)
+  f(a)
 }
 `)
 	if !hasPurityError(errs) {
@@ -904,10 +905,10 @@ func TestPureFuncPassesEffectFuncAsArg(t *testing.T) {
 	_, errs := check(t, `
 pounce meow dbl(a int) int {
   nya(a)
-  bring a * 2
+  a * 2
 }
 meow user(xs litter) litter {
-  bring lick(xs, dbl)
+  lick(xs, dbl)
 }
 `)
 	if !hasPurityError(errs) {
@@ -920,10 +921,10 @@ func TestPureFuncReturnsEffectFuncAsValue(t *testing.T) {
 	_, errs := check(t, `
 pounce meow helper(a int) int {
   nya(a)
-  bring a
+  a
 }
 meow user() pounce paw(int) int {
-  bring helper
+  helper
 }
 `)
 	if len(errs) > 0 {
@@ -934,11 +935,11 @@ meow user() pounce paw(int) int {
 func TestPureFuncReferencesPureFuncAsValue(t *testing.T) {
 	_, errs := check(t, `
 meow inc(a int) int {
-  bring a + 1
+  a + 1
 }
 meow user(a int) int {
   nyan f = inc
-  bring a
+  a
 }
 `)
 	if len(errs) > 0 {
@@ -973,7 +974,7 @@ meow tally(n int) int {
   sniff (yarn) {
     total = total + 1
   }
-  bring total
+  total
 }
 `)
 	if len(errs) == 0 {
@@ -1093,10 +1094,10 @@ func TestGoImportsThatCollide(t *testing.T) {
 // the type cannot say which is which and the resolution is recorded instead.
 func TestWhichDeclarationANameReaches(t *testing.T) {
 	info, errs := check(t, `
-meow double(n int) int { bring n * 2 }
+meow double(n int) int { n * 2 }
 meow shadowed() litter {
-    nyan double = paw(x) { bring x + 100 }
-    bring lick([1, 2], double)
+    nyan double = paw(x) { x + 100 }
+    lick([1, 2], double)
 }
 nya(lick([1, 2], double))
 `)
@@ -1127,10 +1128,10 @@ nya(lick([1, 2], double))
 // function takes one.
 func TestACallThroughALocalIsCheckedAgainstTheLocal(t *testing.T) {
 	_, errs := check(t, `
-meow greet(who string) string { bring "hi " + who }
+meow greet(who string) string { "hi " + who }
 meow shadowed() string {
-    nyan greet = paw(a, b) { bring a + "/" + b }
-    bring greet("x", "y")
+    nyan greet = paw(a, b) { a + "/" + b }
+    greet("x", "y")
 }
 nya(shadowed())
 `)
@@ -1142,7 +1143,7 @@ nya(shadowed())
 // And a call that still reaches the top-level function is checked against it.
 func TestACallThatReachesTheFunctionIsStillChecked(t *testing.T) {
 	_, errs := check(t, `
-meow greet(who string) string { bring "hi " + who }
+meow greet(who string) string { "hi " + who }
 nya(greet("x", "y"))
 `)
 	if len(errs) == 0 {
@@ -1157,11 +1158,11 @@ func TestAPureBodyMayCallAPureLocalThatShadowsAnImpureFunction(t *testing.T) {
 	_, errs := check(t, `
 pounce meow helper(x int) int {
     nya("side effect")
-    bring x + 1
+    x + 1
 }
 meow adds(n int) int {
-    nyan helper = paw(x) { bring x + 1 }
-    bring helper(n)
+    nyan helper = paw(x) { x + 1 }
+    helper(n)
 }
 `)
 	if len(errs) > 0 {
@@ -1178,17 +1179,17 @@ func TestAPureBodyStillRefusesAnImpureFunction(t *testing.T) {
 		body string
 		says string
 	}{
-		{"called", "bring impure(n)", "cannot call impure, which has side effects"},
-		{"referenced as a value", "bring lick([n], impure)[0]", "cannot call lick with a function that has side effects"},
-		{"called in a range pattern", "bring peek(n) {\n    1..impure(2) => 1\n    _ => 0\n}", "cannot call impure, which has side effects"},
-		{"inside a nested meow", "meow inner(k int) int { bring impure(k) }\n    bring inner(n)", "function inner is pure, so it cannot call impure, which has side effects"},
+		{"called", "impure(n)", "cannot call impure, which has side effects"},
+		{"referenced as a value", "lick([n], impure)[0]", "cannot call lick with a function that has side effects"},
+		{"called in a range pattern", "peek(n) {\n    1..impure(2) => 1\n    _ => 0\n}", "cannot call impure, which has side effects"},
+		{"inside a nested meow", "meow inner(k int) int { impure(k) }\n    inner(n)", "function inner is pure, so it cannot call impure, which has side effects"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, errs := check(t, `
 pounce meow impure(x int) int {
     nya("side effect")
-    bring x + 1
+    x + 1
 }
 meow bad(n int) int {
     `+tt.body+`
@@ -1218,8 +1219,8 @@ meow bad(n int) int {
 func TestWhichOccurrencesReachABuiltin(t *testing.T) {
 	info, errs := check(t, `
 meow shadowed() litter {
-    nyan upper = paw(s) { bring s + "!" }
-    bring lick(["a", "b"], upper)
+    nyan upper = paw(s) { s + "!" }
+    lick(["a", "b"], upper)
 }
 nya(lick(["a", "b"], upper))
 `)
@@ -1249,7 +1250,7 @@ nya(lick(["a", "b"], upper))
 func TestAPureBodyRefusesAnImpureBuiltinReferencedAsAValue(t *testing.T) {
 	_, errs := check(t, `
 meow bad(xs litter) litter {
-    bring lick(xs, nya)
+    lick(xs, nya)
 }
 `)
 	if len(errs) == 0 {
@@ -1264,7 +1265,7 @@ meow bad(xs litter) litter {
 func TestAPureBodyMayReferenceAPureBuiltinAsAValue(t *testing.T) {
 	_, errs := check(t, `
 meow ok(xs litter) litter {
-    bring lick(xs, upper)
+    lick(xs, upper)
 }
 `)
 	if len(errs) > 0 {
@@ -1280,9 +1281,9 @@ meow ok(xs litter) litter {
 func TestATopLevelBindingWrittenBelowStillShadowsABuiltin(t *testing.T) {
 	info, errs := check(t, `
 meow f() litter {
-    bring lick(["a"], upper)
+    lick(["a"], upper)
 }
-nyan upper = paw(s) { bring s + "!" }
+nyan upper = paw(s) { s + "!" }
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)

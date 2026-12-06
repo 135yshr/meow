@@ -47,7 +47,7 @@ func TestVarStmt(t *testing.T) {
 
 func TestFuncStmt(t *testing.T) {
 	prog := parse(t, `meow greet(name) {
-  bring "Hello, " + name
+  "Hello, " + name
 }`)
 	if len(prog.Stmts) != 1 {
 		t.Fatalf("expected 1 stmt, got %d", len(prog.Stmts))
@@ -298,7 +298,7 @@ func TestUntypedVarStmt(t *testing.T) {
 
 func TestTypedFuncStmt(t *testing.T) {
 	prog := parse(t, `meow add(a int, b int) int {
-  bring a + b
+  a + b
 }`)
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if fn.Name != "add" {
@@ -329,7 +329,7 @@ func TestTypedFuncStmt(t *testing.T) {
 
 func TestUntypedFuncStmt(t *testing.T) {
 	prog := parse(t, `meow greet(name) {
-  bring name
+  name
 }`)
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if fn.Params[0].TypeAnn != nil {
@@ -385,7 +385,7 @@ func TestGroupedParamType(t *testing.T) {
 
 func TestGroupedMultiType(t *testing.T) {
 	prog := parse(t, `meow f(a, b int, c, d string) string {
-  bring "ok"
+  "ok"
 }`)
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if len(fn.Params) != 4 {
@@ -541,7 +541,7 @@ func TestFetchWithoutGoIsMeowsOwn(t *testing.T) {
 func TestGoIsOnlyAKeywordAfterNab(t *testing.T) {
 	inputs := []string{
 		`nyan go = "away"`,
-		`meow leave(go string) string { bring go }`,
+		`meow leave(go string) string { go }`,
 		`nyan go = 1` + "\n" + `nya(go)`,
 	}
 	for _, input := range inputs {
@@ -562,7 +562,7 @@ func TestGoIsOnlyAKeywordAfterNab(t *testing.T) {
 func TestTagIsOnlyAKeywordAfterNab(t *testing.T) {
 	inputs := []string{
 		`nyan tag = "important"`,
-		`meow label(tag string) string { bring tag }`,
+		`meow label(tag string) string { tag }`,
 		`nyan tag = 1` + "\n" + `nya(tag)`,
 	}
 	for _, input := range inputs {
@@ -813,7 +813,7 @@ func TestPipeContinuationInOtherPositions(t *testing.T) {
 		input string
 	}{
 		{"bound to a name", "nyan r = xs\n  |=| lick(double)"},
-		{"inside a function body", "meow f(xs) {\n  bring xs\n    |=| lick(double)\n}"},
+		{"inside a function body", "meow f(xs) {\n  xs\n    |=| lick(double)\n}"},
 		{"after an operand of a tighter operator", "nyan r = 1 + 2\n  |=| double"},
 		{"several stages on one continued line", "xs\n  |=| picky(odd) |=| lick(double)"},
 	}

@@ -26,7 +26,7 @@ func TestADefectInATestFailsThatTestAndTheRunContinues(t *testing.T) {
 		{dialect.Meow, `meow clamp(x int, lo int, hi int) int
   beg lo <= hi
 {
-  bring x
+  x
 }
 
 meow test_breaks_the_beg() {
@@ -44,7 +44,7 @@ meow test_after() {
 		{dialect.Whisker, `fn clamp(x Int, lo Int, hi Int) Int
   requires lo <= hi
 {
-  return x
+  x
 }
 
 fn testBreaksTheRequires() {

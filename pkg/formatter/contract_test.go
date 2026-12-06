@@ -34,8 +34,8 @@ func TestFormatContractClauses(t *testing.T) {
 		{
 			"meow",
 			dialect.Meow,
-			"meow abs(x int) int beg x > 0\nvow prey >= 0 {\nbring x\n}\n",
-			"meow abs(x int) int\n  beg x > 0\n  vow prey >= 0\n{\n  bring x\n}\n",
+			"meow abs(x int) int beg x > 0\nvow prey >= 0 {\nx\n}\n",
+			"meow abs(x int) int\n  beg x > 0\n  vow prey >= 0\n{\n  x\n}\n",
 		},
 		{
 			"a function without clauses is left alone",

@@ -8,10 +8,10 @@ import (
 func TestBreedIsTransparentInFunctionSignatures(t *testing.T) {
 	_, errs := check(t, `breed Num = int
 meow dbl(n Num) Num {
-  bring n * 2
+  n * 2
 }
 meow mk() Num {
-  bring 5
+  5
 }
 nyan a int = mk()
 nyan b = dbl(4)
@@ -39,8 +39,8 @@ nyan q = paw(v) { Point(v, 2) }
 }
 
 func TestDuplicateFunctionDeclaration(t *testing.T) {
-	_, errs := check(t, `meow f() int { bring 1 }
-meow f() int { bring 2 }
+	_, errs := check(t, `meow f() int { 1 }
+meow f() int { 2 }
 `)
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "Function f is already declared") {
 		t.Fatalf("want a duplicate function error, got %v", errs)

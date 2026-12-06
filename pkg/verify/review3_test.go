@@ -14,33 +14,33 @@ func TestRequiresThatCallEachOtherAreRefused(t *testing.T) {
 		"requires and requires": `fn a(n Int) Int
   requires b(n) > 0
 {
-  return n
+  n
 }
 fn b(n Int) Int
   requires a(n) > 0
 {
-  return n
+  n
 }
 fn f(n Int) Int
   ensures result == result
 {
-  return a(n)
+  a(n)
 }
 `,
 		"requires and ensures": `fn a(n Int) Int
   requires b(n) > 0
 {
-  return n
+  n
 }
 fn b(n Int) Int
   ensures a(result) > 0
 {
-  return n
+  n
 }
 fn f(n Int) Int
   ensures result == result
 {
-  return a(n)
+  a(n)
 }
 `,
 	} {
@@ -56,7 +56,7 @@ fn f(n Int) Int
 
 // A parameter called result does not share the returned value's symbol.
 func TestAParameterCalledResultGetsItsOwnSymbol(t *testing.T) {
-	v, err := translate(t, "fn f(result Int) Int\n  requires result != 0\n{\n  return 10 / result\n}\n", "f")
+	v, err := translate(t, "fn f(result Int) Int\n  requires result != 0\n{\n  10 / result\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}

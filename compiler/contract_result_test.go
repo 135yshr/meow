@@ -16,12 +16,12 @@ nyan result = 7
 meow f() int
   vow prey == result
 {
-  bring 8
+  8
 }
 meow g() int
   vow prey == result
 {
-  bring 7
+  7
 }
 nya(betray(paw() { f() }).clause)
 nya(betray(paw() { f() }).values)
@@ -41,12 +41,12 @@ nyan result = yarn
 meow flagged() int
   beg result
 {
-  bring 1
+  1
 }
 meow h(result int) int
   beg result > 0
 {
-  bring result
+  result
 }
 nya(flagged())
 nya(h(5))

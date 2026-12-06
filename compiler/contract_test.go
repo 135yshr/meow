@@ -26,8 +26,7 @@ meow f(x int) int
   beg x > 0
   vow prey >= 0
 {
-  sniff (x == 5) { bring 0 - 3 }
-  bring x
+  sniff (x == 5) { 0 - 3 } scratch { x }
 }
 
 # Boxed: a litter is not a native type.
@@ -36,18 +35,17 @@ meow first(xs litter) int
   beg len(xs) < 3
   vow prey > 0
 {
-  bring settle(head(xs), 0)
+  settle(head(xs), 0)
 }
 
 meow fact(n int) int
   beg n >= 0
 {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }
 
 meow noContract(x int) int {
-  bring x + 1
+  x + 1
 }
 
 # A broken contract is a defect, so betray is the one thing that can look at it.
@@ -87,7 +85,7 @@ meow f(x int, y int) int
   beg x > 0
   beg y > 0
 {
-  bring x + y
+  x + y
 }
 nya(betray(paw() { f(1, 0) }).clause)
 `)
@@ -104,16 +102,16 @@ meow take(c Counter, k int) int
   beg k <= c.n
   vow prey >= 0
 {
-  bring c.n - k
+  c.n - k
 }
 
 meow outer(x int) int {
   meow inner(y int) int
     beg y > 0
   {
-    bring y * 2
+    y * 2
   }
-  bring inner(x)
+  inner(x)
 }
 
 nyan c = Counter(3)
@@ -135,7 +133,7 @@ func TestAContractThatFailsItselfIsADefect(t *testing.T) {
 meow f(xs litter) int
   beg 1 / len(xs) > 0
 {
-  bring 1
+  1
 }
 nya(f([]))
 `

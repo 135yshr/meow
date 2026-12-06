@@ -95,7 +95,7 @@ func TestReadingAFileIsAResult(t *testing.T) {
 nya(settle(os.read_file("/no/such/file.txt"), "none"))
 pounce meow first(path string) landing[string, string] {
   nyan text = os.read_file(path)?
-  bring landed(text)
+  landed(text)
 }
 nya(peek(first("/no/such/file.txt")) { landed(t) => t, tumbled(e) => "handled" })
 nyan path = os.temp_dir() + "/meow_compiler_test_file.txt"

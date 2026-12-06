@@ -6,7 +6,7 @@
 # a read of the same name was the lambda (#154). What this file prints is what
 # the interpreter prints for it, byte for byte.
 
-nyan upper = paw(s) { bring "shadowed:" + s }
+nyan upper = paw(s) { "shadowed:" + s }
 nya(upper("hi"))
 nya("hi" |=| upper)
 nyan held = upper
@@ -14,7 +14,7 @@ nya(held("hi"))
 
 # A binding made inside a body takes the name only there.
 meow scoped(s string) string {
-  nyan trim = paw(x) { bring "mine:" + x }
+  nyan trim = paw(x) { "mine:" + x }
   trim(s)
 }
 nya(scoped(" a "))
@@ -25,8 +25,8 @@ kitty Point {
   x: int
 }
 collar Age = int
-nyan Point = paw(n) { bring "not the constructor" }
-nyan Age = paw(n) { bring "not the collar" }
+nyan Point = paw(n) { "not the constructor" }
+nyan Age = paw(n) { "not the collar" }
 nya(Point(2))
 nya(Age(7))
 nya(3 |=| Point)

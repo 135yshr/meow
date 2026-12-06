@@ -38,16 +38,14 @@ const absMeow = `meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 `
 
 const absOverflowMeow = `meow abs(x int) int
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 `
 
@@ -69,7 +67,7 @@ func TestVerifyFindsTheOverflow(t *testing.T) {
 
 func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  bring n\n}\n")
+	out, code := verifyFile(t, dialect.Meow, "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  n\n}\n")
 	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "builtin") {
 		t.Errorf("a skip has a reason and no effect on the status; code %d:\n%s", code, out)
 	}
@@ -77,7 +75,7 @@ func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 
 func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  bring x\n}\nmeow g(x int) int {\n  bring x\n}\n")
+	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  x\n}\nmeow g(x int) int {\n  x\n}\n")
 	if code != 0 || !strings.Contains(out, "No functions to verify") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
@@ -85,7 +83,7 @@ func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 
 func TestVerifyWhiskerSaysWhatMeowSays(t *testing.T) {
 	needZ3(t)
-	wsk := "fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
+	wsk := "fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { -x } else { x }\n}\n"
 	w, wcode := verifyFile(t, dialect.Whisker, wsk)
 	m, mcode := verifyFile(t, dialect.Meow, absOverflowMeow)
 	if w != m || wcode != mcode {

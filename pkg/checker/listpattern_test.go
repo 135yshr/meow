@@ -13,7 +13,7 @@ import (
 // listPeek wraps arms in a function over a litter[int] and checks it.
 func listPeek(t *testing.T, arms string) []*checker.TypeError {
 	t.Helper()
-	_, errs := check(t, "meow f(xs litter[int]) int {\n  bring peek(xs) {\n"+arms+"\n  }\n}\n")
+	_, errs := check(t, "meow f(xs litter[int]) int {\n  peek(xs) {\n"+arms+"\n  }\n}\n")
 	return errs
 }
 
@@ -54,13 +54,13 @@ func TestListPatternsThatMissAList(t *testing.T) {
 
 func TestNestedListPatternsAreCheckedForCoverage(t *testing.T) {
 	_, errs := check(t, `meow f(xs litter[litter[int]]) int {
-  bring peek(xs) { [] => 0, [[], ..r] => 1, [[a, ..b], ..r] => 2 }
+  peek(xs) { [] => 0, [[], ..r] => 1, [[a, ..b], ..r] => 2 }
 }`)
 	if len(errs) != 0 {
 		t.Errorf("unexpected errors %v", errs)
 	}
 	_, errs = check(t, `meow f(xs litter[litter[int]]) int {
-  bring peek(xs) { [] => 0, [[], ..r] => 1 }
+  peek(xs) { [] => 0, [[], ..r] => 1 }
 }`)
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "does not cover [[_, .._]]") {
 		t.Errorf("want the missing nested shape named, got %v", errs)
@@ -70,19 +70,19 @@ func TestNestedListPatternsAreCheckedForCoverage(t *testing.T) {
 func TestListPatternBindingTypes(t *testing.T) {
 	// The element is an int and the rest a litter[int].
 	_, errs := check(t, `meow f(xs litter[int]) string {
-  bring peek(xs) { [] => "", [x, ..r] => x }
+  peek(xs) { [] => "", [x, ..r] => x }
 }`)
-	if len(errs) == 0 || !strings.Contains(errs[0].Message, "inconsistent types: string vs int") {
+	if !strings.Contains(errorsText(errs), "expected string but got int") {
 		t.Errorf("want x to be an int, got %v", errs)
 	}
 	_, errs = check(t, `meow f(xs litter[int]) int {
-  bring peek(xs) { [] => 0, [x, ..r] => r }
+  peek(xs) { [] => 0, [x, ..r] => r }
 }`)
-	if len(errs) == 0 || !strings.Contains(errs[0].Message, "inconsistent types: int vs") {
+	if !strings.Contains(errorsText(errs), "expected int but got list[int]") {
 		t.Errorf("want r to be a litter, got %v", errs)
 	}
 	info, errs := check(t, `meow f(xs litter[int]) int {
-  bring peek(xs) { [] => 0, [x, ..r] => x + len(r) }
+  peek(xs) { [] => 0, [x, ..r] => x + len(r) }
 }`)
 	if len(errs) > 0 {
 		t.Errorf("unexpected errors %v", errs)
@@ -100,7 +100,7 @@ func TestAListPatternOnAnUnknownTypeIsAllowed(t *testing.T) {
 
 func TestAListPatternOnANonListIsAnError(t *testing.T) {
 	_, errs := check(t, `meow f(n int) int {
-  bring peek(n) { [a] => 1, _ => 2 }
+  peek(n) { [a] => 1, _ => 2 }
 }`)
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "a list pattern can never match a value of type int") {
 		t.Errorf("got %v", errs)
@@ -124,4 +124,14 @@ func TestWhiskerListPatternCoverage(t *testing.T) {
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "match does not cover [_, _, .._]") {
 		t.Errorf("got %v", errs)
 	}
+}
+
+// errorsText joins the messages of errs, so a test can look for one anywhere
+// in the list without depending on the order the checker reports them in.
+func errorsText(errs []*checker.TypeError) string {
+	msgs := make([]string, 0, len(errs))
+	for _, e := range errs {
+		msgs = append(msgs, e.Message)
+	}
+	return strings.Join(msgs, "\n")
 }

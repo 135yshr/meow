@@ -73,9 +73,9 @@ func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
   if x < 0 { return -1 }
   y := x * 2
   if y > 100 {
-    return 2
+    2
   } else {
-    return 1
+    1
   }
 }
 `, leanexport.Options{})
@@ -84,14 +84,14 @@ func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
 
 func TestMatchIsALeanMatch(t *testing.T) {
 	r := export(t, `fn name(n Int) Int {
-  return match n {
+  match n {
     0 => 10,
     1 => 20,
     _ => 30
   }
 }
 fn size(n Int) Int {
-  return match n {
+  match n {
     1..9 => 1,
     _ if n < 0 => 0,
     _ => 2
@@ -106,16 +106,13 @@ fn size(n Int) Int {
 
 func TestRecursionAndMutualRecursion(t *testing.T) {
 	r := export(t, `fn fact(n Int) Int {
-  if n <= 1 { return 1 }
-  return n * fact(n - 1)
+  if n <= 1 { 1 } else { n * fact(n - 1) }
 }
 fn even(n Int) Bool {
-  if n == 0 { return true }
-  return odd(n - 1)
+  if n == 0 { true } else { odd(n - 1) }
 }
 fn odd(n Int) Bool {
-  if n == 0 { return false }
-  return even(n - 1)
+  if n == 0 { false } else { even(n - 1) }
 }
 `, leanexport.Options{})
 	if !strings.Contains(r.Source, "supply the termination proof on the Lean side") {
@@ -141,7 +138,7 @@ fn low(x Int) Int { x }
 func TestWhatCannotBeExportedSaysWhy(t *testing.T) {
 	r := export(t, `fn show(n Int) Int {
   t := toString(n)
-  return n
+  n
 }
 fn lst(xs List) Int { 1 }
 fn dict(m Dict) Int { 1 }
@@ -185,7 +182,7 @@ func TestDivisionIsFlaggedInTheHeader(t *testing.T) {
 
 // The name the peek's subject is bound to must not be one the function uses.
 func TestAPeekBinderDoesNotShadowTheFunctionsNames(t *testing.T) {
-	r := export(t, "fn f(__s Int, n Int) Int {\n  return match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn f(__s Int, n Int) Int {\n  match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "let __s_ := n") || !strings.Contains(r.Source, "then __s else") {
 		t.Errorf("the binder should be __s_ and the parameter __s left alone:\n%s", r.Source)
 	}

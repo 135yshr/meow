@@ -81,8 +81,7 @@ const absWhisker = `fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 `
 
@@ -107,7 +106,7 @@ func TestEveryPathIsAnIte(t *testing.T) {
     0 => 0,
     _ => 1,
   }
-  return r
+  r
 }
 `, "sign")
 	if err != nil {
@@ -126,13 +125,13 @@ func TestACalleesContractReplacesItsBody(t *testing.T) {
   ensures result >= 0
   ensures result <= n
 {
-  return n / 2
+  n / 2
 }
 fn quarter(n Int) Int
   requires n >= 0
   ensures result <= n
 {
-  return half(half(n))
+  half(half(n))
 }
 `, "quarter")
 	if err != nil {
@@ -157,7 +156,7 @@ fn quarter(n Int) Int
 }
 
 func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
-	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result == a / b\n{\n  return a / b\n}\n", "f")
+	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result == a / b\n{\n  a / b\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +172,7 @@ func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
 }
 
 func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
-	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result >= 0 || result < 0\n{\n  if b == 0 { return 0 }\n  return a / b\n}\n", "f")
+	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result >= 0 || result < 0\n{\n  if b == 0 { 0 } else { a / b }\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,12 +193,12 @@ func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
 
 func TestWhatIsOutOfScopeSaysWhy(t *testing.T) {
 	cases := map[string]struct{ src, why string }{
-		"builtin":   {"fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  return n\n}\n", "builtin"},
-		"recursion": {"fn f(n Int) Int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { return 0 }\n  return f(n - 1)\n}\n", "recursion"},
-		"float":     {"fn f(x Float) Float\n  ensures result >= 0.0\n{\n  return x\n}\n", "float"},
-		"string":    {"fn f(s String) Int\n  ensures result >= 0\n{\n  return 1\n}\n", "string"},
-		"list":      {"fn f(xs List) Int\n  ensures result >= 0\n{\n  return 1\n}\n", "list"},
-		"effect":    {"effect fn f(x Int) Int\n  ensures result >= 0\n{\n  return x\n}\n", "not a pure function"},
+		"builtin":   {"fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  n\n}\n", "builtin"},
+		"recursion": {"fn f(n Int) Int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { 0 } else { f(n - 1) }\n}\n", "recursion"},
+		"float":     {"fn f(x Float) Float\n  ensures result >= 0.0\n{\n  x\n}\n", "float"},
+		"string":    {"fn f(s String) Int\n  ensures result >= 0\n{\n  1\n}\n", "string"},
+		"list":      {"fn f(xs List) Int\n  ensures result >= 0\n{\n  1\n}\n", "list"},
+		"effect":    {"effect fn f(x Int) Int\n  ensures result >= 0\n{\n  x\n}\n", "not a pure function"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -227,7 +226,7 @@ func TestZ3AcceptsTheScripts(t *testing.T) {
 	}{
 		{"abs holds", absWhisker, "abs", "unsat"},
 		{"abs without its requires is broken at the minimum",
-			"fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n", "abs", "sat"},
+			"fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { -x } else { x }\n}\n", "abs", "sat"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -14,11 +14,11 @@ func format(t *testing.T, input string) string {
 
 func TestFormatBasicIndentation(t *testing.T) {
 	input := `meow greet(name string) string {
-bring "hello"
+"hello"
 }
 `
 	want := `meow greet(name string) string {
-  bring "hello"
+  "hello"
 }
 `
 	got := format(t, input)
@@ -30,16 +30,18 @@ bring "hello"
 func TestFormatNestedIndentation(t *testing.T) {
 	input := `meow f(n int) int {
 sniff (n > 0) {
-bring n
+n
+} scratch {
+0
 }
-bring 0
 }
 `
 	want := `meow f(n int) int {
   sniff (n > 0) {
-    bring n
+    n
+  } scratch {
+    0
   }
-  bring 0
 }
 `
 	got := format(t, input)
@@ -125,9 +127,10 @@ nyan y = 2
 func TestFormatIdempotent(t *testing.T) {
 	input := `meow fib(n int) int {
   sniff (n <= 1) {
-    bring n
+    n
+  } scratch {
+    fib(n - 1) + fib(n - 2)
   }
-  bring fib(n - 1) + fib(n - 2)
 }
 
 prowl(pace(0, 10), paw(i) { nya(fib(i)) })
@@ -442,8 +445,8 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 		},
 		{
 			"a chain inside a body",
-			"meow f(xs) {\nbring xs\n|=| lick(double)\n}\n",
-			"meow f(xs) {\n  bring xs\n    |=| lick(double)\n}\n",
+			"meow f(xs) {\nxs\n|=| lick(double)\n}\n",
+			"meow f(xs) {\n  xs\n    |=| lick(double)\n}\n",
 		},
 		{
 			"already indented, left alone",

@@ -420,7 +420,7 @@ func TestEveryEntryPointGivesTheCheckerGoPackages(t *testing.T) {
 		c := New(nil)
 		stub := inject(c)
 		got := seen(c)
-		src := writeProgram(t, "m.nyan", "nab go \"time\"\nmeow twice(x int) int {\n  bring x * 2\n}\n")
+		src := writeProgram(t, "m.nyan", "nab go \"time\"\nmeow twice(x int) int {\n  x * 2\n}\n")
 		test := writeProgram(t, "m_test.nyan", "meow test_twice() {\n  expect(twice(2), 4)\n}\n")
 		if err := c.RunMutationTest(src, []string{test}); err != nil {
 			t.Fatal(err)

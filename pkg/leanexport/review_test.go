@@ -46,7 +46,7 @@ func TestARunOfIfsIsWrittenOnce(t *testing.T) {
 }
 
 func TestAValuePatternIsAComparisonNotABinding(t *testing.T) {
-	r := export(t, "fn f(n Int, k Int) Int {\n  return match n {\n    k => 1,\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn f(n Int, k Int) Int {\n  match n {\n    k => 1,\n    _ => 0\n  }\n}\n", leanexport.Options{})
 	if strings.Contains(r.Source, "| k =>") || !strings.Contains(r.Source, "== k") {
 		t.Errorf("k is a parameter and must be compared:\n%s", r.Source)
 	}
@@ -76,28 +76,28 @@ meow f_ensures_1(x int) int { x }
 }
 
 func TestALetTakesTheCheckersType(t *testing.T) {
-	r := export(t, "fn f(x Int) Bool {\n  y := 1 - 2\n  return y == 0\n}\n", leanexport.Options{})
+	r := export(t, "fn f(x Int) Bool {\n  y := 1 - 2\n  y == 0\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "let y : Int64 := 1 - 2") {
 		t.Errorf("a let without a type is a Nat in Lean:\n%s", r.Source)
 	}
 }
 
 func TestANestedMatchIsParenthesised(t *testing.T) {
-	r := export(t, "fn f(a Int, b Int) Int {\n  return match a {\n    0 => match b {\n      0 => 1,\n      _ => 2\n    },\n    _ => 3\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn f(a Int, b Int) Int {\n  match a {\n    0 => match b {\n      0 => 1,\n      _ => 2\n    },\n    _ => 3\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "| 0 => (match b with") {
 		t.Errorf("the inner match must be parenthesised:\n%s", r.Source)
 	}
 }
 
 func TestTheMatchBinderDoesNotHideAFunction(t *testing.T) {
-	r := export(t, "fn __s(x Int) Int { x }\nfn f(n Int) Int {\n  return match n {\n    1..9 => __s(n),\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn __s(x Int) Int { x }\nfn f(n Int) Int {\n  match n {\n    1..9 => __s(n),\n    _ => 0\n  }\n}\n", leanexport.Options{})
 	if strings.Contains(r.Source, "let __s :=") {
 		t.Errorf("the binder hides the function __s:\n%s", r.Source)
 	}
 }
 
 func TestMutualRecursionGetsTheTerminationNote(t *testing.T) {
-	r := export(t, "fn even(n Int) Bool {\n  if n == 0 { return true }\n  return odd(n - 1)\n}\nfn odd(n Int) Bool {\n  if n == 0 { return false }\n  return even(n - 1)\n}\n", leanexport.Options{})
+	r := export(t, "fn even(n Int) Bool {\n  if n == 0 { true } else { odd(n - 1) }\n}\nfn odd(n Int) Bool {\n  if n == 0 { false } else { even(n - 1) }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "termination proof") {
 		t.Errorf("no termination note:\n%s", r.Source)
 	}

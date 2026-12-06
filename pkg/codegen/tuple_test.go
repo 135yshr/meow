@@ -7,7 +7,7 @@ import (
 
 func TestTupleLiteralAndPatternGenerate(t *testing.T) {
 	code := generateTyped(t, `meow swap(p (int, string)) (string, int) {
-  bring peek(p) { (a, b) => (b, a) }
+  peek(p) { (a, b) => (b, a) }
 }
 nyan (x, y) = swap((1, "a"))
 `)

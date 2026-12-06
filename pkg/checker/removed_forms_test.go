@@ -47,7 +47,7 @@ func TestTheOldFailureFormsAreCompileErrors(t *testing.T) {
 	for _, tt := range []struct {
 		name, wsk, nyan, want, wantWsk, wantNyan string
 	}{
-		{"T | error", "fn f() Int | Error {\n  return 1\n}\n", "meow f() int | furball {\n  bring 1\n}\n", "write Result[T, ", "", "write landing[T, "},
+		{"T | error", "fn f() Int | Error {\n  1\n}\n", "meow f() int | furball {\n  1\n}\n", "write Result[T, ", "", "write landing[T, "},
 		{"error alone", "fn f() Error {\n  print(1)\n}\n", "meow f() furball {\n  nya(1)\n}\n", "Use a type of your own", "", "Use a kitty of your own"},
 		{"catch", "x := 1 catch 0\n", "nyan x = 1 ~> 0\n", "is gone: use unwrap_or(x, fallback)", "is gone: use unwrapOr(x, fallback)", "is gone: use settle(x, fallback)"},
 		{"err", "x := err(\"a\")\n", "nyan x = hiss(\"a\")\n", "is gone: write Err(\"...\") with Result[T, string]", "is gone: write Err(\"...\") with Result[T, String]", "is gone: write tumbled(\"...\") with landing[T, string]"},
@@ -66,12 +66,12 @@ func TestTheOldFailureFormsAreCompileErrors(t *testing.T) {
 }
 
 func TestAProgramMayDefineItsOwnFailAndTry(t *testing.T) {
-	src := "effect fn fail(msg String) String {\n  return \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
+	src := "effect fn fail(msg String) String {\n  \"failed: \" + msg\n}\nprint(fail(\"x\"))\n"
 	if got := allWskErrors(src); got != "" {
 		t.Errorf("unexpected errors:\n%s", got)
 	}
 	for _, name := range []string{"fail", "try", "is_error"} {
-		src := "meow " + name + "(msg string) string {\n  bring msg\n}\nnya(" + name + "(\"x\"))\n"
+		src := "meow " + name + "(msg string) string {\n  msg\n}\nnya(" + name + "(\"x\"))\n"
 		if got := allNyanErrors(src); got != "" {
 			t.Errorf("%s: unexpected errors:\n%s", name, got)
 		}

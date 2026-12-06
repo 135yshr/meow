@@ -26,8 +26,8 @@ kitty ParseFailed {
 // A program that fails with a value of its own type reads, handled or not, the
 // same on the compiled path and on the playground's interpreter (#237).
 func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
-	pre := structuredErrorPrelude + `meow bad(e ParseError) landing[int, ParseError] { bring tumbled(e) }
-meow failed() landing[int, ParseFailed] { bring tumbled(ParseFailed(1, 2)) }
+	pre := structuredErrorPrelude + `meow bad(e ParseError) landing[int, ParseError] { tumbled(e) }
+meow failed() landing[int, ParseFailed] { tumbled(ParseFailed(1, 2)) }
 `
 	tests := []struct {
 		name    string
@@ -92,12 +92,12 @@ func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 	}{
 		{
 			"prog.wsk", dialect.Whisker,
-			"type E struct {\n  Empty\n  BadDigit(ch String)\n}\nfn bad() Result[Int, E] {\n  return Err(BadDigit(\"x\"))\n}\nprint(\"start\")\n_ := bad()?\n",
+			"type E struct {\n  Empty\n  BadDigit(ch String)\n}\nfn bad() Result[Int, E] {\n  Err(BadDigit(\"x\"))\n}\nprint(\"start\")\n_ := bad()?\n",
 			"prog.wsk:9:1: error: BadDigit(\"x\")",
 		},
 		{
 			"prog.nyan", dialect.Meow,
-			structuredErrorPrelude + "meow bad() landing[int, ParseError] { bring tumbled(BadDigit(\"x\")) }\nnya(\"start\")\nnyan _ = bad()?\n",
+			structuredErrorPrelude + "meow bad() landing[int, ParseError] { tumbled(BadDigit(\"x\")) }\nnya(\"start\")\nnyan _ = bad()?\n",
 			"prog.nyan:11:1: Hiss! BadDigit(\"x\")",
 		},
 	}

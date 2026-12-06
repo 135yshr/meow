@@ -28,7 +28,7 @@ func TestUIntLiteralOverflow(t *testing.T) {
 }
 
 func TestUIntTypeWord(t *testing.T) {
-	prog := parse(t, `meow f(a uint) uint { bring a }`)
+	prog := parse(t, `meow f(a uint) uint { a }`)
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if bt, ok := fn.Params[0].TypeAnn.(*ast.BasicType); !ok || bt.Name != "uint" {
 		t.Errorf("param type = %#v, want BasicType uint", fn.Params[0].TypeAnn)

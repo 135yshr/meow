@@ -22,12 +22,11 @@ func TestAFunctionThatIsNotPureIsSkipped(t *testing.T) {
 	r := export(t, `meow abs(x int) int
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 pounce meow impure(x int) int {
   nya(x)
-  bring x
+  x
 }
 `, leanexport.Options{})
 	if !slices.Equal(r.Exported, []string{"abs"}) {
@@ -39,13 +38,13 @@ pounce meow impure(x int) int {
 }
 
 func TestSkippedComeInTheOrderOfTheFile(t *testing.T) {
-	r := export(t, `pounce meow first(x int) int { bring x }
+	r := export(t, `pounce meow first(x int) int { x }
 meow loopy(n int) int {
   nyan t = voice(n)
-  bring n
+  n
 }
-meow ok(x int) int { bring x }
-pounce meow last(x int) int { bring x }
+meow ok(x int) int { x }
+pounce meow last(x int) int { x }
 `, leanexport.Options{})
 	got := lines(r)
 	if len(got) != 3 || got[0] != "first (has side effects)" || !strings.HasPrefix(got[1], "loopy (") ||
@@ -60,9 +59,9 @@ pounce meow last(x int) int { bring x }
 func TestWhiskerSaysTheSameWords(t *testing.T) {
 	r := export(t, `effect fn impure(x Int) Int {
   print(x)
-  return x
+  x
 }
-fn id(x Int) Int { return x }
+fn id(x Int) Int { x }
 `, leanexport.Options{})
 	want := []string{"impure (has side effects)"}
 	if got := lines(r); !slices.Equal(got, want) {

@@ -46,7 +46,7 @@ func TestACallOfAnUnshadowedBuiltinIsTypedByTheBuiltin(t *testing.T) {
 // The builtin's arity is not imposed on a call that reaches a binding: the
 // count belongs to whatever the call actually reaches.
 func TestAShadowedBuiltinIsNotHeldToItsOwnArity(t *testing.T) {
-	src := `nyan replace = paw(a, b) { bring a + b }
+	src := `nyan replace = paw(a, b) { a + b }
 nya(replace("x", "y"))`
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)
@@ -72,7 +72,7 @@ nyan p = Point(2)`)
 func TestABindingTakesTheNameOnlyWhereItIsInScope(t *testing.T) {
 	src := `meow scoped(s string) string {
   nyan trim = paw(x) { "mine" }
-  bring trim(s)
+  trim(s)
 }
 nyan outside = trim("  a  ")`
 	info, errs := check(t, src)
@@ -88,7 +88,7 @@ nyan outside = trim("  a  ")`
 // cannot tell them: `upper` is the builtin's name whether or not a lambda is
 // bound under it.
 func TestTheResolutionOfACallIsRecordedForTheBackends(t *testing.T) {
-	info, errs := check(t, `nyan upper = paw(s) { bring s }
+	info, errs := check(t, `nyan upper = paw(s) { s }
 nya(upper("hi"))
 nya(lower("HI"))`)
 	if len(errs) > 0 {
@@ -113,8 +113,8 @@ nya(lower("HI"))`)
 // declaration it reaches is what #137 and #138 fixed for functions.
 func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) {
 	src := `meow clean(s string) string {
-  nyan scram = paw(x) { bring "safe:" + x }
-  bring scram(s)
+  nyan scram = paw(x) { "safe:" + x }
+  scram(s)
 }`
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)
@@ -124,7 +124,7 @@ func TestAPureFunctionMayCallABindingThatTookAnImpureBuiltinsName(t *testing.T) 
 // The impure builtin itself is still refused.
 func TestAPureFunctionStillMayNotCallAnImpureBuiltin(t *testing.T) {
 	_, errs := check(t, `meow noisy(s string) string {
-  bring scram(s)
+  scram(s)
 }`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
@@ -138,8 +138,9 @@ func TestAPureFunctionStillMayNotCallAnImpureBuiltin(t *testing.T) {
 // written, so taking a pure builtin's name is not a way round the check.
 func TestABindingHoldingSomethingImpureIsStillRefused(t *testing.T) {
 	_, errs := check(t, `meow sneaky(s string) string {
-  nyan len = paw(x) { nya("side effect") bring x }
-  bring len(s)
+  nyan len = paw(x) { nya("side effect")
+ x }
+  len(s)
 }`)
 	if len(errs) == 0 {
 		t.Fatal("expected an error about the side effect, got none")
@@ -178,10 +179,10 @@ nya(p.x)`)
 func TestAPureFunctionMayNotCallAnImpureFunctionNamedAfterABuiltin(t *testing.T) {
 	_, errs := check(t, `pounce meow gag(s string) string {
   nya("side effect")
-  bring s
+  s
 }
 meow f(s string) string {
-  bring gag(s)
+  gag(s)
 }`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
@@ -195,10 +196,10 @@ meow f(s string) string {
 // declaration the call reaches rather than about the name.
 func TestAPureFunctionMayCallAPureFunctionNamedAfterABuiltin(t *testing.T) {
 	src := `meow gag(s string) string {
-  bring s
+  s
 }
 meow f(s string) string {
-  bring gag(s)
+  gag(s)
 }`
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)

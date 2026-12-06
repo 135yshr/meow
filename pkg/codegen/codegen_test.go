@@ -42,7 +42,7 @@ nya(name)`)
 
 func TestFuncGen(t *testing.T) {
 	code := generate(t, `meow greet(who) {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 nyan name = "Nyantyu"
 nya(greet(name))`)
@@ -158,7 +158,7 @@ meow test_bool() {
 }
 
 meow helper() {
-  bring 42
+  42
 }`)
 	if !strings.Contains(code, `import meow_testing "github.com/135yshr/meow/runtime/testing"`) {
 		t.Error("expected meow_testing import")
@@ -392,12 +392,12 @@ func generateTyped(t *testing.T, input string) string {
 // would say the same thing twice.
 func TestTypedNativeCallStatementIsNotWrapped(t *testing.T) {
 	code := generateTyped(t, `meow doubled(xs litter) string {
-  bring xs[0] + 1
+  xs[0] + 1
 }
 
 meow caller(n int) int {
   nyan _ = doubled(["oops"])
-  bring n
+  n
 }
 
 nya(caller(5))`)
@@ -436,8 +436,8 @@ func TestACalledBuiltinIsNotWrapped(t *testing.T) {
 // A name a binding took over is the binding's, as it already was.
 func TestABindingKeepsItsNameFromABuiltinInCodegen(t *testing.T) {
 	code := generateTyped(t, `meow shadowed() litter {
-  nyan upper = paw(s) { bring s + "!" }
-  bring lick(["a"], upper)
+  nyan upper = paw(s) { s + "!" }
+  lick(["a"], upper)
 }
 nya(shadowed())
 `)

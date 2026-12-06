@@ -1,16 +1,14 @@
 # Control flow test (sniff/scratch, curl)
 
 meow if_true_result() int {
-  sniff (yarn) { bring 1 }
-  bring 0
+  sniff (yarn) { 1 } scratch { 0 }
 }
 meow test_if_true() {
   expect(if_true_result(), 1)
 }
 
 meow if_false_result() int {
-  sniff (hairball) { bring 1 }
-  bring 0
+  sniff (hairball) { 1 } scratch { 0 }
 }
 meow test_if_false() {
   expect(if_false_result(), 0)
@@ -18,9 +16,9 @@ meow test_if_false() {
 
 meow if_else_result() string {
   sniff (1 > 2) {
-    bring "greater"
+    "greater"
   } scratch {
-    bring "not greater"
+    "not greater"
   }
 }
 meow test_if_else() {
@@ -29,11 +27,11 @@ meow test_if_else() {
 
 meow if_else_if_result(x int) string {
   sniff (x > 20) {
-    bring "big"
+    "big"
   } scratch sniff (x > 10) {
-    bring "medium"
+    "medium"
   } scratch {
-    bring "small"
+    "small"
   }
 }
 meow test_if_else_if() {
@@ -43,12 +41,12 @@ meow test_if_else_if() {
 meow nested_if_result(x int) string {
   sniff (x > 0) {
     sniff (x < 10) {
-      bring "single digit positive"
+      "single digit positive"
     } scratch {
-      bring "large positive"
+      "large positive"
     }
   } scratch {
-    bring "non-positive"
+    "non-positive"
   }
 }
 meow test_nested_if() {

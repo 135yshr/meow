@@ -17,16 +17,14 @@ func TestSelfTailCallBecomesALoop(t *testing.T) {
 		{
 			name: "native",
 			src: `meow count(n int, acc int) int {
-  sniff (n == 0) { bring acc }
-  bring count(n - 1, acc + 1)
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
 }`,
 			signature: "func count(__tail_n int64, __tail_acc int64) int64 {",
 		},
 		{
 			name: "boxed",
 			src: `meow drain(xs litter, n int) int {
-  sniff (n == 0) { bring len(xs) }
-  bring drain(xs, n - 1)
+  sniff (n == 0) { len(xs) } scratch { drain(xs, n - 1) }
 }`,
 			signature: "func drain(__tail_xs meow.Value, __tail_n meow.Value) meow.Value {",
 		},
@@ -49,8 +47,7 @@ func TestSelfTailCallBecomesALoop(t *testing.T) {
 
 func TestNonTailRecursionIsLeftAlone(t *testing.T) {
 	code := generateTyped(t, `meow fact(n int) int {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }`)
 	if strings.Contains(code, "__meow_tail") {
 		t.Errorf("fact is not tail recursive:\n%s", code)
@@ -87,8 +84,7 @@ func TestTypedBodyThatCanRunOffItsEndStaysAnError(t *testing.T) {
 
 func TestZeroArgumentTailCallOnlyContinues(t *testing.T) {
 	code := generateTyped(t, `meow settle() int {
-  sniff (yarn) { bring 7 }
-  bring settle()
+  sniff (yarn) { 7 } scratch { settle() }
 }`)
 	if strings.Contains(code, " = \ncontinue") || strings.Contains(code, "\t = ") {
 		t.Errorf("a tail call with no arguments assigns nothing:\n%s", code)

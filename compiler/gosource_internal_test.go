@@ -96,7 +96,7 @@ func TestRunFuzzReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 func TestRunMutationTestReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 	c := New(nil)
 	stub := inject(c)
-	src := writeProgram(t, "m.nyan", "nab go \"time\"\nmeow layout() string {\n  bring time.rfc3339\n}\nmeow twice(x int) int {\n  bring x * 2\n}\n")
+	src := writeProgram(t, "m.nyan", "nab go \"time\"\nmeow layout() string {\n  time.rfc3339\n}\nmeow twice(x int) int {\n  x * 2\n}\n")
 	test := writeProgram(t, "m_test.nyan", "meow test_twice() {\n  expect(twice(2), 4)\n  expect(layout(), \"2006-01-02T15:04:05Z07:00\")\n}\n")
 	if err := c.RunMutationTest(src, []string{test}); err != nil {
 		t.Fatal(err)

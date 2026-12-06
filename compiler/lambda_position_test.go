@@ -30,9 +30,9 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 		},
 		{
 			"the last line of a longer lambda",
-			"nyan g = paw() {\n  nya(\"in\")\n  bring 1 / 0\n}\nnya(g())\n",
+			"nyan g = paw() {\n  nya(\"in\")\n  1 / 0\n}\nnya(g())\n",
 			"in\n",
-			"prog.nyan:3:3: Hiss! Division by zero, nya~",
+			"prog.nyan:3:5: Hiss! Division by zero, nya~",
 		},
 		{
 			"a lambda called inside a typed function",
@@ -52,7 +52,7 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			// Not a lambda, but the same return: a function whose result is
 			// boxed hands a failure back as a value too.
 			"a named function returning a kitty",
-			"kitty P { x: float }\npounce meow f() P {\n  nya(\"in f\")\n  bring P(1.0 / 0.0)\n}\nnya(f())\n",
+			"kitty P { x: float }\npounce meow f() P {\n  nya(\"in f\")\n  P(1.0 / 0.0)\n}\nnya(f())\n",
 			"in f\n",
 			"prog.nyan:4:3: Hiss! Division by zero, nya~",
 		},
@@ -61,7 +61,7 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 			// called, so a failure later in the same statement is blamed on
 			// that statement and not on the lambda's last line.
 			"a failure after a lambda that succeeded",
-			"nyan g = paw() {\n  bring 2.5\n}\nnya(g(), 1 / 0)\n",
+			"nyan g = paw() {\n  2.5\n}\nnya(g(), 1 / 0)\n",
 			"",
 			"prog.nyan:4:1: Hiss! Division by zero, nya~",
 		},

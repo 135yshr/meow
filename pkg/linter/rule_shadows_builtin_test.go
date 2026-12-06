@@ -44,7 +44,7 @@ nya(len)`), "shadows-builtin")
 // noticing: `track`, `len` and `sort` are ordinary names for an argument.
 func TestAParameterOverABuiltinIsReported(t *testing.T) {
 	diags := only(lint(t, `meow summary(track int, xs litter) string {
-  bring voice(track)
+  voice(track)
 }
 nya(summary(1, [1, 2]))`), "shadows-builtin")
 	if len(diags) != 1 {
@@ -92,7 +92,7 @@ nya(Age(1))`), "shadows-builtin")
 func TestAnOrdinaryBindingIsNotReported(t *testing.T) {
 	diags := only(lint(t, `nyan total = 1
 nyan names = ["a"]
-meow add(a int, b int) int { bring a + b }
+meow add(a int, b int) int { a + b }
 nya(add(total, 1))
 nya(names)`), "shadows-builtin")
 	if len(diags) != 0 {
@@ -114,7 +114,7 @@ nya(lick(["a"], upper))`), "shadows-builtin")
 func TestABindingInsideABodyIsReportedThere(t *testing.T) {
 	diags := only(lint(t, `meow scoped(s string) string {
   nyan trim = paw(x) { x }
-  bring trim(s)
+  trim(s)
 }
 nya(scoped("a"))`), "shadows-builtin")
 	if len(diags) != 1 {
@@ -128,7 +128,7 @@ nya(scoped("a"))`), "shadows-builtin")
 // A top-level meow named after a builtin takes the name as surely as a binding
 // does, and used to be unreachable instead.
 func TestAFunctionNamedAfterABuiltinIsReported(t *testing.T) {
-	diags := only(lint(t, `meow sort(a int, b int) int { bring a + b }
+	diags := only(lint(t, `meow sort(a int, b int) int { a + b }
 nya(sort(1, 2))`), "shadows-builtin")
 	if len(diags) != 1 {
 		t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
@@ -155,7 +155,7 @@ func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
 
 // err is no builtin any more, so a name bound as err shadows nothing.
 func TestAnErrNameShadowsNothing(t *testing.T) {
-	src := "fn g(err Int) Int {\n  return err\n}\n"
+	src := "fn g(err Int) Int {\n  err\n}\n"
 	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 0 {
 		t.Errorf("unexpected diagnostics: %v", diags)
 	}

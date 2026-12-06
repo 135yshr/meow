@@ -151,18 +151,18 @@ func TestEveryPlaceAMemberIsWrittenIsResolved(t *testing.T) {
 	source.names["time"] = []string{"ANSIC", "RFC822", "RFC850", "RFC1123", "UTC", "RFC1036", "RFC3339"}
 	src := `nab go "time"
 meow call_it() {
-  bring time.rfc822("x")
+  time.rfc822("x")
 }
 nyan value = time.rfc850
 nyan lam = paw(s) { time.rfc1123(s) }
 meow arm(n) {
-  bring peek(n) { 1 => time.ansic("a"), _ => "b" }
+  peek(n) { 1 => time.ansic("a"), _ => "b" }
 }
 meow outer() {
   meow inner() {
-    bring time.utc("z")
+    time.utc("z")
   }
-  bring inner()
+  inner()
 }
 nyan piped = "x" |=| time.rfc1036
 nyan again = time.rfc822("y")
@@ -190,7 +190,7 @@ func TestValueMembersAndUnusedImportsDoNotReadAPackage(t *testing.T) {
 nab go "encoding/json"
 nyan t = time.now()
 meow f(x) {
-  bring x.request_uri
+  x.request_uri
 }
 nya(t.format("x"))
 `
@@ -225,7 +225,7 @@ func TestFuzzHelpersImportTheGoPackagesTheBodiesUse(t *testing.T) {
 
 // The test and fuzz generators settle member names the way Generate does.
 func TestTestAndFuzzGeneratorsResolveMembersToo(t *testing.T) {
-	const src = "nab go \"time\"\nmeow helper() {\n  bring time.rfc3339\n}\nmeow test_a() {\n  bring time.rfc3339\n}\nmeow fuzz_a(x int) {\n  bring time.rfc3339\n}\n"
+	const src = "nab go \"time\"\nmeow helper() {\n  time.rfc3339\n}\nmeow test_a() {\n  time.rfc3339\n}\nmeow fuzz_a(x int) {\n  time.rfc3339\n}\n"
 	t.Run("GenerateTest", func(t *testing.T) {
 		g := codegen.NewTest()
 		g.SetGoPackages(newFakeGoSource())
@@ -249,7 +249,7 @@ func TestTestAndFuzzGeneratorsResolveMembersToo(t *testing.T) {
 		}
 	})
 	t.Run("a bad member is refused by each", func(t *testing.T) {
-		bad := "nab go \"time\"\nmeow fuzz_a(x int) {\n  bring time.nope\n}\n"
+		bad := "nab go \"time\"\nmeow fuzz_a(x int) {\n  time.nope\n}\n"
 		g := codegen.New()
 		g.SetGoPackages(newFakeGoSource())
 		if _, _, _, err := g.GenerateFuzz(parseMeow(t, bad)); err == nil {

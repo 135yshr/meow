@@ -10,11 +10,11 @@ import (
 // A branch whose value is not needed is still read: a division in it is warned
 // of, and a builtin call in it is refused.
 func TestABranchWithoutAReturnIsStillRead(t *testing.T) {
-	r := export(t, "fn f(b Bool, d Int) Int {\n  if b {\n    y := 1 / d\n  }\n  return 1\n}\n", leanexport.Options{})
+	r := export(t, "fn f(b Bool, d Int) Int {\n  if b {\n    y := 1 / d\n  }\n  1\n}\n", leanexport.Options{})
 	if head, _, _ := strings.Cut(r.Source, "namespace"); !strings.Contains(head, "divides by zero") {
 		t.Errorf("the division in the branch should be warned of:\n%s", r.Source)
 	}
-	r = export(t, "fn g(b Bool, n Int) Int {\n  if b {\n    t := toString(n)\n  }\n  return 1\n}\n", leanexport.Options{})
+	r = export(t, "fn g(b Bool, n Int) Int {\n  if b {\n    t := toString(n)\n  }\n  1\n}\n", leanexport.Options{})
 	if !strings.Contains(skipped(r)["g"], "builtin") {
 		t.Errorf("the builtin call in the branch should be refused: %v\n%s", r.Skipped, r.Source)
 	}
@@ -37,7 +37,7 @@ func TestTheJoinIsNotHiddenByABranchLocal(t *testing.T) {
 
 // A subject built from literals alone carries its type, or Lean reads it as a Nat.
 func TestALiteralSubjectCarriesItsType(t *testing.T) {
-	r := export(t, "fn f(x Int) Bool {\n  return match 1 - 2 {\n    0 => true,\n    _ => false\n  }\n}\n", leanexport.Options{})
+	r := export(t, "fn f(x Int) Bool {\n  match 1 - 2 {\n    0 => true,\n    _ => false\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "match (1 - 2 : Int64) with") {
 		t.Errorf("got:\n%s", r.Source)
 	}

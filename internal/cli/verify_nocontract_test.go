@@ -12,13 +12,13 @@ import (
 func TestACallerOfACalleeWithNoContractIsNotProvedWhenTheCalleeFails(t *testing.T) {
 	needZ3(t)
 	out, code := verifyFile(t, dialect.Whisker, `fn helper(x Int) Int {
-  return 10 / x
+  10 / x
 }
 fn f(x Int) Int
   ensures result == 0
 {
   y := helper(x)
-  return 0
+  0
 }
 `)
 	if strings.Contains(out, "proved: f") || !strings.Contains(out, "unknown: f") || code == 0 {

@@ -39,7 +39,7 @@ nya(b2, a2)
 
 func TestTuplePatternsMatchByPosition(t *testing.T) {
 	prelude := `meow classify(p (int, int)) string {
-  bring peek(p) {
+  peek(p) {
     (0, 0) => "origin",
     (0, _) => "y axis",
     (_, 0) => "x axis",
@@ -63,7 +63,7 @@ func TestTuplePatternsMatchByPosition(t *testing.T) {
 
 func TestTuplePatternWithResultsIsExhaustive(t *testing.T) {
 	src := `meow both(a landing[int, string], b landing[int, string]) string {
-  bring peek((a, b)) {
+  peek((a, b)) {
     (landed(x), landed(y)) => "ok " + voice(x + y),
     (tumbled(e), landed(_)) => "first: " + e,
     (landed(_), tumbled(e)) => "second: " + e,
@@ -83,7 +83,7 @@ nya(both(tumbled("a"), tumbled("b")))
 
 func TestSelfTailCallInATupleArm(t *testing.T) {
 	got := runMeow(t, `meow count(p (int, int)) int {
-  bring peek(p) {
+  peek(p) {
     (0, acc) => acc,
     (n, acc) => count((n - 1, acc + 1))
   }

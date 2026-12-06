@@ -34,7 +34,7 @@ func TestTupleLiterals(t *testing.T) {
 }
 
 func TestTupleTypes(t *testing.T) {
-	prog := parse(t, "meow f(p (int, string), q litter[(int, int)]) (string, int) {\n  bring (\"a\", 1)\n}\nnyan x (int, bool) = (1, yarn)\nkitty P { at: (int, int) }\n")
+	prog := parse(t, "meow f(p (int, string), q litter[(int, int)]) (string, int) {\n  (\"a\", 1)\n}\nnyan x (int, bool) = (1, yarn)\nkitty P { at: (int, int) }\n")
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if tt, ok := fn.Params[0].TypeAnn.(*ast.TupleTypeExpr); !ok || len(tt.Elems) != 2 {
 		t.Errorf("param type is %#v, want a pair type", fn.Params[0].TypeAnn)

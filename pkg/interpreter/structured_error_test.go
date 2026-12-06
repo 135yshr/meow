@@ -12,12 +12,12 @@ func TestAStructuredErrorIsTakenApartByConstructorPatterns(t *testing.T) {
   Empty
   BadDigit(ch: string)
 }
-meow bad(e ParseError) landing[int, ParseError] { bring tumbled(e) }
+meow bad(e ParseError) landing[int, ParseError] { tumbled(e) }
 meow why(e ParseError) string {
-  bring peek(e) { BadDigit(c) => c, Empty => "empty" }
+  peek(e) { BadDigit(c) => c, Empty => "empty" }
 }
 meow show(r landing[int, ParseError]) string {
-  bring peek(r) { landed(n) => voice(n), tumbled(e) => why(e) }
+  peek(r) { landed(n) => voice(n), tumbled(e) => why(e) }
 }
 `
 	for body, want := range map[string]string{

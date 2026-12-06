@@ -21,9 +21,9 @@ func TestPeekAnsweringNoneAgreesAcrossBackends(t *testing.T) {
 		},
 		{
 			"a defect when a typed function cannot return it",
-			"meow s(x int) string {\n  nyan id = paw(v) { v }\n  bring peek(x) { 1 => \"a\", 2 => \"b\", _ => id(x) }\n}\nnya(s(1))\nnya(s(3))\n",
+			"meow s(x int) string {\n  nyan id = paw(v) { v }\n  peek(x) { 1 => \"a\", 2 => \"b\", _ => id(x) }\n}\nnya(s(1))\nnya(s(3))\n",
 			"a\n",
-			"prog.nyan:3:3: Hiss! expected string but got Int, nya~",
+			"prog.nyan:3:38: Hiss! expected string but got Int, nya~",
 		},
 	}
 	for _, tt := range tests {

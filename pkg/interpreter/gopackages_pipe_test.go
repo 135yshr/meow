@@ -44,7 +44,7 @@ show()
 // is, so a package that cannot be reached refuses the whole program and not
 // the part after what it has printed.
 func TestRefusalOfNestedImportComesBeforeAnyOutput(t *testing.T) {
-	out, err := runGo(t, dialect.Meow, handTable(), "nya(\"before\")\nmeow f() int {\n  nab go \"net/http\"\n  bring 1\n}\nnya(f())\n")
+	out, err := runGo(t, dialect.Meow, handTable(), "nya(\"before\")\nmeow f() int {\n  nab go \"net/http\"\n  1\n}\nnya(f())\n")
 	if out != "" || err == nil {
 		t.Fatalf("out %q, err %v", out, err)
 	}

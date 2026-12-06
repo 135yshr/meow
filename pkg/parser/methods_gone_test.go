@@ -24,7 +24,7 @@ func TestGroomAndPoseAreRetired(t *testing.T) {
 	tests := []struct {
 		name, src, want string
 	}{
-		{"groom", "kitty Cat { name: string }\ngroom Cat {\n  meow show() string { bring \"x\" }\n}\nnya(1)", "methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area"},
+		{"groom", "kitty Cat { name: string }\ngroom Cat {\n  meow show() string { \"x\" }\n}\nnya(1)", "methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area"},
 		{"pose", "pose Showable {\n  meow show() string\n}\nnya(1)", "interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type paw(T) R)"},
 	}
 	for _, tt := range tests {

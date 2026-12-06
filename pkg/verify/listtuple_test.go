@@ -51,9 +51,10 @@ const orderSrc = `meow order(a int, b int) (int, int)
   vow prey == (a, b) || prey == (b, a)
 {
   sniff (a <= b) {
-    bring (a, b)
+    (a, b)
+  } scratch {
+    (b, a)
   }
-  bring (b, a)
 }
 `
 
@@ -79,9 +80,10 @@ const pickSrc = `meow pick(p (int, bool)) int
 {
   nyan (n, flag) = p
   sniff (flag) {
-    bring n
+    n
+  } scratch {
+    0
   }
-  bring 0
 }
 `
 
@@ -109,9 +111,10 @@ func TestACounterexampleShowsATupleWhole(t *testing.T) {
 {
   nyan (n, flag) = p
   sniff (flag) {
-    bring n
+    n
+  } scratch {
+    1
   }
-  bring 1
 }
 `, "pick")
 	rep := solveWith(t, v)
@@ -133,9 +136,10 @@ meow larger(a int, b int) int
   vow prey >= a && prey >= b
 {
   sniff (a > b) {
-    bring a
+    a
+  } scratch {
+    b
   }
-  bring b
 }
 `
 
@@ -149,7 +153,7 @@ meow larger(a int, b int) int
 func TestAListPatternAndRecursionOnTheRest(t *testing.T) {
 	for name, src := range map[string]string{
 		"meow":    max0Src,
-		"whisker": "fn max0(xs List[Int]) Int\n  ensures result >= 0\n{\n  match xs {\n    [] => 0,\n    [x, ..rest] => larger(x, max0(rest))\n  }\n}\n\nfn larger(a Int, b Int) Int\n  ensures result >= a && result >= b\n{\n  if a > b { return a }\n  return b\n}\n",
+		"whisker": "fn max0(xs List[Int]) Int\n  ensures result >= 0\n{\n  match xs {\n    [] => 0,\n    [x, ..rest] => larger(x, max0(rest))\n  }\n}\n\nfn larger(a Int, b Int) Int\n  ensures result >= a && result >= b\n{\n  if a > b { a } else { b }\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := mustTranslate(t, src, "max0")

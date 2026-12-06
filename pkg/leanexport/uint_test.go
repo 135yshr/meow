@@ -31,7 +31,7 @@ func TestAUIntIsANatWithABound(t *testing.T) {
 }
 
 func TestAMeowUIntAndItsLiterals(t *testing.T) {
-	r := export(t, "meow big(x uint) uint {\n  bring x + 18446744073709551615u\n}\n", withTheorems)
+	r := export(t, "meow big(x uint) uint {\n  x + 18446744073709551615u\n}\n", withTheorems)
 	if !strings.Contains(r.Source, "def big (x : Nat) : Nat := x + 18446744073709551615\n") {
 		t.Errorf("got:\n%s", r.Source)
 	}

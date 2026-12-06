@@ -45,7 +45,7 @@ func TestEveryEntryPointRefusesAGoCallWithTheWrongArgumentCount(t *testing.T) {
 		},
 		"RunFuzz": func() error { return compiler.New(nil).RunFuzz(writeSrc(t, "p.nyan", badFuzz), "1x") },
 		"RunMutationTest": func() error {
-			src := writeSrc(t, "m.nyan", bad+"meow twice(x int) int {\n  bring x * 2\n}\n")
+			src := writeSrc(t, "m.nyan", bad+"meow twice(x int) int {\n  x * 2\n}\n")
 			test := writeSrc(t, "m_test.nyan", "meow test_twice() {\n  expect(twice(2), 4)\n}\n")
 			return compiler.New(nil).RunMutationTest(src, []string{test})
 		},

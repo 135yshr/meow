@@ -10,8 +10,8 @@ import (
 // Int it wraps in the solver and no overflow side condition is generated, so a
 // proof is about the inputs for which nothing leaves 0 up to 2^64-1.
 func TestAUIntIsAnUnsignedBitVector(t *testing.T) {
-	const meowSrc = "meow bucket(h uint) uint\n  beg h > 0u\n  vow prey < 1024u\n{\n  bring h % 1024u\n}\n"
-	const wskSrc = "fn bucket(h UInt) UInt\n  requires h > 0u\n  ensures result < 1024u\n{\n  return h % 1024u\n}\n"
+	const meowSrc = "meow bucket(h uint) uint\n  beg h > 0u\n  vow prey < 1024u\n{\n  h % 1024u\n}\n"
+	const wskSrc = "fn bucket(h UInt) UInt\n  requires h > 0u\n  ensures result < 1024u\n{\n  h % 1024u\n}\n"
 	for name, src := range map[string]string{"meow": meowSrc, "whisker": wskSrc} {
 		v, err := translate(t, src, "bucket")
 		if err != nil {
@@ -36,7 +36,7 @@ func TestAUIntIsAnUnsignedBitVector(t *testing.T) {
 
 // The largest literal is a bit vector of all ones, not a negative number.
 func TestAUIntLiteralAboveTheLargestIntIsItself(t *testing.T) {
-	v, err := translate(t, "meow top(h uint) uint\n  vow prey == 18446744073709551615u\n{\n  bring 18446744073709551615u\n}\n", "top")
+	v, err := translate(t, "meow top(h uint) uint\n  vow prey == 18446744073709551615u\n{\n  18446744073709551615u\n}\n", "top")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestAUIntLiteralAboveTheLargestIntIsItself(t *testing.T) {
 
 // A pattern over a UInt literal is translated, and compared as unsigned.
 func TestAUIntLiteralPattern(t *testing.T) {
-	v, err := translate(t, "meow cls(h uint) uint\n  vow prey < 3u\n{\n  bring peek(h) {\n    0u => 0u,\n    18446744073709551615u => 1u,\n    _ => 2u\n  }\n}\n", "cls")
+	v, err := translate(t, "meow cls(h uint) uint\n  vow prey < 3u\n{\n  peek(h) {\n    0u => 0u,\n    18446744073709551615u => 1u,\n    _ => 2u\n  }\n}\n", "cls")
 	if err != nil {
 		t.Fatal(err)
 	}

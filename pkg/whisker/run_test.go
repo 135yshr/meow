@@ -401,8 +401,8 @@ func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
 		"x := 1 /*\n*/ y := 2\nprint(x + y)\n": "3\n",
 		"true := 1\nprint(true)\n":             "1\n",
-		"type Box struct { n Int }\nfn get(true Box) Int { return true.n }\nprint(get(Box(3)))\n": "3\n",
-		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                         "cat\n",
+		"type Box struct { n Int }\nfn get(true Box) Int { true.n }\nprint(get(Box(3)))\n": "3\n",
+		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                  "cat\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

@@ -9,7 +9,7 @@ import (
 
 // () is the unit value, and a call with no arguments is still a call.
 func TestUnitLiteral(t *testing.T) {
-	prog := parse(t, "nyan u = ()\nnyan f = paw() { 1 }\nnya(f())\nmeow g() {\n  bring ()\n}\n")
+	prog := parse(t, "nyan u = ()\nnyan f = paw() { 1 }\nnya(f())\nmeow g() {\n  ()\n}\n")
 	if _, ok := prog.Stmts[0].(*ast.VarStmt).Value.(*ast.UnitLit); !ok {
 		t.Errorf("() is %#v, want a unit literal", prog.Stmts[0].(*ast.VarStmt).Value)
 	}
@@ -25,7 +25,7 @@ func TestUnitLiteral(t *testing.T) {
 
 // catnap is reserved so that writing it is told what replaced it.
 func TestCatnapIsRetired(t *testing.T) {
-	for _, src := range []string{"nyan x = catnap\n", "catnap\n", "nya(catnap)\n", "meow f() furball {\n  bring catnap\n}\n"} {
+	for _, src := range []string{"nyan x = catnap\n", "catnap\n", "nya(catnap)\n", "meow f() furball {\n  catnap\n}\n"} {
 		got := parseErrorText(src)
 		if !strings.Contains(got, "catnap is gone: use missed (a hunt) for a missing value, or () for unit") {
 			t.Errorf("%q: got %q", src, got)

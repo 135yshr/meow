@@ -78,7 +78,7 @@ func TestFuzzTargetsBuildAndRun(t *testing.T) {
 func TestAFuzzFailureIsReported(t *testing.T) {
 	dir := t.TempDir()
 	src := `meow half(x int) int {
-  bring x / 2
+  x / 2
 }
 
 meow fuzz_half_round_trip(x int) {

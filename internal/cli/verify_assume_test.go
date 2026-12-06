@@ -15,14 +15,13 @@ func TestACallerOfASkippedCalleeIsNotProved(t *testing.T) {
   requires n >= 0
   ensures result < 0
 {
-  if n == 0 { return 1 }
-  return bad(n - 1)
+  if n == 0 { 1 } else { bad(n - 1) }
 }
 fn caller(n Int) Int
   requires n >= 0
   ensures result < 0
 {
-  return bad(n)
+  bad(n)
 }
 `)
 	if code == 0 || strings.Contains(out, "proved: caller") || !strings.Contains(out, "unknown: caller") ||
@@ -36,12 +35,12 @@ func TestACallerOfAProvedCalleeIsProved(t *testing.T) {
 	out, code := verifyFile(t, dialect.Whisker, `fn id(n Int) Int
   ensures result == n
 {
-  return n
+  n
 }
 fn twice(n Int) Int
   ensures result == n
 {
-  return id(id(n))
+  id(id(n))
 }
 `)
 	if code != 0 || !strings.Contains(out, "proved: id") || !strings.Contains(out, "proved: twice") {
@@ -55,12 +54,12 @@ func TestMutualAssumptionsAreNotAProof(t *testing.T) {
 	out, code := verifyFile(t, dialect.Whisker, `fn a(n Int) Int
   ensures result < 0
 {
-  return b(n)
+  b(n)
 }
 fn b(n Int) Int
   ensures result < 0
 {
-  return a(n)
+  a(n)
 }
 `)
 	if code == 0 || strings.Contains(out, "proved:") {

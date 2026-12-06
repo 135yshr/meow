@@ -8,9 +8,9 @@ import (
 )
 
 func TestFuncTypesAreChecked(t *testing.T) {
-	info, errs := check(t, `meow twice(f paw(int) int, x int) int { bring f(f(x)) }
-meow adder(n int) paw(int) int { bring paw(x int) { x + n } }
-meow double(n int) int { bring n * 2 }
+	info, errs := check(t, `meow twice(f paw(int) int, x int) int { f(f(x)) }
+meow adder(n int) paw(int) int { paw(x int) { x + n } }
+meow double(n int) int { n * 2 }
 nyan a = twice(double, 1)
 nyan b = twice(paw(x) { x + 1 }, 1)
 nyan c = adder(1)(2)
@@ -32,16 +32,16 @@ func TestFuncTypeErrors(t *testing.T) {
 	tests := []struct {
 		name, src, want string
 	}{
-		{"wrong function", `meow twice(f paw(int) int, x int) int { bring f(f(x)) }
+		{"wrong function", `meow twice(f paw(int) int, x int) int { f(f(x)) }
 nya(twice(paw(s string) { s }, 1))`, "expected paw(int) int but got paw(string) string"},
-		{"not a function", `meow twice(f paw(int) int, x int) int { bring f(x) }
+		{"not a function", `meow twice(f paw(int) int, x int) int { f(x) }
 nya(twice(5, 1))`, "expected paw(int) int but got int"},
-		{"argument type", `meow app(f paw(int) int) int { bring f("a") }`, "expected int but got string"},
-		{"return type", `meow app(f paw(int) int) string { bring f(1) }`, "expected string but got int"},
-		{"too many arguments", `meow app(f paw(int) int) int { bring f(1, 2) }`, "expects at most 1 arguments"},
-		{"returned function", `meow mk() paw(int) int { bring paw(s string) { s } }`, "expected paw(int) int but got paw(string) string"},
-		{"calling a string", `meow app(f string, x int) int { bring f(x) }`, "not a function"},
-		{"calling a litter", `meow app(f litter, x int) int { bring f(x) }`, "not a function"},
+		{"argument type", `meow app(f paw(int) int) int { f("a") }`, "expected int but got string"},
+		{"return type", `meow app(f paw(int) int) string { f(1) }`, "expected string but got int"},
+		{"too many arguments", `meow app(f paw(int) int) int { f(1, 2) }`, "expects at most 1 arguments"},
+		{"returned function", `meow mk() paw(int) int { paw(s string) { s } }`, "expected paw(int) int but got paw(string) string"},
+		{"calling a string", `meow app(f string, x int) int { f(x) }`, "not a function"},
+		{"calling a litter", `meow app(f litter, x int) int { f(x) }`, "not a function"},
 		{"calling a non-function field", "kitty H { run: int }\nnyan h = H(1)\nnya(h.run(2))", "H.run is int, not a function"},
 		{"calling a value", `nya([1, 2][0](3))`, "cannot call a value of type int"},
 	}
@@ -63,8 +63,8 @@ func TestFunctionFieldsAndFunctionParameters(t *testing.T) {
 nyan h = Handler(paw(s string) { upper(s) })
 nyan out string = h.run("x")
 kitty Nums { items: litter }
-meow map_all(n Nums, f paw(int) int) litter { bring lick(n.items, f) }
-meow use(m paw(paw(int) int) litter) litter { bring m(paw(x) { x }) }
+meow map_all(n Nums, f paw(int) int) litter { lick(n.items, f) }
+meow use(m paw(paw(int) int) litter) litter { m(paw(x) { x }) }
 nya(use(paw(f paw(int) int) { map_all(Nums([1]), f) }))`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
@@ -74,8 +74,8 @@ nya(use(paw(f paw(int) int) { map_all(Nums([1]), f) }))`)
 func TestFuncTypesSeeThroughBreeds(t *testing.T) {
 	_, errs := check(t, `kitty Cat { age: int }
 breed CatId = Cat
-meow use(f paw(Cat) int) int { bring f(Cat(1)) }
-meow age(c CatId) int { bring c.age }
+meow use(f paw(Cat) int) int { f(Cat(1)) }
+meow age(c CatId) int { c.age }
 nya(use(age))`)
 	if len(errs) > 0 {
 		t.Fatalf("a breed is the type it names inside a function type too: %v", errs)
@@ -83,14 +83,14 @@ nya(use(age))`)
 }
 
 func TestPipedValueIsTheFirstArgument(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { s + voice(n) }
 nyan a = "x" |=| tag(2)
 nyan f paw(string, int) string = tag
 nyan b = "y" |=| f(3)
 kitty Labeler { make: paw(string, int) string }
 nyan c = "z" |=| Labeler(tag).make(4)
 kitty Counter { start: int }
-meow plus(c Counter, a int, b int) int { bring c.start + a + b }
+meow plus(c Counter, a int, b int) int { c.start + a + b }
 nyan d = Counter(10) |=| plus(1, 2)`)
 	if len(errs) > 0 {
 		t.Fatalf("a piped value is the call's first argument: %v", errs)
@@ -98,7 +98,7 @@ nyan d = Counter(10) |=| plus(1, 2)`)
 }
 
 func TestPipedValueIsChecked(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { s + voice(n) }
 nya(1 |=| tag(2))`)
 	if len(errs) == 0 || !strings.Contains(errs[0].Message, "Argument 1: expected string but got int") {
 		t.Fatalf("expected the piped int to be checked against string, got %v", errs)
@@ -107,7 +107,7 @@ nya(1 |=| tag(2))`)
 
 func TestCommonFunctionFieldOfASumCanBeCalled(t *testing.T) {
 	info, errs := check(t, `kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }
-meow run_job(j Job) int { bring j.run(5) }
+meow run_job(j Job) int { j.run(5) }
 nyan r = run_job(Quick(paw(x int) { x + 1 }))`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
@@ -117,13 +117,13 @@ nyan r = run_job(Quick(paw(x int) { x + 1 }))`)
 	}
 	for _, tt := range []struct{ src, want string }{
 		{`kitty Job { A(run: paw(int) int), B(n: int) }
-meow f(j Job) int { bring j.run(1) }`, "B lacks it"},
+meow f(j Job) int { j.run(1) }`, "B lacks it"},
 		{`kitty Job { A(run: int), B(run: int) }
-meow f(j Job) int { bring j.run(1) }`, "Job.run is int in A, not a function"},
+meow f(j Job) int { j.run(1) }`, "Job.run is int in A, not a function"},
 		{`kitty Job { A(run: paw(int) int), B(run: int) }
-meow f(j Job) int { bring j.run(1) }`, "Job.run is int in B, not a function"},
+meow f(j Job) int { j.run(1) }`, "Job.run is int in B, not a function"},
 		{`kitty Job { A(run: paw(int) int), B(run: paw(int) int) }
-meow f(j Job) int { bring j.run("s") }`, "Argument 1: expected int but got string"},
+meow f(j Job) int { j.run("s") }`, "Argument 1: expected int but got string"},
 	} {
 		_, errs := check(t, tt.src)
 		found := false

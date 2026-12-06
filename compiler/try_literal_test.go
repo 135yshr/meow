@@ -6,7 +6,7 @@ import (
 )
 
 const tryPrelude = `meow bad() landing[int, string] {
-  bring tumbled("boom")
+  tumbled("boom")
 }
 `
 
@@ -21,12 +21,12 @@ func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 	}{
 		{
 			"a list in a function",
-			"pounce meow lst() landing[litter, string] {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  bring landed(xs)\n}\nnya(settle(lst(), [0]))\nnya(\"after\")\n",
+			"pounce meow lst() landing[litter, string] {\n  nyan xs = [bad()?, 1]\n  nya(\"not reached\")\n  landed(xs)\n}\nnya(settle(lst(), [0]))\nnya(\"after\")\n",
 			"[0]\nafter\n", false,
 		},
 		{
 			"a basket in a function",
-			"pounce meow mk() landing[basket, string] {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  bring landed(d)\n}\nnya(len(settle(mk(), {})))\nnya(\"after\")\n",
+			"pounce meow mk() landing[basket, string] {\n  nyan d = {\"a\": bad()?}\n  nya(\"not reached\")\n  landed(d)\n}\nnya(len(settle(mk(), {})))\nnya(\"after\")\n",
 			"0\nafter\n", false,
 		},
 		{
@@ -41,7 +41,7 @@ func TestQuestionInsideALiteralFailsAtOnce(t *testing.T) {
 		},
 		{
 			"a list of values still works",
-			"meow ok() landing[litter, string] {\n  bring landed([parse_ok()?, 2])\n}\nmeow parse_ok() landing[int, string] {\n  bring landed(1)\n}\nnya(ok())\n",
+			"meow ok() landing[litter, string] {\n  landed([parse_ok()?, 2])\n}\nmeow parse_ok() landing[int, string] {\n  landed(1)\n}\nnya(ok())\n",
 			"landed([1, 2])\n", false,
 		},
 	}
