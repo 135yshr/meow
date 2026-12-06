@@ -17,7 +17,6 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `picky` | Select elements matching a condition (filter) | `picky(nums, paw(x) { x > 0 })` |
 | `curl` | Combine a list into a single value (reduce) | `curl(nums, 0, paw(a, x) { a + x })` |
 | `peek` | Branch based on a value (pattern match) | `peek(v) { 0 => "zero", _ => "other" }` |
-| `hiss` | Make an error (a value; `bring hiss(...)` fails a function) | `bring hiss("something went wrong")` |
 | `nab` | Import standard library package | `nab "http"` |
 | `flaunt` | Export *(reserved)* | --- |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
@@ -64,7 +63,6 @@ result type is inferred.
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
 | `unit` | What has no value: the type of `nya(...)`, of a `sniff` with no `scratch`, and of a function declared `unit` | `pounce meow log(s string) unit { nya(s) }` |
-| `furball` | Error value; after a `\|` in a signature, "may fail" | `paw(err furball) { ... }`, `meow f() int \| furball` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
 | `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
 
@@ -85,39 +83,24 @@ meow add(a int, b int) int {
 }
 ```
 
-A function that can fail says so with `| furball` after its return type. The
-right of `|` is `furball` and nothing else: the kind of a failure is not part of
-the type (`int | ParseError` is a compile error that points at `int | furball`).
-`furball` written alone is a function that returns no value and may fail:
+A function that can fail says so in its return type: `landing[T, E]` is a `T` or an `E`, and `hunt[T]` is a `T` or `missed`. There is no built-in error type: `E` is a `string` for a message, or a `kitty` of your own with a variant for each way the call can fail (`int | furball` and `furball` are compile errors that say so).
 
 ```meow
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { hiss("division by zero") } scratch {
-    a / b
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch {
+    landed(a / b)
   }
 }
 
-meow validate(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
-}
-```
-
-A call of a function that may fail is a value that holds either its result or the
-failure. Handle it where it is used: `divide(10, 2)?` passes a failure on to the
-caller, and `divide(10, 0) ~> 0` turns it into a value. A function with a
-declared return type that makes an error with `hiss`, or passes one on with `?`,
-must itself be declared `| furball`. See the [spec](spec.md#result-types).
-
-`landing[T, furball]` is the same type as `T | furball`, and can stand where `| furball` cannot (a parameter, a binding, a field):
-
-```meow
-meow show(r landing[int, furball]) string {
+meow show(r landing[int, string]) string {
   peek(r) {
     landed(v) => voice(v),
-    tumbled(e) => "failed"
+    tumbled(why) => "failed: " + why
   }
 }
 ```
+
+A failure is handled where it is used: `peek` takes it apart, `settle(r, 0)` takes the value or gives the fallback, and `?` passes it on to the caller. See the [spec](spec.md#result-types).
 
 Function types — `paw(param types) return type`, the way a lambda's head is written:
 
@@ -191,8 +174,7 @@ meow add(a, b int) int {
 | `\|=\|` | Pipe (chain operations) | `nums \|=\| lick(double)` |
 | `>>` `<<` | Compose functions: `f >> g` is `paw(x) { g(f(x)) }`, `f << g` is `paw(x) { f(g(x)) }` | `inc >> double` |
 | `{ v \| f: x }` | Record update: a copy of the kitty `v` with field `f` replaced | `{ u \| age: 21 }` |
-| `~>` | Error recovery (catch) | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
-| `?` | Pass a failure on to the caller (postfix) | `divide(a, b)?` |
+| `?` | Pass a failure on to the caller (postfix), or `x ? f` to turn it into the error the function gives (see [Try Expression](spec.md#try-expression)) | `divide(a, b)?`, `chew_int(s) ? paw() { Bad(s) }` |
 | `.` | Member access | `cat.name`, `file.snoop("x")` |
 | `..` | Range (inclusive) | `1..10` |
 | `=>` | Match arm separator | `0 => "zero"` |
@@ -204,17 +186,16 @@ From lowest to highest:
 
 | Precedence | Operators | Description |
 |-----------|-----------|-------------|
-| 1 (lowest) | `~>` | Error recovery |
-| 2 | `\|\|` | Logical OR |
-| 3 | `&&` | Logical AND |
-| 4 | `==` `!=` | Equality |
-| 5 | `<` `>` `<=` `>=` | Comparison |
-| 6 | `>>` `<<` | Function composition |
-| 7 | `\|=\|` | Pipe |
-| 8 | `+` `-` | Addition, subtraction |
-| 9 | `*` `/` `%` | Multiplication, division, modulo |
-| 10 | `!` `-` (unary) | Unary operators |
-| 11 (highest) | `()` `[]` `.` `?` | Call, index, member access, pass a failure on |
+| 1 (lowest) | `\|\|` | Logical OR |
+| 2 | `&&` | Logical AND |
+| 3 | `==` `!=` | Equality |
+| 4 | `<` `>` `<=` `>=` | Comparison |
+| 5 | `>>` `<<` | Function composition |
+| 6 | `\|=\|` | Pipe |
+| 7 | `+` `-` | Addition, subtraction |
+| 8 | `*` `/` `%` | Multiplication, division, modulo |
+| 9 | `!` `-` (unary) | Unary operators |
+| 10 (highest) | `()` `[]` `.` `?` | Call, index, member access, pass a failure on (`x?` and `x ? f` alike) |
 
 ## Literals
 
@@ -235,7 +216,6 @@ From lowest to highest:
 | `[` `]` | List / index access | `[1, 2, 3]`, `nums[0]` |
 | `,` | Separator | `add(a, b)` |
 | `:` | Type annotation / map key-value | `name: string`, `{"k": v}` |
-| `\|` | Separates a return type from `furball`, which says it may fail | `int \| furball` |
 
 ## Comments
 
@@ -310,7 +290,7 @@ pounce meow show(label string, n int) {
 What counts as an effect:
 
 - `nya`, `scram`, `prowl`, `seed`, and the assertions `judge`, `expect`,
-  `refuse` and `betray`. Every other builtin is pure; `hiss` makes a value and
+  `refuse` and `betray`. Every other builtin is pure; a failure is a value and
   is pure too, so a pure function may be declared to fail.
 - Every member of a Go package (`nab go "..."`), and of Meow's own `file`,
   `http`, `clock`, `random`, `env` and testing packages. `json` is pure.
@@ -349,7 +329,7 @@ meow abs(x int) int
 }
 ```
 
-Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: `~>` does not catch it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
+Every clause is checked each time the function runs. A clause that does not hold is a *defect*, not an error: nothing catches it, and the program stops with a report and exit status 3. The report names the `kind` (`beg` or `vow`), the `function`, the `clause`, the `values` of the names in it, and the `position` of whoever is answerable: the call for a `beg`, the function for a `vow`.
 
 ```text
 main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
@@ -359,7 +339,7 @@ math.nyan:3:1: Yowl! abs broke its vow: prey >= 0, nya~
   prey = -3
 ```
 
-`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it and make an error with `hiss` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
+`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error. A condition that depends on input from outside is not a contract: check it and give a `tumbled` where it comes in, and guard what is inside with the contract. A test looks at a violation with `betray(paw() { ... })`, which passes when the call breaks a contract and returns the report.
 
 `meow test` also tries each pure function's `vow` in the file under test on generated inputs, and `meow verify` proves it with z3. See the [spec](spec.md#contracts-beg-and-vow).
 
@@ -421,11 +401,9 @@ nya(settle(stalk([1, 3], paw(x) { x % 2 == 0 }), 0))     # => 0
 ```
 
 A program that declares a type of the same name (`Option`, `Result`), or a variant named `Some`,
-`None`, `Ok` or `Err` in a type of its own, uses its own instead. With `furball`
-as the error type, `landing[T, furball]` is the type `T | furball`: `bring landed(v)`
-returns `v`, `bring tumbled(e)` fails with `e`, and `peek` takes a result apart with
-`landed(v)` and `tumbled(e)`. With any other error type it is an ordinary sum kitty, and
-`?` does not apply to it. See the [spec](spec.md#prelude).
+`None`, `Ok` or `Err` in a type of its own, uses its own: the built-in `hunt` and `landing` are held under
+names a program cannot write, so the two never meet. `landing[T, E]` is an ordinary sum kitty for any `E`:
+`landed(v)` and `tumbled(e)` build it, `peek` takes it apart, and `?` passes a `tumbled` on. See the [spec](spec.md#prelude).
 
 ### Type Alias (Breed)
 
@@ -581,83 +559,47 @@ countdown(3)   # 3, 2, 1
 
 ### Error Handling
 
-Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a
-function fails. The error message is prefixed with `Hiss!` automatically.
+A function that can fail returns a `landing[T, E]`: `landed(v)` when it succeeds and `tumbled(e)` when it does not. `e` is a `string`, or a type of your own. A function with nothing to give returns a `hunt[T]`: `caught(v)` or `missed`.
 
 ```meow
-meow divide(a int, b int) int | furball {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    hiss("division by zero")
+    tumbled("division by zero")
   } scratch {
-    a / b
+    landed(a / b)
   }
 }
 ```
 
-Multiple arguments are joined with spaces:
+A call of a function that may fail is a value, and nothing happens until it is handled. `peek` takes it apart and has to cover both variants, and `settle(r, fallback)` takes the value out or gives the fallback:
 
 ```meow
-meow check(x int) int | furball {
-  sniff (x < 0) { hiss("unexpected value:", x) } scratch {
-    x
-  }
-}
+nya(settle(divide(10, 0), 0)) # => 0
+nya(peek(divide(10, 0)) { landed(n) => voice(n), tumbled(why) => "no: " + why })
+# => no: division by zero
 ```
 
-A call of a function that may fail is a value that holds its result or the
-failure, and nothing happens until it is handled. `?` passes the failure on: the
-enclosing function returns it to its caller. At the top of a program, a failure
-that `?` meets ends the program with exit status 1:
+`?` passes the failure on: the enclosing function gives it back to its caller. At the top of a program, a failure that `?` meets ends the program with exit status 1:
 
 ```meow
-meow twice(a int, b int) int | furball {
-  divide(a, b)? * 2
+meow twice(a int, b int) landing[int, string] {
+  nyan h = divide(a, b)?
+  landed(h * 2)
 }
 
-nya(twice(8, 2) ~> 0) # => 8
+nya(settle(twice(8, 2), 0)) # => 8
 nya(twice(8, 0)?) # nothing handles it, so the program ends with
 # main.nyan:3:5: Hiss! division by zero
 ```
 
-### Error Recovery with `~>`
+`x ? f` turns the failure into the error the function gives: `f` is a lambda, a function name or a constructor. For a `hunt`, which holds no error, `f` takes no arguments. The forms, by what the enclosing function returns:
 
-The `~>` (cat tail arrow) operator provides concise error recovery.
-If the left-hand call failed, the fallback on the right is used instead.
-The `~` resembles a cat's tail, and `>` points to the fallback.
-
-```meow
-nyan val = divide(10, 0) ~> 0
-nya(val)   # => 0
-```
-
-When no error occurs, the original result is returned:
-
-```meow
-nyan val = divide(10, 2) ~> 0
-nya(val)   # => 5
-```
-
-To use the error, write a handler block: a name and a block. The name is bound
-to the error, and the value of the block is the result:
-
-```meow
-nyan val = divide(10, 0) ~> err { 42 }
-nya(val)   # => 42
-```
-
-`~>` is only for something that can fail: `~>` on an expression that cannot is a
-compile error. A function after `~>` is a value, not a handler: `x ~> handler`
-yields the function `handler` itself and does not call it. Write
-`x ~> err { handler(err) }` to call it. (The old form `x ~> paw(err) { ... }` is
-a compile error; `meow fmt` rewrites it.)
-
-A mistake in the program itself is not an error: a division by zero, an integer
-overflow, an index out of range, a builtin used wrongly. It is a defect, which `~>` does not take; the
-program ends with exit status 3 (see the [spec](spec.md#defects)).
-
-`hiss` takes a value of a type you defined as well as a message. An error that
-carries one is taken apart by kind with `peek`; a message-only error, and any
-error the runtime makes, falls to `_`:
+| The function returns | Form | A failure gives |
+|----------------------|------|-----------------|
+| `landing[T, E]` | `r?` | `tumbled(e)`, as it is |
+| `landing[T, E]` | `r ? f` | `tumbled(f(e))` |
+| `landing[T, E]` | `o ? f` for a `hunt` | `tumbled(f())` |
+| `hunt[T]` | `o?` | `missed` |
 
 ```meow
 kitty ParseError {
@@ -665,23 +607,22 @@ kitty ParseError {
   BadDigit(ch: string)
 }
 
-meow parse(s string) int | furball {
-  sniff (s == "") { hiss(Empty) } scratch {
-    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
-      len(s)
-    }
-  }
+meow parse(s string) landing[int, ParseError] {
+  nyan n = chew_int(s) ? paw() { BadDigit(s) }
+  sniff (s == "") { tumbled(Empty) } scratch { landed(n) }
 }
 
-nyan kind = parse("x") ~> err {
-  peek(err) {
-    BadDigit(c) => 1,
-    Empty => 2,
-    _ => 3
-  }
+nyan kind = peek(parse("x")) {
+  landed(n) => 0,
+  tumbled(BadDigit(c)) => 1,
+  tumbled(Empty) => 2
 }
 nya(kind) # => 1
 ```
+
+An error of a type of your own is taken apart by kind with `peek`, which checks that every kind is handled. Reading text as a number (`chew_int`, `chew_float`) gives a `hunt`, and the `file`, `http` and `json` modules give a `landing` whose error type the module declares: `FileError`, `HttpError` and `JsonError` (see the [spec](spec.md#failure-types-of-the-modules)).
+
+A mistake in the program itself is not an error: a division by zero, an integer overflow, an index out of range, a builtin used wrongly. It is a defect, which nothing takes; the program ends with exit status 3 (see the [spec](spec.md#defects)).
 
 ### Lambdas
 

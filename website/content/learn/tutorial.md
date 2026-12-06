@@ -68,7 +68,7 @@ nyan weight float = 4.2
 nyan is_cute bool = yarn
 ```
 
-Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `float`, `string`, `bool`, `furball`, `litter`.
+Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `float`, `string`, `bool`, `litter`.
 
 Print multiple values:
 
@@ -292,64 +292,73 @@ Every `peek` has to cover every value it is given, or it does not compile: a `pe
 
 ## 8. Error Handling
 
-### Making Errors
+### A function says how it can fail
 
-Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a function fails:
+A function that can fail returns a `landing[T, E]`: `landed(v)` when it works and `tumbled(e)` when it does not. The `E` is up to you: a `string` for a message, or a `kitty` of your own with a variant for each way the call can go wrong. A function that may have nothing to give returns a `hunt[T]`: `caught(v)` or `missed`.
 
 ```meow
-meow divide(a int, b int) int | furball {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    tumbled("division by zero")
+  } scratch {
+    landed(a / b)
   }
-  bring a / b
 }
 ```
 
+There is no built-in error type. Writing `furball`, or `int | furball`, is a compile error that tells you what to write instead.
+
 ### A failure is a value
 
-A call of a function that can fail holds either the result or the failure. Nothing has failed until you handle it where you use it, so it can be kept in a variable or a list first:
+A call of a function that can fail is an ordinary value. Nothing has failed until you handle it where you use it, so it can be kept in a variable or a list first:
 
 ```meow
-nyan r = divide(10, 0)         # r holds the failure; nothing has happened yet
+nyan r = divide(10, 0)         # r holds a tumbled; nothing has happened yet
 nyan results = [divide(6, 3), divide(1, 0)]
 nya(len(results))              # => 2
 ```
 
-Using it as a number without handling it is a compile error, and the message names the two ways to handle it.
+`peek` takes it apart (and has to cover both variants), and `settle` takes the value out or gives a fallback:
+
+```meow
+nya(peek(divide(10, 0)) { landed(n) => voice(n), tumbled(why) => "no: " + why })   # => no: division by zero
+nya(settle(divide(10, 0), 0))   # => 0
+```
 
 ### Passing it on with `?`
 
-Write `?` after a call to pass a failure on to your own caller. The function stops there and returns the failure:
+Write `?` after a call to pass a failure on to your own caller. The function stops there and gives the failure back:
 
 ```meow
-meow half(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+meow half(a int, b int) landing[int, string] {
+  nyan q = divide(a, b)?
+  landed(q / 2)
 }
 
-nya(half(10, 2) ~> 0)   # => 2
-nya(half(10, 0) ~> 0)   # => 0
+nya(settle(half(10, 2), 0)) # => 2
+nya(settle(half(10, 0), 0)) # => 0
 ```
 
 At the top of a program, a failure that `?` meets ends the program with exit status 1 and says why.
 
-### Recovery with `~>`
+### Giving a reason with `? f`
 
-The `~>` operator turns a failure into a value:
+Reading text as a number gives a `hunt`: it either is a number or it is not. To use it in a function that returns a `landing`, say what the error is with `? f`, where `f` is a lambda, a function name or a constructor:
 
 ```meow
-# Use a fallback value
-nyan val = divide(10, 0) ~> 0
-nya(val)   # => 0
-
-# Use a handler block
-nyan val2 = divide(10, 0) ~> err {
-  nya("Handling error:", err)
-  42
+kitty ParseError {
+  NotNumber(text: string)
 }
-nya(val2)   # => 42
+
+meow read(s string) landing[int, ParseError] {
+  nyan n = chew_int(s) ? paw() { NotNumber(s) }
+  landed(n)
+}
 ```
 
-A function that can fail says so after its return type, `int | furball`, and `?` and `~>` are the two ways to handle the failure. That is the whole story for errors: things the outside world does, such as a missing file or text that is not a number. A `to_int("abc")` is one of them, so it is handled the same way: `to_int(text) ~> 0`.
+`r ? f` does the same for a `landing` whose error is another type: `half(a, b) ? NotNumber` makes the `tumbled` of the `string` into a `ParseError`. A function that returns a `hunt` uses a plain `?`: a `missed` is passed on as `missed`. The [spec](spec.md#try-expression) lists the forms.
+
+An error from a module has a type of its own, available once you `nab` the module: `file.snoop` gives a `landing[string, FileError]`, and `peek` can tell `NotFound(path)` from `PermissionDenied(path)` and `Failed(path, message)`.
 
 ### Mistakes are not errors: `beg` and `vow`
 
@@ -371,7 +380,7 @@ nya(clamp(1, 5, 2))
 #   hi = 2
 ```
 
-The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it and make an error with `hiss` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
+The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it and give a `tumbled` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
 
 ## 9. Structs (Kitty)
 
@@ -468,8 +477,8 @@ meow test_addition() {
 
 meow test_division() {
   expect(10 / 2, 5, "basic division")
-  nyan result = to_int("ten") ~> -1
-  expect(result, -1, "text that is not a number is a failure")
+  nyan result = settle(to_int("ten"), -1)
+  expect(result, -1, "text that is not a number is missed")
 }
 ```
 

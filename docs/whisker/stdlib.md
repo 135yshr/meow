@@ -27,64 +27,10 @@ print("Hello", 42, true)   // Hello 42 true
 print([1, 2, 3])           // [1, 2, 3]
 ```
 
-#### `err(args...)`
-
-Make an error whose message is the arguments joined with spaces. It makes the
-error and gives it back as a value; it does not fail anything by itself, so
-`return err(...)` is how a function fails. Calling `err` alone as a statement is
-a compile error, since its result would be thrown away.
-
-```whisker
-fn divide(a Int, b Int) Int | Error {
-  if b == 0 {
-    err("division by zero")
-  } else {
-    a / b
-  }
-}
-print(divide(1, 0) catch -1) // -1
-print(divide(1, 0) catch e { toString(e) }) // error: division by zero
-```
-
-A typed function that makes an error still needs a `return` on its other paths.
-
-With exactly one argument whose value is of a type the program defined (a
-variant of a sum type, a struct, or a new type), `err(V)` makes an error that
-carries `V`, and `match` takes it apart with constructor patterns. The error
-prints `V` written out with its type's name and its fields, a string in quotes:
-`BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for
-a new type. With two or more arguments, or arguments that are only
-strings, numbers and the like, it is a message as above, and `match` sends it
-to the `_` arm.
-
-```whisker
-type ParseError struct {
-  Empty
-  BadDigit(ch String)
-}
-
-fn parse(s String) Int | Error {
-  if s == "" { err(Empty) } else {
-    if s == "x" { err(BadDigit(s)) } else {
-      len(s)
-    }
-  }
-}
-
-print(parse("x") catch e {
-  match e { BadDigit(c) => len(c), _ => 0 }
-}) // 1
-print(parse("x") catch e { toString(e) }) // error: BadDigit("x")
-```
-
-To pass an error on, write `?` after the call that made it; to turn it into a
-value, write `catch` (see the [specification](spec.md#try)). `e.message()` gives
-the text of an error, as `toString(e)` does.
-
 #### `exit([status])`
 
 End the program with the given status, 0 to 255; 0 when none is given. Nothing
-after it runs, and nothing can catch it. A status is how a program tells the
+after it runs. A status is how a program tells the
 shell, cron job or CI step that started it what it found.
 
 A status outside 0 to 255, or one that is not an int, is a defect, refused
@@ -182,8 +128,8 @@ The core has exactly five conversions:
 
 | Function | Meaning |
 |----------|---------|
-| `parseInt(s)` | `Result[Int, Error]` from text, ignoring space around it |
-| `parseFloat(s)` | `Result[Float, Error]` from text, ignoring space around it |
+| `parseInt(s)` | `Option[Int]` from text, ignoring space around it |
+| `parseFloat(s)` | `Option[Float]` from text, ignoring space around it |
 | `toString(v)` | The value as it prints |
 | `toFloat(n)` | A `Float` from an `Int` |
 | `truncate(x)` | An `Int` from a `Float`, dropping the fraction toward zero |
@@ -191,14 +137,15 @@ The core has exactly five conversions:
 `int(v)`, `float(v)`, `string(v)`, `int(true)`, `toBytes`, `toRunes` and `round`
 are not in Whisker, and each is a compile error that names what to write. A
 finer conversion goes through a Go package in effect code (`utf8`, `math`,
-`strconv`). Text that is not a number is a failed `Result`: pass it on with `?`
-or turn it into a value with `catch` or `unwrapOr`. Everything a program takes
+`strconv`). Text that is not a number is `None`: pass it on with `?` (`parseInt(s) ? fn() { reason }`
+in a function that returns a `Result`, `parseInt(s)?` in one that returns an `Option`)
+or turn it into a value with `unwrapOr` or `match`. Everything a program takes
 from outside, the environment, a file, an HTTP body, arrives as text, so this
 is how a number gets in.
 
 ```whisker
 print(unwrapOr(parseInt("42"), 0) + 1)   // 43
-print(parseInt("forty") catch 0)         // 0
+print(unwrapOr(parseInt("forty"), 0))    // 0
 print(truncate(3.7), toFloat(2))         // 3 2
 print(unwrapOr(parseFloat("3.5"), 0.0))  // 3.5
 print(toString(7) + " lives")            // 7 lives
@@ -225,7 +172,7 @@ assert(1 == 2, "nope")                          // ends the program here: nope, 
 ```
 
 `assertViolates` is the one place a program looks at a defect: a broken
-contract is not an error, so `catch` does not take it, and a test of a
+contract is not an error, so nothing takes it, and a test of a
 contract needs to see it happen. It answers with a value of five fields: `kind`
 (`"requires"` or `"ensures"`), `function`, `clause` and `position` as strings,
 and `values`, a dict from each name in the clause to the whole value it held.
@@ -357,7 +304,7 @@ import go "strings"
 import go "strconv"
 
 print(strings.repeat("ab", 3))              // ababab
-print(strconv.atoi("x") catch "not a number")   // not a number
+print(match strconv.atoi("x") { Ok(n) => "a number", Err(why) => "not a number" })   // not a number
 ```
 
 A package is called by the last element of its path (`os` for `"os"`). A name
@@ -370,8 +317,9 @@ print(rand.intN(1) == 0)           // true
 ```
 
 Go's own capitalised spelling, `strings.ToUpper`, is a compile error that names
-`strings.toUpper`. A Go function that returns an `Error` as its last result gives
-an error when it fails, a result to handle with `?` or `catch` like any other.
+`strings.toUpper`. A Go function whose last result is an `error` gives a
+`Result[T, String]` that holds `err.Error()`, to handle with `?` or `match` like any other;
+a function that returns only an `error` gives a `Result[Unit, String]`.
 A call into a Go package made wrongly, with the wrong kind of value or a method
 it does not have, is a defect.
 
@@ -396,7 +344,7 @@ import go "strings"
 // cats.txt holds the lines Tama, Mike and Kuro.
 names := strings.split(strings.trimSuffix(toString(os.readFile("cats.txt")), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
-print(os.readFile("missing.txt") catch "no such file")   // no such file
+print(match os.readFile("missing.txt") { Ok(b) => "read it", Err(why) => "no such file" })   // no such file
 ```
 
 An HTTP reply is a record: its fields are read with a dot, and its body is held

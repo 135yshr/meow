@@ -18,47 +18,6 @@ nya([1, 2, 3])           # => [1, 2, 3]
 
 Returns `()`.
 
-### `hiss(args...)`
-
-Make an error. Arguments are joined with spaces and prefixed with `"Hiss! "`. It makes the error and gives it back as a value; it does not fail anything by itself, so `bring hiss(...)` is how a function fails.
-
-```meow
-meow check(x int) int | furball {
-  sniff (x < 0) { hiss("bad value:", x) } scratch {
-    x
-  }
-}
-
-nya(check(-3) ~> err { voice(err) })
-# => Hiss! bad value: -3
-```
-
-Calling `hiss` alone as a statement is a compile error, since its result would be thrown away. A function that declares a return type and makes an error must declare `| furball` after it (see [Error Model](spec.md#error-model)).
-
-With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` makes an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
-
-```meow
-kitty ParseError {
-  Empty
-  BadDigit(ch: string)
-}
-
-meow parse(s string) int | furball {
-  sniff (s == "") { hiss(Empty) } scratch {
-    sniff (s == "x") { hiss(BadDigit(s)) } scratch {
-      len(s)
-    }
-  }
-}
-
-nya(parse("x") ~> err {
-  peek(err) { BadDigit(c) => len(c), _ => 0 }
-}) # => 1
-nya(parse("x") ~> err { voice(err) }) # => Hiss! BadDigit("x")
-```
-
-To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `voice(err)` does.
-
 ### `scram([status])`
 
 End the program with the given status.
@@ -84,7 +43,7 @@ shell would see only the low eight bits, and `scram(256)` would arrive as 0 — 
 program asking to fail would be read as having succeeded.
 
 On a status a process can report, nothing after `scram` runs: the program is
-over. As with `hiss`, a typed function that ends in `scram` still needs a
+over. A typed function that ends in `scram` still needs a
 `bring` after it, since the checker reads the function as having a path with no
 return.
 
@@ -238,13 +197,13 @@ Convert a value to an integer.
 - `int` → returns as-is
 - `float` → truncates to int
 - `bool` → `yarn` is `1`, `hairball` is `0`
-- `string` → reads a whole number out of it, ignoring surrounding space; this is a result, since the text may not be one (see below)
+- `string` → reads a whole number out of it, ignoring surrounding space; this is a `hunt[int]`, since the text may not be one (see below)
 - Other types → a defect
 
 ```meow
 nya(to_int(3.7))      # => 3
 nya(to_int(yarn))     # => 1
-nya(to_int("42")?)    # => 42
+nya(to_int("42"))     # => caught(42)
 ```
 
 Everything a program takes from outside itself — the environment, a file, an
@@ -252,16 +211,17 @@ HTTP body — arrives as text, so reading a string is how a number gets in:
 
 ```meow
 nab "env"
-nyan budget = to_int(env.hunt("BUDGET_MS", "15000"))?
+nyan budget = settle(to_int(env.hunt("BUDGET_MS", "15000")), 15000)
 ```
 
-Text that does not spell a number is a failure rather than a wrong answer, so
-a conversion of text is a result: pass it on with `?` or turn it into a value
-with `~>`. A conversion of something known to be a number, `to_int(3.7)`, cannot
-fail and is not a result.
+Text that does not spell a number is `missed` rather than a wrong answer, so
+a conversion of text is a `hunt`: take it apart with `peek`, take the value with
+`settle`, or pass it on with `?` (`to_int(s) ? paw() { reason }` in a function
+that returns a `landing`, `to_int(s)?` in one that returns a `hunt`). A conversion
+of something known to be a number, `to_int(3.7)`, cannot fail and is not a `hunt`.
 
 ```meow
-nya(to_int("forty two") ~> 0)   # => 0
+nya(settle(to_int("forty two"), 0))   # => 0
 ```
 
 ### `fluff(v)`
@@ -270,15 +230,15 @@ Convert a value to a float.
 
 - `float` → returns as-is
 - `int` → widens to float
-- `string` → reads a decimal number out of it, ignoring surrounding space; a result, as for `to_int`
+- `string` → reads a decimal number out of it, ignoring surrounding space; a `hunt[float]`, as for `to_int`
 - Other types → a defect
 
 ```meow
 nya(fluff(42))       # => 42
-nya(fluff("3.5")?)   # => 3.5
+nya(fluff("3.5"))   # => caught(3.5)
 ```
 
-As with `to_int`, unreadable text is a failure to handle. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
+As with `to_int`, unreadable text is `missed`. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
 
 ### `voice(v)`
 
@@ -498,14 +458,22 @@ Import with `nab "file"`. Provides file I/O operations.
 Read the entire contents of a file as a string. Trailing `\r\n` is stripped.
 
 - **path** (string): File path to read.
-- **Returns**: String with file contents, as a result (see [Result Types](spec.md#result-types)): a failure if the file cannot be read, to handle with `?` or `~>`.
+- **Returns**: A `landing[string, FileError]` (see [Result Types](spec.md#result-types)): the file's contents, or a `tumbled` of a `FileError` if it cannot be read. `FileError` is `NotFound(path)` when the file is not there, `PermissionDenied(path)` when it may not be read, and `Failed(path, message)` for any other reason.
 - **A defect**: If `path` is not a string.
 
 ```meow
 nab "file"
 
-nyan content = file.snoop("data.txt") ~> "(no such file)"
+nyan content = settle(file.snoop("data.txt"), "(no such file)")
 nya(content)
+
+# or by what went wrong
+nya(peek(file.snoop("data.txt")) {
+  landed(text) => text,
+  tumbled(NotFound(path)) => "no " + path,
+  tumbled(PermissionDenied(path)) => "may not read " + path,
+  tumbled(Failed(path, message)) => message
+})
 ```
 
 ### `file.stalk(path)`
@@ -513,13 +481,13 @@ nya(content)
 Read a file line by line and return a list of strings.
 
 - **path** (string): File path to read.
-- **Returns**: List of strings, one per line, as a result: a failure if the file cannot be read, or if a line is longer than 1 MiB.
+- **Returns**: A `landing[litter, FileError]`: the lines, one string each, or a `tumbled` of a `FileError` if the file cannot be read or a line is longer than 1 MiB (`Failed`).
 - **A defect**: If `path` is not a string.
 
 ```meow
 nab "file"
 
-nyan lines = file.stalk("data.txt") ~> []
+nyan lines = settle(file.stalk("data.txt"), [])
 lines |=| lick(paw(line) { "=> " + line }) |=| nya
 ```
 
@@ -532,10 +500,13 @@ Maximum line length: 1 MiB.
 Import with `nab "http"`. Provides HTTP client operations.
 
 The functions named after a verb — `pounce`, `toss`, `knead`, `swat`, `prowl` —
-return the response body as a string, and fail with an **error naming the status**
-when the response is 4xx or 5xx. Every call of `http` is a result (see [Result
-Types](spec.md#result-types)): handle it with `?` or `~>`, so a failed request
-is never mistaken for a successful one. A call made wrongly (the wrong number
+return the response body as a string, and give a `tumbled` of a `BadStatus`
+when the response is 4xx or 5xx. Every call of `http` is a `landing[T, HttpError]` (see
+[Result Types](spec.md#result-types)): handle it with `peek`, `settle` or `?`, so a failed request
+is never mistaken for a successful one. `HttpError` has three variants:
+`BadStatus(status, body)` for a 4xx or 5xx reply, with the first part of the body it sent
+(a bounded excerpt); `Unreachable(url, message)` for a request that got no answer;
+and `TooLarge(limit)` for a body over the size limit. A call made wrongly (the wrong number
 of arguments, a body or options of the wrong kind, an unknown option) is a
 defect, not a failure to handle.
 
@@ -667,7 +638,7 @@ what happened" — which is what a reachability or health check needs.
 | `"body"` | string | Response body |
 | `"headers"` | map | Response headers |
 
-A non-2xx status is reported in the map rather than as an error; an error is
+A non-2xx status is reported in the map rather than as a `BadStatus`; an `Unreachable` is
 still the result when the request itself could not be made.
 
 ```meow
@@ -710,10 +681,10 @@ from one set to the empty string.
 ```meow
 nab "env"
 
-pounce meow need_token() string | furball {
+pounce meow need_token() landing[string, string] {
   nyan token = env.hunt("API_TOKEN")
-  sniff (token == ()) { hiss("API_TOKEN is not set") } scratch {
-    token
+  sniff (token == ()) { tumbled("API_TOKEN is not set") } scratch {
+    landed(token)
   }
 }
 
@@ -903,7 +874,7 @@ nab go "github.com/aws/aws-sdk-go-v2/service/sts"
 nyan conf = cfg.load_default_config()
 nyan client = sts.new_from_config(conf)
 
-# A failure from the SDK is a result: `?` ends the program here, with the
+# A failure from the SDK is a `landing`: `?` ends the program here, with the
 # SDK's own words and exit status 1, when there are no credentials.
 nyan me = client.get_caller_identity({})?
 nya(me["account"])
@@ -1003,15 +974,15 @@ meow take_events(events litter, found litter, room int) litter {
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
-meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter | furball {
+meow read_page(group string, pattern string, want int, token string, found litter, pages int) landing[litter, string] {
   sniff (want <= 0) {
-    found
+    landed(found)
   } scratch {
     # Running out of pages is not the same as running out of events. There is a
     # token still outstanding here, so handing back what arrived would be the
     # partial answer the failure below refuses to give.
     sniff (pages <= 0) {
-      hiss("gave up with pages still unread in", group)
+      tumbled("gave up with pages still unread in " + group)
     } scratch {
       # The failure is the answer. Handing back the pages that did arrive would
       # say "these are the events" when the truth is "some of them, maybe" — and
@@ -1021,7 +992,7 @@ meow read_page(group string, pattern string, want int, token string, found litte
       nyan more = take_events(events_of(page), found, want)
       nyan next = voice(page["next_token"])
       sniff (next == "()" || next == "") {
-        more
+        landed(more)
       } scratch {
         read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
       }
@@ -1088,7 +1059,7 @@ Read JSON text.
 - **text** (string): The document to read.
 - **Returns**: An object as a `basket`, an array as a `litter`, `null` as
   `()`, and strings, numbers and booleans as themselves.
-- Text that is not JSON is a failure, so `json.unravel` of text from outside is something to handle with `?` or `~>`.
+- Text that is not JSON is a `tumbled` of a `JsonError`, whose one variant is `Malformed(message)`, so `json.unravel` of text from outside is a `landing[any, JsonError]` to handle with `peek`, `settle` or `?`.
 
 ```meow
 nab "json"
@@ -1098,7 +1069,7 @@ nya(doc["count"])            # => 1
 nya(len(doc["hits"]))        # => 1
 prowl(doc["hits"], paw(hit) { nya(hit["marker"]) })   # => m1
 
-nya(json.unravel("<html>") ~> "not json")   # => not json
+nya(settle(json.unravel("<html>"), "not json"))   # => not json
 ```
 
 JSON has one number type and Meow has two, so a whole value comes back as an
@@ -1201,7 +1172,7 @@ refuse(len("meow") == 5, "meow has four letters")
 
 ### `testing.betray(fn)`
 
-Assert that calling `fn()` breaks a contract (a `beg` or a `vow`). This is the one place a program looks at a defect: a broken contract is not an error, so `~>` does not catch it, and a test of a contract needs to see it happen.
+Assert that calling `fn()` breaks a contract (a `beg` or a `vow`). This is the one place a program looks at a defect: a broken contract is not an error, so nothing catches it, and a test of a contract needs to see it happen.
 
 - **fn**: A function of no arguments, usually `paw() { ... }`.
 - **Returns**: the report of the violation, if `fn` broke a contract. The value has five fields: `kind` (`"beg"` or `"vow"`), `function`, `clause` and `position` as strings, and `values`, a basket from each name in the clause to the whole value it held. Otherwise the assertion fails with a message: `fn` ran to the end, or it failed with an ordinary error, which is not what was asked for.
@@ -1335,13 +1306,13 @@ meow test_string_ops() {
   expect(len("meow"), 4)
 }
 
-meow broken() int | furball {
-  hiss("test error")
+meow broken() landing[int, string] {
+  tumbled("test error")
 }
 
 meow test_error_handling() {
-  nyan result = broken() ~> err { voice(err) }
-  expect(result, "Hiss! test error")
+  nyan result = peek(broken()) { landed(n) => "fine", tumbled(why) => why }
+  expect(result, "test error")
 }
 ```
 

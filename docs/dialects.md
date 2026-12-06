@@ -28,7 +28,6 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
-| `Catch` | the contextual word that spells the catch operator, or none when it is written with the tail `~>` | none: `x ~> 0`, `x ~> err { ... }` | `catch`: `x catch 0`, `x catch err { ... }` |
 | `ShortBinding` | whether a binding is written `name := value` (and `name T := value`) instead of with a keyword | no: `nyan x = 1`, or a bare `x = 1` | yes |
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test`, `prop`, `fuzz`, `example` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example`, `test_`→`test`, `prop_`→`prop`, `fuzz_`→`fuzz`, `example_`→`example` |
@@ -64,14 +63,14 @@ zero` where meow says `Hiss! Division by zero, nya~`. Messages are still
 written in meow's voice and keep it inside, since some code tells a failure
 apart by its words; `Dialect.Say` and
 `meowrt.Say` put a message in the dialect's voice where it is printed: a
-`Furball`'s `String`, an uncaught error, the test runner's lines, the `whisker`
+an uncaught error, the test runner's lines, the `whisker`
 tool's own messages and the playground's.
 
 A broken contract is not an error and has a voice of its own, the `Yowl!`
 term: meow opens its report with `Yowl!` and closes it with `nya~` (`Yowl! abs
 broke its vow: prey >= 0, nya~`), and Whisker says `contract violated:` and
 names the clause (`contract violated: abs ensures result >= 0`). The report
-is not a `Furball`, so it is built in the runtime's voice, from the terms
+is not an error value, so it is built in the runtime's voice, from the terms
 `Yowl!`, `beg`, `vow` and `prey`, rather than put through `Say`; the clause
 is quoted in the program's own words (`prey` or `result`).
 
@@ -83,7 +82,7 @@ The runtime's messages go through a word table too, `meowrt.Word`, set with
 `meowrt.UseWords` from `Dialect.RuntimeWords`: each builtin the dialect
 renames, and its terms. A Whisker program's `map` on a non-list says
 `map requires a List`, not `lick`; a function value prints as `<fn name>`;
-an error value's type is `Error`, not `Furball`. A compiled program gets the
+the built-in sums print as `Some(1)` or `caught(1)`. A compiled program gets the
 table from a `dialect_words.go` the compiler writes beside `main.go` — a file
 of its own, so a Whisker program and its meow equivalent still transpile to
 the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.
@@ -214,14 +213,12 @@ no counterpart.
 | `lick` | `map` | predeclared |
 | `picky` | `filter` | predeclared |
 | `curl` | `fold` | predeclared |
-| `hiss` | `err` | predeclared |
 | `yarn` | `true` | predeclared |
 | `hairball` | `false` | predeclared |
 | `int` | `int` | predeclared |
 | `float` | `float` | predeclared |
 | `string` | `string` | predeclared |
 | `bool` | `bool` | predeclared |
-| `furball` | `error` | predeclared |
 | `litter` | `list` | predeclared |
 | `basket` | `dict` | predeclared |
 | `kitty` | `type X struct { … }` | contextual (`struct`) |
@@ -241,60 +238,49 @@ Whisker (`Prefixes.Output`); Whisker's other test prefixes are `testXxx`,
 `propXxx` and `fuzzXxx`.
 
 meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
-`|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except
-the tail `~>`, which Whisker spells `catch` (below). meow's keywords are
+`|>`, `//` and `/* … */` in Whisker. Every other operator is the same. meow's keywords are
 ordinary names in Whisker: `nyan := 1` is valid there.
 
-### `catch` and `~>` are one construct
+### The built-in sums: one type, two spellings
 
-`x ~> 0` and `x ~> err { ... }` in meow, `x catch 0` and `x catch err { ... }`
-in Whisker, are one node in the shared AST, `ast.CatchExpr`, spelled two ways.
-The node has a default value (`Right`) or a handler (`Handler`, a lambda of one
-parameter, the error), never both; a handler is told from a default value by
-the name and block it is written with, not by what the value turns out to be at
-run time. A function written as a default value is returned, never called.
+`hunt[T]` with `caught(x)` and `missed`, and `landing[T, E]` with `landed(v)`
+and `tumbled(e)`, are `Option[T]` with `Some(x)` and `None`, and `Result[T, E]`
+with `Ok(v)` and `Err(e)`, in Whisker. They are one pair of types, defined once
+in `pkg/prelude`, and held under the internal names `__Option`, `__Some`,
+`__None`, `__Result`, `__Ok` and `__Err` (`prelude.Option` and the rest). A
+user cannot write a name that starts with `__`, so a program may declare its own
+`Option` or `Result` without touching them.
 
-The Whisker dialect's `Catch` field holds the word. It is contextual: the
-Whisker parser reads it as an operator after an operand (the lowest precedence
-there is) and leaves it an ordinary name everywhere else, so `catch := 1` is a
-binding. Whisker refuses `~>`, and meow has no word for it.
+Each dialect gives a word to the shared name (`dialect.SumPrefix`,
+`Dialect.SpellSum`): meow's parser turns the keyword tokens `hunt`, `caught`,
+`missed`, `landing`, `landed` and `tumbled` into the internal names when it
+reads them, and Whisker's records the names it reads (`Option`, `Some`, ...)
+and renames them at the end of the parse unless the program declares the name
+itself. Messages, `String()` of a value and the checker's types go back through
+`SpellSum`, so each dialect sees its own words. A name the user declared is
+never respelled.
 
-Both parsers keep reading the forms they retired, so that the checker can
-refuse them with a pointer to the new spelling and the formatter can rewrite
-them: Whisker's `recover(x, v)` and `x |> recover(v)` (marked `Recover` on the
-node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). The formatter
-leaves a `recover` whose fallback may be a function as written, since `catch`
-returns a function where `recover` called it. A dialect with
-parentheses around every header's subject, as meow has, needs no rule about a
-brace after a name; Whisker's parser reads `x catch name {` in an `if`
-or `match` header as a default value, and the brace as the body.
+There is no built-in error type, so no type word for one: `furball` and `Error`
+are refused where a type is written, with a message that names the choices (a
+type of the program's own, `string` for a message, or `hunt` or `Option` when
+no reason is needed).
 
-### `int | error` and `int | furball` are one signature
+The failure types of the modules (`FileError`, `HttpError`, `JsonError`) are
+defined in the same place and are injected into a program that imports the
+module, in both dialects' AST, so codegen and the interpreter build their values
+by the same names.
 
-A function that can fail says so in its result type: `fn parse(s string) int |
-error` in Whisker, `meow parse(s string) int | furball` in meow. The two read
-into one node, `ast.ResultType`, with the type returned on success in `Value`
-and the type on the right of the bar in `Result[T, Error]`. The bar is its own token,
-`token.BAR`, in both dialects, and neither names it any other way. `error` and
-`furball` are the same type word (the table above), so the right of the bar is
-a `BasicType` named `furball` in both ASTs. Anything else there, such as
-`int | ParseError`, is a compile error that points at the one form: the kind of
-a failure is not part of the type.
+### `x ? f` and `x?` are one node
 
-A result of `error` or `furball` alone is not a `ResultType` but the same
-`BasicType`: the checker reads it as a function that returns no value on
-success and may fail. Only that one type word is special; `fn make()
-ParseError` returns a value.
-
-The checker keeps what a function declares in `types.FuncType.MayFail`
-(and `NoValue` for `error` alone), apart from `Return`, so that codegen and the
-interpreter, which read `Return`, are not told anything new. A call of such a
-function has the type `types.ResultType`. Messages that name the signature are
-spelled by the dialect: `int | error` and `err` in Whisker, `int | furball` and
-`hiss` in meow, and `x?` is the same in both.
+`x?` and `x ? f` are one node in the shared AST, `ast.TryExpr`, with an
+optional `Map` for the `f`. The two dialects write it the same way, and the
+parser decides which form it has from what follows the `?` on the same line
+(`pkg/parser.parseTry`, `pkg/whisker.parseTry`). The desugar pass turns it into
+a match (see `pkg/desugar`), `f(e)` in the arm that passes an `Err` on, and the
+checker retargets the arms for an `Option`.
 
 The builtins Whisker renames are those in its builtin table in
-`pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`err`,
+`pkg/dialect/whisker.go`: `nya`→`print`,
 `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
 `curl`→`fold`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
 `tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,

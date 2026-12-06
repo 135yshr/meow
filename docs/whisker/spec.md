@@ -11,9 +11,9 @@ native binary with the Go toolchain; `whisker run` builds and runs it in one
 step.
 
 A call that can fail gives a value that holds either its result or the failure,
-and the program handles it where it is used with `?` or `catch` (see [Error
+and the program handles it where it is used with `?` or `match` (see [Error
 Model](#error-model)). A failure that nothing handles ends the program with a
-message such as `error: Cannot read "x" as an Int`.
+message such as `error: NotFound("/no/such/file")`.
 
 ## Notation
 
@@ -78,13 +78,12 @@ everywhere else:
 | `struct` | after `type Name` | a struct (or sum) type |
 | `interface` | after `type Name` | an interface type |
 | `effect` | before `fn` (and in a function type, interface method or lambda) | a function with side effects |
-| `catch` | after an operand | catches a failure of what is before it, see [Catch](#catch) |
 | `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `go` | directly after `import` | the path names a Go package |
 | `comparable`, `ordered` | after a type parameter's name, in `[T ...]` | a [constraint](#generics) on the type parameter |
 
-`struct := 2`, `effect := 3`, `requires := 4` and `catch := 5` are valid bindings.
+`struct := 2`, `effect := 3`, `requires := 4` and `go := 5` are valid bindings.
 
 ### Predeclared Identifiers
 
@@ -95,8 +94,8 @@ one for the rest of its scope.
 | Kind | Names |
 |------|-------|
 | Constants | `true` `false` |
-| Functions | `print` `err` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
-| Types | `Int` `Float` `Bool` `String` `Error` `list` `dict` `Option` `Result` |
+| Functions | `print` `map` `filter` `fold` and the other [built-in functions](#built-in-functions) |
+| Types | `Int` `Float` `Bool` `String` `list` `dict` `Option` `Result` |
 | Constructors | `Some` `None` `Ok` `Err` (the variants of `Option` and `Result`, see [Prelude](#prelude)) |
 
 ```whisker
@@ -167,17 +166,16 @@ Operator precedence, from loosest to tightest:
 
 | Precedence | Operators |
 |------------|-----------|
-| 1 | `catch` |
-| 2 | `\|\|` |
-| 3 | `&&` |
-| 4 | `==` `!=` |
-| 5 | `<` `>` `<=` `>=` |
-| 6 | `>>` `<<` |
-| 7 | `\|>` |
-| 8 | `+` `-` |
-| 9 | `*` `/` `%` |
-| 10 | unary `!` `-` |
-| 11 | call `()`, index `[]`, member `.` |
+| 1 | `\|\|` |
+| 2 | `&&` |
+| 3 | `==` `!=` |
+| 4 | `<` `>` `<=` `>=` |
+| 5 | `>>` `<<` |
+| 6 | `\|>` |
+| 7 | `+` `-` |
+| 8 | `*` `/` `%` |
+| 9 | unary `!` `-` |
+| 10 | call `()`, index `[]`, member `.`, `?` (both forms, see [Try](#try)) |
 
 All binary operators associate to the left. `>>` and `<<` are one level looser
 than the pipe, so `f >> g |> h` is `f >> (g |> h)`.
@@ -214,7 +212,6 @@ are not names of anything: writing one is a compile error that says to write
 
 | Type | Description |
 |------|-------------|
-| `Error` | an error value carrying a message (see [Error Model](#error-model)) |
 | `list` | ordered collection: `[1, 2, 3]` |
 | `dict` | string-keyed dictionary: `{"key": value}` |
 | `fn(T1, T2) R` | a function type |
@@ -267,82 +264,74 @@ whose type is known and is not a function cannot be called.
 
 ### Result Types
 
-A call of a function that can fail is a value of a *result type*: either what the function returns, or a failure. A function says that it can fail in its result type. `Int | Error` is an `Int` when the function succeeds and an error (a failure) when it does not:
+A function that can fail says so in its result type, with `Result[T, E]`: a `T` when it succeeds, an `E` when it does not. A function that may have nothing to give says `Option[T]`: a `T`, or `None`. Both are ordinary sum types (see [Prelude](#prelude)), so `Ok(v)`, `Err(e)`, `Some(v)` and `None` are plain constructors that `match` takes apart, and nothing is lifted into one for you.
 
 ```whisker
-fn divide(a Int, b Int) Int | Error {
-  if b == 0 { err("division by zero") } else {
-    a / b
-  }
+fn divide(a Int, b Int) Result[Int, String] {
+  if b == 0 { Err("division by zero") } else { Ok(a / b) }
 }
+
+print(divide(10, 2)) // Ok(5)
+print(divide(10, 0)) // Err(division by zero)
 ```
 
-The right of `|` is `Error` and nothing else. The *kind* of a failure is not part of the type: a failure that carries a value of a type the program defined (see [Error Model](#error-model)) is still an `Error`, and a receiver that wants to tell kinds apart does so with `match` on the value it carries. `Int | ParseError` is a compile error that points at `Int | Error`, as is a second `|`.
+**There is no built-in error type.** `Error` is not a type, and neither is `T | Error`: writing either is a compile error that says what to write instead, one of
 
-`Error` written alone as the result, `fn validate(x Int) Error`, is a function that returns no value when it succeeds and may fail: the `Int | Error` with the left side left out. It returns `()`, or nothing, on success, and what it gives is a statement to handle, not a value.
+- a type of your own with a variant for each way the call can fail, `Result[T, ParseError]`;
+- `String` for a message, `Result[T, String]`;
+- `Option[T]` when no reason is needed.
 
-A result is a value like any other. It can sit in a variable, in a list or a dict, or be passed as an argument, and nothing happens until it is handled where it is used:
+A function that gives no value on success is `Result[Unit, E]`. `|` is no longer part of a type: it belongs to the record update only.
 
-```whisker
-r := divide(10, 0)                  // r holds the failure; nothing has failed yet
-rs := [divide(6, 3), divide(1, 0)]
-print(len(rs))                      // 2
-print(rs[0] catch -1, rs[1] catch -1)   // 2 -1
-```
-
-To use it as the `Int` it may hold, handle it where it is used: `x?` passes the failure on to the caller, and `x catch fallback` or `x catch err { ... }` turns it into a value (see [Try](#try) and [Catch](#catch)). Using a result as an `Int` without either is a compile error: `divide(10, 2) + 1` says that `divide` may fail and names the two ways to handle it. A function of no declared type is not checked: a failure that reaches an operation there is a defect (see [Defects](#defects)).
-
-`map(xs, parse)` with a function that may fail is a list of results, one for each element, and each is handled where it is used. `filter` wants a function that gives a `Bool`: a predicate that may fail is a compile error, and `fold` is the same.
-
-A result type can be written in a function type too, where it says the same of the functions that satisfy it:
+**The error type is the program's choice.** A type of its own is an ordinary `type`, so it can say as much as the program needs, and a `match` over it has to cover every variant:
 
 ```whisker
-f fn(String) Int | Error := parse
-```
-
-Whether a function may stand where a function type is expected depends on what each says about failing. A function that can fail is accepted only where the type says it may, whether it is an argument, a binding, a returned value, a struct field or the method of an interface. A parameter written `fn(String) Int` does not take `parse`, because its caller would not know to handle a failure; declare it `fn(String) Int | Error`. A function that cannot fail is accepted anywhere, including where `| Error` is written. A function with no declared result type, and a lambda that declares none, say nothing about failing and are accepted anywhere, as the gradual typing of the rest of the language has it. A function type written with no result at all, `fn(String)`, says the function cannot fail, so it does not take `parse` either; write `fn(String) Error` for a function that may fail and returns no value. A function value of unknown type is accepted anywhere.
-
-The `| Error` at the end of a function type binds to that type's own result. `fn mk() fn(String) Int | Error` is a function `mk` that returns a function of type `fn(String) Int | Error`, one that may fail; `mk` itself cannot. There are no parentheses in a type, so a function that may fail and returns a function is written with a name for the function type, made with a `type` alias:
-
-```whisker
-type Parser = fn(String) Int
-
-fn mk(ok Bool) Parser | Error {
-  if !ok { err("no parser") } else {
-    fn(s) { 2 }
-  }
+type ParseError struct {
+  Empty
+  BadDigit(c String)
 }
-```
 
-A function declared with `Error` alone returns no value on success, so a call of it is a statement that has to be handled (`validate(x)?` or `validate(x) catch ...`); it is a compile error to bind it, pass it, compute with it, put it in a list or dict literal, use it as a condition, or `return` it from a function that returns a value (`validate returns no value on success`). Leaving the result of any call that may fail unhandled, as a statement of its own, is a compile error too.
-
-What a declaration obliges the checker to enforce is described under [Error Model](#error-model).
-
-**`Result[T, Error]` is `Int | Error`.** The predeclared `Result[T, E]` (see [Prelude](#prelude)) with `Error` as its error type is the type `T | Error` written another way: `fn divide(a Int, b Int) Result[Int, Error]` declares the same function as `Int | Error`, and `Result[Int, Error]` may stand where a result is a parameter's, a binding's or a field's type, which `Int | Error` may not (a `|` belongs to the result type of a function). A value of that type is *not* a variant: it is the value on success, or a failure, exactly as before. `Ok(v)` and `Err(e)` are how it is built and taken apart:
-
-- `return Ok(v)` from a function that may fail returns `v`, and `return Err(e)` fails with `e`, as `return err(e)` does (an `e` that is already an error is failed with again, and any other value is treated as `err` treats it). The same holds for a branch of an `if` or an arm of a `match` that ends the function. The checker holds `v` to the type the function returns, and refuses `Err` of a value `err` could not make an error from, such as an `Int`.
-- `match r { Ok(v) => ..., Err(e) => ... }` over such a value takes the arm of `Ok` when `r` is not a failure, with `v` bound to `r` itself, and the arm of `Err` when it is, with `e` bound to the error. `Ok` and `Err` together cover it, so the `match` is exhaustive without a `_` arm; a guard, or one of them alone, is not enough. The subject of such a `match` is a result and is not refused as one, as it would be anywhere else.
-- `?` and `catch` work on it as on any `T | Error`.
-
-```whisker
-fn parse(s String) Result[Int, Error] {
-  if s == "" { Err("empty") } else {
-    Ok(len(s))
+fn parse(s String) Result[Int, ParseError] {
+  if s == "" { Err(Empty) } else {
+    if s == "x" { Err(BadDigit("x")) } else { Ok(len(s)) }
   }
 }
 
-fn show(r Result[Int, Error]) String {
+fn describe(r Result[Int, ParseError]) String {
   match r {
-    Ok(n) => "length " + toString(n),
-    Err(e) => "failed: " + toString(e),
+    Ok(n) => "ok " + toString(n),
+    Err(Empty) => "empty",
+    Err(BadDigit(c)) => "bad digit " + c
   }
 }
-
-print(show(parse("abc"))) // length 3
-print(show(parse(""))) // failed: error: empty
 ```
 
-`Ok(v)` and `Err(e)` are the failure form only in those two places, the `return` of a function declared to fail and the patterns of a `match` over a result. Anywhere else, in a binding or an argument or a function that is not declared to fail, they are the variants of an ordinary `Result` (see [Prelude](#prelude)), and are not a `T | Error`.
+**What reads text and the outside world.** `parseInt` and `parseFloat` give an `Option`: text either spells a number or it does not, and there is no more to say about it. A call into a Go package whose last result is an `error` gives a `Result[T, String]` that holds `err.Error()`; a function that returns only an `error` gives a `Result[Unit, String]`, and a method that returns only an `error` gives `Ok(receiver)` when it does not fail. Whisker has no `file`, `http` or `json` modules of its own; the failure types those modules declare for Meow (`FileError`, `HttpError` and `JsonError`, written in PascalCase in both dialects) are described in the [Meow specification](../spec.md#failure-types-of-the-modules).
+
+**The `?` forms.** `?` takes the value out of a success and ends the function on a failure (see [Try](#try)). What it may be applied to depends on what the enclosing function returns:
+
+| The function returns | Form | A failure gives |
+|----------------------|------|-----------------|
+| `Result[T, E]` | `r?` for a `Result[U, E]` | `Err(e)`, the error as it is |
+| `Result[T, E]` | `r ? f` for a `Result[U, F]` | `Err(f(e))` |
+| `Result[T, E]` | `o ? f` for an `Option[U]` | `Err(f())`, where `f` takes no arguments |
+| `Option[T]` | `o?` for an `Option[U]` | `None` |
+
+Any other combination is a compile error that says what to write, for example `an Option has no error to pass on: write o ? f to give one`, or `? passes the Err of r on, but function f returns an Option, which has no error to hold it`.
+
+```whisker
+fn read(s String) Result[Int, ParseError] {
+  n := parseInt(s) ? fn() { BadDigit(s) } // an Option, given a reason
+  Ok(n)
+}
+
+fn wrapped(n Int) Result[Int, ParseError] {
+  h := half(n) ? BadDigit // a Result[Int, String], its error made into a ParseError
+  Ok(h)
+}
+```
+
+A function type may say that a function can fail like any other: `fn(String) Result[Int, String]` is a function that answers a `Result`. `map(xs, parse)` with a function that answers a `Result` is a list of them, one for each element, and each is handled where it is used.
 
 ## Integers
 
@@ -373,7 +362,7 @@ add Int and Float`).
 
 Arithmetic does not wrap around. An operation on `Int`s whose result does not
 fit in an `Int` is a defect (see [Defects](#defects)), like division by zero:
-no `catch` takes it, and it ends the program with exit status 3. The
+nothing takes it, and it ends the program with exit status 3. The
 operations are `+`, `-`, `*`, unary `-` of the smallest `Int`, and `/` and `%`
 of the smallest `Int` by `-1`. Typed and untyped code, compiled and
 interpreted, all say the same:
@@ -389,8 +378,8 @@ The core has exactly five conversions, and no others:
 
 | Function | Type |
 |---|---|
-| `parseInt(s)` | `String -> Result[Int, Error]` |
-| `parseFloat(s)` | `String -> Result[Float, Error]` |
+| `parseInt(s)` | `String -> Option[Int]` |
+| `parseFloat(s)` | `String -> Option[Float]` |
 | `toString(v)` | any value to a `String`, as it prints |
 | `toFloat(n)` | `Int -> Float` |
 | `truncate(x)` | `Float -> Int`, toward zero |
@@ -400,8 +389,8 @@ the function to write instead. A finer conversion (bytes, runes, a width) goes
 through a Go package in effect code.
 
 A string is read as a number, ignoring space around it. Text that is not one,
-or one outside the range of the type, is a failed `Result`, to handle with `?`,
-`catch` or `match`. `toFloat` and `truncate` cannot fail. The names are function
+or one outside the range of the type, is a `None`, to handle with `?`,
+`unwrapOr` or `match`. `toFloat` and `truncate` cannot fail. The names are function
 values too, and `map(xs, toString)` takes the same inputs as `toString(x)`.
 
 ```whisker
@@ -422,7 +411,7 @@ print(truncate(-3.9))   // -3
 ### Division by zero
 
 Integer division or remainder by zero is a defect (see [Defects](#defects)),
-not an error: no `catch` takes it, and it ends the program with exit status 3.
+not an error: nothing takes it, and it ends the program with exit status 3.
 Check the divisor where it comes in:
 
 ```whisker
@@ -529,7 +518,7 @@ print(map([1, 2, 3], double))   // [2, 4, 6]
 f := upper
 print(f("hi"))                  // HI
 g := lower
-print(g() catch "wrong count")  // wrong count
+print(g())                    // a defect: lower takes 1 argument, got 0
 ```
 
 **Names.** Which declaration a name reaches is settled where it is written. A
@@ -543,11 +532,6 @@ print(upper("hi"))              // shadowed:hi
 
 A parameter is a binding too. `whisker lint` warns where a
 binding hides a built-in.
-
-**Errors as arguments.** Calling a function value — a lambda, or a function
-held in a binding — with an error among its arguments does not run it: the call
-answers with that error. A named function whose parameter is typed `Error`
-receives it.
 
 **Recursion.** A compiled program recurses as deep as Go's stack allows; the
 playground, which runs programs without a Go toolchain, bounds the depth, and a
@@ -712,9 +696,9 @@ The checker holds a composition to these rules:
   pure function is fine, since nothing runs; calling it there is refused as a
   call of any function with effects is;
 - the function that runs first may not be one that may fail: `parse >> inc` with
-  `parse` returning `Int | Error` is an error, because `inc` would be handed a
-  result. Handle the failure in a function of your own (`fn(s string) {
-  parse(s)? }`, or `parse(s) catch 0`). The one that runs second may fail, and
+  `parse` returning a `Result[Int, String]` is an error, because `inc` would be
+  handed a `Result`. Handle the failure in a function of your own (`fn(s String) Int {
+  unwrapOr(parse(s), 0) }`). The one that runs second may fail, and
   then so may the composition, and a call of it gives a result to be handled.
 
 ### Record Update
@@ -750,102 +734,28 @@ have is a defect.
 An update in a `match` arm is written in parentheses, `=> ({ u | age: 2 })`,
 because a `{` after `=>` opens a block (see [Match Expression](#match-expression)).
 
-### Catch
-
-```ebnf
-CatchExpr = Expr "catch" Expr
-          | Expr "catch" identifier Block .
-```
-
-`x catch fallback` is `x`, unless `x` fails; then it is `fallback`. The
-fallback is a value like any other: when it is a function, the function itself
-is the result and it is not called.
-
-`x catch err { ... }` runs the block when `x` fails. `err` is bound to the
-error inside it, and the value of the block (its last expression) is the value
-of the whole expression. The block does not run when `x` succeeds.
-
-`catch` has the lowest precedence of any operator, so it takes everything on
-its left. It is the only thing that turns a failure into a value: a function
-that calls one that can fail and wants to fail with it writes `?` instead (see
-[Try](#try)).
-
-```whisker
-fn risky() Int | Error {
-  err("no luck")
-}
-fn describe(err Error) String { "described" }
-fn double(n Int) Int { n * 2 }
-
-print(risky() catch 0) // 0
-print(risky() catch err { -1 }) // -1
-print((risky() catch 3) |> double()) // 6
-print(risky() catch describe) // <fn describe>, not called
-```
-
-The expression on the left of `catch` has to be one that can fail: `catch` on an
-expression that cannot is a compile error (`f(1) cannot fail (it is int), so
-there is nothing to catch; remove the catch`).
-
-`catch` is a contextual keyword: it means something only after an operand, and
-is an ordinary name everywhere else, so `catch := 1` is a valid binding.
-
-In the header of an `if` or a `match`, the brace after `x catch name`
-opens the body: it is read as the default-value form, the way Go does not read
-a composite literal there. Put the handler form in parentheses to use it in a
-header:
-
-```whisker
-if ok() catch fallback {            // fallback is the default; { opens the body
-  print("yes")
-}
-if (ok() catch err { false }) {     // a handler
-  print("yes")
-}
-```
-
-A `requires` or `ensures` clause is a header in the same way: `requires n > 0
-catch ok {` reads `ok` as the default value and the brace opens the function's
-body. Inside parentheses, brackets or braces, and in the arms of a `match`, the
-handler form is available again.
-
-A handler block ends the expression. Only another `catch` may follow it;
-anything else after the closing brace, such as `+ 100`, a call, `.name`, an
-index or `|> g()`, is an error that asks for parentheses. In the default form
-`x catch 1 + 100` the `+` belongs to the default value, and the handler form
-keeps to the same rule that `catch` is the lowest precedence operator. Write
-`(x catch err { 1 }) + 100` to go on with the result.
-
-Inside the block of a handler, `return` is a compile
-error for now, since the block is not the code around it; make the last
-expression the value instead.
-
-`recover(x, fallback)` and `x |> recover(fallback)`, which `catch` replaces,
-are compile errors that name `catch`; `whisker fmt` rewrites them, except a
-`recover` whose fallback is a name or member that may be a function (the old
-call invoked it, `catch` would return it), which is left as written: write
-`x catch err { handler(err) }` by hand. `~>`, the
-spelling meow uses, is refused in Whisker the same way. A function literal
-after `catch`, `x catch fn(err) { ... }`, is refused as well and points at
-`x catch err { ... }`: it would be a function value that nothing calls.
-
 ### Try
 
 ```ebnf
-TryExpr = PostfixExpr "?" .
+TryExpr = PostfixExpr "?"
+        | PostfixExpr "?" ( identifier { "." identifier } | FuncLit ) .
 ```
 
-`x?` is `x` when `x` succeeds. When `x` fails, the enclosing function stops there and returns that failure to its caller, which now holds it as a result. Nothing else passes a failure on: a function that calls one that can fail and wants to fail with it writes `?`.
+`x?` is the value `x` holds when `x` succeeds: the `v` of `Ok(v)` or of `Some(v)`. When it fails, the enclosing function stops there and gives back the failure, so a function that calls one that can fail and wants to fail with it writes `?`. The rest of the block is what runs on success: `h := half(n)?` followed by more statements is a `match` on `half(n)` whose `Ok(h)` arm is the rest.
+
+`x ? f` is the infix form. `f` makes the error the function gives back from what `x` failed with: for a `Result`, `f(e)` of the `e` it holds; for an `Option`, which holds none, `f()` with no arguments. `f` is a function literal, the name of a function (a dotted one such as `errors.wrap` too), or a constructor; a variant with no fields stands for itself, so `o ? Gone` is `o ? fn() { Gone }`.
+
+Which form is meant is read from what follows the `?` on the same line: a name or an `fn` makes it infix, and anything else, a line end, an operator, a `)` or a `,`, leaves it postfix. Both are postfix operators, like a call, an index and a member, so they bind tighter than any binary operator and chain from the left: `a ? f ? g` is `(a ? f) ? g`, `parseInt(s) ? fn() { Bad(s) }` is one expression, and `half(n) ? Bad + 1` adds to the result of `half(n) ? Bad`. The operand `f` is only a name or a function literal; to apply a function and pass its result, put it in a literal: `r ? fn(e) { wrap(e, 1) }`.
 
 ```whisker
-fn halve(a Int, b Int) Int | Error {
-  divide(a, b)? / 2 // divide fails: halve fails with the same failure
+fn halve(a Int, b Int) Result[Int, String] {
+  divide(a, b)? / 2 // divide fails: halve fails with the same Err
 }
 ```
 
-`?` is a postfix form like a call, an index and a member, so it binds tighter than any operator. It is a compile error where the enclosing function cannot return a failure: a function whose declared type does not say `| Error`, and a `?` on something that cannot fail (`f(1) cannot fail, so there is nothing to pass on; remove the ?`). A function with no declared result type may use it and then counts as one that can fail. Inside a lambda it returns from the lambda. At the top level of a program, and in a `test` or `example` function, a failure that `?` meets ends the program with exit status 1 (the test fails), and the failure is reported as an error nothing handled.
+Where the enclosing function cannot give a failure back, `?` is a compile error that says why: a function that declares no result type, or one whose declared type is not a `Result` or an `Option`. A function that returns an `Option` may apply `?` to an `Option` and not to a `Result`, and a function that returns a `Result` may apply it to either, as the table under [Result Types](#result-types) says. With `r?` the error type of `r` has to be assignable to the error type of the function; when it is not, write `r ? f`. Inside a lambda it returns from the lambda, and a lambda declares no type, so the form is read when it runs. At the top level of a program, and in a `test` or `example` function, a failure that `?` meets ends the program with exit status 1 (the test fails), for a `None` as for an `Err`, and the failure is reported as one nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, in the fallback of a `catch`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first. `(x catch err { ... })?` needs its parentheses.
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -1106,7 +1016,7 @@ print(early()) // error: later is used before it is bound
 later := "too late"
 ```
 
-That is a defect (see [Defects](#defects)), not an error: no `catch` takes it,
+That is a defect (see [Defects](#defects)), not an error: nothing takes it,
 and it ends the program with exit status 3. A name bound nowhere at all is
 refused before the program runs.
 
@@ -1122,8 +1032,8 @@ Block     = "{" { Stmt } "}" .
 ```
 
 Every parameter of a named function needs a type, and a function that returns
-a value needs a result type. A function that can fail writes `| Error` after
-the result type (see [Result Types](#result-types)). Grouped parameters share the type that follows
+a value needs a result type. A function that can fail returns a
+`Result[T, E]` or an `Option[T]` (see [Result Types](#result-types)). Grouped parameters share the type that follows
 them: in `fn add(a, b Int)`, both are `Int`. A function without a result type
 returns `()`: its result type is `Unit`.
 
@@ -1195,7 +1105,7 @@ What counts as an effect:
 
 - the builtins `print`, `exit`, `each`, `seed`, and the assertions `assert`,
   `assertEq`, `assertNot` and `assertViolates`; every other builtin is pure,
-  `err` included, since a failure is a value;
+  since a failure is a value;
 - every member of a Go package imported with `import go`;
 - every member of the standard packages that reach the world (`file`, `http`,
   `clock`, `random`, `env` and testing); `json` is pure;
@@ -1258,8 +1168,8 @@ nothing can be said about it, and refusing it would make every program that
 mixes typed and untyped code unwritable. It is the one place a pure function
 can reach an effect.
 
-A failure is a value, not an effect: `err` is pure, and a pure function may be
-declared to fail (`fn parse(s String) Int | Error`). A defect (division by
+A failure is a value, not an effect: a pure function may be
+declared to fail (`fn parse(s String) Result[Int, String]`). A defect (division by
 zero, overflow, a broken contract) is not an effect either.
 
 The rule is about the declaration a name reaches, not the name: a pure body may
@@ -1297,20 +1207,14 @@ A clause that does not hold is a *defect*, not an error. A contract is the
 program's own promise about itself: a `requires` that does not hold means a
 function was called wrongly, an `ensures` that does not hold means it answered
 wrongly, and a correct program never meets either. So nothing in the language
-handles one. `catch` does not catch it, and
-there is no form that turns it into a value. The program stops, writes a report
+handles one. There is no form that turns it into a value. The program stops, writes a report
 to standard error and ends with exit status 3. (1 stays the status of an error
 nothing handled. 2 is never used: the Go runtime ends a program with 2 for a
 panic of its own, which a report could not be told from.) There is no
 transition period; a program that used to catch a violation now ends at it, and
 the report says where.
 
-`whisker lint` flags a `catch` around a call to a function that has
-a contract, since its handler can never see a violation. It leaves alone a
-handler that has more to catch than the contract: one around a function that is
-also declared to fail (`| Error`), or around an expression that holds another
-call that may fail. The linter has no types, so a failure it cannot see by name,
-a division by zero or an index out of range, does not count.
+A contract violation is not an `Err`, so no `match` or `unwrapOr` sees it either: a function that has a contract and also returns a `Result` still ends the program when the contract is broken.
 
 The report has five fields:
 
@@ -1382,8 +1286,8 @@ A contract states what is true of a correct program. What depends on the world
 outside it is not that, so it is not a contract: a number a user typed, the
 contents of a file, the answer of a server. A correct program meets all of those
 going wrong, and each one has to be a value the program can handle. Check it
-where it comes in, with `err`, and let the contract guard what lies behind that
-check:
+where it comes in, giving an `Err` when it is wrong, and let the contract guard
+what lies behind that check:
 
 ```whisker
 // The contract: a caller that gets this wrong has a bug.
@@ -1396,20 +1300,20 @@ fn clamp(x Int, lo Int, hi Int) Int
 }
 
 // The door: the range comes from outside, so it is checked as an error.
-fn clampInput(x Int, lo Int, hi Int) Int | Error {
-  if lo > hi { err("lo is above hi") } else {
-    clamp(x, lo, hi)
+fn clampInput(x Int, lo Int, hi Int) Result[Int, String] {
+  if lo > hi { Err("lo is above hi") } else {
+    Ok(clamp(x, lo, hi))
   }
 }
 
-print(clampInput(15, 0, 10)) // 10
-print(clampInput(1, 5, 2) catch "the range is wrong") // the range is wrong
+print(clampInput(15, 0, 10)) // Ok(10)
+print(unwrapOr(clampInput(1, 5, 2), -1)) // -1
 ```
 
 The rule of thumb is to ask where the value came from. A value the program
 computed itself, from values it has already checked, is the program's to get
 right: write a contract. A value that came in from a user, a file or the
-network is not the program's to get right: write an `err`. A program is
+network is not the program's to get right: give an `Err`. A program is
 usually both, with the entrance doing the checking and the functions behind it
 keeping their promises:
 
@@ -1425,19 +1329,19 @@ fn percent(part Int, whole Int) Int
 
 // The entrance: both numbers arrive as text from outside, so every way they
 // can be wrong is an error the caller can handle.
-fn percentOfText(part String, whole String) Int | Error {
-  p := parseInt(part)?
-  w := parseInt(whole)?
-  if w <= 0 { err("whole must be above zero") } else {
-    if p < 0 { err("part must not be negative") } else {
-      percent(p, w)
+fn percentOfText(part String, whole String) Result[Int, String] {
+  p := parseInt(part) ? fn() { "part is not a number" }
+  w := parseInt(whole) ? fn() { "whole is not a number" }
+  if w <= 0 { Err("whole must be above zero") } else {
+    if p < 0 { Err("part must not be negative") } else {
+      Ok(percent(p, w))
     }
   }
 }
 
-print(percentOfText("3", "4")) // 75
-print(percentOfText("three", "4") catch -1) // -1
-print(percentOfText("3", "0") catch err { err }) // error: whole must be above zero
+print(percentOfText("3", "4")) // Ok(75)
+print(unwrapOr(percentOfText("three", "4"), -1)) // -1
+print(percentOfText("3", "0")) // Err(whole must be above zero)
 print(percent(3, 0)) // a bug in the caller: ends the program
 ```
 
@@ -1549,10 +1453,7 @@ Returns from the innermost function or lambda, with the value if one is given.
 
 > **Deprecated.** `return` is deprecated and will be removed in a later release. A body is an expression, and a function gives its last expression, so write the value last; for an early exit, give each path its value with `if`/`else` or `match`. `whisker lint` warns on every `return` (`no-return`), and `whisker fmt` rewrites the ones that can go mechanically: a `return` that ends a body, one in each branch of a trailing `if`/`else` or `match`, and an early exit `if c { return a }` followed by the rest of the body.
 
-In a function declared `| Error` or `Error`, `return err("...")` is how the
-function fails. An error held in a binding is returned the same way, and the
-caller holds it as a result, to handle with `?` or `catch`; `return f()?`
-passes on a failure of `f` and returns its value otherwise (see [Try](#try)).
+A function that returns a `Result[T, E]` or an `Option[T]` gives `Ok(v)` or `Err(e)` (or `Some(v)` or `None`) as its last expression, or with `return`; `return f()?` passes on a failure of `f` and returns its value otherwise (see [Try](#try)).
 
 ### If Expression
 
@@ -1583,9 +1484,8 @@ fn classify(n Int) String {
 
 The type of the expression is the type the two branches share; branches of
 different types are refused with `Branches of the if have inconsistent types`.
-A branch that may fail and a branch that gives the value make a result
-(`Int | Error`), as two `return`s of them would, and the result has to be
-handled before it is used as the value.
+A branch that gives a `Result` and one that gives a plain value are two types,
+so the branches disagree: write `Ok(v)` in the second.
 
 An `if` with no `else` has no value. Its type is `Unit`, so its branch must give
 nothing too: `x := if c { 1 }` is refused with `if without else has no value;
@@ -1657,8 +1557,8 @@ field is read with a dot as well as by key: `p.host` and `p["host"]` are the
 same, and so is Go's own spelling, `resp.StatusCode` for `resp.statusCode`.
 Only a Go struct has fields read this way, and a method the name spells exactly
 is the method even when a field has the same name in lower case; that field is
-then read by key. A `time.Time` becomes its text; a trailing `Error` becomes a
-Whisker error, which `catch` takes. A client, a connection, a handle — anything with methods and
+then read by key. A `time.Time` becomes its text; a trailing `error` becomes the
+`Err` of a `Result[T, String]` that holds its text. A client, a connection, a handle — anything with methods and
 nothing to read — is held whole, and the next call is made on it:
 
 ```whisker
@@ -1997,7 +1897,7 @@ type Option[T] struct {
 
 type Result[T, E] struct {
   Ok(value T)
-  Err(Error E)
+  Err(error E)
 }
 ```
 
@@ -2013,7 +1913,7 @@ print(unwrapOr(head([]), 0))                                      // 0
 print(head([7, 8]))                                                // Some(7)
 ```
 
-**One result type.** `Result[T, Error]` is the type `T | Error`, and is the one case where `Result` is not an ordinary sum: its values are not variants, so failures keep the representation they had. `Ok(v)` returned from a function that may fail is `v`, `Err(e)` is the failure of `e`, and `Ok(p)` and `Err(p)` as patterns match a value that is not a failure and a failure (see [Result Types](#result-types)). For any other `E` (`Result[Int, String]`, `Result[Config, ParseError]`), the type is an ordinary sum: `Ok(v)` and `Err(e)` are values built with the constructors, and `match` takes them apart. `?` does not work on such a value, and the checker says so, naming `match`: to pass an `Err` on, write the arm that does it.
+`Result[T, E]` is one ordinary sum, whatever `E` is, and there is no other result type. `?` works on it and on an `Option` (see [Try](#try)).
 
 ```whisker
 fn parseAge(s String) Result[Int, String] {
@@ -2030,27 +1930,25 @@ fn describe(r Result[Int, String]) String {
 }
 ```
 
-**Taking a name over.** The predeclared names are not reserved. A program that declares a type of the same name, or a variant of the same name, uses its own and not the predeclared one: `type Option struct { Some(value) None }` is the program's `Option` and `Some` is its variant, and the same for `Result`. Each of the two is taken over whole: a program that declares a type with a variant `None` has taken `Option` over, so `Some` is no longer predeclared either, and one that declares a type with a variant `Ok` has taken `Result` over. `head` and `find` still answer with values built from the variants named `Some` and `None`, which a program's own `Option` of those names takes apart, though the program's declaration is what the checker holds them to.
-
-**What is not covered.** `Ok(v)` and `Err(e)` are the failure form only in the `return` of a function declared to fail and as patterns over a result; a function with no declared result type is never given the failure form by them. A `Result[T, Error]` is a result, so it is not an operand and has to be handled with `?`, `catch` or `match` before it is used as a `T`.
+**Names a program may declare.** The two types are held under internal names (`__Option` and `__Result`, with `__Some`, `__None`, `__Ok` and `__Err`) that a program cannot write: a name that starts with `__` is refused. They are shown as `Option`, `Some`, `None`, `Result`, `Ok` and `Err` in Whisker, and as `hunt`, `caught`, `missed`, `landing`, `landed` and `tumbled` in Meow. A program may therefore declare a type called `Option` or `Result`, or variants called `Some`, `None`, `Ok` and `Err`, without touching the built-in ones: its own `Option` and the built-in one are two different types, and `head` answers the built-in `Option` whatever the program declares. Inside such a program the program's own names are what `Option` and `Some` mean; a built-in is reached through a function that returns one (`head`, `find`, `get`, `parseInt`).
 
 ### Expression Statement
 
 Any expression can stand as a statement. Its value is discarded. A call that
 may fail is the exception: its result is not thrown away, so the compiler asks
-for it to be handled with `?` or `catch`.
+for it to be handled with `?`, `match` or `unwrapOr`.
 
 ```whisker
-fn check(x Int) Int | Error {
-  if x < 0 { err("negative") } else {
-    x
+fn check(x Int) Result[Int, String] {
+  if x < 0 { Err("negative") } else {
+    Ok(x)
   }
 }
 
-effect fn runChecks(x Int) Int | Error {
-  check(x)? // a failure ends runChecks here
+effect fn runChecks(x Int) Result[Int, String] {
+  v := check(x)? // a failure ends runChecks here
   print("checked")
-  x
+  Ok(v)
 }
 ```
 
@@ -2062,7 +1960,6 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | Function | Purpose |
 |----------|---------|
 | `print(args...)` | print values |
-| `err(args...)` | make an error: a message, or one value of a type of your own (see [Error Model](#error-model)). It is a value; `return err(...)` is how a function fails |
 | `exit([status])` | end the program |
 | `len(v)` | length of a string, list or dict |
 | `head(list)` | the first element as an `Option`: `Some(first)`, or `None` for an empty list |
@@ -2082,7 +1979,7 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `split(s, sep)` | split `s` around `sep` |
 | `join(list, sep)` | join strings with `sep` |
 | `slice(s, start, end)` | substring by character position |
-| `parseInt(s)` `parseFloat(s)` | text to a `Result[Int, Error]` or `Result[Float, Error]` |
+| `parseInt(s)` `parseFloat(s)` | text to an `Option[Int]` or `Option[Float]` |
 | `toString(v)` | any value as it prints |
 | `toFloat(n)` `truncate(x)` | `Int` to `Float`, `Float` to `Int` |
 | `round(x, places)` | round to decimal places |
@@ -2103,8 +2000,8 @@ runs it on generated inputs and reports the first that makes it fail.
   types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
   (of ints). The generated ints include the smallest and the largest `Int`, so a
   property that adds or multiplies them meets the overflow defect.
-- An input passes when the body returns with no unhandled error. An error that
-  `catch` takes is not a failure; an unhandled one, a defect and a panic are.
+- An input passes when the body returns with no failed assertion or error that
+  `?` passed up to it. A defect and a panic fail it too.
 - It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come
   first. A generated string or list has 0 to 20 elements.
 - `-seed <n>` fixes the inputs; a failure always prints the seed.
@@ -2119,109 +2016,70 @@ runs it on generated inputs and reports the first that makes it fail.
 
 A program meets two kinds of failure, and the language treats them differently.
 
-An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle, and a function that can fail says so in its signature. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, an operation that cannot be done, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. An error is reported as `error: ...`; a defect as `contract violated: ...` or by what it was.
+An *error* is something the outside world does to a program: a missing file, text that is not a number, a server that does not answer. A correct program meets errors, so an error is a value the program can handle, and a function that can fail says so in its signature, with a `Result[T, E]` or an `Option[T]`. A *defect* is a mistake in the program itself: a function called in a way it said it would not accept, an operation that cannot be done, or an answer that breaks the function's own promise. A correct program does not make one, so nothing in the language handles it: the program stops with a report that says whose mistake it was. An error that nothing handled is reported as `error: ...`; a defect as `contract violated: ...` or by what it was.
 
-The rest of this section follows an error from where it is made to where it is handled, and ends with the defects, which are not errors.
+There is no built-in type of error. An error is a value of a type the program, or a package, names. That is what lets the type of a failure say how a call can fail, and lets `match` check that every way is handled.
 
 ### Making errors
 
-`err("message")` makes an error with the message `error: message`. It makes it: it is a value, and `return err("message")` is how a function fails. Calling `err` alone as a statement does not fail the function, so it is a compile error (the result is thrown away). Several arguments are joined with spaces.
+`Err(e)` makes an error from any value `e`, and `None` says that there is nothing to give. Both are plain values: building one fails nothing until it is handled or passed on. A function fails by giving one back as its last expression, or with `?` (see [Try](#try)).
 
-`Err(e)` returned from a function declared `Result[T, Error]` or `T | Error` makes the same error as `err(e)`, and `Ok(v)` returns `v`; see [Result Types](#result-types). A result is taken apart with `match` and the patterns `Ok(v)` and `Err(e)`.
+A type of the program's own is the usual `e`: a type with a variant for each way the call can fail, each carrying what a handler needs to know. A message is a `String`.
 
-`err(V)` with exactly one argument whose value is of a type the program defined (a variant of a sum type, a struct, or a new type) makes a *structured error*: an error that carries `V`. Its message is `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a struct, `Code(404)` for a new type. Any other call, whether it has two or more arguments or only strings, numbers and the like, makes an error with a message alone.
-
-A type that says how it reads as an error, by a method `message() String`, is shown by what that returns. A value of such a type may be returned directly, without `err`: `return Empty` fails the function when `Empty` is a variant of a type with `message()`. A type without `message()` is shown as it is written, and has to go through `err(V)`, so that a mistyped return does not turn into a failure by accident.
-
-```whisker
-type ParseError struct {
-  Empty
-  BadDigit(ch String)
-}
-
-fn (e ParseError) message() String {
-  "could not parse"
-}
-
-fn parse(s String) Int | Error {
-  if s == "" { Empty } else {
-    if s == "x" { err(BadDigit("x")) } else {
-      parseInt(s)?
-    }
-  }
-}
-
-print(parse("") catch e { toString(e) }) // error: could not parse
-print(parse("x") catch e {
-  match e {
-    BadDigit(c) => "bad " + c
-    _ => "other"
-  }
-}) // bad x
-```
-
-What comes from outside the program is a result as well: `parseInt("42")` and `parseFloat` of text, and a Go function that returns an `Error`, such as `os.readFile` or `http.get`. A conversion of something known to be a number, `truncate(3.7)`, cannot fail and is not a result.
+What comes from outside the program is a `Result` or an `Option` as well: `parseInt` and `parseFloat` give an `Option`, and a Go function whose last result is an `error` gives a `Result[T, String]` that holds `err.Error()` (a function that returns only an `error` gives a `Result[Unit, String]`, and a method that returns only an `error` gives `Ok(receiver)` on success). A conversion of something known to be a number, `truncate(3.7)`, cannot fail and is not an `Option`.
 
 ### Declaring errors
 
-A function that can fail says so with `| Error` (see [Result Types](#result-types)). The checker holds a function that declares a result type to it: if its body makes an error with `err` or a `message()` value, or passes one on with `?`, the function must itself be declared `| Error` (or `Error` alone), and it is a compile error otherwise. A function with no result type, a lambda and the top level are not held to a declaration, but `?` works in them all. A failure an operation causes, such as a division by zero or an index out of range, is not an error: it is a defect.
-
-### Error values
-
-An error is a value of type `Error` carrying its message and, for a structured error, the value it was made with. It travels like any other value: it can be returned, put in a list, bound to a name, passed on. It fails nothing until it is handled or passed on. A `match` on an error, in a `catch` handler, tries its constructor patterns against the value the error carries: `BadDigit(c)` matches `err(BadDigit("x"))` and binds `c` to `"x"`. An error with a message alone matches no constructor, so a `match` that names constructors needs a `_` arm. `e.message()` gives the text of an error, as it prints.
-
-An error is not a condition and not an operand: an `if` on one, `!` or `&&` or `||` on one, arithmetic, an index, a builtin handed one, or a call of one is a defect, because the program used something it had not handled. Handle it first with `?` or `catch`.
+A function says which failures it has in its result type. The checker holds a function that declares a result type to it: a `?` in a body whose function does not return a `Result` or an `Option` is a compile error, and so is a failure given where another error type is declared. A function with no result type, a lambda and the top level are not held to a declaration, but `?` works in them all. A failure an operation causes, such as a division by zero or an index out of range, is not an error: it is a defect.
 
 ### Handling errors
 
-Two forms deal with an error, `?` to pass it on and `catch` to turn it into a value:
+A `Result` or an `Option` is a value like any other and is handled by what handles any sum:
 
-- `expr?` passes it on: the enclosing function returns it to its caller (see [Try](#try)).
-- `expr catch fallback` evaluates `expr`; if it is an error, the result is `fallback` instead, as it stands (a function is not called).
-- `expr catch e { ... }` evaluates `expr`; if it is an error, runs the block with the error bound to `e`, and the block's value is the result. The block may end with another failure, which is then the result. See [Catch](#catch) for the grammar.
+- `match` takes it apart, and has to cover every variant;
+- `unwrapOr(x, fallback)` takes the value out of an `Option` or a `Result`, or gives `fallback`;
+- `x?` passes the failure on, and `x ? f` turns it into the error of the function that passes it on (see [Try](#try)).
 
-`catch` and `?` are the only two forms that turn a result into a value or pass it on, and `match` with `Ok(v)` and `Err(e)` is the third way to look at one: it takes the result apart and runs the arm that fits, with the value or the error bound. There is still no test of whether a value is a failure apart from handling it where it is used.
+There is no test of whether a value is a failure apart from handling it where it is used.
 
 ```whisker
-fn divide(a Int, b Int) Int | Error {
-  if b == 0 { err("division by zero") } else {
-    a / b
-  }
+fn divide(a Int, b Int) Result[Int, String] {
+  if b == 0 { Err("division by zero") } else { Ok(a / b) }
 }
 
-print(divide(10, 0) catch 0) // 0
-print(divide(10, 0) catch e { "no: " + toString(e) })
-// no: error: division by zero
-fn twice(a Int, b Int) Int | Error {
-  divide(a, b)? * 2
+print(unwrapOr(divide(10, 0), 0)) // 0
+print(match divide(10, 0) { Ok(n) => toString(n), Err(why) => "no: " + why })
+// no: division by zero
+fn twice(a Int, b Int) Result[Int, String] {
+  h := divide(a, b)?
+  Ok(h * 2)
 }
-print(twice(8, 2) catch 0) // 8
-print(twice(8, 0) catch -1) // -1
+print(unwrapOr(twice(8, 2), 0)) // 8
+print(unwrapOr(twice(8, 0), -1)) // -1
 ```
 
 ### Reporting errors
 
-An error that nothing handles and that reaches the top of the program ends it, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
+An error that nothing handles and that reaches the top of the program, through a `?` there, ends it, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
 ```text
-probe.wsk:12:3: error: Cannot read "x" as an Int
+probe.wsk:12:3: error: NotFound("/no/such/file.txt")
 ```
 
-The prefix is on the report only. An error handled with `catch` carries its message alone, so a program that prints or matches one sees it as it was made. A structured error reports the value it carries, or what its `message()` says.
+An `Err` of a `String` reports the text, an `Err` of a value of another type reports it as it is written, with its type's name and its fields, and a `None` reports that `?` met a `None` with no reason to give.
 
 ### Defects
 
-A *defect* is a mistake in the program itself, which a correct program does not make. It is not an error: `catch` does not see it, so it cannot be turned into a default or into a value, and it ends the program with exit status 3 and a report. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process. The defects are:
+A *defect* is a mistake in the program itself, which a correct program does not make. It is not a value: nothing handles it, and it ends the program with exit status 3 and a report. There is no form that catches a defect and carries on; the test runner and the playground are the places that stop at one without ending the process. The defects are:
 
-- a broken `requires` or `ensures` (see [Contracts](#contracts)), reported with `contract violated:` and a report that says whose mistake it was;
+- a broken `requires` or `ensures` (see [Contracts](#contracts)), reported as `contract violated: ...` with a report that says whose mistake it was;
 - an operation that cannot be done: a division by zero, an integer overflow (a result that does not fit in an `Int`), an index out of range (or a key of the wrong kind), recursion that is too deep, a number that has no integer to give;
 - a builtin used wrongly: `len(42)`, a `sort` of mixed kinds, `replace` with an empty `old`, a call into a Go package made with the wrong kind of value or a method it does not have;
-- an error used as something it is not: a condition, an operand, an index, an argument to a builtin, a function to call;
 - a name read before it is bound.
 
-A failed `assert` or `assertEq` is not a defect: it fails the test it is in, and ends a program with status 1.
+A failed `assert`, `assertEq` or `assertNot` is not a defect: it fails the test it is in, and ends a program with status 1.
 
-What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked and made an error with `err`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
+What an error is and what a defect is decides how a condition is written: a condition that depends on outside input is checked and given back as an `Err`, and a contract guards what lies behind that check. See [Contracts or errors](#contracts-or-errors).
 
 A program's exit status says how it ended:
 
@@ -2245,7 +2103,7 @@ and one that is not a `Bool` is a defect: `error: condition must be Bool, got In
 
 The assertions `assert` and `assertNot` are the one
 place a value stands for a condition without being a `Bool`: they pass for any
-value except `false`, `()`, zero, `""`, an empty list or dict, and an error
+value except `false`, `()`, zero, `""`, an empty list or dict
 (and the reverse).
 
 ## Program Structure

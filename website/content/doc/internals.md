@@ -89,7 +89,7 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 The lexer operates character-by-character:
 
 1. Skips whitespace (spaces, tabs, carriage returns)
-2. Recognizes single/multi-character operators (`==`, `!=`, `|=|`, `~>`, `..`, `=>`)
+2. Recognizes single/multi-character operators (`==`, `!=`, `|=|`, `..`, `=>`)
 3. Scans identifiers and looks them up in the keyword table (`token.LookupIdent`)
 4. Scans numeric literals (integers and floats)
 5. Scans string literals (double-quoted, with escape sequences)
@@ -123,7 +123,6 @@ The parser maintains two tokens: `cur` (current) and `peek` (lookahead). Where i
 ```go
 const (
     precNone  = iota
-    precCatch // ~>
     precOr    // ||
     precAnd   // &&
     precEq    // == !=
@@ -157,9 +156,9 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 
 Prefix parsers handle: literals, identifiers, `self`, unary operators, lambdas, lists, maps, match expressions, and grouped expressions `(...)`.
 
-`parsePostfix` applies trailing index suffixes `[...]`. Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
+`parsePostfix` applies trailing index suffixes `[...]` and the two forms of `?` (`parseTry`: infix when a name or a lambda follows on the same line, postfix otherwise). Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
 
-Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`. The postfix `?` is read with the other postfix forms, so it binds tighter than any operator.
+Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is read with the other postfix forms, so it binds tighter than any operator.
 
 ### Statement Parsing
 
@@ -270,8 +269,7 @@ classDiagram
 ### Key Nodes
 
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
-- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; generated as `meow.Recover` or `meow.RecoverWith`
-- **TryExpr**: `X?` — the value of `X`, or, when `X` holds a failure, a return of that failure from the enclosing function; lowered to statements by `pkg/codegen/try.go`
+- **TryExpr**: `X?` or `X ? F` (`F` in `Map`) — the value of `X`, or, when `X` holds a failure, a return of that failure (made by `F`, when there is one) from the enclosing function; desugared by `pkg/desugar` and lowered to statements by `pkg/codegen/try.go`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
 
 ## Type Checker (`pkg/checker/`)
@@ -333,28 +331,27 @@ What stays gradual is everything else:
 
 `AnyType` represents a dynamically-typed value, and `types.IsAny` is what the checker consults before comparing two types: a comparison with `AnyType` on either side is skipped rather than failed.
 
-### Result Types and Failure
+### Failure Types
 
-A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and whether it may fail, and the second part is kept in `types.FuncType.MayFail` (with `NoValue` for a function declared `furball` alone) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. The right of the bar is `furball` and nothing else: `int | ParseError` is refused, because the kind of a failure is a runtime matter for `peek`.
+There is no built-in error type. A function that can fail returns an ordinary generic sum, `Result[T, E]` or `Option[T]` (below), and the `E` is a type the program or a module names. `furball` and `Error` in a type position are refused by the parsers (`FurballGone` in `pkg/parser`, `ErrorGone` in `pkg/whisker`), and so is `T | furball`, each with a message that names what to write instead.
 
-A call of such a function has the type `types.ResultType{Value}`: either the value or a failure. The checker lets a result be bound, stored in a list or basket and passed as an argument, and refuses to use it as the value it may hold (an operand, a condition, an index, a builtin's argument) until it is handled. The two forms that handle it are checked in `inferTry` and `inferCatch`:
+What comes from outside is typed the same way. `chew_int` and `chew_float` (`to_int` and `fluff` of text) give an `Option`. `file`, `http` and `json` give a `Result[T, FileError]`, `Result[T, HttpError]` and `Result[T, JsonError]` (`moduleError` in `pkg/checker/prelude.go`, from `stdPackageResult`), and a Go function whose last result is an `error` gives a `Result[T, String]` holding `err.Error()` (`bridge.go` builds the `Err` of a String). The module types are declared once, in `pkg/prelude`, and `prelude.Inject` adds the ones a program's imports name, so a program matches `NotFound(path)` like any variant of its own. The runtime builds the same variants by name (`runtime/file`, `runtime/http`, `runtime/json`).
 
-- `x?` needs an enclosing function that may fail (a function with no declared type, a lambda and the top level also count, and there it ends the run), and an operand that can fail. The checker's `lazy` counter is above zero while it checks a part that may not run (the right of `&&`/`||`, the default of a catch, an arm of a match), and a `?` there is refused: codegen lowers `?` by hoisting, which would run it whether or not that part was reached.
-- `x ~> ...` needs a left side that can fail; `rejectCatchOfNonFailing` refuses one known not to be a result.
+`?` is desugared by `pkg/desugar` into a tail match whose `Err` arm returns (or, with a `Map`, returns `Err(f(e))`) and whose `Try` mark records the form. The desugar pass does not know types, so it writes the arms for a `Result`; the checker (`inferTryMatch`, `tryRules`, `retargetTry` in `pkg/checker/result.go`) reads the type of the subject and the declared return type, refuses the combinations the language does not allow, and for an `Option` rewrites the arms (`None => None`, or `None => Err(f())`). Where there is no function to return from, the exit form is left alone: codegen and the interpreter call `meowrt.TryIsErr`, `TryValue`, `TryMapped` and `TryEnd`, which handle an `Err` and a `None` alike.
 
-Results from outside are typed the same way: `to_int` and `fluff` of text, `file.snoop` and `file.stalk`, every `http` call (`stdPackageResult`), and a Go function that returns an `error` when it is reached with `nab go` (typed `any` statically, since the checker cannot see into the package, but a real failure value at run time).
+A result is an ordinary value: it can be bound, stored and passed, and a `peek` is exhaustive when it covers the variants, including variants nested in the `Err` (`sumConstructors` carries the field types of the instantiated sum).
 
 ### The Prelude: Option and Result
 
-The shared AST, the checker and the runtime know these two sums by the names `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Whisker writes them so. meow reserves a word for each (`hunt`, `landing`, `caught`, `missed`, `landed`, `tumbled`; tokens `TYPE_OPTION`, `TYPE_RESULT`, `SOME`, `NONE`, `OK`, `ERR`), and `parser.Parser.read` turns each into the shared name before anything else sees it, so every position (type, construction, pattern) works with no other change. The old PascalCase spellings are a parse error in meow unless the program declares the name itself. Messages and printed values go back to meow's words through the dialect's `terms` (`Checker.term`, `meowrt.Word`); a program's own `Option` or `Result` keeps its own names (`meowrt.NewOwnVariant`).
+`pkg/prelude` declares `Option[T]` and `Result[T, E]` by building the `ast.KittyStmt`s (flagged `Prelude`) by hand, so one declaration serves both dialects. They are held under the internal names `__Option`, `__Some`, `__None`, `__Result`, `__Ok` and `__Err` (`prelude.Option` and the rest, `Prefix = "__"`). A user cannot write a name that starts with `__` (`checkReservedName`), so a program may declare its own `Option` or `Result`, with variants of any name, without a collision: the two are different types, and the built-in `head` still answers the built-in one.
 
-`Option[T]` and `Result[T, E]` are declared by `pkg/prelude`, which builds the two `ast.KittyStmt`s (flagged `Prelude`) by hand, so one declaration serves both dialects. `Checker.Check` calls `prelude.Inject` first, which puts them before the program's statements and leaves out any whose name, or whose variant names, the program declares itself (a program's own `Option` wins). From there they are sum kitties like any other: the checker registers them, codegen and the interpreter collect their variants from the same statements, and a sum has no Go definition, so nothing is emitted. `head` and `stalk` build `Some`/`None` in `runtime/meowrt/option.go`, and their generic signatures in `genericBuiltins` return `Option[A]`.
+meow reserves a word for each (`hunt`, `landing`, `caught`, `missed`, `landed`, `tumbled`; tokens `TYPE_OPTION`, `TYPE_RESULT`, `SOME`, `NONE`, `OK`, `ERR`), and `parser.Parser.read` turns each into the internal name before anything else sees it. Whisker writes `Option`, `Some` and the rest as plain names; its parser records each one it reads and `resolveSurface` renames them at the end of the parse, unless the program declares that name itself. The words go the other way for display: `dialect.SharedWord` and `Dialect.SpellSum` map an internal name to the dialect's word, and `Checker.say`, `ast.ExprStringIn`, `types.SumType.String` and `meowrt.Word` use them, so a message or a printed value reads `hunt` or `Option` as the program wrote it. A name the program declared is never respelled (`Checker.userNames`).
 
-`Result[T, furball]` is the one place the prelude is not an ordinary sum: the checker resolves it to `types.ResultType` (`failureResult`), so it is the type `T | furball`, whose failures keep the representation of a `*Furball`. Two rewrites and one pattern flag carry that through. `checkReturnStmt` calls `returnFailureForm`, which rewrites `bring Ok(v)` to `bring v` and `bring Err(e)` to `bring hiss(e)` in a function declared to fail (the same kind of tree rewrite `failWith` does), so codegen, the interpreter, `verify` and `export lean` see only what they already knew. A `peek` that names `Ok` or `Err` is inferred without refusing a result as its subject, and `checkFailurePattern` sets `ast.ConstructorPattern.Failure` on the pattern; codegen and the interpreter then test `meow.MatchOk` / `meow.MatchErr` (not a failure / a failure) and bind the subject itself, rather than `MatchConstructor` and a field. The coverage check (`columnConstructors`) gives a result the two constructors `Ok` and `Err`. A `Result` with any other error type is never rewritten and is matched like any sum; `?` on one is refused in `inferTry`.
+`Checker.Check` calls `prelude.Inject` first, which puts the two sums, and the failure types of the modules the program imports, before the program's statements. From there they are sum kitties like any other: the checker registers them, codegen and the interpreter collect their variants from the same statements, and a sum has no Go definition, so nothing is emitted. Generated Go builds a value with `meow.NewVariant(sum, variant, fieldNames, args...)` by name. `head` and `stalk` build `__Some`/`__None` in `runtime/meowrt/option.go`, and their generic signatures in `genericBuiltins` return `prelude.Option[A]`.
 
 ### Defects
 
-A failure that is the program's own mistake is not a `Furball`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why `~>` cannot take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
+A failure that is the program's own mistake is not an `Err`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why nothing can take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
 
 ### Scope Stack
 
@@ -464,35 +461,11 @@ x |=| f(y)    →    f(x, y)
 x |=| f       →    f(x)
 ```
 
-### Catch and Try
+### Try
 
-The catch `~>` is generated as `meow.Recover` when it has a default value and as `meow.RecoverWith` when it has a handler block. There is no `recover` and no closure around the left side: it is an ordinary value by then.
+`x?` and `x ? f` are not lowered by the code generator: they are sugar that `pkg/desugar` removes before the checker runs. There is no early return in the language, so a `?` is a bind over the rest of its block: `n := e?; REST` becomes a tail `match e { Ok(v) => { n := v; REST }, Err(x) => Err(x) }`, with `Err(f(x))` in the second arm for the infix form. A `?` in a larger statement is worked out ahead of it, and a sibling that runs before it is bound first so it still runs first. The match is a tail match (`MatchExpr.Tail`, `MatchExpr.Try`), so a tail call that REST ends in is still a loop, and a place that may not run (the right of `&&`, a guard, a contract clause) keeps its `TryExpr` and the checker refuses it.
 
-```meow
-expr ~> fallback
-```
-
-Becomes:
-
-```go
-meow.Recover(<expr>, <fallback>)
-```
-
-and
-
-```meow
-expr ~> err { ... }
-```
-
-Becomes:
-
-```go
-meow.RecoverWith(<expr>, <the handler, generated as a lambda of one parameter>)
-```
-
-`Recover` returns the fallback as it stands, even when it is a function; `RecoverWith` calls the handler with the failure. Both return the left side as it is when it is not a `Furball`. The interpreter makes the same two calls.
-
-`x?` cannot be written as an expression in Go, since it has to return from the function that holds it. `hoistTries` in `pkg/codegen/try.go` writes the statement that holds a `?` as the steps it is made of: each `?` is worked out first into a name of its own, followed by `if __f, __ok := meow.AsFurball(...); __ok { return __f }`, and then the statement reads the names. A sibling evaluated before a `?` that could do something is spilled to a name too, so it still runs first. The interpreter evaluates the operand and, when it is a `Furball`, panics with `returnSignal` carrying it, as `bring` would.
+The desugar pass does not know types, so it writes the arms for a `Result`; the checker retargets them for an `Option` (see Failure Types above). At the top level of a program and in a test function the match is the exit form (`Try.Exit`): codegen and the interpreter emit `meow.TryIsErr`, `meow.TryValue`, `meow.TryMapped` and `meow.TryEnd`, which end the program, or fail the test, for an `Err` and for a `None` alike.
 
 ### Self Tail Calls
 
@@ -629,7 +602,7 @@ type Value interface {
 - `Bool` — wraps `bool`
 - `UnitValue` — the unit value, printed as `()`
 - `Func` — wraps a Go function `func(args ...Value) Value`, with an `Arity` (`-1` = variadic, no currying)
-- `Furball` — a failure: `Message string`, and for a structured error the value it carries
+- `Furball` — an internal carrier of a message, kept for the runtime packages (`json` builds one before turning it into an `Err`); no value a program can see has this type
 - `List` — wraps `[]Value` with helper methods
 - `Map` — wraps `map[string]Value`
 - `Kitty` — dynamic struct with `TypeName`, `FieldNames`, `Fields map[string]Value`
@@ -639,20 +612,20 @@ type Value interface {
 
 ### Operator Dispatch
 
-Operators in `operators.go` use type switches to dispatch on operand types. All arithmetic requires same-type operands. Each operator first calls `propagate`, which returns the first `Furball` among its arguments, so a failure short-circuits without a panic. A type mismatch returns a new `Furball`:
+Operators in `operators.go` use type switches to dispatch on operand types. All arithmetic requires same-type operands. A type mismatch is a defect:
 
 ```go
-return &Furball{Message: fmt.Sprintf("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())}
+return Defect("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())
 ```
 
 ### Error Convention
 
-A failure is a **value**: a `*Furball` whose `Message` reads `"Hiss! <message>, nya~"`. It is returned like any other value, stored, put in a list and passed, and nothing happens to it until `?` passes it on or `~>` handles it. A function declared to fail returns it; a typed function that may fail keeps its result boxed (`isResultTyped`) so the failure has somewhere to go.
+A failure is a **value**: an `Err(e)` or a `None`, built like any other variant of a sum. It is returned, stored, put in a list and passed, and nothing happens to it until `?` passes it on or a `peek` takes it apart.
 
-An operator or builtin handed a `Furball` where it needs a value does not carry it along: that is the program using something it had not handled, and it is a defect (`refuseFailure`). The same goes for the other mistakes in the list under [Defects](#defects): they call `meowrt.Defect`, which panics, and nothing but the top level, the test runner and `RunSafe` recovers.
+An operator or builtin handed the wrong kind of value does not carry it along: that is the program making a mistake, and it is a defect. The same goes for the other mistakes in the list under [Defects](#defects): they call `meowrt.Defect`, which panics, and nothing but the top level, the test runner and `RunSafe` recovers.
 
 - `AsInt`, `AsString` and the rest of the unboxing helpers panic with a defect rather than hand back a silent zero on the native path
-- `callAndRecover` (the bridge into Go) re-panics a `*Violation`, an `AssertionFailure` and a `ScramSignal` and turns any other panic of the Go function into a defect; a Go `error` return becomes a `Furball` result
+- `callAndRecover` (the bridge into Go) re-panics a `*Violation`, an `AssertionFailure` and a `ScramSignal` and turns any other panic of the Go function into a defect; a Go `error` return becomes the `Err` of a `Result[T, String]`
 - `ScramSignal` is deliberately re-raised — a program asking to end is not a failure to be caught
 
 Test assertion failures are `meowrt.AssertionFailure` panics, built by `assertionFailure` and inspected by `Run`: they fail the test and cannot be caught.
