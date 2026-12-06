@@ -19,6 +19,40 @@ func compileToGo(t *testing.T, d *dialect.Dialect, src string) (string, error) {
 	return c.CompileToGo(src, name)
 }
 
+// End to end: the spelling the issue is about builds and runs, in both
+// dialects, and meow's capitalised spelling still does.
+func TestAcronymMembersBuildAndRun(t *testing.T) {
+	tests := []struct {
+		name string
+		d    *dialect.Dialect
+		src  string
+	}{
+		{"whisker", dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n"},
+		{"meow", dialect.Meow, "nab go \"time\"\nnya(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n"},
+		{"meow capitalised", dialect.Meow, "nab go \"time\"\nnya(time.date(2026, 1, 2, 3, 4, 5, 0, time.UTC).format(time.RFC3339))\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runBinary(t, tt.d, tt.src)
+			if got.status != 0 || got.stdout != "2026-01-02T03:04:05Z\n" {
+				t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
+			}
+		})
+	}
+}
+
+// Whisker still refuses the capitalised spelling, now pointing at one that builds.
+func TestWhiskerCapitalisedMemberIsRefusedAndTheFixBuilds(t *testing.T) {
+	_, err := compileToGo(t, dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.RFC3339))\n")
+	if err == nil || !strings.Contains(err.Error(), "so write rfc3339") {
+		t.Fatalf("got %v, want a refusal saying so write rfc3339", err)
+	}
+	got := runBinary(t, dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n")
+	if got.status != 0 || got.stdout != "2026-01-02T03:04:05Z\n" {
+		t.Errorf("the suggested spelling: status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
+	}
+}
+
 // Starts Green: a member the package does not have is a compile error of its
 // own, said before any go build.
 func TestCompileToGoRefusesAMemberThePackageLacks(t *testing.T) {
