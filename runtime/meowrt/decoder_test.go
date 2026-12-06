@@ -145,3 +145,69 @@ func TestTasteBasketReportsTheFirstBadKeyInSortedOrder(t *testing.T) {
 		}
 	}
 }
+
+func dict(kv ...any) *Map {
+	m := map[string]Value{}
+	for i := 0; i < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1].(Value)
+	}
+	return NewMap(m)
+}
+
+func TestSniffOutReadsAFieldAndNestedPathsAreJoined(t *testing.T) {
+	decoderWords(t)
+	d := SniffOut(NewString("age"), TasteInt)
+	if got := decoded(d, dict("age", NewInt(4))); got != "Ok(4)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, dict("age", NewString("x"))); got != "Err(at .age: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+	nested := SniffOut(NewString("a"), SniffOut(NewString("b"), TasteInt))
+	if got := decoded(nested, dict("a", dict("b", NewString("x")))); got != "Err(at .a.b: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestAFailureNamesTheWholePath(t *testing.T) {
+	decoderWords(t)
+	d := SniffOut(NewString("users"), TasteLitter(SniffOut(NewString("age"), TasteInt)))
+	users := NewList(dict("age", NewInt(1)), dict("age", NewInt(2)), dict("age", NewString("x")))
+	if got := decoded(d, dict("users", users)); got != "Err(at .users[2].age: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestSniffOutSaysAMissingFieldAndANonDict(t *testing.T) {
+	decoderWords(t)
+	d := SniffOut(NewString("name"), TasteString)
+	if got := decoded(d, dict()); got != "Err(at .name: missing field)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewList()); got != "Err(at the top: expected Dict, found List)" {
+		t.Errorf("gave %q", got)
+	}
+	inner := SniffOut(NewString("a"), d)
+	if got := decoded(inner, dict("a", dict())); got != "Err(at .a.name: missing field)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestSniffMaybeReadsAFieldThatMayBeAbsent(t *testing.T) {
+	decoderWords(t)
+	d := SniffMaybe(NewString("email"), TasteString)
+	for _, c := range []struct {
+		in   Value
+		want string
+	}{
+		{dict(), "Ok(None)"},
+		{dict("email", NewUnit()), "Ok(None)"},
+		{dict("email", NewString("a@b")), "Ok(Some(a@b))"},
+		{dict("email", NewInt(1)), "Err(at .email: expected String, found Int)"},
+		{NewList(), "Err(at the top: expected Dict, found List)"},
+	} {
+		if got := decoded(d, c.in); got != c.want {
+			t.Errorf("%v gave %q, want %q", c.in, got, c.want)
+		}
+	}
+}

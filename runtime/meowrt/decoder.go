@@ -150,6 +150,65 @@ func TasteBasket(d Value) Value {
 	}}
 }
 
+// fieldName reads the name a field decoder was given.
+func fieldName(builtin string, name Value) string {
+	s, f := TryAsString(name)
+	if f != nil {
+		Defect("Hiss! %s needs a string for the field name, got %s, nya~", Word(builtin), typeNameOf(name))
+	}
+	return s
+}
+
+// SniffOut (sniff_out) reads the field of a basket called name, with d. A
+// field that is not there is a failure.
+func SniffOut(name, d Value) Value {
+	key := fieldName("sniff_out", name)
+	inner := asDecoder("sniff_out", d)
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		m, ok := v.(*Map)
+		if !ok {
+			return nil, expected(path, Word("basket"), v)
+		}
+		item, found := m.Get(key)
+		if !found {
+			return nil, failure(fieldPath(path, key), "missing field")
+		}
+		return inner.run(item, fieldPath(path, key))
+	}}
+}
+
+// SniffMaybe (sniff_maybe) reads the field of a basket called name, with d, as
+// an Option: None when the field is not there or is null, Some of what d read
+// when it is. A field that is there and is not what d wanted is a failure.
+func SniffMaybe(name, d Value) Value {
+	key := fieldName("sniff_maybe", name)
+	inner := asDecoder("sniff_maybe", d)
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		m, ok := v.(*Map)
+		if !ok {
+			return nil, expected(path, Word("basket"), v)
+		}
+		item, found := m.Get(key)
+		if !found || isNull(item) {
+			return None(), ""
+		}
+		got, msg := inner.run(item, fieldPath(path, key))
+		if msg != "" {
+			return nil, msg
+		}
+		return Some(got), ""
+	}}
+}
+
+// isNull reports whether v is what a JSON null or a Go nil arrives as.
+func isNull(v Value) bool {
+	switch v.(type) {
+	case nil, *UnitValue:
+		return true
+	}
+	return false
+}
+
 // asDecoder reads what a builtin was given as a decoder; anything else is a
 // defect, the same as any builtin handed the wrong kind of value.
 func asDecoder(builtin string, v Value) *Decoder {
