@@ -123,7 +123,7 @@ func TestGoPackagesMemberSeveralCandidates(t *testing.T) {
 }
 
 func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
-	load := newTypesLoader("", nil)
+	load := newTypesLoader(gopkg.GoList(""))
 
 	strs, err := load("strings")
 	if err != nil {
@@ -158,39 +158,31 @@ func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
 	}
 }
 
-// countingImporter counts the packages asked of the importer under it.
-type countingImporter struct {
-	gotypes.ImporterFrom
-	calls map[string]int
-}
-
-func (c *countingImporter) ImportFrom(path, dir string, mode gotypes.ImportMode) (*gotypes.Package, error) {
-	c.calls[path]++
-	return c.ImporterFrom.ImportFrom(path, dir, mode)
-}
-
 // started Green: the cache was built with GoPackages itself.
 func TestGoPackagesReadsAPackageOnce(t *testing.T) {
-	imp := &countingImporter{
-		ImporterFrom: importer.ForCompiler(token.NewFileSet(), "source", nil).(gotypes.ImporterFrom),
-		calls:        map[string]int{},
+	list := gopkg.GoList("")
+	typeLists := 0
+	counting := func(paths ...string) ([]byte, error) {
+		if slices.Contains(paths, "-export") {
+			typeLists++
+		}
+		return list(paths...)
 	}
-	src := gopkg.NewSource(gopkg.GoList(""), "strings")
-	gp := newGoPackages(src, newTypesLoader("", imp))
+	gp := newGoPackages(gopkg.NewSource(list, "strings"), newTypesLoader(counting))
 	for _, member := range []string{"to_upper", "to_lower", "ToUpper", "contains"} {
 		if _, err := gp.Member("strings", member); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if imp.calls["strings"] != 1 {
-		t.Errorf("strings was loaded %d times, want once", imp.calls["strings"])
+	if typeLists != 1 {
+		t.Errorf("the types of strings were listed %d times, want once", typeLists)
 	}
 }
 
 // started Green: a package that cannot be read is Dynamic from the start.
 func TestGoPackagesUnreadablePackageIsUnavailable(t *testing.T) {
 	// Nothing to list: the names cannot be read.
-	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "example.invalid/nope"), newTypesLoader("", nil))
+	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "example.invalid/nope"), newTypesLoader(gopkg.GoList("")))
 	if _, err := gp.Member("example.invalid/nope", "thing"); !errors.Is(err, types.ErrGoUnavailable) {
 		t.Errorf("unlisted package: got %v, want ErrGoUnavailable", err)
 	}
@@ -206,7 +198,7 @@ func TestGoPackagesUnreadablePackageIsUnavailable(t *testing.T) {
 // no module is.
 func TestGoPackagesStandardLibraryNeedsNoModule(t *testing.T) {
 	t.Chdir(t.TempDir())
-	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "net/url"), newTypesLoader("", nil))
+	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "net/url"), newTypesLoader(gopkg.GoList("")))
 	m, err := gp.Member("net/url", "parse")
 	if err != nil || m.Name != "Parse" || m.Kind != types.GoFuncMember {
 		t.Errorf("got %+v, %v; want func Parse", m, err)
@@ -251,6 +243,20 @@ func fakeProxy(t *testing.T) string {
 	return "file://" + root
 }
 
+// moduleFiles is the text of the go.mod and go.sum of the module the tests run in.
+func moduleFiles(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	for _, f := range []string{"../go.mod", "../go.sum"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(data)
+	}
+	return b.String()
+}
+
 // A pinned package that has to be fetched is there to read when the program is
 // checked: the build directory is made a module and the pin fetched first.
 func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
@@ -258,6 +264,14 @@ func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
 	t.Setenv("GOSUMDB", "off")
 	t.Setenv("GOFLAGS", "-mod=mod -modcacherw")
 	t.Setenv("GOMODCACHE", t.TempDir())
+	// Reading types must happen in the build directory: the module this test
+	// runs in must come out as it went in.
+	before := moduleFiles(t)
+	t.Cleanup(func() {
+		if after := moduleFiles(t); after != before {
+			t.Errorf("reading Go types changed the compiler's own go.mod or go.sum:\n%s\n---\n%s", before, after)
+		}
+	})
 	c := New(nil)
 	prog, err := c.parse("nab go \"example.com/fakemod@v1.0.0\" tag fakemod\nnya(fakemod.greet(\"x\"))\n", "p.nyan")
 	if err != nil {

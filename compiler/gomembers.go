@@ -78,7 +78,7 @@ func (c *Compiler) goEnv(prog *ast.Program, site *buildSite) (goEnv, error) {
 		}
 	}
 	// The types are read when a member is asked for, from the same directory.
-	return goEnv{src: src, pkgs: newGoPackages(src, newTypesLoader(dir, nil))}, nil
+	return goEnv{src: src, pkgs: newGoPackages(src, newTypesLoader(gopkg.GoList(dir)))}, nil
 }
 
 // goEnv is what a program's Go imports are read through: the names for the
