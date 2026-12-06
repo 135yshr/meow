@@ -291,6 +291,25 @@ func TestAPackageThatCannotBeReadIsRefusedWithItsPath(t *testing.T) {
 	}
 }
 
+// A package whose names cannot be read at all leaves its members to the
+// spelling rule: nothing new fails for a program compiled with no way to look.
+func TestAnUnavailablePackageFallsBackToTheSpellingRule(t *testing.T) {
+	source := newFakeGoSource()
+	source.errs["time"] = fmt.Errorf("%w: no go command", gopkg.ErrUnavailable)
+	out, err := generateMeowWith(t, "nab go \"time\"\nnyan x = time.rfc3339\nnyan y = time.now()\n", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"go_time.Rfc3339", "go_time.Now"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s:\n%s", want, out)
+		}
+	}
+	if source.reads["time"] != 1 {
+		t.Errorf("read time %d times, want once", source.reads["time"])
+	}
+}
+
 func TestAMemberThePackageLacksIsRefused(t *testing.T) {
 	t.Run("meow", func(t *testing.T) {
 		_, err := generateMeowWith(t, "nab go \"time\"\nnyan x = time.nope\n", newFakeGoSource())

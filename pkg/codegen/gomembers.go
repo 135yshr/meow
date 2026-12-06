@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -38,6 +39,7 @@ func (g *Generator) resolveGoMembers(prog *ast.Program) error {
 		return nil
 	}
 	names := make(map[string][]string) // import path -> exported names, once read
+	unavailable := make(map[string]bool)
 	for n := range ast.Preorder(prog) {
 		m, ok := n.(*ast.MemberExpr)
 		if !ok || isGoSpelled(m.Member) {
@@ -55,9 +57,17 @@ func (g *Generator) resolveGoMembers(prog *ast.Program) error {
 		if _, done := g.goMembers[key]; done {
 			continue
 		}
+		if unavailable[path] {
+			continue
+		}
 		exports, read := names[path]
 		if !read {
 			pkg, err := g.goSource.Package(path)
+			if errors.Is(err, gopkg.ErrUnavailable) {
+				// Nowhere to read the names from: the spelling rule decides.
+				unavailable[path] = true
+				continue
+			}
 			if err != nil {
 				return err
 			}
