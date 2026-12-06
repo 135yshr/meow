@@ -12,25 +12,25 @@ type Type interface {
 type IntType struct{}
 
 func (IntType) String() string     { return "int" }
-func (IntType) Equals(t Type) bool { _, ok := Unwrap(t).(IntType); return ok }
+func (IntType) Equals(t Type) bool { _, ok := Peel(t).(IntType); return ok }
 
 // FloatType represents the float type.
 type FloatType struct{}
 
 func (FloatType) String() string     { return "float" }
-func (FloatType) Equals(t Type) bool { _, ok := Unwrap(t).(FloatType); return ok }
+func (FloatType) Equals(t Type) bool { _, ok := Peel(t).(FloatType); return ok }
 
 // StringType represents the string type.
 type StringType struct{}
 
 func (StringType) String() string     { return "string" }
-func (StringType) Equals(t Type) bool { _, ok := Unwrap(t).(StringType); return ok }
+func (StringType) Equals(t Type) bool { _, ok := Peel(t).(StringType); return ok }
 
 // BoolType represents the bool type.
 type BoolType struct{}
 
 func (BoolType) String() string     { return "bool" }
-func (BoolType) Equals(t Type) bool { _, ok := Unwrap(t).(BoolType); return ok }
+func (BoolType) Equals(t Type) bool { _, ok := Peel(t).(BoolType); return ok }
 
 // UnitType is the type of what has no value: an if without an else, a call of
 // print, a function declared to return unit. It is a type of its own, so it is
@@ -39,7 +39,7 @@ func (BoolType) Equals(t Type) bool { _, ok := Unwrap(t).(BoolType); return ok }
 type UnitType struct{}
 
 func (UnitType) String() string     { return "unit" }
-func (UnitType) Equals(t Type) bool { _, ok := Unwrap(t).(UnitType); return ok }
+func (UnitType) Equals(t Type) bool { _, ok := Peel(t).(UnitType); return ok }
 
 // AnyType is the type of a value whose type is not known until it runs: what
 // a built-in operation answers when it cannot say (e.g. head of an unknown
@@ -55,7 +55,7 @@ type ListType struct{ Elem Type }
 
 func (l ListType) String() string { return "list[" + l.Elem.String() + "]" }
 func (l ListType) Equals(t Type) bool {
-	o, ok := t.(ListType)
+	o, ok := Peel(t).(ListType)
 	if !ok {
 		return false
 	}
@@ -93,7 +93,7 @@ func (t TupleType) String() string {
 // Equals compares element by element. An element of unknown type agrees with
 // anything on the other side, as an unknown list element does.
 func (t TupleType) Equals(o Type) bool {
-	u, ok := Unwrap(o).(TupleType)
+	u, ok := Peel(o).(TupleType)
 	if !ok || len(t.Elems) != len(u.Elems) {
 		return false
 	}
@@ -113,7 +113,7 @@ type MapType struct{ Val Type }
 
 func (m MapType) String() string { return "basket[" + m.Val.String() + "]" }
 func (m MapType) Equals(t Type) bool {
-	o, ok := t.(MapType)
+	o, ok := Peel(t).(MapType)
 	if !ok {
 		return false
 	}
@@ -174,7 +174,7 @@ func (f FuncType) String() string {
 // type that is unknown on either side agrees with anything, as an unknown list
 // element does: `paw(x) { x * 2 }` is a fine `paw(int) int`.
 func (f FuncType) Equals(t Type) bool {
-	o, ok := Unwrap(t).(FuncType)
+	o, ok := Peel(t).(FuncType)
 	if !ok || len(f.Params) != len(o.Params) {
 		return false
 	}
@@ -193,7 +193,7 @@ func gradualEquals(a, b Type) bool {
 	if a == nil || b == nil {
 		return true
 	}
-	a, b = Unwrap(a), Unwrap(b)
+	a, b = Peel(a), Peel(b)
 	if IsAny(a) || IsAny(b) {
 		return true
 	}

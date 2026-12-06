@@ -1,0 +1,29 @@
+# A type a Go package declares is written pkg.Type, wherever a type goes.
+nab go "net/url"
+nab go "time"
+
+kitty Link { target: url.URL, label: string }
+
+meow host_of(link url.URL) string {
+  link.hostname()
+}
+
+meow label_of(l Link) string {
+  l.label
+}
+
+meow hosts(links litter[url.URL]) litter[string] {
+  lick(links, host_of)
+}
+
+# A named type the runtime reads as a number is a number where it is used.
+meow millis(d time.Duration) int {
+  d / 1000000
+}
+
+nyan home = url.parse("https://example.com/a?x=1")?
+nya(host_of(home))
+nya(hosts([home, url.parse("http://localhost:8080/")?]))
+nya(label_of(Link(home, "home")))
+nya(millis(time.second * 3))
+nya(millis(2000000000))

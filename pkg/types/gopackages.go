@@ -15,6 +15,9 @@ const (
 	GoVarMember
 	GoConstMember
 	GoTypeMember
+	// GoFieldMember and GoMethodMember are what a name on a GoType's value is.
+	GoFieldMember
+	GoMethodMember
 )
 
 // GoMember is a name a program wrote on a Go package, settled to the one Go
@@ -25,6 +28,10 @@ type GoMember struct {
 	Path string
 	// Name is the member's name as Go spells it (RFC3339 for time.rfc3339).
 	Name string
+	// Type is the type of a variable or constant, and the GoType a type
+	// member declares. It is nil for a function: the types of signatures are
+	// not read yet.
+	Type Type
 }
 
 // GoPackages is what the checker can ask about the Go packages a program

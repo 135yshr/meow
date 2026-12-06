@@ -60,10 +60,13 @@ func (g *goPackages) Member(path, written string) (types.GoMember, error) {
 		m.Kind = types.GoFuncMember
 	case *gotypes.Const:
 		m.Kind = types.GoConstMember
+		m.Type = convertGoType(obj.Type())
 	case *gotypes.TypeName:
 		m.Kind = types.GoTypeMember
+		m.Type = convertGoType(obj.Type())
 	default:
 		m.Kind = types.GoVarMember
+		m.Type = convertGoType(obj.Type())
 	}
 	return m, nil
 }

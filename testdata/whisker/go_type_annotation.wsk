@@ -1,0 +1,30 @@
+// equivalent: testdata/go_type_annotation.nyan
+// A type a Go package declares is written pkg.Type, wherever a type goes.
+import go "net/url"
+import go "time"
+
+type Link struct { target url.URL, label String }
+
+fn hostOf(link url.URL) String {
+  link.hostname()
+}
+
+fn labelOf(l Link) String {
+  l.label
+}
+
+fn hosts(links List[url.URL]) List[String] {
+  map(links, hostOf)
+}
+
+// A named type the runtime reads as a number is a number where it is used.
+fn millis(d time.Duration) Int {
+  d / 1000000
+}
+
+home := url.parse("https://example.com/a?x=1")?
+print(hostOf(home))
+print(hosts([home, url.parse("http://localhost:8080/")?]))
+print(labelOf(Link(home, "home")))
+print(millis(time.second * 3))
+print(millis(2000000000))
