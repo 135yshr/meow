@@ -1647,6 +1647,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			return m.Type
 		}
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
+		if owner, ok := goOwnerOf(objType); ok {
+			return c.inferGoField(e, owner)
+		}
 		if ct, ok := objType.(types.CollarType); ok {
 			if e.Member == "value" {
 				return ct.Underlying

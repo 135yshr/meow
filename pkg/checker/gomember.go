@@ -1,0 +1,115 @@
+package checker
+
+import (
+	"strings"
+
+	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/gopkg"
+	"github.com/135yshr/meow/pkg/types"
+)
+
+// This file is the checker's half of reaching into a value from Go: the fields
+// and methods of a struct or a handle whose type is known (url.URL,
+// http.Response). A member is found by the rule a package's members are found
+// by (see gopkg.Match), so `status_code`, `statusCode` and `StatusCode` are the
+// same field.
+
+// goOwnerOf is the Go type a member is read from, when there is one whose
+// members are known.
+func goOwnerOf(recv types.Type) (types.GoType, bool) {
+	if recv == nil {
+		return types.GoType{}, false
+	}
+	g, ok := types.Unwrap(recv).(types.GoType)
+	return g, ok && g.Members != nil
+}
+
+// selectGo finds the member of owner that written names.
+func selectGo(owner types.GoType, written string) (sel types.GoSelector, candidates []string, ok bool) {
+	pick, cands := gopkg.Match(written, owner.Members.Names())
+	if pick == "" {
+		return types.GoSelector{}, cands, false
+	}
+	sel, ok = owner.Members.Lookup(pick)
+	return sel, nil, ok
+}
+
+// goSpelling is how a Go member's name is written in the program's dialect:
+// snake_case in meow, camelCase with an acronym lowered in Whisker.
+func (c *Checker) goSpelling(name string) string {
+	if c.dialect != nil && c.dialect.ShortBinding {
+		return lowerLeadingCapitals(name)
+	}
+	return snakeName(name)
+}
+
+// goMemberAbsent says that owner has no member of the name written, and which
+// names it does have that are close.
+func (c *Checker) goMemberAbsent(m *ast.MemberExpr, owner types.GoType, candidates []string) {
+	if len(candidates) > 0 {
+		spelled := make([]string, len(candidates))
+		for i, n := range candidates {
+			spelled[i] = c.goSpelling(n)
+		}
+		c.addError(m.Token.Pos, "%s has several members that %s could mean: %s", owner, m.Member, strings.Join(spelled, ", "))
+		return
+	}
+	flat := strings.ToLower(strings.ReplaceAll(m.Member, "_", ""))
+	var near []string
+	for _, n := range owner.Members.Names() {
+		l := strings.ToLower(n)
+		if strings.Contains(l, flat) || strings.Contains(flat, l) {
+			near = append(near, c.goSpelling(n))
+		}
+	}
+	if len(near) == 0 {
+		c.addError(m.Token.Pos, "%s has no field or method %s", owner, m.Member)
+		return
+	}
+	c.addError(m.Token.Pos, "%s has no field or method %s; did you mean %s", owner, m.Member, strings.Join(near, ", "))
+}
+
+// inferGoField is the type of a member read, not called, from a Go value.
+func (c *Checker) inferGoField(m *ast.MemberExpr, owner types.GoType) types.Type {
+	sel, cands, ok := selectGo(owner, m.Member)
+	if !ok {
+		// A type read as something else (url.Values as a dict) is not held to
+		// the names of its Go members.
+		if owner.Repr == nil {
+			c.goMemberAbsent(m, owner, cands)
+		}
+		return types.AnyType{}
+	}
+	if sel.Kind == types.GoFieldMember && sel.Type != nil {
+		return sel.Type
+	}
+	return types.AnyType{}
+}
+
+// snakeName writes a Go name the way the runtime keys a record's fields:
+// UserId is user_id, ARN is arn, and a plural s closing capitals (URIs) stays
+// with its word.
+func snakeName(name string) string {
+	var b strings.Builder
+	runes := []rune(name)
+	for i, r := range runes {
+		upper := r >= 'A' && r <= 'Z'
+		if upper && i > 0 {
+			prev := runes[i-1]
+			prevLower := (prev >= 'a' && prev <= 'z') || (prev >= '0' && prev <= '9')
+			nextLower := i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z'
+			if nextLower && !prevLower && runes[i+1] == 's' && (i+2 == len(runes) || (runes[i+2] >= 'A' && runes[i+2] <= 'Z')) {
+				nextLower = false
+			}
+			if prevLower || nextLower {
+				b.WriteByte('_')
+			}
+		}
+		if upper {
+			b.WriteRune(r - 'A' + 'a')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
