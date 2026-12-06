@@ -22,9 +22,10 @@ func Match(written string, names []string) (pick string, candidates []string) {
 	if old := Spell(written); slices.Contains(names, old) {
 		return old, nil
 	}
+	flat := strings.ReplaceAll(written, "_", "")
 	var found []string
 	for _, n := range names {
-		if strings.EqualFold(n, written) {
+		if strings.EqualFold(n, flat) {
 			found = append(found, n)
 		}
 	}

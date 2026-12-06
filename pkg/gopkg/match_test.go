@@ -18,6 +18,8 @@ func TestMatch(t *testing.T) {
 		{"exact spelling", "toUpper", []string{"ToUpper", "ToLower"}, "ToUpper", nil},
 		{"acronym picks the one name", "rfc3339", []string{"RFC3339", "RFC3339Nano", "RFC1123"}, "RFC3339", nil},
 		{"acronym inside a name", "htmlEscape", []string{"HTMLEscape", "HTMLEscapeString", "Marshal"}, "HTMLEscape", nil},
+		{"meow underscores acronym", "html_escape", []string{"HTMLEscape", "Marshal"}, "HTMLEscape", nil},
+		{"meow underscores plain", "new_from_config", []string{"NewFromConfig", "New"}, "NewFromConfig", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
