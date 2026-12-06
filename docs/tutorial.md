@@ -64,7 +64,7 @@ nyan weight float = 4.2
 nyan is_cute bool = yarn
 ```
 
-Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `float`, `string`, `bool`, `litter`.
+Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `uint` (an unsigned integer, written `42u`), `float`, `string`, `bool`, `litter`.
 
 Print multiple values:
 
