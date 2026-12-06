@@ -774,7 +774,18 @@ fn halve(a Int, b Int) Result[Int, String] {
 
 Where the enclosing function cannot give a failure back, `?` is a compile error that says why: a function that declares no result type, or one whose declared type is not a `Result` or an `Option`. A function that returns an `Option` may apply `?` to an `Option` and not to a `Result`, and a function that returns a `Result` may apply it to either, as the table under [Result Types](#result-types) says. With `r?` the error type of `r` has to be assignable to the error type of the function; when it is not, write `r ? f`. Inside a lambda it returns from the lambda, and a lambda declares no type, so the form is read when it runs. At the top level of a program, and in a `test` or `example` function, a failure that `?` meets ends the program with exit status 1 (the test fails), for a `None` as for an `Err`, and the failure is reported as one nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in an arm of a `match`. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+`?` may stand in a branch of an `if` or an arm of a `match` that something follows, as a value or as a statement:
+
+```whisker
+fn plusOne(n Int) Result[Int, String] {
+  k := if n > 0 { half(n)? } else { 0 }
+  Ok(k + 1)
+}
+```
+
+When `half(n)` fails, `plusOne` gives that `Err`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and an `if` with no `else` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. A nested `if` or `match` works the same, from the inside out. An `if` that has both a `return` and a `?` in it is refused.
+
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `match` arm, nor in a `requires` or `ensures` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -815,8 +826,7 @@ or a string and a colon, `{ "a": 1 }`. Those two shapes are dicts, so a dict in
 an arm stays possible; a [record update](#record-update) in an arm is written in
 parentheses, `=> ({ u | age: 2 })`; a dict whose first key is not a string literal is written
 in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm may not use
-`return` or `?`, for the same reasons the branches of an `if` that is a value
-may not.
+`return`, for the same reason the branches of an `if` that is a value may not.
 
 When a `match` is the last expression of a function body (or of a branch of an
 `if` that is), each arm is in tail position: a call an arm ends in to the
@@ -1557,9 +1567,10 @@ if n % 15 == 0 {
 ```
 
 In a branch used as a value, `return` is refused, since it would leave the
-branch and not the function around it, and so is `?`, since the branch may not
-run. Give each branch its value as its last expression, and handle a failure
-before the `if`. An `if` at the end of a function body whose branches `return`
+branch and not the function around it. Give each branch its value as its last
+expression. A `?` is allowed there (see [Try](#try)): it passes its failure on
+as the value of the whole `if`, and the rest of that branch runs only when there
+is none. An `if` at the end of a function body whose branches `return`
 or end in expressions is not affected: each path returns.
 
 A self call that is the last expression of a function body, or of a branch of

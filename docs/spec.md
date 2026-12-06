@@ -540,7 +540,7 @@ The type of the expression is the type the two branches share; branches of diffe
 
 A `sniff` with no `scratch` has no value. Its type is `unit`, so its branch must give nothing too: `nyan x = sniff (c) { 1 }` is refused with `sniff without scratch has no value; add a scratch branch`. Written as a statement (where a statement is expected, with nothing to its left) it is the [Conditional Statement](#conditional-statement), and needs no `scratch`.
 
-In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it, and so is `?`, since the branch may not run. Give each branch its value as its last expression, and handle a failure before the `sniff`. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
+In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it. Give each branch its value as its last expression. A `?` is allowed there (see [Try Expression](#try-expression)): it passes its failure on as the value of the whole `sniff`, and the rest of that branch runs only when there is none. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
 
 ### Index Expression
 
@@ -738,7 +738,18 @@ meow halve(a int, b int) landing[int, string] {
 
 Where the enclosing function cannot give a failure back, `?` is a compile error that says why: a function that declares no return type, or one whose declared type is not a `landing` or a `hunt`. A function that returns a `hunt` may apply `?` to a `hunt` and not to a `landing`, and a function that returns a `landing` may apply it to either, as the table under [Result Types](#result-types) says. With `r?` the error type of `r` has to be assignable to the error type of the function; when it is not, write `r ? f`. Inside a lambda it returns from the lambda, and a lambda declares no type, so the form is read when it runs. At the top level of a program, and in a `test_` or `example_` function, a failure that `?` meets ends the program with exit status 1 (the test fails), for a `missed` as for a `tumbled`, and the failure is reported as one nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard or the body of a `peek` arm. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+`?` may stand in a branch of a `sniff` or an arm of a `peek` that something follows, as a value or as a statement:
+
+```meow
+meow plus_one(n int) landing[int, string] {
+  nyan k = sniff (n > 0) { half(n)? } scratch { 0 }
+  landed(k + 1)
+}
+```
+
+When `half(n)` fails, `plus_one` gives that `tumbled`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and a `sniff` with no `scratch` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. Nested `sniff` and `peek` work the same, from the inside out. A `sniff` that has both a `bring` and a `?` in it is refused.
+
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `peek` arm, nor in a `beg` or `vow` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -779,7 +790,7 @@ A `{` after `=>` opens a block, unless what follows it is a basket literal: `{}`
 or a string and a colon, `{ "a": 1 }`. Those two shapes are baskets, so a
 basket in an arm stays possible; a basket whose first key is not a string
 literal is written in a block (`{ nyan d = { k: 1 }  d }`) or bound first. A
-block arm may not use `bring` or `?`, for the same reasons the branches of a
+block arm may not use `bring`, for the same reason the branches of a
 `sniff` that is a value may not. A [record update](#record-update-expression) in
 an arm is written in parentheses, `=> ({ u | age: 2 })`.
 

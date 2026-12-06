@@ -29,10 +29,33 @@
 // Tail and Try set): each arm is the statements that return its value, so a
 // call to the function itself that REST ends in is still a tail call.
 //
+// A `?` in a branch of an if or an arm of a match that something follows (the
+// rest of the block, or the rest of the statement it is in) cannot bind over
+// that rest from inside the branch: the branch does not end the function, and
+// copying the rest into every branch would end a tail call it holds. The if or
+// match is instead made a value of the failure the function gives, and bound
+// by a `?` of its own:
+//
+//	k := if c { f(x)? } else { 0 }; REST
+//
+// becomes
+//
+//	match (if c { match f(x) { Ok(v) => Ok(v), Err(e) => Err(e) } } else { Ok(0) }) {
+//	    Ok(k) => { REST }, Err(x) => Err(x) }
+//
+// Every branch ends in the Ok of its value (Ok(()) when it is a statement or
+// has no else, which is added), and a `?` in a branch binds over the rest of
+// that branch, as a match that is not a tail match (ast.TryOrigin.Branch)
+// whose Err arm is the failure as the value of the branch. The outer `?` binds
+// over REST by the rule above, so REST is not copied and a tail call it ends in
+// stays one. Nested ifs and matches are rewritten from the inside out. The Ok
+// calls are recorded in ast.TryOrigin.Wraps, for the checker to make Some when
+// the failure is an Option.
+//
 // Only a place that always runs can hold a `?` this way. One in an operand
-// that may not run (the right of && and ||, an arm of a match that is not in
-// tail position, a guard, a contract clause) or in a block that does not end
-// the function is left as a TryExpr, and the checker refuses it.
+// that may not run (the right of && and ||, a guard, a contract clause), or in
+// an if that also has a bring in it, is left as a TryExpr, and the checker
+// refuses it.
 //
 // Where there is no function to return from, at the top level of a program and
 // in a test function, an Err ends the program (or the test) with the error
