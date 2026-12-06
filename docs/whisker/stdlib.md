@@ -334,7 +334,7 @@ or, on failure, `5 passed, 2 failed`.
 ### Properties
 
 A `prop` function runs on 100 generated inputs, and an assertion that fails, an
-unhandled `?` or a defect fails it. Every parameter needs a type annotation (`Int`, `Float`, `Bool`, `String`
+unhandled `?` or a defect fails it. Every parameter needs a type annotation (`Int`, `UInt`, `Float`, `Bool`, `String`
 or `list`) and there must be at least one. A failing input is shrunk, and the
 report shows the shrunk input, the original and the seed:
 
@@ -356,7 +356,7 @@ parameter or a name the body binds at its top level. The specification's
 
 Written as a statement directly in the body of a `fuzz` function, `seed(...)`
 adds one input to the corpus `whisker test -fuzz` starts from; its arguments
-must be literals (an int, a `UInt` such as `7u`, a float, string or bool, a number optionally negative),
+must be literals (an int, a `UInt` such as `7u`, a float, string or bool, an `Int` or a float optionally negative, never a `UInt`),
 passed to the parameters in order. In a `prop` function it adds one example,
 run first and not counted, and its arguments may be any expression. A `seed`
 nested in a block or used inside an expression is not collected, and anywhere
