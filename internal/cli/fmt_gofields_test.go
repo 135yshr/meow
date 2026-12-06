@@ -80,7 +80,7 @@ func TestFmtMigratesThenRewritesGoFieldIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fmt: %v\n%s", err, stderr)
 	}
-	if err := os.WriteFile(path, []byte(first), 0o644); err != nil {
+	if err = os.WriteFile(path, []byte(first), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	second, stderr, err := tool(t, "whisker", "fmt", path)
