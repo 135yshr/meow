@@ -1,0 +1,34 @@
+# `_` in a call to Go marks an out-parameter: the bridge makes the target,
+# passes a pointer to it, and hands back what the function wrote.
+# encoding/json's Unmarshal takes `any`, so a JSON object comes back as a
+# basket and an array as a litter. Numbers are floats, as Go reads them.
+nab go "encoding/json"
+
+# With ?, the out-value is what the call answers when Go's error is nil.
+pounce meow name_of(text string) landing[string, string] {
+  nyan cat = json.unmarshal(text, _)?
+  landed(cat["name"])
+}
+
+pounce meow show_cat(text string) string {
+  peek(json.unmarshal(text, _)) {
+    landed(cat) => cat["name"] + " is " + voice(cat["age"]) + ", " + cat["tags"][1],
+    tumbled(e) => e
+  }
+}
+
+pounce meow show_items(text string) string {
+  peek(json.unmarshal(text, _)) {
+    landed(items) => voice(len(items)) + " items, " + voice(items[1]) + ", " + items[2],
+    tumbled(e) => e
+  }
+}
+
+nya(show_cat("{\"name\": \"Tama\", \"age\": 3, \"tags\": [\"calico\", \"loaf\"]}"))
+nya(show_items("[1, 2.5, \"three\", true, null]"))
+
+# Go's own message when the text is not JSON.
+nya(show_cat("{\"name\": "))
+
+nya(name_of("{\"name\": \"Mochi\"}"))
+nya(name_of("nope"))

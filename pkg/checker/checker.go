@@ -1422,6 +1422,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.Ident:
 		if !c.known(e.Name) {
 			switch {
+			case e.Name == "_":
+				c.addError(e.Token.Pos, "%s", outParamOutsideGo)
 			case e.Name == "result" && c.contractResult == "requires":
 				c.addError(e.Token.Pos, "%s can only be used in an %s clause, where it is the value the function returns", c.term("prey"), c.term("vow"))
 			case e.Name == "result" && c.contractResult == "void":
@@ -1684,10 +1686,46 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	return types.AnyType{}
 }
 
+// outParamOutsideGo is said of a _ anywhere but in an argument of a Go call.
+const outParamOutsideGo = "_ marks a Go out-parameter, so it only goes in a call to a Go function"
+
+// isOutParam reports whether an argument is written _, which marks where a Go
+// function writes its result.
+func isOutParam(arg ast.Expr) bool {
+	id, ok := arg.(*ast.Ident)
+	return ok && id.Name == "_"
+}
+
+// takesOutParam reports whether a call is one to Go: a function of a package
+// imported with `nab go`, or a member of a value, which is a Go value's method
+// or a field holding a function. A function of Meow's own packages is not, and
+// neither is a call of a name.
+func (c *Checker) takesOutParam(e *ast.CallExpr) bool {
+	m, ok := e.Fn.(*ast.MemberExpr)
+	if !ok {
+		return false
+	}
+	if id, ok := m.Object.(*ast.Ident); ok && !c.bound(id.Name) {
+		if _, imported := c.info.ImportNames[id.Name]; imported && !c.goImports[id.Name] {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	builtin := c.builtinCallee(e)
 	gc := c.beginGenericCall(e)
 	for i, arg := range e.Args {
+		if isOutParam(arg) {
+			// _ is where a Go function writes its result, so it is an argument
+			// of nothing else. It has no value of its own to infer.
+			if !c.takesOutParam(e) {
+				c.addError(arg.Pos(), "%s", outParamOutsideGo)
+			}
+			c.setType(arg, types.AnyType{})
+			continue
+		}
 		if gc != nil {
 			c.hintLambda(gc, e, i, arg)
 		}

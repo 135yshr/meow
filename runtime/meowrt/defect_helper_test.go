@@ -44,7 +44,7 @@ func TestCallAndRecoverLetsTheProgramsOwnEndingsThrough(t *testing.T) {
 					t.Errorf("%s: recovered %v, want it passed on", name, got)
 				}
 			}()
-			callAndRecover("f", reflect.ValueOf(func() { panic(r) }), nil)
+			callAndRecover("f", reflect.ValueOf(func() { panic(r) }), nil, nil)
 			t.Errorf("%s: swallowed", name)
 		}()
 	}

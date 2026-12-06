@@ -69,6 +69,10 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The playground has no Go to call, and says so.
+			if strings.Contains(string(src), "\nimport go ") {
+				t.Skip("calls Go, which the playground cannot")
+			}
 			first, _, _ := strings.Cut(string(src), "\n")
 			ref, ok := strings.CutPrefix(first, "// equivalent: ")
 			if !ok {
@@ -339,6 +343,10 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 			src, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
+			}
+			// The playground has no Go to call, and says so.
+			if strings.Contains(string(src), "\nimport go ") {
+				t.Skip("calls Go, which the playground cannot")
 			}
 			if got := interpret(t, dialect.Whisker, string(src)); got != string(golden) {
 				t.Errorf("the interpreter printed\n%s\nthe compiled program printed\n%s", got, golden)

@@ -158,7 +158,7 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 	if cancel != nil {
 		letGoIfFailed(cancel, got)
 	}
-	if IsErr(got) || !givesNothingBack(m.Type()) {
+	if IsErr(got) || !givesNothingBack(m.Type()) || hasOut(args) {
 		return got
 	}
 	// The method ran on a copy when the copy is the one that can be addressed,
@@ -234,6 +234,9 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		ctx, cancel := callContext()
 		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
 	case *Kitty:
+		if hasOut(args) {
+			return Defect("Hiss! _ marks a Go out-parameter, so it only goes in a call to a Go function, nya~")
+		}
 		// Reading a member and calling one are the same question asked twice,
 		// so they are answered in one place: a field holding a function is
 		// called the same way either way.
@@ -311,6 +314,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		return Defect("Hiss! %s wants %d arguments, got %d, nya~", what, wanted, len(args))
 	}
 
+	var targets []reflect.Value
 	for i, arg := range args {
 		pos := next + i
 		var pt reflect.Type
@@ -320,6 +324,15 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		default:
 			pt = t.In(pos)
 		}
+		if isOut(arg) {
+			gv, target, ok := outTarget(pt)
+			if !ok {
+				return Defect("Hiss! %s argument %d: _ marks where a Go function writes its result, so the parameter has to be a pointer or any; this one is %s, nya~", what, i+1, pt)
+			}
+			in = append(in, gv)
+			targets = append(targets, target)
+			continue
+		}
 		gv, err := toGo(arg, pt)
 		if err != nil {
 			return Defect("Hiss! %s argument %d: %s, nya~", what, i+1, err)
@@ -327,7 +340,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		in = append(in, gv)
 	}
 
-	return callAndRecover(what, fn, in)
+	return callAndRecover(what, fn, in, targets)
 }
 
 // callAndRecover makes the call. A function whose last result is an error
@@ -339,7 +352,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 // would otherwise end the Meow program rather than be handled like any other
 // failure. Only the program's own endings (a broken contract, a defect, a failed
 // assertion, a scram) pass through: they are not the library's failure.
-func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value) {
+func callAndRecover(what string, fn reflect.Value, in, targets []reflect.Value) (v Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			// A Go library calling back into the program may be running a
@@ -356,7 +369,11 @@ func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value)
 			v = Defect("Hiss! %s came apart: %v, nya~", what, r)
 		}
 	}()
-	return resultOf(what, fn.Type(), fn.Call(in))
+	out := fn.Call(in)
+	if len(targets) > 0 {
+		return withOuts(what, fn.Type(), out, targets)
+	}
+	return resultOf(what, fn.Type(), out)
 }
 
 // resultOf turns what a Go function returned into one Meow value.

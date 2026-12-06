@@ -109,7 +109,7 @@ func TestViolationIsNotAFurball(t *testing.T) {
 func TestViolationPassesTheGoBridge(t *testing.T) {
 	// A Go package calling back into the program is the program's defect too.
 	_ = violation(t, func() {
-		callAndRecover("f", reflect.ValueOf(func() { Violated(KindBeg, "f", "c", "p:1:1") }), nil)
+		callAndRecover("f", reflect.ValueOf(func() { Violated(KindBeg, "f", "c", "p:1:1") }), nil, nil)
 	})
 }
 

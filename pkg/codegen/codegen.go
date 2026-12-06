@@ -2147,6 +2147,12 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
 	args := make([]string, len(rawArgs))
 	for i, a := range rawArgs {
+		// _ is where a Go function writes its result: the checker has seen to
+		// it that it stands in a call to Go, and the bridge makes the target.
+		if id, ok := a.(*ast.Ident); ok && id.Name == "_" {
+			args[i] = "meow.Out()"
+			continue
+		}
 		args[i] = g.genExpr(a)
 	}
 	argStr := strings.Join(args, ", ")

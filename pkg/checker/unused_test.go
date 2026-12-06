@@ -83,13 +83,13 @@ func check1(t *testing.T, who, got, typ, discard string) {
 	}
 }
 
-// `_` binds nothing: it cannot be read, and it is not a redeclaration.
+// `_` binds nothing: it cannot be read (a _ is a Go out-parameter, or nothing), and it is not a redeclaration.
 func TestUnderscoreBindsNothing(t *testing.T) {
-	if got := wskErrs(t, "_ := 1\n_ := 2\nprint(_)\n"); !strings.Contains(got, "undefined variable _") {
-		t.Errorf("whisker: errors %q, want _ undefined", got)
+	if got := wskErrs(t, "_ := 1\n_ := 2\nprint(_)\n"); !strings.Contains(got, "_ marks a Go out-parameter") {
+		t.Errorf("whisker: errors %q, want _ refused", got)
 	}
-	if got := checkErrors(t, "nyan _ = 1\nnyan _ = 2\nnya(_)\n"); !strings.Contains(got, "undefined variable _") {
-		t.Errorf("meow: errors %q, want _ undefined", got)
+	if got := checkErrors(t, "nyan _ = 1\nnyan _ = 2\nnya(_)\n"); !strings.Contains(got, "_ marks a Go out-parameter") {
+		t.Errorf("meow: errors %q, want _ refused", got)
 	}
 	if got := checkErrors(t, "nyan _ = 1\nnyan _ = \"x\"\n"); got != "" {
 		t.Errorf("meow: errors %q, want none", got)
