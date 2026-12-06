@@ -106,6 +106,7 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 	// The generator says a contract's clause in the program's own words.
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
+	gen.SetGoPackages(c.stdlibSource(prog))
 	raw, err := gen.Generate(prog)
 	if err != nil {
 		return "", err
@@ -363,6 +364,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile) (str
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
+	gen.SetGoPackages(c.stdlibSource(prog))
 	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
@@ -486,6 +488,7 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 	gen := codegen.New()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
+	gen.SetGoPackages(c.stdlibSource(prog))
 	helpers, fuzzTests, fuzzNames, err = gen.GenerateFuzz(prog)
 	if err != nil {
 		return "", "", nil, err
@@ -687,6 +690,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
+	gen.SetGoPackages(c.stdlibSource(combinedProg))
 	gen.SetMutations(schema)
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {
