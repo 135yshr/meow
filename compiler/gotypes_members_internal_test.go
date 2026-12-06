@@ -141,7 +141,7 @@ func TestNamedBasicTypesAreIntCompatibleAndKeepTheirMethods(t *testing.T) {
 	}
 }
 
-func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsInt(t *testing.T) {
+func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsUInt(t *testing.T) {
 	tm := stdType(t, "time", "Time")
 	if !tm.Equals(types.StringType{}) || !(types.StringType{}).Equals(tm) {
 		t.Error("time.Time must be string-compatible both ways")
@@ -149,7 +149,7 @@ func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsInt(t *testing.T) {
 	if _, ok := tm.Members.Lookup("Year"); !ok {
 		t.Error("time.Time must have Year")
 	}
-	if got := mapped(t, "", "uint64"); !got.Equals(types.IntType{}) {
+	if got := mapped(t, "", "uint64"); !got.Equals(types.UIntType{}) {
 		t.Errorf("uint64 maps to %s", got)
 	}
 	vals := stdType(t, "net/url", "Values")

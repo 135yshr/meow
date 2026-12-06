@@ -140,7 +140,12 @@ func goFitsType(want, got types.Type) bool {
 	}
 	switch w := want.(type) {
 	case types.FloatType:
-		return types.IsNumeric(got)
+		// An Int goes where a float is asked for; a UInt is converted first.
+		switch got.(type) {
+		case types.IntType, types.FloatType:
+			return true
+		}
+		return false
 	case types.ListType:
 		// A tuple goes where Go wants a slice or an array, as a list does.
 		if g, isTuple := got.(types.TupleType); isTuple {

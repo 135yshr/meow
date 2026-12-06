@@ -70,6 +70,35 @@ func TestUIntOverflowIsADefectWithStatus3(t *testing.T) {
 	}
 }
 
+// Go's uint64 is a UInt: it goes in and comes out as one, whatever its size,
+// and an Int is refused where a UInt is asked for.
+func TestGoUnsignedValuesAreUInt(t *testing.T) {
+	const wsk = `import go "strconv"
+import go "math"
+x := strconv.formatUint(18446744073709551615u, 10)
+print(x, strconv.formatUint(255u, 2))
+print(math.float64bits(1.5) % 1000u)
+`
+	const want = "18446744073709551615 11111111\n656\n"
+	// The playground reaches no Go package (the interpreter's own test covers
+	// its bridge), so this one builds.
+	if got := runBinary(t, dialect.Whisker, wsk); got.status != 0 || got.stdout != want {
+		t.Errorf("status %d, stdout %q (stderr %q), want %q", got.status, got.stdout, got.stderr, want)
+	}
+	_, err := compiler.New(nil).CompileToGo("nab go \"strconv\"\nnya(strconv.format_uint(5, 10))\n", "p.nyan")
+	if err == nil || !strings.Contains(err.Error(), "expected uint but got int") {
+		t.Errorf("an Int for a uint64 parameter: got %v", err)
+	}
+}
+
+// -1u is refused: an unsigned integer has no negative.
+func TestNegatingAUIntIsRefused(t *testing.T) {
+	_, err := compiler.New(nil).CompileToGo("nya(-1u)\n", "p.nyan")
+	if err == nil || !strings.Contains(err.Error(), "Cannot negate uint") {
+		t.Errorf("got %v", err)
+	}
+}
+
 // The typed output uses Go's uint64 and the checked helpers.
 func TestUIntTranspilesToUint64(t *testing.T) {
 	c := compiler.New(nil)

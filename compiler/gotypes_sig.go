@@ -35,7 +35,7 @@ func convertSignature(sig *gotypes.Signature) *types.GoFunc {
 		n--
 	}
 	for i := range n {
-		f.Results = append(f.Results, convertResult(results.At(i).Type()))
+		f.Results = append(f.Results, convertGoType(results.At(i).Type()))
 	}
 	return f
 }
@@ -70,42 +70,3 @@ var errorIface = gotypes.Universe.Lookup("error").Type().Underlying().(*gotypes.
 // implementsError mirrors the bridge, which reads a last result as the failure
 // when it implements error.
 func implementsError(t gotypes.Type) bool { return gotypes.Implements(t, errorIface) }
-
-// convertResult maps a result type. A uint, uint64 or uintptr is read as an
-// Int, but the runtime holds one that is too big for an Int as it is, a handle,
-// so a result that has one in it cannot be called an Int: it is left open.
-func convertResult(t gotypes.Type) types.Type {
-	if mayBeWideUint(t, 0) {
-		return types.AnyType{}
-	}
-	return convertGoType(t)
-}
-
-func mayBeWideUint(t gotypes.Type, depth int) bool {
-	if depth > 8 {
-		return false
-	}
-	switch t := gotypes.Unalias(t).(type) {
-	case *gotypes.Basic:
-		switch t.Kind() {
-		case gotypes.Uint, gotypes.Uint64, gotypes.Uintptr:
-			return true
-		}
-	case *gotypes.Pointer:
-		return mayBeWideUint(t.Elem(), depth+1)
-	case *gotypes.Slice:
-		return mayBeWideUint(t.Elem(), depth+1)
-	case *gotypes.Array:
-		return mayBeWideUint(t.Elem(), depth+1)
-	case *gotypes.Map:
-		return mayBeWideUint(t.Elem(), depth+1)
-	case *gotypes.Named:
-		// A named type is read as what it is made of when that is a basic one
-		// or a collection (see convertNamed), and as a record otherwise.
-		switch t.Underlying().(type) {
-		case *gotypes.Basic, *gotypes.Slice, *gotypes.Array, *gotypes.Map:
-			return mayBeWideUint(t.Underlying(), depth+1)
-		}
-	}
-	return false
-}

@@ -46,6 +46,9 @@ func convertGoType(t gotypes.Type) types.Type {
 
 func convertBasic(b *gotypes.Basic) types.Type {
 	switch info := b.Info(); {
+	case b.Kind() == gotypes.Uint || b.Kind() == gotypes.Uint64 || b.Kind() == gotypes.Uintptr:
+		// These are 64 bits wide and may not fit an Int: they are a UInt.
+		return types.UIntType{}
 	case info&gotypes.IsInteger != 0:
 		return types.IntType{}
 	case info&gotypes.IsFloat != 0:
