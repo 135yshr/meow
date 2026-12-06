@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,33 @@ func TestGenerateIsDeterministic(t *testing.T) {
 	b := generate(t, "unicode/utf8", "math", "strings")
 	if a != b {
 		t.Error("the same packages in another order give another table")
+	}
+}
+
+// The playground reaches these eight Go packages and no others. (Starts green:
+// the list was written with the generator.)
+func TestPackagesAreTheAgreedEight(t *testing.T) {
+	want := []string{
+		"encoding/json", "math", "regexp", "strconv",
+		"strings", "time", "unicode", "unicode/utf8",
+	}
+	if strings.Join(packages, " ") != strings.Join(want, " ") {
+		t.Errorf("packages = %v, want %v", packages, want)
+	}
+}
+
+// table_gen.go is what Generate writes, to the byte: a change to the package
+// list or the rules that leaves it behind fails here, and `go generate` mends it.
+func TestCommittedTableIsUpToDate(t *testing.T) {
+	want, err := Generate(packages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile("../table_gen.go")
+	if err != nil {
+		t.Fatalf("no committed table: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Error("table_gen.go is out of date: run `go generate ./internal/gotable`")
 	}
 }
