@@ -1,3 +1,8 @@
+# [v0.49.0](https://github.com/135yshr/meow/compare/v0.48.0...v0.49.0) (2026-12-06)
+
+## ✨ New Features
+- [`90b3c9d`](https://github.com/135yshr/meow/commit/90b3c9d)  feat: Go の値のフィールドとメソッドに型を付け、struct の v[&quot;x&quot;] を断る（#278 D） (#308) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#308`](https://github.com/135yshr/meow/issues/308) [`#278`](https://github.com/135yshr/meow/issues/278) [`#306`](https://github.com/135yshr/meow/issues/306) [`#278`](https://github.com/135yshr/meow/issues/278) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.48.0](https://github.com/135yshr/meow/compare/v0.47.0...v0.48.0) (2026-12-06)
 
 ## ✨ New Features
