@@ -11,11 +11,6 @@ import (
 	"github.com/135yshr/meow/pkg/token"
 )
 
-// maxFieldRewritePasses bounds the passes of RewriteGoFieldIndexes. A chain
-// `a["x"]["y"]` takes one pass for each link, since the checker knows the type
-// of the outer index only once the inner one reads as a field.
-const maxFieldRewritePasses = 8
-
 // RewriteGoFieldIndexes writes `v["host"]` as `v.host` wherever v is a value of
 // a Go struct type, which is what the checker asks for (see
 // checker.TypeInfo.GoFieldIndexes). It is for `meow fmt`: it answers source
@@ -48,7 +43,11 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 	if err != nil {
 		return source
 	}
-	for range maxFieldRewritePasses {
+	// A chain `a["x"]["y"]` takes one pass for each link, since the checker
+	// knows the type of the outer index only once the inner one reads as a
+	// field. Each pass that replaces something removes a bracketed index, so
+	// the passes end.
+	for {
 		info, _ := c.newChecker(env.pkgs).Check(prog)
 		if info == nil || len(info.GoFieldIndexes) == 0 {
 			return source
@@ -62,7 +61,6 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 			return source
 		}
 	}
-	return source
 }
 
 // replaceFieldIndexes replaces the brackets of each index in rewrites with a
