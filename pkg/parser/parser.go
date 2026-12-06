@@ -490,12 +490,29 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	case token.TYPE_UNIT:
 		name = "unit"
 	case token.IDENT:
-		return &ast.NamedType{Token: tok, Name: tok.Literal, Args: p.parseTypeArgs()}
+		pkg, name := p.parseTypeQualifier(tok)
+		return &ast.NamedType{Token: tok, Pkg: pkg, Name: name, Args: p.parseTypeArgs()}
 	default:
 		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %s (%q)", tokenName(tok.Type), tok.Literal))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
 	return &ast.BasicType{Token: tok, Name: name, Args: p.parseTypeArgs()}
+}
+
+// parseTypeQualifier reads the `.Name` parts that follow the first word of a
+// type name, which a type of a Go package has: `url.URL`. It returns what
+// stands before the last dot, joined by dots, and the last word.
+func (p *Parser) parseTypeQualifier(first token.Token) (pkg, name string) {
+	name = first.Literal
+	for p.cur.Type == token.DOT && p.peek.Type == token.IDENT {
+		p.advance() // consume .
+		if pkg != "" {
+			pkg += "."
+		}
+		pkg += name
+		name = p.advance().Literal
+	}
+	return pkg, name
 }
 
 // parseTupleTypeExpr reads a tuple type, (int, string): two or more types in
@@ -612,7 +629,7 @@ func (p *Parser) isTypeToken() bool {
 		// indicates it's a type annotation (= for assignment, , for param list,
 		// ) for closing params, { for function body).
 		switch p.peek.Type {
-		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE, token.BAR, token.LBRACKET:
+		case token.ASSIGN, token.COMMA, token.RPAREN, token.LBRACE, token.NEWLINE, token.BAR, token.LBRACKET, token.DOT:
 			return true
 		}
 	}

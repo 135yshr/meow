@@ -25,6 +25,12 @@ func (n *BasicType) typeExprTag()        {}
 type NamedType struct {
 	Token token.Token
 	Name  string
+	// Pkg is what stands before the dot of a type a Go package declares,
+	// `url` in `url.URL`: the name the package is imported under, or several
+	// names joined by dots when more than one is written (an error the checker
+	// reports). Empty for a type of the program's own. Token is the first word
+	// written.
+	Pkg string
 	// Args are the type arguments of a generic type, `Option[int]`, or empty
 	// for a bare name (which is also how a type parameter is named).
 	Args []TypeExpr
