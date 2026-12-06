@@ -84,3 +84,38 @@ func TestFormatWhiskerBracelessLambdaParamsDoNotLeak(t *testing.T) {
 		t.Errorf("formatted\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A function's parameters are bound in its body, and a tuple result type that
+// follows them is not a second parameter list: `a = 3` in the body reassigns
+// the parameter, while a name from the result type is not bound.
+func TestFormatWhiskerParamsStopAtTheResultType(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"plain": {
+			"fn f(n Int) Int {\n  n = 3\n  return n\n}\n",
+			"fn f(n Int) Int {\n  n = 3\n  return n\n}\n",
+		},
+		"tuple result": {
+			"fn f(n Int) (Int, Int) {\n  n = 3\n  return (n, n)\n}\n",
+			"fn f(n Int) (Int, Int) {\n  n = 3\n  return (n, n)\n}\n",
+		},
+		"tuple result names are not params": {
+			"fn f(n Int) (Int, Int) {\n  Int = 3\n  return (n, n)\n}\n",
+			"fn f(n Int) (Int, Int) {\n  Int := 3\n  return (n, n)\n}\n",
+		},
+		"tuple result with a comment": {
+			"fn f(n Int) (Int /* first */, Int) {\n  n = 3\n  return (n, n)\n}\n",
+			"fn f(n Int) (Int /* first */, Int) {\n  n = 3\n  return (n, n)\n}\n",
+		},
+		"lambda": {
+			"g := fn(n) {\n  n = 3\n  n\n}\n",
+			"g := fn(n) {\n  n = 3\n  n\n}\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := plainIn(dialect.Whisker, tc.in, "t.wsk")
+			if got != tc.want {
+				t.Errorf("formatted\n%q\nwant\n%q", got, tc.want)
+			}
+		})
+	}
+}

@@ -153,33 +153,32 @@ func bindingEnd(toks []token.Token, from int) int {
 	return -1
 }
 
-// paramNames lists the names in the parameter lists of the function that
-// begins at toks[i]: its own.
+// paramNames lists the names in the parameter list of the function that
+// begins at toks[i], and answers the index just past it. A result type that
+// follows is not read.
 func paramNames(toks []token.Token, i int) (names []string, end int) {
 	j := i + 1
-	for range 2 {
-		if j < len(toks) && toks[j].Type == token.IDENT {
+	if j < len(toks) && toks[j].Type == token.IDENT {
+		j++
+	}
+	if j >= len(toks) || toks[j].Type != token.LPAREN {
+		return nil, j
+	}
+	depth := 0
+	for ; j < len(toks); j++ {
+		switch toks[j].Type {
+		case token.LPAREN:
+			depth++
+		case token.RPAREN:
+			depth--
+		case token.IDENT:
+			if depth == 1 && (toks[j-1].Type == token.LPAREN || toks[j-1].Type == token.COMMA) {
+				names = append(names, toks[j].Literal)
+			}
+		}
+		if depth == 0 {
 			j++
-		}
-		if j >= len(toks) || toks[j].Type != token.LPAREN {
 			break
-		}
-		depth := 0
-		for ; j < len(toks); j++ {
-			switch toks[j].Type {
-			case token.LPAREN:
-				depth++
-			case token.RPAREN:
-				depth--
-			case token.IDENT:
-				if depth == 1 && (toks[j-1].Type == token.LPAREN || toks[j-1].Type == token.COMMA) {
-					names = append(names, toks[j].Literal)
-				}
-			}
-			if depth == 0 {
-				j++
-				break
-			}
 		}
 	}
 	return names, j
@@ -193,7 +192,7 @@ func bodyFollows(toks []token.Token, j int) bool {
 		switch toks[j].Type {
 		case token.LBRACE:
 			return true
-		case token.IDENT, token.FUNC, token.LPAREN, token.RPAREN, token.COMMA, token.LBRACKET, token.RBRACKET, token.DOT:
+		case token.IDENT, token.FUNC, token.LPAREN, token.RPAREN, token.COMMA, token.LBRACKET, token.RBRACKET, token.DOT, token.COMMENT:
 		default:
 			return false
 		}

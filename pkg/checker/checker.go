@@ -774,37 +774,45 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 
 	// Check for collisions between import names and top-level definitions
 	for _, stmt := range prog.Stmts {
-		var defName string
 		var pos token.Position
+		var defNames []string
 		switch s := stmt.(type) {
 		case *ast.VarStmt:
-			defName = s.Name
+			defNames = []string{s.Name}
+			pos = s.Token.Pos
+		case *ast.DestructStmt:
+			// A destructuring binding introduces every name in its pattern.
+			for _, b := range ast.PatternBindings(s.Pattern) {
+				defNames = append(defNames, b.Name)
+			}
 			pos = s.Token.Pos
 		case *ast.FuncStmt:
-			defName = s.Name
+			defNames = []string{s.Name}
 			pos = s.Token.Pos
 		case *ast.KittyStmt:
-			defName = s.Name
+			defNames = []string{s.Name}
 			pos = s.Token.Pos
 		case *ast.BreedStmt:
-			defName = s.Name
+			defNames = []string{s.Name}
 			pos = s.Token.Pos
 		case *ast.CollarStmt:
-			defName = s.Name
+			defNames = []string{s.Name}
 			pos = s.Token.Pos
 		}
-		if defName == "" {
-			continue
-		}
-		if pkgPath, exists := c.info.ImportNames[defName]; exists {
-			if c.dialect != nil {
-				c.addError(pos,
-					"'%s' shadows imported package %q; use an alias to rename the import (e.g., import %s %q)",
-					defName, pkgPath, defName[:1], pkgPath)
-			} else {
-				c.addError(pos,
-					"'%s' shadows imported package %q; use tag to rename the import (e.g., nab %q tag %s)",
-					defName, pkgPath, pkgPath, defName[:1])
+		for _, defName := range defNames {
+			if defName == "" {
+				continue
+			}
+			if pkgPath, exists := c.info.ImportNames[defName]; exists {
+				if c.dialect != nil {
+					c.addError(pos,
+						"'%s' shadows imported package %q; use an alias to rename the import (e.g., import %s %q)",
+						defName, pkgPath, defName[:1], pkgPath)
+				} else {
+					c.addError(pos,
+						"'%s' shadows imported package %q; use tag to rename the import (e.g., nab %q tag %s)",
+						defName, pkgPath, pkgPath, defName[:1])
+				}
 			}
 		}
 	}
