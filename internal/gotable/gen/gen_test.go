@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/build"
 	"os"
 	"strings"
 	"testing"
@@ -53,6 +54,19 @@ func TestGenerateHoldsABigConstantAsAUint64(t *testing.T) {
 		if !strings.Contains(src, want) {
 			t.Errorf("table lacks %s", want)
 		}
+	}
+}
+
+// The table is the same on every host: math.MaxUint is 2^32-1 on a 32-bit one,
+// where it would be left an int, but the playground is 64-bit and reads it as
+// a uint64 there.
+func TestGenerateDoesNotDependOnTheHostsWordSize(t *testing.T) {
+	old := build.Default.GOARCH
+	build.Default.GOARCH = "386"
+	defer func() { build.Default.GOARCH = old }()
+	src := generate(t, "math")
+	if !strings.Contains(src, `reflect.ValueOf(uint64(p_math.MaxUint))`) {
+		t.Errorf("MaxUint is not converted to a uint64 on a 32-bit host:\n%s", src)
 	}
 }
 

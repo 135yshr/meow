@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"go/build"
 	"go/constant"
 	"go/format"
 	"go/importer"
@@ -59,6 +60,14 @@ func main() {
 func Generate(paths []string) ([]byte, error) {
 	paths = append([]string(nil), paths...)
 	sort.Strings(paths)
+
+	// The playground is a 64-bit program, so the table is read as one whatever
+	// the host is: an int-sized constant such as math.MaxUint is 2^64-1 there,
+	// and on a 32-bit host it would otherwise be read as 2^32-1, an int, and
+	// written without the conversion to a uint64 that 64 bits need.
+	// The source importer reads build.Default.
+	defer func(arch string) { build.Default.GOARCH = arch }(build.Default.GOARCH)
+	build.Default.GOARCH = "amd64"
 
 	imp := importer.ForCompiler(token.NewFileSet(), "source", nil)
 	var body bytes.Buffer
