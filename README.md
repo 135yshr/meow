@@ -56,7 +56,7 @@ with cat words, compile them to native binaries, and run them at full speed.
 ```
 nyan name = "Nyantyu"
 meow greet(who string) string {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 nya(greet(name))
 ```
@@ -68,20 +68,22 @@ Hello, Nyantyu!
 
 ## Features
 
+- **Purely functional** — everything is an expression and a function gives its last expression; there are no loops and nothing is reassigned. Functions are pure unless marked `pounce`, and tail calls run as loops
 - **Cat-themed syntax** — Every keyword is a cat word (`nyan`, `meow`, `sniff`, `paw`, ...)
 - **Transpiles to Go** — Generates clean, readable Go code
 - **Native binaries** — Compiled output runs at full Go speed
-- **Gradual typing** — Annotate function signatures; everything else is inferred and boxed as `meow.Value`
+- **Gradual typing** — Annotate function signatures; everything else is inferred. Signatures made of native types compile to native Go, the rest is boxed as `meow.Value`
 - **First-class functions** — Lambdas with `paw(x) { x * 2 }`, and a named function taken as a value: `lick([1, 2], double)`
 - **Structs & newtypes** — `kitty` (struct), `collar` (newtype), `breed` (alias)
 - **Plain functions** — no methods and no interfaces: a function takes the value first, `show(c)` or `c |=| show`; a sum `kitty` or a function parameter stands where an interface would
 - **Standard library** — `nab "env"`, `nab "clock"`, `nab "random"`
 - **Go libraries** — `nab go "net/url"` reaches any Go package by its import path, with no wrapper written for it; files, HTTP and JSON are Go's `os`, `net/http` and `encoding/json`
 - **List operations** — `lick` (map), `picky` (filter), `curl` (reduce)
-- **Pattern matching** — `peek` expression with ranges and wildcards
+- **Pattern matching** — `peek` expression with ranges, wildcards, constructors, lists (`[x, ..rest]`) and tuples (`(a, b)`); it has to cover every case
+- **Data** — tuples, record update (`{ u | age: 21 }`), generics, and composition with `>>` and `<<`
 - **Pipe operator** — Chain operations with `|=|`
 - **Cat error messages** — `Hiss! "x" is not defined, nya~`
-- **Errors in the signature** — `int | furball` says a function can fail; a failure is a value that `?` passes on and `~>` handles, with a default or a handler block
+- **Errors in the signature** — `landing[int, string]` says a function can fail, and `hunt[int]` that a value may be missing; a failure is a value that `?` passes on, `settle` replaces with a default, and `peek` takes apart. There is no built-in error type: the failure is a type of your own
 - **Contracts** — `beg` (precondition) and `vow` (postcondition) between a signature and its body, checked on every call. A broken one is a defect, not an error: nothing catches it, and the program ends with a `Yowl!` report and exit status 3
 - **Property tests** — a `prop_` function runs on generated inputs and shrinks a failure to a small one
 - **Proofs** — `meow verify` proves a contract with z3; `meow export lean` writes pure functions and their contracts as Lean 4
@@ -116,22 +118,24 @@ go install github.com/135yshr/meow/cmd/meow@latest
 **Whisker** is a plain-spoken dialect of Meow: eleven reserved words, `fn` for
 every function, `type` for every type declaration, `//` comments and `|>` for
 the pipe. It runs on the same compiler and runtime, so a Whisker program and the
-Meow program it mirrors compile to the same Go. Whisker also has sized and
-unsigned integers (`int8` … `uint64`, `float32`). The specification is
-[`docs/whisker/spec.md`](docs/whisker/spec.md).
+Meow program it mirrors compile to the same Go. Names are camelCase and types
+PascalCase (`Int`, `String`, `List[T]`, `Result[T, E]`), and `Int` is the one
+integer type. The specification is [`docs/whisker/spec.md`](docs/whisker/spec.md).
 
 ```whisker
 fn greet(who String) String {
-  return "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 
-each(range(1, 4), fn(i) {
+effect fn show(i Int) {
   if i % 2 == 0 {
     print(greet("Nyantyu"))
   } else {
     print(i)
   }
-})
+}
+
+each(range(1, 4), show)
 ```
 
 Whisker files use the `.wsk` extension and the `whisker` command, which has the
@@ -193,11 +197,21 @@ nyan nothing = ()               # unit
 
 ```
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 nya(add(1, 2))   # => 3
 ```
+
+A function is an expression: it gives its last expression. It is pure unless marked `pounce`, which says it has side effects (printing, the clock, Go calls):
+
+```
+pounce meow shout(who string) {
+  nya(who + "!")
+}
+```
+
+A value that is computed and never used is a compile error; discard one on purpose with `nyan _ = f()`.
 
 ### Control Flow
 
@@ -221,6 +235,14 @@ prowl(pace(1, 21), paw(i) { nya(i) })
 prowl(["Nyantyu", "Tyako"], paw(name) { nya(name) })
 ```
 
+There are no loops and nothing is reassigned. A function whose last act is to call itself runs as a loop, in constant stack space:
+
+```
+meow sum_to(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { sum_to(n - 1, acc + n) }
+}
+```
+
 ### Lambdas
 
 ```
@@ -234,41 +256,48 @@ nya(double(5))   # => 10
 nyan nums = [1, 2, 3, 4, 5]
 
 # map
-lick(nums, paw(x) { x * 2 })         # => [2, 4, 6, 8, 10]
+nya(lick(nums, paw(x) { x * 2 }))         # => [2, 4, 6, 8, 10]
 
 # filter
-picky(nums, paw(x) { x % 2 == 0 })   # => [2, 4]
+nya(picky(nums, paw(x) { x % 2 == 0 }))   # => [2, 4]
 
 # reduce
-curl(nums, 0, paw(acc, x) { acc + x }) # => 15
+nya(curl(nums, 0, paw(acc, x) { acc + x })) # => 15
 ```
 
 ### Error Handling
 
+A function that can fail returns a `landing[T, E]`: `landed(v)` or `tumbled(e)`. `E` is a `string`, or a `kitty` of your own with a variant for each way the call can fail. A value that may be missing is a `hunt[T]`: `caught(v)` or `missed`.
+
 ```
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch { landed(a / b) }
 }
 
 # Pass a failure on to the caller with ?
-meow half(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+meow half(a int, b int) landing[int, string] {
+  landed(divide(a, b)? / 2)
 }
 
-# Concise error handling with ~>
-nyan val = divide(10, 0) ~> 0
+# A default, with settle
+nyan val = settle(divide(10, 0), 0)
 nya(val)   # => 0
 
-# With a handler block: err is the error, the last expression is the result
-nyan val2 = divide(10, 0) ~> err { 42 }
-nya(val2)  # => 42
+# Take it apart, with peek (it has to cover both)
+nyan msg = peek(divide(10, 0)) {
+  landed(n) => "ok " + voice(n),
+  tumbled(why) => "caught: " + why
+}
+nya(msg)   # => caught: division by zero
 
-# A failure is a value: keep it, then handle it where it is used
-nyan result = divide(10, 0)
-nya(result ~> err { "caught: " + voice(err) })
-# => caught: Hiss! division by zero
+# Give your own type as the error, with r ? f (or o ? f for a hunt)
+kitty ParseError { NotNumber(text: string) }
+meow read(s string) landing[int, ParseError] {
+  landed(chew_int(s) ? paw() { NotNumber(s) })
+}
 ```
+
+`sift` splits a litter of results into the values and the errors, so no failure is lost.
 
 ### Pattern Matching
 
@@ -279,6 +308,24 @@ nyan result = peek(score) {
   11..100 => "high",
   _ => "off the charts"
 }
+
+# lists and tuples are taken apart too
+meow sum(xs litter[int]) int {
+  peek(xs) {
+    [] => 0,
+    [x, ..rest] => x + sum(rest)
+  }
+}
+```
+
+### Records and Tuples
+
+```
+kitty User { name: string, age: int }
+nyan u = User("Tama", 20)
+nyan older = { u | age: 21 }      # a copy; u is unchanged
+
+nyan (q, r) = (17 / 5, 17 % 5)    # a tuple, taken apart by a binding
 ```
 
 ### Comments
@@ -299,8 +346,9 @@ nyan result = peek(score) {
 | Meow | Meaning | Example |
 |------|---------|---------|
 | `nyan` | Variable declaration | `nyan x = 42` |
-| `meow` | Function definition | `meow add(a int, b int) int { bring a + b }` |
-| `bring` | Return value | `bring x + 1` |
+| `meow` | Function definition (it gives its last expression) | `meow add(a int, b int) int { a + b }` |
+| `pounce` | Marks a function that has side effects | `pounce meow log(s string) { nya(s) }` |
+| `bring` | Return value (deprecated: write the value last) | `bring x + 1` |
 | `sniff` | If condition | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
 | `paw` | Lambda (anonymous function) | `paw(x) { x * 2 }` |
@@ -312,7 +360,8 @@ nyan result = peek(score) {
 | `beg` | Precondition of a function | `beg x > 0` |
 | `vow` | Postcondition of a function | `vow prey >= 0` |
 | `prey` | The returned value, inside a `vow` | `vow prey >= lo` |
-| `hiss` | Make an error | `bring hiss("something went wrong")` |
+| `landed` / `tumbled` | The two cases of a `landing[T, E]` | `tumbled("something went wrong")` |
+| `caught` / `missed` | The two cases of a `hunt[T]` | `caught(1)`, `missed` |
 | `kitty` | Struct definition | `kitty Cat { name: string }` |
 | `breed` | Type alias | `breed Name = string` |
 | `collar` | Newtype wrapper | `collar UserId = int` |
@@ -332,8 +381,10 @@ nyan result = peek(score) {
 | `<` `>` `<=` `>=` | Comparison | `x < 10` |
 | `&&` `\|\|` `!` | Logical | `x > 0 && !done` |
 | `\|=\|` | Pipe | `nums \|=\| lick(double)` |
-| `~>` | Error recovery | `divide(10, 0) ~> 0`, `divide(10, 0) ~> err { 0 }` |
 | `?` | Pass a failure on to the caller | `divide(a, b)?` |
+| `r ? f` | Map the failure with `f`, then pass it on | `chew_int(s) ? paw() { NotNumber(s) }` |
+| `>>` `<<` | Compose functions | `inc >> double` |
+| `{ u \| f: v }` | Record update | `{ u \| age: 21 }` |
 | `..` | Range | `1..10` |
 | `=>` | Match arm | `0 => "zero"` |
 | `=` | Bind a name (bindings are immutable) | `nyan x = 1` |
@@ -401,7 +452,7 @@ Check the [`examples/`](examples/) directory:
 | [`fibonacci.nyan`](examples/fibonacci.nyan) | Recursive Fibonacci sequence |
 | [`fizzbuzz.nyan`](examples/fizzbuzz.nyan) | Classic FizzBuzz with `sniff`/`scratch` chains |
 | [`list_ops.nyan`](examples/list_ops.nyan) | `lick`, `picky`, `curl` demo |
-| [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `?`, `~>` demo |
+| [`error_handling.nyan`](examples/error_handling.nyan) | `landing`, `peek`, `settle` and `?` demo |
 | [`pure_function.nyan`](examples/pure_function.nyan) | pure functions by default, `pounce` for side effects, checked at compile time |
 | [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
 | [`prop_example_test.nyan`](examples/prop_example_test.nyan) | `prop_` property tests with `seed` examples |
