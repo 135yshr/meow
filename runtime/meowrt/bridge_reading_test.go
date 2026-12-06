@@ -390,3 +390,35 @@ func TestATupleGoesIntoAnArrayParam(t *testing.T) {
 		t.Errorf("got %q, want [3 4.5]", got.String())
 	}
 }
+
+// A tuple of bytes goes where Go wants a []byte.
+func TestATupleOfBytesGoesIntoAByteSlice(t *testing.T) {
+	got := meowrt.CallGo("text", func(b []byte) string { return string(b) },
+		meowrt.NewTuple(meowrt.NewInt(104), meowrt.NewInt(105)))
+	if got.String() != "hi" {
+		t.Errorf("got %q, want hi", got.String())
+	}
+}
+
+// A tuple of the wrong length for an array is a defect that says both lengths.
+func TestATupleOfTheWrongLengthForAnArrayIsADefect(t *testing.T) {
+	ok := meowrt.CallGo("two", func(a [2]int) int { return a[0] + a[1] },
+		meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	if ok.String() != "3" {
+		t.Errorf("[2]int from (1, 2) gave %s, want 3", ok)
+	}
+	short := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("three", func(a [3]int) int { return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	})
+	if f, isDefect := short.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "cannot read a tuple of 2 as a [3]int") {
+		t.Errorf("got %s, want the defect for a tuple of 2 as a [3]int", short)
+	}
+	long := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("two", func(a [2]int) int { return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2), meowrt.NewInt(3)))
+	})
+	if f, isDefect := long.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "cannot read a tuple of 3 as a [2]int") {
+		t.Errorf("got %s, want the defect for a tuple of 3 as a [2]int", long)
+	}
+}
