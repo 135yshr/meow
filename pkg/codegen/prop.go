@@ -20,7 +20,7 @@ type propFunc struct {
 // propTypeName names the generator for a parameter's annotation. The bool is
 // false, with the reason in the string, when the parameter cannot be
 // generated.
-func propTypeName(p ast.Param) (typeName, reason string) {
+func (g *Generator) propTypeName(p ast.Param) (typeName, reason string) {
 	switch t := p.TypeAnn.(type) {
 	case nil:
 		return "", "has no type annotation, so there is nothing to generate it from"
@@ -31,9 +31,9 @@ func propTypeName(p ast.Param) (typeName, reason string) {
 		case "litter":
 			return "list", ""
 		}
-		return "", fmt.Sprintf("has a type (%s) that cannot be generated (use int, float, string, bool or litter)", t.Name)
+		return "", fmt.Sprintf("has a type (%s) that cannot be generated (use %s)", g.term(t.Name), g.propTypeList())
 	}
-	return "", "has a type that cannot be generated (use int, float, string, bool or litter)"
+	return "", fmt.Sprintf("has a type that cannot be generated (use %s)", g.propTypeList())
 }
 
 // addPropFunc checks a prop_ function and records it, with its body as an
@@ -51,7 +51,7 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 	}
 	pf := propFunc{name: fn.Name}
 	for _, p := range fn.Params {
-		tn, why := propTypeName(p)
+		tn, why := g.propTypeName(p)
 		if why != "" {
 			return fmt.Errorf("Hiss! property function %s: parameter %s %s, nya~", fn.Name, p.Name, why)
 		}
@@ -117,4 +117,18 @@ func bodyNames(stmts []ast.Stmt, into map[string]bool) {
 			into[s.Name] = true
 		}
 	}
+}
+
+// term is the generator's dialect's word for what meow calls word.
+func (g *Generator) term(word string) string {
+	if g.dialect == nil {
+		return word
+	}
+	return g.dialect.Term(word)
+}
+
+// propTypeList names the types a property parameter may have, in the
+// dialect's own spelling.
+func (g *Generator) propTypeList() string {
+	return fmt.Sprintf("%s, %s, %s, %s or %s", g.term("int"), g.term("float"), g.term("string"), g.term("bool"), g.term("litter"))
 }

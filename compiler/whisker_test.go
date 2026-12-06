@@ -103,7 +103,7 @@ func TestWhiskerLoopWordsAreRetired(t *testing.T) {
 		{dialect.Whisker, "for x in [1, 2] { print(x) }\n", "for loops were removed; iterate with map, filter, fold, each or recursion"},
 		{dialect.Whisker, "i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "for loops were removed"},
 		{dialect.Whisker, "fn f() {\n  continue\n}\n", "continue was removed along with loops"},
-		{dialect.Meow, "purr x ([1, 2]) { nya(x) }\n", "purr loops were removed; iterate with lick, picky, curl, each or recursion"},
+		{dialect.Meow, "purr x ([1, 2]) { nya(x) }\n", "purr loops were removed; iterate with lick, picky, curl, prowl or recursion"},
 		{dialect.Meow, "meow f() {\n  bolt\n}\n", "bolt was removed along with loops"},
 	} {
 		c := compiler.New(nil)
@@ -184,4 +184,23 @@ var unpairedWhisker = map[string]bool{
 	// A contract quotes its clause in the program's words, result and not prey,
 	// and the Go it is generated into holds that text.
 	"contract.wsk": true,
+}
+
+// TestWhiskerPropAndFuzzMessagesUseWhiskerTypes holds the messages about a
+// parameter that cannot be generated or fuzzed to the dialect's own type names.
+func TestWhiskerPropAndFuzzMessagesUseWhiskerTypes(t *testing.T) {
+	c := compiler.New(nil)
+	c.SetDialect(dialect.Whisker)
+	_, err := c.CompileTestToGo("fn propX(x Dict[Int]) {\n  assert(true)\n}\n", "p_test.wsk")
+	if err == nil {
+		t.Fatal("want an error for a Dict parameter")
+	}
+	for _, bad := range []string{"basket", "litter", "int,"} {
+		if strings.Contains(err.Error(), bad) {
+			t.Errorf("message names meow's %q: %v", bad, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "Int, Float, String, Bool or List") {
+		t.Errorf("message does not list Whisker's types: %v", err)
+	}
 }

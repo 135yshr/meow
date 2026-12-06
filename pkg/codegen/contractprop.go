@@ -33,7 +33,7 @@ func (g *Generator) addContractProp(fn *ast.FuncStmt) {
 	}
 	cp := contractProp{fn: fn}
 	for _, p := range fn.Params {
-		tn, why := propTypeName(p)
+		tn, why := g.propTypeName(p)
 		if why != "" {
 			return
 		}

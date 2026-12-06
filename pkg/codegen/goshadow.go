@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -24,8 +25,13 @@ func (g *Generator) checkGoImportShadowing(prog *ast.Program) error {
 	check := func(pos token.Position, params []ast.Param) {
 		for _, p := range params {
 			if path, ok := imported[p.Name]; ok && found == nil {
-				found = fmt.Errorf("%s: Hiss! parameter '%s' shadows imported package %q; use tag to rename the import (e.g., nab go %q tag %s_pkg), nya~",
-					pos, p.Name, path, path, p.Name)
+				if g.dialect != nil && g.dialect != dialect.Meow {
+					found = fmt.Errorf("%s: error: parameter '%s' shadows imported package %q; use an alias to rename the import (e.g., import go %s_pkg %q)",
+						pos, p.Name, path, p.Name, path)
+				} else {
+					found = fmt.Errorf("%s: Hiss! parameter '%s' shadows imported package %q; use tag to rename the import (e.g., nab go %q tag %s_pkg), nya~",
+						pos, p.Name, path, path, p.Name)
+				}
 			}
 		}
 	}

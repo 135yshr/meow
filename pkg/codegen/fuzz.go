@@ -126,7 +126,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 					continue
 				}
 			}
-			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use int, float, string or bool), nya~", ff.name, p.Name)
+			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use %s, %s, %s or %s), nya~", ff.name, p.Name, g.term("int"), g.term("float"), g.term("string"), g.term("bool"))
 		}
 		if hasContract(ff.fn) {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", ff.name)

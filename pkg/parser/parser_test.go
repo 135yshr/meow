@@ -637,10 +637,10 @@ func TestStringEscapeErrors(t *testing.T) {
 // a name it never meant.
 func TestRetiredLoopWordsSayWhatReplacedThem(t *testing.T) {
 	tests := []struct{ src, want string }{
-		{"purr i (10) {\n  nya(i)\n}", "purr loops were removed; iterate with lick, picky, curl, each or recursion"},
+		{"purr i (10) {\n  nya(i)\n}", "purr loops were removed; iterate with lick, picky, curl, prowl or recursion"},
 		{"purr (ready) {\n  nya(1)\n}", "purr loops were removed"},
 		{"purr i (10) { nya(i) }\nnya(2)", "purr loops were removed"},
-		{"meow f() {\n  bolt\n}", "bolt was removed along with loops; iterate with lick, picky, curl, each or recursion"},
+		{"meow f() {\n  bolt\n}", "bolt was removed along with loops; iterate with lick, picky, curl, prowl or recursion"},
 		{"meow f() {\n  slink\n}", "slink was removed along with loops"},
 	}
 	for _, tt := range tests {

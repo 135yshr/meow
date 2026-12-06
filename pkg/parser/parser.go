@@ -706,7 +706,7 @@ func (p *Parser) parseRetiredStmt() ast.Stmt {
 	case "pose":
 		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredInterfaceMessage("paw(T) R")))
 	default:
-		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, each")))
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, prowl")))
 	}
 	depth := 0
 	for p.cur.Type != token.EOF {
