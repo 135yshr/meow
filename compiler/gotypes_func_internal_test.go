@@ -82,3 +82,27 @@ func TestGoPackagesMemberCarriesTheSignatureOfAFunction(t *testing.T) {
 		t.Fatalf("got %+v", m)
 	}
 }
+
+// The runtime holds a uint64 too big for an Int as a handle, so a result that
+// may be one is not called an Int. A parameter is: an Int goes in as it is.
+func TestSignatureLeavesAWideUnsignedResultOpen(t *testing.T) {
+	for _, decl := range []string{"uint64", "uint", "uintptr", "[]uint64", "map[string]uint"} {
+		f, got, _ := signature(t, "", "func F(n uint64) "+decl+" { return "+zero(decl)+" }")
+		if got != "any" {
+			t.Errorf("a result of %s is %s, want any", decl, got)
+		}
+		if f.Params[0].Type.String() != "int" {
+			t.Errorf("a parameter of uint64 is %s, want int", f.Params[0].Type)
+		}
+	}
+	if _, got, _ := signature(t, "", "func F() uint8 { return 0 }"); got != "int" {
+		t.Errorf("a uint8 always fits, got %s", got)
+	}
+}
+
+func zero(decl string) string {
+	if decl[0] == '[' || decl[0] == 'm' {
+		return "nil"
+	}
+	return "0"
+}
