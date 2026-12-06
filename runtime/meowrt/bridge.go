@@ -795,12 +795,12 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		if s, isText := v.(*String); isText && t.Elem().Kind() == reflect.Uint8 {
 			return reflect.ValueOf([]byte(s.Val)).Convert(t), nil
 		}
-		l, ok := v.(*List)
+		items, ok := elemsOf(v)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
-		out := reflect.MakeSlice(t, len(l.Items), len(l.Items))
-		for i, item := range l.Items {
+		out := reflect.MakeSlice(t, len(items), len(items))
+		for i, item := range items {
 			gv, err := toGo(item, t.Elem())
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("element %d: %w", i+1, err)
@@ -929,6 +929,18 @@ func toAny(v Value) (any, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("cannot read a %s as a plain value", v.Type())
+}
+
+// elemsOf gives the elements of a list or a tuple, the two things that go where
+// Go wants a slice or an array.
+func elemsOf(v Value) ([]Value, bool) {
+	switch n := v.(type) {
+	case *List:
+		return n.Items, true
+	case *Tuple:
+		return n.Elems, true
+	}
+	return nil, false
 }
 
 // anySlice reads the elements of a list or a tuple as a []any, each through

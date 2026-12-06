@@ -372,3 +372,12 @@ func TestATupleElementThatCannotBeReadIsNamed(t *testing.T) {
 		t.Errorf("got %s, want a defect containing \"element 2:\"", got)
 	}
 }
+
+// A tuple goes where Go wants a slice, as a list does.
+func TestATupleGoesIntoASliceParam(t *testing.T) {
+	got := meowrt.CallGo("sum", func(xs []int) string { return fmt.Sprint(xs) },
+		meowrt.NewTuple(meowrt.NewInt(3), meowrt.NewInt(4)))
+	if got.String() != "[3 4]" {
+		t.Errorf("got %q, want [3 4]", got.String())
+	}
+}
