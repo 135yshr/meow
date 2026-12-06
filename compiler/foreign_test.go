@@ -76,8 +76,11 @@ nya(peek(strconv.atoi("y")) { landed(n) => "fine", tumbled(e) => "failed" })
 	if got.status != 0 || got.stdout != "-1\n5\nfailed\n" {
 		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
 	}
-	// Unhandled and used as a value, it is a defect rather than a quiet wrong answer.
-	got = runBinary(t, dialect.Meow, "nab go \"strconv\"\nnya(strconv.atoi(\"x\") + 1)\n")
+	// Unhandled and used as a value, it is a defect rather than a quiet wrong
+	// answer. Written straight, the checker refuses it now that it knows the
+	// call gives a landing, so it goes through a value of no known type (a
+	// basket's entry), which is what the runtime defect is still for.
+	got = runBinary(t, dialect.Meow, "nab go \"strconv\"\nnyan r = {\"v\": strconv.atoi(\"x\")}[\"v\"]\nnya(r + 1)\n")
 	if got.status != 3 {
 		t.Errorf("used unhandled: status %d, stderr %q, want 3", got.status, got.stderr)
 	}
@@ -132,8 +135,10 @@ nya(settle(fluff(" 2.5 "), -1.0))
 // kind is the program's mistake: a defect, which unwrap_or does not swallow.
 func TestAWronglyMadeLibraryCallIsADefect(t *testing.T) {
 	for _, src := range []string{
-		"nab go \"strings\"\nnya(settle(strings.to_upper(5), \"swallowed\"))\n",
-		"nab go \"os\"\nnya(settle(os.read_file(5), \"swallowed\"))\n",
+		// The argument goes through a value of no known type (a basket entry):
+		// written as 5 the checker refuses the call before it is built.
+		"nab go \"strings\"\nnya(strings.to_upper({\"v\": 5}[\"v\"]))\n",
+		"nab go \"os\"\nnya(settle(os.read_file({\"v\": 5}[\"v\"]), \"swallowed\"))\n",
 	} {
 		got := runBinary(t, dialect.Meow, src)
 		if got.status != 3 || got.stdout != "" {
