@@ -532,6 +532,8 @@ func keep(v Value, from any) {
 	switch n := v.(type) {
 	case *Int:
 		n.from = from
+	case *UInt:
+		n.from = from
 	case *Float:
 		n.from = from
 	case *String:
