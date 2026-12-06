@@ -52,6 +52,7 @@ func TestOutParamIsRefusedForARecordsFunctionField(t *testing.T) {
 		src     string
 	}{
 		{"meow record field", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = h.run(_)\n"},
+		{"whisker record field", dialect.Whisker, "type Handler struct { run fn(Int) Int }\nfn twice(x Int) Int { x * 2 }\neffect fn use() Int {\n  h := Handler(twice)\n  v := h.run(_)\n  v\n}\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
