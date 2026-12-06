@@ -103,13 +103,13 @@ print(total([1, 2, 3, 4], 0))
 	}
 }
 
-func TestARecursionOverAListPatternWithinTheDepthLimit(t *testing.T) {
+func TestATailCallInAListPatternArmRunsAsALoop(t *testing.T) {
 	got, err := runMeowErr(t, `meow total(xs litter[int], acc int) int {
-  bring peek(xs) { [] => acc, [x, ..rest] => total(rest, acc + x) }
+  peek(xs) { [] => acc, [x, ..rest] => total(rest, acc + x) }
 }
-nya(total(range(0, 100000), 0))
+nya(total(range(0, 1000000), 0))
 `)
-	if err != nil || got != "4999950000\n" {
+	if err != nil || got != "499999500000\n" {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
