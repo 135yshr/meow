@@ -5,9 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -101,7 +99,7 @@ func Run(v *Verification, z3 string, timeout time.Duration) (Report, error) {
 	return rep, nil
 }
 
-func solve(z3, script string, params []Param, timeout time.Duration) (verdict string, model map[string]string, err error) {
+func solve(z3, script string, params []Param, timeout time.Duration) (verdict string, model map[string]sexp, err error) {
 	var sb strings.Builder
 	sb.WriteString(script)
 	if len(params) > 0 {
@@ -134,47 +132,4 @@ func solve(z3, script string, params []Param, timeout time.Duration) (verdict st
 		return "", nil, fmt.Errorf("Hiss! z3 could not read the script, nya~: %s", strings.TrimSpace(text))
 	}
 	return "unknown", nil, nil
-}
-
-var valueRe = regexp.MustCompile(`\(\s*([^\s()]+)\s+(#x[0-9a-fA-F]+|#b[01]+|true|false)\s*\)`)
-
-// parseModel reads z3's `((x #x...) (y #b...))` into symbol → literal.
-func parseModel(text string) map[string]string {
-	m := map[string]string{}
-	for _, g := range valueRe.FindAllStringSubmatch(text, -1) {
-		m[g[1]] = g[2]
-	}
-	return m
-}
-
-// formatModel writes a counterexample's parameters as `x = 1, y = -2`, each
-// value read as signed or unsigned the way its type is.
-func formatModel(params []Param, model map[string]string) string {
-	parts := make([]string, 0, len(params))
-	for _, p := range params {
-		lit, ok := model[p.Sym]
-		if !ok {
-			// z3 leaves out a value that does not matter: any will do.
-			lit = "#x0"
-		}
-		parts = append(parts, fmt.Sprintf("%s = %s", p.Name, decode(lit, p)))
-	}
-	return strings.Join(parts, ", ")
-}
-
-func decode(lit string, p Param) string {
-	if lit == "true" || lit == "false" {
-		return lit
-	}
-	n := new(big.Int)
-	switch {
-	case strings.HasPrefix(lit, "#x"):
-		n.SetString(lit[2:], 16)
-	case strings.HasPrefix(lit, "#b"):
-		n.SetString(lit[2:], 2)
-	}
-	if p.Signed && p.Bits > 0 && n.Bit(int(p.Bits)-1) == 1 {
-		n.Sub(n, new(big.Int).Lsh(big.NewInt(1), uint(p.Bits)))
-	}
-	return n.String()
 }

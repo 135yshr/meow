@@ -150,6 +150,9 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | Type | Description |
 |------|-------------|
 | `unit` | The type of what has no value, with the one value `()`: an `sniff` with no `scratch`, a call of `nya` or `prowl`, a function with no declared result type. There is no `catnap`: it is reserved, and writing it is a compile error that points at `missed` (a `hunt`, for a missing value) and `()` |
+| `mystery` | The type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `mystery` goes where any type is wanted, and any value goes where a `mystery` is. It takes no type arguments. It is not a reserved word: it is read as a type name only where a type is expected, so a variable may still be called `mystery`, and a type the program declares under that name wins (`meow name_of(v mystery) mystery { v["name"] }`) |
+
+| `palate[T]` | A decoder: a value that reads a `mystery` as a `T`. It takes exactly one type argument; bare, `palate` reads a `mystery`. Like `mystery`, it is read as a type name only where a type is expected, and a type the program declares under that name wins (see [Decoders](#decoders)) |
 
 ### Composite Types
 
@@ -374,6 +377,43 @@ Param = identifier [ TypeExpr ] .
 
 Go-style grouped types propagate right-to-left: in `(a, b int)`, both `a` and `b` receive type `int`.
 
+## Decoders
+
+A `palate[T]` is a value that says how to read a value of no known type, a
+`mystery`, as a `T`. It is the way to take apart what Go hands back for an
+`any`, such as the result of `json.unmarshal(text, _)`, and to be told where it
+does not fit. Decoders are values: they are built with builtins, combined with
+builtins, and applied with `taste`:
+
+```text
+taste(d, v) :: palate[T], mystery -> landing[T, string]
+```
+
+The builtins, and the semantics of each, are in
+[the standard library](stdlib.md#decoders). The rules that make decoders part of
+the language rather than a library are these:
+
+- `taste_int`, `taste_float`, `taste_string` and `taste_bool` are **constants**:
+  values of type `palate[int]` and so on, written as names and never called.
+  Writing `taste_int()` is a compile error.
+- Every decoder builtin is **pure**. `taste_map`, `taste_map2` to `taste_map8` and
+  `taste_then` call the function they are given, and take its effect, as `lick`
+  does: a pure function may not pass them a function that has effects.
+- A decoder **fails with a string** that says where, written `at <place>: expected
+  <type>, found <type>`. The place is `.name` for a field of a basket and `[i]`
+  for an element of a litter, counted from 0, joined from the value decoded
+  inwards, or `the top` for the value itself. The names of the types in a message
+  are the dialect's own words. The first failure is the one reported: the
+  leftmost for `taste_map2` and up, and the first key in sorted order for
+  `taste_basket`.
+- Reading a number: a `float` is an `int` when it holds a whole number that an
+  `int` can, since JSON numbers arrive as floats. Anything else, including `NaN`,
+  an infinity or a number too large, fails.
+- A failure is a value (`tumbled`); handing a builtin the wrong kind of value, such
+  as `taste(1, v)`, is a defect.
+- Both execution backends, the compiled program and the playground's interpreter,
+  run the same runtime functions and give the same results and messages.
+
 ## Expressions
 
 ### Literal Expressions
@@ -544,7 +584,7 @@ The type of the expression is the type the two branches share; branches of diffe
 
 A `sniff` with no `scratch` has no value. Its type is `unit`, so its branch must give nothing too: `nyan x = sniff (c) { 1 }` is refused with `sniff without scratch has no value; add a scratch branch`. Written as a statement (where a statement is expected, with nothing to its left) it is the [Conditional Statement](#conditional-statement), and needs no `scratch`.
 
-In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it, and so is `?`, since the branch may not run. Give each branch its value as its last expression, and handle a failure before the `sniff`. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
+In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it. Give each branch its value as its last expression. A `?` is allowed there (see [Try Expression](#try-expression)): it passes its failure on as the value of the whole `sniff`, and the rest of that branch runs only when there is none. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
 
 ### Index Expression
 
@@ -742,7 +782,18 @@ meow halve(a int, b int) landing[int, string] {
 
 Where the enclosing function cannot give a failure back, `?` is a compile error that says why: a function that declares no return type, or one whose declared type is not a `landing` or a `hunt`. A function that returns a `hunt` may apply `?` to a `hunt` and not to a `landing`, and a function that returns a `landing` may apply it to either, as the table under [Result Types](#result-types) says. With `r?` the error type of `r` has to be assignable to the error type of the function; when it is not, write `r ? f`. Inside a lambda it returns from the lambda, and a lambda declares no type, so the form is read when it runs. At the top level of a program, and in a `test_` or `example_` function, a failure that `?` meets ends the program with exit status 1 (the test fails), for a `missed` as for a `tumbled`, and the failure is reported as one nothing handled.
 
-`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard or the body of a `peek` arm. The statements `?` leaves behind would run whether or not the operand was reached, so the compiler refuses it; handle the result in a binding first.
+`?` may stand in a branch of a `sniff` or an arm of a `peek` that something follows, as a value or as a statement:
+
+```meow
+meow plus_one(n int) landing[int, string] {
+  nyan k = sniff (n > 0) { half(n)? } scratch { 0 }
+  landed(k + 1)
+}
+```
+
+When `half(n)` fails, `plus_one` gives that `tumbled`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and a `sniff` with no `scratch` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. Nested `sniff` and `peek` work the same, from the inside out. A `sniff` that has both a `bring` and a `?` in it is refused.
+
+`?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `peek` arm, nor in a `beg` or `vow` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
 ### Match Expression
 
@@ -783,7 +834,7 @@ A `{` after `=>` opens a block, unless what follows it is a basket literal: `{}`
 or a string and a colon, `{ "a": 1 }`. Those two shapes are baskets, so a
 basket in an arm stays possible; a basket whose first key is not a string
 literal is written in a block (`{ nyan d = { k: 1 }  d }`) or bound first. A
-block arm may not use `bring` or `?`, for the same reasons the branches of a
+block arm may not use `bring`, for the same reason the branches of a
 `sniff` that is a value may not. A [record update](#record-update-expression) in
 an arm is written in parentheses, `=> ({ u | age: 2 })`.
 
@@ -1389,14 +1440,18 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
+`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope.
+
+A tuple is its elements, one solver symbol each, so tuple values, tuple bindings (`nyan (a, b) = p`) and tuple patterns are translated, and a counterexample shows a tuple parameter whole: `p = (0, yarn)` is written `p = (0, true)`. A `litter` of integers, bools or litters of them is a list datatype, built from an empty list and a constructor that puts an element in front: a list pattern tests which built it and names what it takes off, a list literal is built from them, and two lists compare with `==` and `!=`. A counterexample shows a list as `xs = [3, 0]`. A `peek` that takes a list or a tuple apart covers every value, as the checker made sure, and needs no `_` arm. A function may call itself on the rest a list pattern took at least one element off one of its parameters (`[x, ..rest] => larger(x, max0(rest))`), passed in that parameter's place: the call is replaced by the function's own contract, as a call of another function is, which is a proof by induction on the length of the list. Any other recursion is out of scope, and so is a litter of tuples.
+
+Each function is reported as:
 
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a litter or a basket | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0 |
 
 A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
@@ -1613,9 +1668,10 @@ A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets 
 plain Go value behind the Meow one: what was read out of Go arrives as the Go
 value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
 and `x509` is given a real key), and what a program wrote itself arrives as a
-plain one, a litter as a slice and a basket as a map. A `string` goes where Go
-wants a `[]byte`, as its bytes, and a `[]byte` from Go arrives as the `string` it
-spells.
+plain one, a litter or a tuple as a slice and a basket as a map. A tuple goes in
+as a slice, and can be passed where Go wants a slice or an array, its elements
+converted to the element type. A `string` goes where Go wants a `[]byte`, as its
+bytes, and a `[]byte` from Go arrives as the `string` it spells.
 
 ```meow
 nab go "fmt"
@@ -1639,9 +1695,16 @@ call, and that does not end when the call returns, so what comes back holding it
 a plural after capitals keep it with the word: `URIs` is `uris`, `RootCAs` is
 `root_cas`.
 
-Generics, channels, and functions taking functions are not reached this way. A
-Go package is also out of reach in the playground, which has no Go toolchain —
-as every `nab` already is.
+Generics, channels, and functions taking functions are not reached this way.
+
+The playground has no Go toolchain, so it reaches only the Go packages built
+into it: `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `regexp`,
+`encoding/json` and `time`. They are called as above, through the same bridge
+and under the same rules about effects. Any other `nab go`, a pinned one
+(`@version`) included, and every `nab` of one of Meow's own packages, is
+refused before the program runs, so that nothing it printed comes first; the
+refusal lists the packages the playground has and the command that runs the
+program with them all, `meow run file.nyan`.
 
 #### Out-parameters: `_`
 
@@ -1692,6 +1755,12 @@ argument of a Go call, a function of a package taken in with `nab go` or a membe
 of a Go value; anywhere else it is a compile error: `_ marks a Go out-parameter,
 so it only goes in a call to a Go function`. A Go call is an effect, so it is
 made in `pounce` code, as any other is.
+
+A function field of a record or sum type the program declares is not a Go
+function, so `_` is refused in a call of one as well, and the error names the
+field and its record: `h.run(_)` where `run` is a field of `Handler` is a compile
+error. The checker settles this from the receiver's type where it knows it; a
+receiver whose type it does not know keeps the run-time check.
 
 ### Kitty Statement
 

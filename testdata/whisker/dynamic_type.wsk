@@ -1,0 +1,40 @@
+// equivalent: testdata/dynamic_type.nyan
+// `Dynamic` names the type of a value that is not known until it runs, such as
+// what Go hands back for an `any`.
+import go "encoding/json"
+
+effect fn parse(text String) Result[Dynamic, String] {
+  v := json.unmarshal(text, _)?
+  Ok(v)
+}
+
+fn nameOf(v Dynamic) Dynamic {
+  v["name"]
+}
+
+fn first(v Dynamic) Dynamic {
+  v[0]
+}
+
+fn asDynamic(n Int) Dynamic {
+  n
+}
+
+fn asInt(v Dynamic) Int {
+  v
+}
+
+effect fn show(text String) String {
+  match parse(text) {
+    Ok(v) => toString(nameOf(v)),
+    Err(e) => e
+  }
+}
+
+print(show("{\"name\": \"Tama\"}"))
+print(show("{\"name\": "))
+print(first(["a", "b"]))
+print(asInt(asDynamic(3)) + 1)
+
+mystery := 7
+print(mystery + 1)

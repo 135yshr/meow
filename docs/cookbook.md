@@ -550,3 +550,34 @@ meow add_one(x int) int { x + 1 }
 nyan double_then_add = double >> add_one
 nya(lick([1, 2, 3], double_then_add))   # => [3, 5, 7]
 ```
+
+## 19. Read JSON into a Record
+
+`json.unmarshal(text, _)` gives back a `mystery`: a basket, a litter or a scalar,
+whatever the text held. A decoder reads it as a record, and when the text is not
+what was expected, says where:
+
+```meow
+nab go "encoding/json"
+
+kitty User { name: string, age: int, email: hunt[string] }
+
+nyan user = taste_map3(paw(n, a, e) { User(n, a, e) }, sniff_out("name", taste_string), sniff_out("age", taste_int), sniff_maybe("email", taste_string))
+
+pounce meow load_user(text string) landing[User, string] {
+  nyan v = json.unmarshal(text, _)?
+  taste(user, v)
+}
+
+nya(load_user("{\"name\": \"Tama\", \"age\": 3}"))
+# => landed(User{name: Tama, age: 3, email: missed})
+nya(load_user("{\"name\": \"Tama\", \"age\": 3, \"email\": \"tama@example.com\"}"))
+# => landed(User{name: Tama, age: 3, email: caught(tama@example.com)})
+nya(load_user("{\"name\": \"Tama\", \"age\": \"three\"}"))
+# => tumbled(at .age: expected int, found string)
+nya(load_user("{\"age\": 3}"))
+# => tumbled(at .name: missing field)
+```
+
+A list of users is `sniff_out("users", taste_litter(user))`, and a failure in
+the third one says `at .users[2].age`. See [Decoders](stdlib.md#decoders).

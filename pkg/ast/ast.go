@@ -283,6 +283,10 @@ type TryExpr struct {
 	// has none, it is called with no arguments and makes it). Nil for a
 	// postfix `x?`.
 	Map Expr
+	// Wraps is set by the desugaring pass on the `?` it puts around an if or a
+	// match that has a `?` in a branch: the Ok(…) calls it wrapped the values
+	// of the branches in. See TryOrigin.
+	Wraps []*CallExpr
 }
 
 func (n *TryExpr) Pos() token.Position { return n.Token.Pos }
@@ -325,6 +329,17 @@ type TryOrigin struct {
 	// with the error reported, by a call of a runtime helper, and not by a
 	// return.
 	Exit bool
+	// Branch is set on a `?` that binds over the rest of a branch of an if or
+	// an arm of a match that something follows (see pkg/desugar). The match is
+	// then the value of that branch, a Result or an Option whose Err arm is
+	// the failure, and not what the function returns: the if or match around
+	// it is bound by a `?` of its own.
+	Branch bool
+	// Wraps are the Ok(…) calls the desugaring put around the final values of
+	// the branches of the if or match this `?` binds, and around the end of the
+	// rest of each branch with a `?` of its own. The checker makes them Some(…)
+	// when the failure is an Option.
+	Wraps []*CallExpr
 	// Map is the f of `x ? f`, or nil: the function that makes the failure
 	// the function returns from the error (see TryExpr). It is kept here so
 	// that the checker can make the failure arm again when what `?` was

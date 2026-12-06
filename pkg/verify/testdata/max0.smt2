@@ -1,0 +1,15 @@
+; max0: ensures result >= 0
+(set-logic ALL)
+(declare-datatypes ((List_bv64 0)) (((nil_List_bv64) (cons_List_bv64 (hd_List_bv64 (_ BitVec 64)) (tl_List_bv64 List_bv64)))))
+(declare-const xs List_bv64)
+(declare-const max0_result_1 (_ BitVec 64))
+(declare-const larger_result_1 (_ BitVec 64))
+(define-fun max0_xs_1 () List_bv64 (tl_List_bv64 xs))
+(define-fun larger_a_1 () (_ BitVec 64) (hd_List_bv64 xs))
+(define-fun larger_b_1 () (_ BitVec 64) max0_result_1)
+(define-fun result () (_ BitVec 64) (ite ((_ is nil_List_bv64) xs) (_ bv0 64) larger_result_1))
+(assert (=> (and (not ((_ is nil_List_bv64) xs)) ((_ is cons_List_bv64) xs)) (bvsge max0_result_1 (_ bv0 64))))
+(assert (=> (and (not ((_ is nil_List_bv64) xs)) ((_ is cons_List_bv64) xs)) (and (bvsge larger_result_1 larger_a_1) (bvsge larger_result_1 larger_b_1))))
+(assert (not (bvsge result (_ bv0 64))))
+(check-sat)
+

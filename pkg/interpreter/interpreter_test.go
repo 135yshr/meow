@@ -1698,6 +1698,9 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"sum_kitty",
 		// Result is an ordinary sum, ? binds over the rest of the block.
 		"result", "try_question", "unwrap_or_forms",
+		// A ? in a branch of an if or an arm of a match binds over the rest of
+		// the branch.
+		"try_in_branch",
 		// Type parameters are checked and erased: nothing generic at run time.
 		"generics",
 		// Option and Result are predeclared; Ok and Err take a `T | furball` apart.
@@ -1770,6 +1773,37 @@ nya(count(1000000, 0))
 		t.Fatalf("runtime error: %v", err)
 	}
 	if got := buf.String(); got != "1000000\n" {
+		t.Errorf("printed %q", got)
+	}
+}
+
+// A self tail call that ends the function after a ? in a branch is a tail call
+// too: the rest of the function is not copied into the branch, so it runs a
+// million turns, more than the depth limit allows calls, without growing the
+// stack or the depth.
+func TestTailCallAfterATryInABranchRunsInConstantDepth(t *testing.T) {
+	prog := parseForTest(t, `
+meow step(n int) landing[int, string] {
+  landed(1)
+}
+meow count(n int, acc int) landing[int, string] {
+  nyan k = sniff (n > 0) { step(n)? } scratch { 0 }
+  sniff (n == 0) { landed(acc) } scratch { count(n - 1, acc + k) }
+}
+nya(count(1000000, 0))
+`)
+	ti, checkErrs := checker.New().Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	interp.SetStepLimit(100_000_000)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if got := buf.String(); got != "landed(1000000)\n" {
 		t.Errorf("printed %q", got)
 	}
 }

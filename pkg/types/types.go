@@ -41,10 +41,10 @@ type UnitType struct{}
 func (UnitType) String() string     { return "unit" }
 func (UnitType) Equals(t Type) bool { _, ok := Peel(t).(UnitType); return ok }
 
-// AnyType is an internal fallback type for built-in operations whose types
-// cannot be statically determined (e.g. head, tail). User code must
-// provide explicit type annotations; AnyType is not part of the user-facing
-// type system.
+// AnyType is the type of a value whose type is not known until it runs: what
+// a built-in operation answers when it cannot say (e.g. head of an unknown
+// list), and what Go gives back for an `any`. A program writes it `mystery`
+// (Whisker: `Dynamic`); the checker treats it gradually, as it always has.
 type AnyType struct{}
 
 func (AnyType) String() string     { return "any" }
@@ -64,6 +64,17 @@ func (l ListType) Equals(t Type) bool {
 		return true
 	}
 	return l.Elem.Equals(o.Elem)
+}
+
+// DecoderType is the type of a decoder: a value that reads a value of unknown
+// type as an Elem. It is written `Decoder[T]` (meow: `palate[T]`), and bare it
+// is a decoder of what is not known.
+type DecoderType struct{ Elem Type }
+
+func (d DecoderType) String() string { return "palate[" + d.Elem.String() + "]" }
+func (d DecoderType) Equals(t Type) bool {
+	o, ok := Unwrap(t).(DecoderType)
+	return ok && gradualEquals(d.Elem, o.Elem)
 }
 
 // TupleType represents a tuple: a fixed number, two or more, of values each
@@ -320,10 +331,14 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("bool")
 	case UnitType:
 		return spell("unit")
+	case AnyType:
+		return spell("mystery")
 	case ListType:
 		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
+	case DecoderType:
+		return spell("palate") + "[" + Spell(t.Elem, spell) + "]"
 	case TupleType:
 		parts := make([]string, len(t.Elems))
 		for i, e := range t.Elems {

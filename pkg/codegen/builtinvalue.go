@@ -39,6 +39,10 @@ func (g *Generator) genBuiltinValue(name string) (string, bool) {
 	if !ok || b.Go == "" {
 		return "", false
 	}
+	if b.Const {
+		// A builtin that is a value is the Go variable that holds it.
+		return b.Go, true
+	}
 	call, arity := b.Go, b.Arity
 	if strings.HasPrefix(call, "meow_testing.") {
 		g.ensureImport("testing")

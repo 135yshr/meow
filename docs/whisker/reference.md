@@ -56,6 +56,8 @@ Bound before the program starts, and bindable again.
 | `Unit` | What has no value: the type of `print(...)`, of an `if` with no `else`, and of a function declared `Unit` | `effect fn log(s String) Unit { print(s) }` |
 | `list`, `List[T]` | List of values, optionally of one type | `nums List[Int] := [1, 2, 3]` |
 | `dict`, `Dict[V]` | Map from string keys to values | `ages Dict[Int] := {"hoge": 3}` |
+| `Dynamic` | A value whose type is not known until the program runs, such as what Go gives back for an `any`; takes no type arguments | `fn nameOf(v Dynamic) Dynamic { v["name"] }` |
+| `Decoder[T]` | A decoder that reads a `Dynamic` as a `T` (see [Decoders](#decoders)) | `d Decoder[Int] := asInt` |
 | `Name[T, ...]` | A generic type with its type arguments | `o Option[Int] := Some(1)` |
 | `Option[T]` | A value that may be missing: `Some(value)` or `None`; predeclared | `o Option[Int] := head(xs)` |
 | `Result[T, E]` | `Ok(value)` or `Err(error)`; predeclared | `r Result[Int, String] := Ok(1)` |
@@ -368,6 +370,26 @@ total := nums
   |> fold(0, fn(acc, x) { acc + x })
 print(total)   // 20
 ```
+
+### Decoders
+
+A `Decoder[T]` reads a `Dynamic`, such as what `json.unmarshal(text, _)` gives
+back, as a `T`. `asInt`, `asFloat`, `asString` and `asBool` are decoders (written
+without parentheses); `asList`, `asDict`, `field` and `optionalField` build
+decoders for lists, dicts and fields; `decodeMap` to `decodeMap8` combine them,
+and `decode` applies one:
+
+```whisker
+type User struct { name String, age Int, email Option[String] }
+
+user := decodeMap3(fn(n, a, e) { User(n, a, e) }, field("name", asString), field("age", asInt), optionalField("email", asString))
+
+print(decode(user, {"name": "Tama", "age": 3}))     // Ok(User{name: Tama, age: 3, email: None})
+print(decode(user, {"name": "Tama", "age": "x"}))   // Err(at .age: expected Int, found String)
+```
+
+`decodeAndThen`, `decodeSucceed`, `decodeFail` and `decodeOneOf` are the other
+combinators. See [Decoders](stdlib.md#decoders) for all of them.
 
 ### Composition and Record Update
 
