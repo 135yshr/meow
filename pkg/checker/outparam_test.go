@@ -74,6 +74,30 @@ func TestOutParamIsRefusedForARecordsFunctionField(t *testing.T) {
 	}
 }
 
+// A receiver whose type is not known (a type variable, an untyped parameter, a
+// Go value) is not a record the program declares, so _ is not refused for it
+// here. Its run-time check, which is what catches a record, is still there.
+func TestOutParamIsAcceptedForAnUnknownReceiver(t *testing.T) {
+	tests := []struct {
+		name    string
+		dialect *dialect.Dialect
+		src     string
+	}{
+		{"meow type variable", dialect.Meow, "meow f[T](c T) int {\n  nyan v = c.run(_)\n  v\n}\n"},
+		{"whisker type variable", dialect.Whisker, "effect fn f[T](c T) Int {\n  v := c.run(_)\n  v\n}\n"},
+		// A value Go answers has a type nothing in the program declares.
+		{"meow Go value member", dialect.Meow, "nab go \"encoding/json\"\npounce meow f(text string) landing[int, string] {\n  nyan cat = json.unmarshal(text, _)?\n  landed(cat.read(_))\n}\n"},
+		{"whisker Go value member", dialect.Whisker, "import go \"encoding/json\"\neffect fn f(text String) Result[Int, String] {\n  cat := json.unmarshal(text, _)?\n  Ok(cat.read(_))\n}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := effectErrs(t, tt.dialect, tt.src); got != "" {
+				t.Errorf("want no errors, got:\n%s", got)
+			}
+		})
+	}
+}
+
 // The refusal of a record's function field says which field and which record
 // it is, and the call gets exactly one error for it.
 func TestOutParamRefusalForAFieldNamesItAndGivesOneError(t *testing.T) {
