@@ -209,6 +209,46 @@ nya(t.format("x"))
 	}
 }
 
+// The test and fuzz generators settle member names the way Generate does.
+func TestTestAndFuzzGeneratorsResolveMembersToo(t *testing.T) {
+	const src = "nab go \"time\"\nmeow helper() {\n  bring time.rfc3339\n}\nmeow test_a() {\n  bring time.rfc3339\n}\nmeow fuzz_a(x int) {\n  bring time.rfc3339\n}\n"
+	t.Run("GenerateTest", func(t *testing.T) {
+		g := codegen.NewTest()
+		g.SetGoPackages(newFakeGoSource())
+		out, err := g.GenerateTest(parseMeow(t, src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "go_time.RFC3339") {
+			t.Errorf("want go_time.RFC3339:\n%s", out)
+		}
+	})
+	t.Run("GenerateFuzz", func(t *testing.T) {
+		g := codegen.New()
+		g.SetGoPackages(newFakeGoSource())
+		helpers, tests, _, err := g.GenerateFuzz(parseMeow(t, src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(helpers+tests, "go_time.RFC3339") {
+			t.Errorf("want go_time.RFC3339:\n%s\n%s", helpers, tests)
+		}
+	})
+	t.Run("a bad member is refused by each", func(t *testing.T) {
+		bad := "nab go \"time\"\nmeow fuzz_a(x int) {\n  bring time.nope\n}\n"
+		g := codegen.New()
+		g.SetGoPackages(newFakeGoSource())
+		if _, _, _, err := g.GenerateFuzz(parseMeow(t, bad)); err == nil {
+			t.Error("GenerateFuzz accepted time.nope")
+		}
+		gt := codegen.NewTest()
+		gt.SetGoPackages(newFakeGoSource())
+		if _, err := gt.GenerateTest(parseMeow(t, bad)); err == nil {
+			t.Error("GenerateTest accepted time.nope")
+		}
+	})
+}
+
 func TestAnAmbiguousMemberListsTheCandidates(t *testing.T) {
 	t.Run("meow", func(t *testing.T) {
 		_, err := generateMeowWith(t, "nab go \"example.com/amb\" tag amb\nnyan x = amb.foo\n", newFakeGoSource())

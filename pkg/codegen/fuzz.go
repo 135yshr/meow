@@ -22,6 +22,10 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		params []ast.Param
 	}
 
+	if err := g.resolveGoMembers(prog); err != nil {
+		return "", "", nil, err
+	}
+
 	var funcs []fuzzFunc
 	var helperFuncs []string
 	var fuzzBodies []string
