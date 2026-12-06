@@ -1,3 +1,8 @@
+# [v0.53.0](https://github.com/135yshr/meow/compare/v0.52.1...v0.53.0) (2026-12-06)
+
+## ✨ New Features
+- [`70f8fc1`](https://github.com/135yshr/meow/commit/70f8fc1)  feat: prop・fuzz の UInt の引数、Go の UInt の定数、UInt リテラルの変異（#278 G） (#318) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#318`](https://github.com/135yshr/meow/issues/318) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278) [`#310`](https://github.com/135yshr/meow/issues/310))
+
 # [v0.52.1](https://github.com/135yshr/meow/compare/v0.52.0...v0.52.1) (2026-12-06)
 
 # [v0.52.0](https://github.com/135yshr/meow/compare/v0.51.0...v0.52.0) (2026-12-06)
