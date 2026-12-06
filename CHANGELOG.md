@@ -1,3 +1,8 @@
+# [v0.52.0](https://github.com/135yshr/meow/compare/v0.51.0...v0.52.0) (2026-12-06)
+
+## ✨ New Features
+- [`ffa4f21`](https://github.com/135yshr/meow/commit/ffa4f21)  feat: fmt がラムダ・契約・入れ子の早期 return も消す（#270） (#315) (Issues: [`#270`](https://github.com/135yshr/meow/issues/270) [`#315`](https://github.com/135yshr/meow/issues/315) [`#270`](https://github.com/135yshr/meow/issues/270) [`#270`](https://github.com/135yshr/meow/issues/270) [`#270`](https://github.com/135yshr/meow/issues/270))
+
 # [v0.51.0](https://github.com/135yshr/meow/compare/v0.50.1...v0.51.0) (2026-12-06)
 
 ## ✨ New Features
