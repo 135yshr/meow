@@ -400,6 +400,11 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 			if err != nil {
 				return "", err
 			}
+			if s.Name == "_" {
+				// A discarded value binds nothing and cannot change what a
+				// pure function returns; it was read for what it must warn of.
+				continue
+			}
 			// The checker's type is the binding's, not whatever Lean would
 			// infer for the expression: `1 - 2` is a Nat to Lean unless it is
 			// told.
