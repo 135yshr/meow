@@ -1,0 +1,34 @@
+// equivalent: testdata/go_playground.nyan
+// The Go packages the playground can reach, and nothing else. The same program
+// runs on the playground's interpreter and compiled, and says the same.
+import go "strings"
+import go "strconv"
+import go "math"
+import go "unicode"
+import go utf8 "unicode/utf8"
+import go "regexp"
+import go "encoding/json"
+import go "time"
+
+print(strings.toUpper("nyan"))
+print(strings.split("a,b,c", ","))
+print(strings.repeat("nya", 2))
+
+// A Go error is a Result.
+print(unwrapOr(strconv.atoi("x"), -1))
+print(unwrapOr(strconv.atoi("42"), -1))
+
+print(math.sqrt(16.0))
+print(math.pi)
+
+print(utf8.runeCountInString("nyan猫"))
+print(unicode.toUpper(97))
+print(unicode.isUpper(65))
+
+print(regexp.matchString("[0-9]+", "cat 9 lives")?)
+digits := regexp.mustCompile("[0-9]+")
+print(digits.findString("a1b22"))
+
+print(json.unmarshal("{\"name\": \"Tama\"}", _)?["name"])
+print(time.parseDuration("1m30s")?)
+print(time.second)
