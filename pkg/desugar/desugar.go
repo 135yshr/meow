@@ -438,7 +438,16 @@ func findTry(sl slot) (try slot, spills []slot, found bool) {
 			continue
 		}
 		var before []slot
-		for _, earlier := range children[:i] {
+		call, isCall := sl.get().(*ast.CallExpr)
+		for j, earlier := range children[:i] {
+			// The name of the function a call runs is left where it is: it
+			// is a call, not a read, and spilling it would turn a direct
+			// call into one of a value (and end a tail call).
+			if isCall && j == 0 {
+				if _, named := call.Fn.(*ast.Ident); named {
+					continue
+				}
+			}
 			if !stable(earlier.get()) {
 				before = append(before, earlier)
 			}
@@ -449,10 +458,12 @@ func findTry(sl slot) (try slot, spills []slot, found bool) {
 }
 
 // stable reports whether evaluating e later gives what evaluating it now
-// would: a name or a literal does nothing, and a function value is not run.
+// would: a literal does nothing, and a function value is not run. A name is
+// not stable: reading it can fail (a global read before it is bound), and the
+// read has to happen in its place, before the `?` can return.
 func stable(e ast.Expr) bool {
 	switch e.(type) {
-	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr:
+	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr:
 		return true
 	}
 	return false

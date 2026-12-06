@@ -147,6 +147,21 @@ func TestABindingUsedBeforeItIsBoundSaysSo(t *testing.T) {
 			"start\n",
 			"prog.nyan:2:1: Hiss! label is used before it is bound, nya~",
 		},
+		{
+			// An operand written before a ? is read before the ? can return,
+			// so a name that is not bound yet is reported, not skipped.
+			"read before a ? that fails",
+			"meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\nmeow pair(a int, b int) int { a + b }\nmeow g() landing[int, string] {\n  landed(pair(later, half(3)?))\n}\nnya(g())\nnyan later = 1\n",
+			"",
+			"prog.nyan:4:29: Hiss! later is used before it is bound, nya~",
+		},
+		{
+			"read in order around a ?",
+			"meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\nmeow pair(a int, b int) int { a + b }\npounce meow t(s string, n int) int { nya(s)\n bring n }\n" +
+				"pounce meow g() landing[int, string] {\n  landed(pair(t(\"first\", 1), t(\"second\", half(4)?)))\n}\nnya(g())\n",
+			"first\nsecond\nlanded(3)\n",
+			"",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
