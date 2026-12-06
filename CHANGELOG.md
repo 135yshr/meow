@@ -1,3 +1,8 @@
+# [v0.51.0](https://github.com/135yshr/meow/compare/v0.50.1...v0.51.0) (2026-12-06)
+
+## ✨ New Features
+- [`a5fc672`](https://github.com/135yshr/meow/commit/a5fc672)  feat: 符号なし整数 UInt を足し、Go の uint64 を UInt にする（#278） (#310) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#310`](https://github.com/135yshr/meow/issues/310) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278) [`#309`](https://github.com/135yshr/meow/issues/309) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.50.1](https://github.com/135yshr/meow/compare/v0.50.0...v0.50.1) (2026-12-06)
 
 ## 🐛 Bug Fixes
