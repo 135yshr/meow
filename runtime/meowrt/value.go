@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +55,18 @@ func NewInt(v int64) *Int     { return &Int{Val: v} }
 func (i *Int) Type() string   { return "Int" }
 func (i *Int) String() string { return fmt.Sprintf("%d", i.Val) }
 func (i *Int) IsTruthy() bool { return i.Val != 0 }
+
+// UInt represents an unsigned integer value, 0 up to 2^64-1.
+type UInt struct {
+	Val uint64
+	origin
+}
+
+// NewUInt creates a new UInt value.
+func NewUInt(v uint64) *UInt   { return &UInt{Val: v} }
+func (u *UInt) Type() string   { return "UInt" }
+func (u *UInt) String() string { return strconv.FormatUint(u.Val, 10) }
+func (u *UInt) IsTruthy() bool { return u.Val != 0 }
 
 // Float represents a floating-point value.
 type Float struct {
