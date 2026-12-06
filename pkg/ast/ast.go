@@ -53,6 +53,18 @@ func (n *IntLit) Pos() token.Position { return n.Token.Pos }
 func (n *IntLit) nodeTag()            {}
 func (n *IntLit) exprTag()            {}
 
+// UIntLit represents an unsigned integer literal (1024u).
+type UIntLit struct {
+	// Token is the source token; its literal is the digits, without the u.
+	Token token.Token
+	// Value is the parsed value, 0 up to 2^64-1.
+	Value uint64
+}
+
+func (n *UIntLit) Pos() token.Position { return n.Token.Pos }
+func (n *UIntLit) nodeTag()            {}
+func (n *UIntLit) exprTag()            {}
+
 // FloatLit represents a floating-point literal.
 type FloatLit struct {
 	// Token is the source token.

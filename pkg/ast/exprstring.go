@@ -130,6 +130,8 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 	switch e := e.(type) {
 	case *IntLit:
 		return strconv.FormatInt(e.Value, 10)
+	case *UIntLit:
+		return strconv.FormatUint(e.Value, 10) + "u"
 	case *FloatLit:
 		s := strconv.FormatFloat(e.Value, 'g', -1, 64)
 		if !strings.ContainsAny(s, ".eEn") {

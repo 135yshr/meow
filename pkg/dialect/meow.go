@@ -55,6 +55,7 @@ var Meow = newDialect(&Dialect{
 		"slink":    token.RETIRED,
 		"int":      token.TYPE_INT,
 		"float":    token.TYPE_FLOAT,
+		"uint":     token.TYPE_UINT,
 		"string":   token.TYPE_STRING,
 		"bool":     token.TYPE_BOOL,
 		"furball":  token.TYPE_ERROR,
