@@ -1,11 +1,13 @@
 // Package leanexport writes the pure functions of a program as Lean 4.
 //
-// Only what has a plain meaning in Lean is translated: ints (as Int64), bools, floats and strings, arithmetic and comparison, `if`,
-// `peek`, `let` and early `return`, and calls of other pure functions. The
+// Only what has a plain meaning in Lean is translated: ints (as Int64), bools,
+// floats and strings, lists (as List) and tuples (as products), arithmetic and
+// comparison, `if`, `peek` (a list or a tuple taken apart included), `let`, a
+// tuple binding and early `return`, and calls of other pure functions. The
 // result is a definition per function, ordered so that each comes after those
 // it calls, with mutually recursive ones in a `mutual` block. A function that
-// uses anything else (lists, baskets, kitties, a parameter with no
-// type) is left out, with the reason, and so is any function that calls one.
+// uses anything else (baskets, kitties, a parameter with no type) is left out,
+// with the reason, and so is any function that calls one.
 //
 // The file is a starting point for a proof, not a proof: what Lean checks of it
 // is that it is well-typed, and where Meow and Lean differ the file says so.
@@ -238,8 +240,9 @@ type param struct {
 	typ  string
 }
 
+// leanType writes a type as Lean's: a list is a List, a tuple a product.
 func leanType(t types.Type) (lean, reason string) {
-	switch types.Unwrap(t).(type) {
+	switch tt := types.Unwrap(t).(type) {
 	case types.IntType:
 		return "Int64", ""
 	case types.BoolType:
@@ -251,14 +254,32 @@ func leanType(t types.Type) (lean, reason string) {
 	case nil:
 		return "", "a type is unknown"
 	case types.ListType:
-		return "", "it uses a list"
+		el, why := leanType(tt.Elem)
+		if why != "" {
+			return "", "it uses a list whose elements Lean cannot say: " + why
+		}
+		if strings.ContainsAny(el, " ") {
+			el = "(" + el + ")"
+		}
+		return "List " + el, ""
+	case types.TupleType:
+		parts := make([]string, len(tt.Elems))
+		for i, et := range tt.Elems {
+			el, why := leanType(et)
+			if why != "" {
+				return "", fmt.Sprintf("it uses a tuple %s whose elements Lean cannot say: %s", t, why)
+			}
+			// × groups to the right, so a tuple inside a tuple is parenthesised.
+			if strings.Contains(el, "×") {
+				el = "(" + el + ")"
+			}
+			parts[i] = el
+		}
+		return strings.Join(parts, " × "), ""
 	case types.MapType:
 		return "", "it uses a basket (dict)"
 	case types.KittyType, types.SumType, types.CollarType:
 		return "", "it uses a struct (kitty) or a type of its own"
-	}
-	if _, ok := types.Unwrap(t).(types.TupleType); ok {
-		return "", fmt.Sprintf("the type %s is not supported: tuples are not something Lean export can say", t)
 	}
 	return "", fmt.Sprintf("the type %s is not supported", t)
 }
@@ -477,10 +498,23 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 				return "", err
 			}
 			return prefix + fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
-		default:
-			if _, ok := stmt.(*ast.DestructStmt); ok {
-				return "", unsup("a tuple binding is not supported: tuples are not something Lean export can say")
+		case *ast.DestructStmt:
+			v, _, err := t.expr(s.Value, 0)
+			if err != nil {
+				return "", err
 			}
+			pat, binds, err := t.leanPattern(s.Pattern, t.e.info.ExprTypes[s.Value], false)
+			if err != nil {
+				return "", err
+			}
+			restore := t.bind(binds)
+			after, err := t.block(rest, tail)
+			restore()
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("let %s := %s\n%s", pat, v, after), nil
+		default:
 			return "", unsup("it has a statement (%T) that is not supported", stmt)
 		}
 	}
@@ -646,6 +680,38 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 		return wrap(strings.Join(parts, " "), precApp), rt, nil
 	case *ast.MatchExpr:
 		return t.match(e, parent)
+	case *ast.TupleLit:
+		parts := make([]string, len(e.Elems))
+		for i, el := range e.Elems {
+			s, _, err := t.expr(el, 0)
+			if err != nil {
+				return "", "", err
+			}
+			parts[i] = s
+		}
+		return "(" + strings.Join(parts, ", ") + ")", t.typeOf(e), nil
+	case *ast.ListLit:
+		parts := make([]string, len(e.Items))
+		for i, it := range e.Items {
+			s, _, err := t.expr(it, 0)
+			if err != nil {
+				return "", "", err
+			}
+			parts[i] = s
+		}
+		lit := "[" + strings.Join(parts, ", ") + "]"
+		// Lean would read a list of numerals as a list of Nat; the checker's
+		// type says which list it is. The checker leaves the elements of an
+		// empty list unknown, and Lean takes them from where it stands: the
+		// result of the function, or the other side of ==.
+		lt := t.typeOf(e)
+		if lt == "" {
+			if len(parts) > 0 {
+				return "", "", unsup("the type of the list %s is unknown", ast.ExprString(e))
+			}
+			return lit, "", nil
+		}
+		return fmt.Sprintf("(%s : %s)", lit, lt), lt, nil
 	}
 	return "", "", unsup("the expression %s is not supported", ast.ExprString(e))
 }
@@ -654,6 +720,9 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 // and as a chain of `if`s when they are ranges or have guards, which a Lean
 // pattern cannot say.
 func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, bad *unsupported) {
+	if takesApart(e) {
+		return t.structuredMatch(e, parent)
+	}
 	subj, st, err := t.expr(e.Subject, 0)
 	if err != nil {
 		return "", "", err
@@ -800,16 +869,18 @@ func (t *fnTranslator) nameTaken(n string) bool {
 	return fn
 }
 
-// boundNames lists every name a run of statements binds, at any depth, so a
-// name made up outside a branch is not hidden by one bound inside it.
+// boundNames lists every name a run of statements binds, at any depth, a name
+// a pattern binds included, so a name made up outside a branch is not hidden by
+// one bound inside it.
 func boundNames(stmts []ast.Stmt, into map[string]bool) {
 	for _, stmt := range stmts {
-		switch s := stmt.(type) {
-		case *ast.VarStmt:
-			into[s.Name] = true
-		case *ast.IfStmt:
-			boundNames(s.Body, into)
-			boundNames(s.ElseBody, into)
+		for n := range ast.Preorder(stmt) {
+			switch s := n.(type) {
+			case *ast.VarStmt:
+				into[s.Name] = true
+			case *ast.BindPattern:
+				into[s.Name] = true
+			}
 		}
 	}
 }

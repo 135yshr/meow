@@ -44,8 +44,16 @@ end Meow
 
 Every pure function (any function not marked `pounce`) becomes a `def`, each after the functions it calls. Every
 `vow` becomes a theorem: the `beg` clauses are its hypotheses (`h1`, `h2`, ...) and
-the `vow` is its conclusion. A function that cannot be written (a litter,
-a basket, a parameter with no type) is reported on standard error as
+the `vow` is its conclusion. A litter is a Lean `List` and a tuple a product
+(`Int64 × Bool`): a `peek` that takes them apart is a Lean `match` on the same
+patterns (`[]`, `[a, b]`, `x :: rest`, `(a, b)`), and a tuple binding a
+`let (a, b) := p`. A guard is tested in its arm, which falls back to a `match`
+of the arms that could still be taken when it fails; an arm an earlier one
+already covers is left out, as Lean refuses it. A `peek` on a parameter
+matches the parameter itself, so recursion on the rest of a litter is
+structural and Lean sees that it ends. A function that cannot be written (a
+basket, a range inside a litter or tuple pattern, a parameter with no type) is
+reported on standard error as
 `skipped: f (reason)`, and so is any function that calls it. A function marked `pounce`
 is left out too, and said so: it is reported as
 `skipped: f (has side effects)`. The lines come in the order the
