@@ -1600,6 +1600,10 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.BlockExpr:
 		return c.inferBranch(e.Stmts)
 	case *ast.MemberExpr:
+		if m, ok := c.goMember(e); ok && m.Type != nil && (m.Kind == types.GoVarMember || m.Kind == types.GoConstMember) {
+			c.inferValue(e.Object)
+			return m.Type
+		}
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
 			if e.Member == "value" {
