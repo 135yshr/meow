@@ -2,6 +2,7 @@ package meowrt_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/url"
@@ -328,5 +329,14 @@ func TestATupleGoesIntoAnyAsASlice(t *testing.T) {
 	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
 	if got.String() != "[1 a]" {
 		t.Errorf("got %q, want [1 a]", got.String())
+	}
+}
+
+// json.Marshal reads a tuple as the array it is, as it reads a list.
+func TestATupleMarshalsAsAJSONArray(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("a"))
+	got := meowrt.CallGo("marshal", func(v any) string { b, _ := json.Marshal(v); return string(b) }, pair)
+	if got.String() != `[1,"a"]` {
+		t.Errorf("got %q, want [1,\"a\"]", got.String())
 	}
 }
