@@ -61,6 +61,7 @@ result type is inferred.
 | Type | Meaning | Example |
 |------|---------|---------|
 | `int` | 64-bit signed integer | `nyan x int = 42` |
+| `uint` | 64-bit unsigned integer; never mixed with `int` or `float` (see [Unsigned integers](spec.md#unsigned-integer-literals)) | `nyan mask uint = 1024u` |
 | `float` | 64-bit floating-point | `nyan pi float = 3.14` |
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
@@ -152,6 +153,10 @@ meow add(a, b int) int {
 | `/` | Division | `10 / 2` |
 | `%` | Modulo | `10 % 3` |
 
+Both operands have the same type: `int` with `int`, `uint` with `uint`
+(`h % 1024u`, not `h % 1024`), `float` with `float`. `int`, `uint` and `float` are
+never mixed; `sheathe`, `unsheathe` and `fluff` move between them.
+
 ### Comparison
 
 | Operator | Meaning | Example |
@@ -206,6 +211,7 @@ From lowest to highest:
 | Type | Example | Description |
 |------|---------|-------------|
 | Integer | `42` | Decimal integer, 64-bit signed; an operation that overflows is a defect |
+| Unsigned integer | `1024u` | Decimal integer with the suffix `u`, 64-bit unsigned (0 up to 18446744073709551615); an operation that overflows or goes below 0 is a defect. There is no `-1u`: write `0u - x` |
 | Float | `3.14` | Floating-point number |
 | String | `"Hello, world!"` | Double-quoted. Escapes: `\"` `\\` `\n` `\t` `\r` |
 | List | `[1, 2, 3]` | Ordered collection |
@@ -826,7 +832,7 @@ nab go "github.com/Masterminds/semver/v3@v3.3.1"    # pin a version
 
 nya(strings.to_upper("nyan"))
 nyan parsed = u.parse("https://example.com/a/b")?
-nya(parsed["host"])
+nya(parsed.host)
 ```
 
 The package is called by the last element of its path, or by `tag` when that
@@ -838,6 +844,13 @@ names — `strings.to_upper` is `strings.ToUpper` — and a name holding an
 initialism is written as Go writes it, `strings.ToValidUTF8`. Without `@` the
 version is the toolchain's choice. See [spec.md](spec.md#importing-a-go-package)
 for what comes back and how it is read.
+
+The compiler reads the types of the Go packages a program imports, so a call is
+checked before it runs: how many arguments, of which types (a Go `uint64`
+parameter takes a `uint` and nothing else, `strconv.format_uint(5u, 10)`), and
+what comes back has the type Go gives it. A field of a Go struct is read with a
+dot, `parsed.host`; indexing one, `parsed["host"]`, is a compile error, and
+`meow fmt` rewrites it. See [Types from Go](spec.md#types-from-go).
 
 ### Member Access
 

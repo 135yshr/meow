@@ -233,6 +233,7 @@ Convert a value to a float.
 
 - `float` → returns as-is
 - `int` → widens to float
+- `uint` → widens to float (a `uint` past 2^53 is rounded to the nearest float)
 - `string` → reads a decimal number out of it, ignoring surrounding space; a `hunt[float]`, as for `chew_int`
 - Other types → a defect
 
@@ -243,12 +244,31 @@ nya(fluff("3.5"))   # => caught(3.5)
 
 As with `chew_int`, unreadable text is `missed`. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
 
+### `sheathe(n)` / `unsheathe(u)`
+
+Move a whole number between `int` and `uint`, which are different types and are never mixed in an operation. Neither is a guess: a number that does not fit the other type is `missed`.
+
+- **n** (int): `sheathe` reads it as a `uint`. **u** (uint): `unsheathe` reads it as an `int`.
+- **Returns**: A `hunt`. `sheathe` gives `caught(n)` as a `uint`, and `missed` when `n` is negative. `unsheathe` gives `caught(u)` as an `int`, and `missed` when `u` is more than the largest `int`, 9223372036854775807.
+- Anything but an `int` for `sheathe`, or a `uint` for `unsheathe`, is refused when the program is checked.
+
+```meow
+nya(sheathe(5))                          # => caught(5)
+nya(sheathe(0 - 1))                      # => missed
+nya(unsheathe(1024u))                    # => caught(1024)
+nya(unsheathe(18446744073709551615u))    # => missed
+nya(settle(sheathe(7), 0u) + 1u)         # => 8
+```
+
+Whisker spells them `toUInt` and `toInt`.
+
 ### `voice(v)`
 
 Convert any value to its string representation.
 
 ```meow
 nya(voice(42))          # => 42
+nya(voice(1024u))       # => 1024
 nya(voice([1, 2, 3]))   # => [1, 2, 3]
 ```
 
@@ -489,11 +509,15 @@ Meow has no package of its own for files, HTTP or JSON. Go's are used, through
 `nab "file"`, `nab "http"` or `nab "json"` is a compile error that names the Go
 package to use.
 
-A Go function that can fail gives a `landing[T, string]` holding the text of
+The compiler reads the types of those packages, so a call is checked before the
+program runs: the number and the types of the arguments, and what comes back,
+which has the type Go gives it (see [Types from Go](spec.md#types-from-go)). A
+Go function that can fail gives a `landing[T, string]` holding the text of
 Go's error, to be handled with `peek`, `settle` or `?`. A `string` goes where
 Go wants a `[]byte`, as its bytes, and a `[]byte` that Go hands back is the
 `string` it spells. Go names are spelled the way Meow writes names:
-`os.ReadFile` is `os.read_file`.
+`os.ReadFile` is `os.read_file`. A field of what comes back is read with a dot
+(`resp.status_code`), not with brackets.
 
 | Was | Now |
 |-----|-----|
@@ -789,8 +813,8 @@ nyan client = sts.new_from_config(conf)
 # A failure from the SDK is a `landing`: `?` ends the program here, with the
 # SDK's own words and exit status 1, when there are no credentials.
 nyan me = client.get_caller_identity({})?
-nya(me["account"])
-nya(me["arn"])
+nya(me.account)
+nya(me.arn)
 ```
 
 Credentials and region are resolved by the SDK's own default chain —
@@ -810,7 +834,7 @@ written were available, out of the SDK's thousands.
 | Was | Now |
 |-----|-----|
 | `aws.whoami()` | `sts.new_from_config(conf)`, then `client.get_caller_identity({})` |
-| `aws.region()` | `cfg.load_default_config()`, then `conf["region"]` |
+| `aws.region()` | `cfg.load_default_config()`, then `conf.region` |
 | `aws.dig(group, opts)` | `logs.new_from_config(conf)`, then `client.filter_log_events({...})` |
 
 Two things `aws.dig` did for you, you now write yourself, because they are the
@@ -865,8 +889,8 @@ meow as_event(e basket) basket {
 # An empty page is still a page. CloudWatch can hand back nothing at all and
 # still supply a token, and a Go slice that is nil arrives as () rather
 # than as an empty litter — which curl will not read.
-meow events_of(page basket) litter {
-  nyan events = page["events"]
+meow events_of(page logs.FilterLogEventsOutput) litter {
+  nyan events = page.events
   sniff (events == ()) {
     []
   } scratch {
@@ -902,7 +926,7 @@ meow read_page(group string, pattern string, want int, token string, found litte
       # `?` passes the failure on to the caller instead.
       nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
       nyan more = take_events(events_of(page), found, want)
-      nyan next = voice(page["next_token"])
+      nyan next = voice(page.next_token)
       sniff (next == "()" || next == "") {
         landed(more)
       } scratch {
