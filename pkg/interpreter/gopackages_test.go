@@ -71,6 +71,150 @@ nya(strings.to_upper("nyan"))
 	}
 }
 
+func TestGoPackageConstant(t *testing.T) {
+	got := runMeowGo(t, `
+nab go "math"
+nya(math.pi)
+`)
+	if got != "3.141592653589793\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A name is found however the program spells it: in Meow's snake_case, in
+// Whisker's camelCase, in Go's own, or in capitals.
+func TestGoMemberSpellings(t *testing.T) {
+	for _, name := range []string{"to_upper", "toUpper", "ToUpper", "TOUPPER"} {
+		t.Run(name, func(t *testing.T) {
+			got := runMeowGo(t, "nab go \"strings\"\nnya(strings."+name+"(\"nyan\"))\n")
+			if got != "NYAN\n" {
+				t.Errorf("got %q", got)
+			}
+		})
+	}
+	t.Run("whisker", func(t *testing.T) {
+		out, err := runGo(t, dialect.Whisker, handTable(), "import go \"strings\"\nprint(strings.toUpper(\"nyan\"))\n")
+		if err != nil || out != "NYAN\n" {
+			t.Errorf("got %q, %v", out, err)
+		}
+	})
+}
+
+// A name written exactly as Go spells it wins over one that merely looks like
+// it; when only looking alike is left and it names several, the program is
+// told which.
+func TestGoMemberExactWinsAndAmbiguityIsRefused(t *testing.T) {
+	pick := func(name string) (string, error) {
+		return runGo(t, dialect.Meow, handTable(), "nab go \"strings\"\nnya(strings."+name+"())\n")
+	}
+	if out, err := pick("foo"); err != nil || out != "Foo\n" {
+		t.Errorf("foo: %q, %v", out, err)
+	}
+	if out, err := pick("FOO"); err != nil || out != "FOO\n" {
+		t.Errorf("FOO: %q, %v", out, err)
+	}
+	if out, err := pick("bar"); err != nil || out != "Bar\n" {
+		t.Errorf("bar: %q, %v", out, err)
+	}
+	_, err := pick("fOo")
+	if err == nil || !strings.Contains(err.Error(), "FOO or Foo") {
+		t.Errorf("fOo: want a defect listing FOO and Foo, got %v", err)
+	}
+}
+
+func TestGoUnknownMember(t *testing.T) {
+	_, err := runGo(t, dialect.Meow, handTable(), "nab go \"strings\"\nnya(strings.nope())\n")
+	if err == nil {
+		t.Fatal("expected a defect")
+	}
+	for _, want := range []string{"strings has no nope", "test.nyan:2:"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
+// A Go function that can fail answers a landing, as it does compiled.
+func TestGoErrorBecomesLanding(t *testing.T) {
+	got := runMeowGo(t, `
+nab go "strconv"
+nya(settle(strconv.atoi("x"), -1))
+nya(settle(strconv.atoi("5"), -1))
+peek(strconv.atoi("x")) {
+  landed(n) => nya("landed"),
+  tumbled(e) => nya("tumbled")
+}
+`)
+	if got != "-1\n5\ntumbled\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// _ marks the out-parameter: json.unmarshal(text, _) answers what it wrote.
+func TestGoOutParameter(t *testing.T) {
+	got := runMeowGo(t, `
+nab go "encoding/json"
+pounce meow name_of(text string) landing[string, string] {
+  nyan cat = json.unmarshal(text, _)?
+  landed(cat["name"])
+}
+pounce meow show(text string) string {
+  peek(json.unmarshal(text, _)) {
+    landed(cat) => cat["name"] + " is " + voice(cat["age"]),
+    tumbled(e) => "bad json"
+  }
+}
+nya(show("{\"name\": \"Tama\", \"age\": 3}"))
+nya(show("{"))
+nya(name_of("{\"name\": \"Mochi\"}"))
+`)
+	if got != "Tama is 3\nbad json\nlanded(Mochi)\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// An alias is the only name the package has.
+func TestGoImportAlias(t *testing.T) {
+	got := runMeowGo(t, `
+nab go "encoding/json" tag j
+nya(j.unmarshal("[1]", _)?)
+`)
+	if got != "[1]\n" {
+		t.Errorf("got %q", got)
+	}
+	prog, perrs := parser.New(lexer.New("nab go \"strings\" tag s\nnya(strings.to_upper(\"a\"))\n", "t.nyan").Tokens()).Parse()
+	if len(perrs) > 0 {
+		t.Fatal(perrs)
+	}
+	if _, errs := checker.New().Check(prog); len(errs) == 0 {
+		t.Error("the package's own name is still usable beside its alias")
+	}
+	out, err := runGo(t, dialect.Whisker, handTable(), "import go j \"encoding/json\"\nprint(j.unmarshal(\"[1]\", _))\n")
+	if err != nil {
+		t.Fatalf("whisker: %v\n%s", err, out)
+	}
+}
+
+// A handle a Go function gives back is held, and its methods are called.
+func TestGoHandleMethods(t *testing.T) {
+	got := runMeowGo(t, `
+nab go "regexp"
+nyan re = regexp.must_compile("[0-9]+")
+nya(re.find_string("a12b"))
+nya(re.string())
+`)
+	if got != "12\n[0-9]+\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestGoWrongArgumentCount(t *testing.T) {
+	_, err := runGo(t, dialect.Meow, handTable(), "nab go \"strings\"\nnya(strings.repeat(\"a\"))\n")
+	if err == nil || !strings.Contains(err.Error(), "wants 2 arguments") {
+		t.Errorf("got %v", err)
+	}
+}
+
 // parseAndCheck reads and checks source in d, failing the test on any error.
 func parseAndCheck(t *testing.T, d *dialect.Dialect, source string) (*ast.Program, *checker.TypeInfo) {
 	t.Helper()
