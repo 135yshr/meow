@@ -2,6 +2,7 @@ package gopkg
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -55,7 +56,7 @@ func (s *listSource) Package(importPath string) (Package, error) {
 	if !s.loaded {
 		s.loaded = true
 		paths = append([]string(nil), s.imports...)
-		if !contains(paths, importPath) {
+		if !slices.Contains(paths, importPath) {
 			paths = append(paths, importPath)
 		}
 	}
@@ -87,13 +88,4 @@ func read(path string, infos map[string]Info) result {
 		return result{err: err}
 	}
 	return result{pkg: Package{Info: info, Exports: names}}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
