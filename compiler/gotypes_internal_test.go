@@ -152,6 +152,35 @@ func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
 	}
 }
 
+// countingImporter counts the packages asked of the importer under it.
+type countingImporter struct {
+	gotypes.ImporterFrom
+	calls map[string]int
+}
+
+func (c *countingImporter) ImportFrom(path, dir string, mode gotypes.ImportMode) (*gotypes.Package, error) {
+	c.calls[path]++
+	return c.ImporterFrom.ImportFrom(path, dir, mode)
+}
+
+// started Green: the cache was built with GoPackages itself.
+func TestGoPackagesReadsAPackageOnce(t *testing.T) {
+	imp := &countingImporter{
+		ImporterFrom: importer.ForCompiler(token.NewFileSet(), "source", nil).(gotypes.ImporterFrom),
+		calls:        map[string]int{},
+	}
+	src := gopkg.NewSource(gopkg.GoList(""), "strings")
+	gp := newGoPackages(src, newTypesLoader("", imp))
+	for _, member := range []string{"to_upper", "to_lower", "ToUpper", "contains"} {
+		if _, err := gp.Member("strings", member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if imp.calls["strings"] != 1 {
+		t.Errorf("strings was loaded %d times, want once", imp.calls["strings"])
+	}
+}
+
 func TestGoPackagesMemberNone(t *testing.T) {
 	_, err := memGoPackages(t).Member("example.com/p", "nope")
 	var me *types.GoMemberError
