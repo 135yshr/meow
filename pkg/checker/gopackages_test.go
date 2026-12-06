@@ -1,6 +1,9 @@
 package checker_test
 
 import (
+	"fmt"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/checker"
@@ -25,6 +28,41 @@ func TestCheckerKeepsTheGoPackagesItIsGiven(t *testing.T) {
 	}
 	if checker.NewWithDialect(dialect.Meow).GoPackages() != nil {
 		t.Error("a checker given none should have none")
+	}
+}
+
+// started Green: a checker given no Go packages (the playground, verify,
+// export) behaves as it did, and one given packages that can say nothing
+// agrees with it on programs that use Go.
+func TestCheckerWithoutGoPackagesIsUnchangedOnGoPrograms(t *testing.T) {
+	for _, file := range []string{"../../examples/go_import.nyan", "../../examples/healthcheck.nyan", "../../testdata/go_files.nyan"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := func(opts ...checker.Option) (errs []string, vars, funcs string) {
+			prog, perrs := parser.New(lexer.New(string(data), file).Tokens()).Parse()
+			if len(perrs) > 0 {
+				t.Fatal(perrs)
+			}
+			info, terrs := checker.NewWithDialect(dialect.Meow, opts...).Check(prog)
+			for _, e := range terrs {
+				errs = append(errs, e.Error())
+			}
+			if info != nil {
+				vars = fmt.Sprint(info.VarTypes)
+				funcs = fmt.Sprint(info.FuncTypes)
+			}
+			return errs, vars, funcs
+		}
+		e1, v1, f1 := run()
+		e2, v2, f2 := run(checker.WithGoPackages(&noGoPackages{}))
+		if !slices.Equal(e1, e2) || v1 != v2 || f1 != f2 {
+			t.Errorf("%s: results differ\nwithout: %v %s %s\nwith:    %v %s %s", file, e1, v1, f1, e2, v2, f2)
+		}
+		if len(e1) > 0 {
+			t.Errorf("%s: unexpected errors %v", file, e1)
+		}
 	}
 }
 

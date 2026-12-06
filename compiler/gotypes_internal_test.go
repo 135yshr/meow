@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/gopkg"
 	"github.com/135yshr/meow/pkg/types"
 )
@@ -277,6 +278,112 @@ func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
 	m, err := env.pkgs.Member("example.com/fakemod", "greet")
 	if err != nil || m.Name != "Greet" || m.Kind != types.GoFuncMember {
 		t.Errorf("got %+v, %v; want func Greet", m, err)
+	}
+}
+
+// seen records the checkers a compiler made.
+func seen(c *Compiler) *[]*checker.Checker {
+	var got []*checker.Checker
+	c.onCheck = func(ch *checker.Checker) { got = append(got, ch) }
+	return &got
+}
+
+// checkedWithGoPackages asserts that the one checker made was handed Go
+// packages, and that they read the names from src when one is given.
+func checkedWithGoPackages(t *testing.T, got []*checker.Checker, src gopkg.Source) {
+	t.Helper()
+	if len(got) != 1 {
+		t.Fatalf("%d checkers were made, want 1", len(got))
+	}
+	gp, ok := got[0].GoPackages().(*goPackages)
+	if !ok {
+		t.Fatalf("the checker was given %T, want the compiler's GoPackages", got[0].GoPackages())
+	}
+	if src != nil && gp.src != src {
+		t.Error("the checker's Go packages read names from a different source than the generator's")
+	}
+}
+
+const goProg = "nab go \"time\"\nnya(time.now())\n"
+const goProgFuzz = "nab go \"time\"\nmeow fuzz_a(x int) {\n  expect(x, x)\n}\n"
+
+// Every way of compiling a program with `nab go` gives the checker the Go
+// packages, read through the build directory where there is one.
+func TestEveryEntryPointGivesTheCheckerGoPackages(t *testing.T) {
+	t.Run("CompileToGo", func(t *testing.T) {
+		c := New(nil)
+		got := seen(c)
+		if _, err := c.CompileToGo(goProg, "p.nyan"); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, nil)
+	})
+	t.Run("CompileTestToGo", func(t *testing.T) {
+		c := New(nil)
+		got := seen(c)
+		if _, err := c.CompileTestToGo("nab go \"time\"\nmeow test_a() {\n  expect(1, 1)\n}\n", "p_test.nyan"); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, nil)
+	})
+	t.Run("CompileFuzzToGo", func(t *testing.T) {
+		c := New(nil)
+		got := seen(c)
+		if _, _, _, err := c.CompileFuzzToGo(goProgFuzz, "p.nyan"); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, nil)
+	})
+	t.Run("Build", func(t *testing.T) {
+		c := New(nil)
+		stub := inject(c)
+		got := seen(c)
+		if err := c.Build(writeProgram(t, "p.nyan", goProg), filepath.Join(t.TempDir(), "p")); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, stub)
+	})
+	t.Run("BuildTest", func(t *testing.T) {
+		c := New(nil)
+		stub := inject(c)
+		got := seen(c)
+		path := writeProgram(t, "p_test.nyan", "nab go \"time\"\nmeow test_a() {\n  expect(1, 1)\n}\n")
+		if err := c.BuildTest(path, filepath.Join(t.TempDir(), "p")); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, stub)
+	})
+	t.Run("RunFuzz", func(t *testing.T) {
+		c := New(nil)
+		stub := inject(c)
+		got := seen(c)
+		if err := c.RunFuzz(writeProgram(t, "p.nyan", goProgFuzz), "1x"); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, stub)
+	})
+	t.Run("RunMutationTest", func(t *testing.T) {
+		c := New(nil)
+		stub := inject(c)
+		got := seen(c)
+		src := writeProgram(t, "m.nyan", "nab go \"time\"\nmeow twice(x int) int {\n  bring x * 2\n}\n")
+		test := writeProgram(t, "m_test.nyan", "meow test_twice() {\n  expect(twice(2), 4)\n}\n")
+		if err := c.RunMutationTest(src, []string{test}); err != nil {
+			t.Fatal(err)
+		}
+		checkedWithGoPackages(t, *got, stub)
+	})
+}
+
+// A program that imports no Go is checked with none, as it always was.
+func TestNoGoImportMeansTheCheckerGetsNoGoPackages(t *testing.T) {
+	c := New(nil)
+	got := seen(c)
+	if _, err := c.CompileToGo("nya(1)\n", "p.nyan"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0].GoPackages() != nil {
+		t.Errorf("want one checker with no Go packages, got %v", *got)
 	}
 }
 
