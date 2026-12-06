@@ -688,6 +688,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
 	gen.SetMutations(schema)
+	gen.SetListMutations(mutation.BuildListSchema(mutants))
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {
 		return err
