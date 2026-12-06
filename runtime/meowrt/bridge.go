@@ -886,8 +886,9 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 // toAny reads a Meow value as the plain Go value behind it, which is what a
 // call taking an empty interface is asking for.
 //
-// A list becomes a []any and a basket a map[string]any, which is the shape
-// something like json.Marshal reads.
+// A list or a tuple becomes a []any, each element read the same way (so a tuple
+// inside a list is a slice too), and a basket a map[string]any, which is the
+// shape something like json.Marshal reads.
 func toAny(v Value) (any, error) {
 	// What was read out of Go is handed on as the Go value it was, not as the
 	// plain shape it was read into: a key read out of a certificate is still a

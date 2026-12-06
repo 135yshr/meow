@@ -1602,9 +1602,10 @@ A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets 
 plain Go value behind the Meow one: what was read out of Go arrives as the Go
 value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
 and `x509` is given a real key), and what a program wrote itself arrives as a
-plain one, a litter as a slice and a basket as a map. A `string` goes where Go
-wants a `[]byte`, as its bytes, and a `[]byte` from Go arrives as the `string` it
-spells.
+plain one, a litter or a tuple as a slice and a basket as a map. A tuple goes in
+as a slice, and can be passed where Go wants a slice or an array, its elements
+converted to the element type. A `string` goes where Go wants a `[]byte`, as its
+bytes, and a `[]byte` from Go arrives as the `string` it spells.
 
 ```meow
 nab go "fmt"
