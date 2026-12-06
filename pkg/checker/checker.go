@@ -11,6 +11,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 )
@@ -166,9 +167,13 @@ type Checker struct {
 	lambdaHint map[*ast.LambdaExpr]types.FuncType
 	// genInst holds the generic calls as they were worked out.
 	genInst map[*ast.CallExpr]*genericCall
-	// predeclared are the names of the predeclared types and variants (Option,
-	// Result, Some, None, Ok, Err) that this program did not declare itself.
-	predeclared map[string]bool
+	// userNames are the names of the types and variants the program declares
+	// itself, as against the predeclared ones.
+	userNames map[string]bool
+	// preludeNames are the names of the types and variants declared before the
+	// program (the built-in sums and the failure types of the modules it
+	// imports), each with the type it belongs to.
+	preludeNames map[string]string
 }
 
 // enterBody forgets the handler and lazy parts around a function or lambda
@@ -243,16 +248,12 @@ func (c *Checker) term(word string) string {
 	if d == nil {
 		d = dialect.Meow
 	}
-	if sumWords[word] && !c.predeclared[word] {
-		// A type or variant the program declared itself keeps its own name.
-		return word
-	}
 	return d.Term(word)
 }
 
-// sumWords are the names the shared AST gives the built-in sum types and their
-// constructors, each of which a dialect may write with a word of its own.
-var sumWords = map[string]bool{"Option": true, "Result": true, "Some": true, "None": true, "Ok": true, "Err": true}
+// internalRE finds the internal name of a built-in sum type or constructor
+// (__Some) in a message, to be said in the dialect's word.
+var internalRE = regexp.MustCompile(`__(Option|Result|Some|None|Ok|Err)\b`)
 
 var sumWordRE = regexp.MustCompile(`\b(an? )?(Option|Result|Some|None|Ok|Err)\b`)
 
@@ -269,6 +270,10 @@ func (c *Checker) say(msg string) string {
 	}
 	return sumWordRE.ReplaceAllStringFunc(msg, func(m string) string {
 		parts := sumWordRE.FindStringSubmatch(m)
+		if c.userNames[parts[2]] {
+			// A type or variant the program declared itself keeps its name.
+			return m
+		}
 		word := c.term(parts[2])
 		if parts[1] == "" {
 			return word
@@ -304,7 +309,8 @@ func New() *Checker {
 		declVars:      make(map[any][]types.TypeVar),
 		lambdaHint:    make(map[*ast.LambdaExpr]types.FuncType),
 		genInst:       make(map[*ast.CallExpr]*genericCall),
-		predeclared:   make(map[string]bool),
+		userNames:     make(map[string]bool),
+		preludeNames:  make(map[string]string),
 	}
 	c.pushScope()
 	return c
@@ -632,11 +638,16 @@ func (c *Checker) addError(pos token.Position, format string, args ...any) {
 			args[i] = c.typeName(a)
 		case string:
 			// A pattern or a name the checker wrote, such as Some(_), is said in
-			// the dialect's words like the rest of the message.
-			args[i] = c.say(a)
+			// the dialect's words like the rest of the message. A name the
+			// program declared, even one such as Option, is its own.
+			if !c.userNames[a] {
+				args[i] = c.say(a)
+			}
 		}
 	}
-	msg := fmt.Sprintf(c.say(format), args...)
+	msg := internalRE.ReplaceAllStringFunc(fmt.Sprintf(c.say(format), args...), func(m string) string {
+		return c.term(strings.TrimPrefix(m, prelude.Prefix))
+	})
 	// A signature is resolved once to record it and again to check its body, so
 	// the same mistake in it would be reported twice.
 	for _, e := range c.errors {
@@ -702,6 +713,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	for _, stmt := range prog.Stmts {
 		var typeName string
 		var typePos token.Position
+		if ks, ok := stmt.(*ast.KittyStmt); ok && ks.Prelude {
+			c.preludeNames[ks.Name] = ks.Name
+			for _, v := range ks.Variants {
+				c.preludeNames[v.Name] = ks.Name
+			}
+		}
 		switch s := stmt.(type) {
 		case *ast.BreedStmt:
 			typeName, typePos = s.Name, s.Token.Pos
@@ -713,8 +730,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			typeName, typePos = s.Name, s.Token.Pos
 		}
 		if typeName != "" {
+			if ks, ok := stmt.(*ast.KittyStmt); !ok || !ks.Prelude {
+				c.userNames[typeName] = true
+				c.checkReservedName(typePos, typeName)
+			}
 			if declaredTypes[typeName] {
-				c.addError(typePos, "Type %s is already declared", typeName)
+				c.addError(typePos, "Type %s is already declared%s", typeName, c.preludeOrigin(typeName))
 			}
 			declaredTypes[typeName] = true
 		}
@@ -722,8 +743,12 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		// namespace types and their constructors live in.
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
 			for _, v := range ks.Variants {
+				if !ks.Prelude {
+					c.userNames[v.Name] = true
+					c.checkReservedName(v.Token.Pos, v.Name)
+				}
 				if declaredTypes[v.Name] {
-					c.addError(v.Token.Pos, "Type %s is already declared", v.Name)
+					c.addError(v.Token.Pos, "Type %s is already declared%s", v.Name, c.preludeOrigin(v.Name))
 				}
 				declaredTypes[v.Name] = true
 			}
@@ -736,12 +761,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		}
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
 			tvars := c.typeVarsOf(ks, ks.TypeParams)
-			if ks.Prelude {
-				c.predeclared[ks.Name] = true
-				for _, v := range ks.Variants {
-					c.predeclared[v.Name] = true
-				}
-			}
 			if ks.IsSum() {
 				c.info.SumTypes[ks.Name] = types.SumType{Name: ks.Name, Params: tvars}
 				for _, v := range ks.Variants {
@@ -1038,9 +1057,6 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		case "unit":
 			c.noTypeArgs(t)
 			return types.UnitType{}
-		case "furball":
-			c.noTypeArgs(t)
-			return types.FurballType{}
 		case "litter":
 			return types.ListType{Elem: c.elementArg(t)}
 		case "basket":
@@ -1853,7 +1869,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				}
 			}
 			if gc != nil {
-				return c.builtinResult(c.canon(ident.Name), gc.inst.Return)
+				return gc.inst.Return
 			}
 			switch c.canon(ident.Name) {
 			case "to_int":

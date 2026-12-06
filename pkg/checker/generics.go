@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 )
@@ -403,7 +404,7 @@ var genericBuiltins = func() map[string]types.FuncType {
 	b := types.TypeVar{Name: "B", ID: -2}
 	listA := types.ListType{Elem: a}
 	listB := types.ListType{Elem: b}
-	opt := types.SumType{Name: "Option", Args: []types.Type{a}}
+	opt := types.SumType{Name: prelude.Option, Args: []types.Type{a}}
 	fn := func(ret types.Type, ps ...types.Type) types.Type { return types.FuncType{Params: ps, Return: ret} }
 	sig := func(ret types.Type, ps ...types.Type) types.FuncType {
 		return types.FuncType{TypeParams: []types.TypeVar{a, b}, Params: ps, Return: ret}

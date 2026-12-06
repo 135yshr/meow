@@ -109,7 +109,7 @@ func TestAProgramMayTakeOverTheNamesOfThePrelude(t *testing.T) {
 		{"own Result", "kitty Result { Ok(n: int), Err(why: string) }\nnya(peek(Ok(1)) { Ok(n) => n, Err(w) => 0 })"},
 		{"own Ok variant", "kitty Status { Ok, Failed }\nnya(peek(Ok) { Ok => 1, Failed => 0 })"},
 		{"own struct named Result", "kitty Result { code: int }\nnya(Result(1).code)"},
-		{"head with Option shadowed", "kitty Option { Some(value), None }\nnya(peek(head([1])) { Some(x) => x, None => 0 })"},
+		{"head beside an own Option", "kitty Option { Some(value), None }\nnya(peek(head([1])) { caught(x) => x, missed => 0 })"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, errs := check(t, tt.src); len(errs) > 0 {

@@ -48,7 +48,7 @@ func TestTheOldFailureFormsAreCompileErrors(t *testing.T) {
 		name, wsk, nyan, want, wantWsk, wantNyan string
 	}{
 		{"T | error", "fn f() Int | Error {\n  return 1\n}\n", "meow f() int | furball {\n  bring 1\n}\n", "write Result[T, ", "", "write landing[T, "},
-		{"error alone", "fn f() Error {\n  print(1)\n}\n", "meow f() furball {\n  nya(1)\n}\n", "write Result[unit, ", "write Result[Unit, ", "write landing[unit, "},
+		{"error alone", "fn f() Error {\n  print(1)\n}\n", "meow f() furball {\n  nya(1)\n}\n", "Use a type of your own", "", "Use a kitty of your own"},
 		{"catch", "x := 1 catch 0\n", "nyan x = 1 ~> 0\n", "is gone: use unwrap_or(x, fallback)", "is gone: use unwrapOr(x, fallback)", "is gone: use settle(x, fallback)"},
 		{"err", "x := err(\"a\")\n", "nyan x = hiss(\"a\")\n", "is gone: write Err(\"...\") with Result[T, string]", "is gone: write Err(\"...\") with Result[T, String]", "is gone: write tumbled(\"...\") with landing[T, string]"},
 	} {

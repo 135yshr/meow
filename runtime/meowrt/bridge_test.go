@@ -71,20 +71,17 @@ func TestCallGoReadsWhatComesBack(t *testing.T) {
 }
 
 // A trailing error is the failure itself, not part of the answer.
-func TestCallGoTurnsAnErrorIntoAFurball(t *testing.T) {
+func TestCallGoTurnsAnErrorIntoAnErrOfItsText(t *testing.T) {
 	got := meowrt.CallGo("read", func() (string, error) {
 		return "", errors.New("no such file")
 	})
 
 	f, failed := errOf(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
-	if !strings.Contains(f.Message, "no such file") {
-		t.Errorf("says %q, want it to carry the reason", f.Message)
-	}
-	if !strings.Contains(f.Message, "read") {
-		t.Errorf("says %q, want it to name the call", f.Message)
+	if f.Message != "no such file" {
+		t.Errorf("says %q, want exactly err.Error()", f.Message)
 	}
 }
 
@@ -125,7 +122,7 @@ func TestCallGoCountsTheArguments(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "wants 1 arguments, got 2") {
 		t.Errorf("says %q, want it to say how many were wanted", f.Message)
@@ -139,7 +136,7 @@ func TestCallGoSaysWhenAnArgumentIsTheWrongShape(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "argument 1") {
 		t.Errorf("says %q, want it to name which argument", f.Message)
@@ -202,7 +199,7 @@ func TestCallGoMethodPassesOnAFailure(t *testing.T) {
 		meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("")}))
 
 	if _, failed := errOf(got); !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 }
 
@@ -232,7 +229,7 @@ func TestCallGoMethodSaysWhenThereIsNoSuchMethod(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "Nope") {
 		t.Errorf("says %q, want it to name what was asked for", f.Message)
@@ -245,7 +242,7 @@ func TestCallGoMethodNeedsSomethingToCallOn(t *testing.T) {
 	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 }
 
@@ -261,7 +258,7 @@ func TestCallGoRefusesAnUnknownField(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "nme") {
 		t.Errorf("says %q, want it to name the field it did not know", f.Message)
@@ -375,7 +372,7 @@ func TestABoolParameterTakesOnlyABool(t *testing.T) {
 	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
-		t.Fatalf("got %s, want a furball rather than a flag turned the wrong way", got.String())
+		t.Fatalf("got %s, want an Err holding a string rather than a flag turned the wrong way", got.String())
 	}
 }
 
@@ -388,7 +385,7 @@ func TestANumberThatWouldNotFitIsRefused(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "300") {
 		t.Errorf("says %q, want it to name the number that would not fit", f.Message)
@@ -422,7 +419,7 @@ func TestAVariadicFunctionTakesWhatItIsGiven(t *testing.T) {
 		got := defectOf(t, func() meowrt.Value { return meowrt.CallGo("total", total) })
 		f, failed := meowrt.AsFurball(got)
 		if !failed {
-			t.Fatalf("got %s, want a furball", got.String())
+			t.Fatalf("got %s, want an Err holding a string", got.String())
 		}
 		if !strings.Contains(f.Message, "at least 1") {
 			t.Errorf("says %q, want it to say how few that is", f.Message)
@@ -438,7 +435,7 @@ func TestAPanicIsAFailureRatherThanTheEnd(t *testing.T) {
 
 	f, failed := errOf(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "nyaaa") {
 		t.Errorf("says %q, want it to carry what went wrong", f.Message)
@@ -461,7 +458,7 @@ func TestAnErrorOfItsOwnTypeIsStillTheFailure(t *testing.T) {
 		})
 		f, failed := errOf(got)
 		if !failed {
-			t.Fatalf("got %s, want a furball", got.String())
+			t.Fatalf("got %s, want an Err holding a string", got.String())
 		}
 		if !strings.Contains(f.Message, "no such file") {
 			t.Errorf("says %q, want it to carry the reason", f.Message)
@@ -510,7 +507,7 @@ func TestCallMemberTellsApartWhatItLandsOn(t *testing.T) {
 
 		f, failed := meowrt.AsFurball(got)
 		if !failed {
-			t.Fatalf("got %s, want a furball", got.String())
+			t.Fatalf("got %s, want an Err holding a string", got.String())
 		}
 		if !strings.Contains(f.Message, "describe") {
 			t.Errorf("says %q, want it to name what was asked for", f.Message)
@@ -590,7 +587,7 @@ func TestAnInterfaceWithMethodsNeedsSomethingThatHasThem(t *testing.T) {
 	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 }
 
@@ -691,7 +688,7 @@ func TestWhatItCameFromIsNotUsedForAnotherType(t *testing.T) {
 	})
 
 	if _, failed := meowrt.AsFurball(got); !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 }
 
@@ -793,7 +790,7 @@ func TestWhatIsAllThereRemembersNothing(t *testing.T) {
 			got := defectOf(t, func() meowrt.Value { return meowrt.CallMember(tt.of, "string") })
 			f, failed := meowrt.AsFurball(got)
 			if !failed {
-				t.Fatalf("got %s, want a furball", got.String())
+				t.Fatalf("got %s, want an Err holding a string", got.String())
 			}
 			if !strings.Contains(f.Message, "Cannot call") {
 				t.Errorf("says %q, want it to say there is nothing to call", f.Message)
@@ -811,7 +808,7 @@ func TestWhatWasReadSaysWhatItIsWhenThereIsNoSuchMember(t *testing.T) {
 
 	f, failed := meowrt.AsFurball(got)
 	if !failed {
-		t.Fatalf("got %s, want a furball", got.String())
+		t.Fatalf("got %s, want an Err holding a string", got.String())
 	}
 	if !strings.Contains(f.Message, "dial") || !strings.Contains(f.Message, "Purr") {
 		t.Errorf("says %q, want it to name the record and what was asked of it", f.Message)
@@ -1001,7 +998,7 @@ func TestReadingAMemberThatIsNotThere(t *testing.T) {
 
 			f, failed := meowrt.AsFurball(got)
 			if !failed {
-				t.Fatalf("got %s (%s), want a furball", got.String(), got.Type())
+				t.Fatalf("got %s (%s), want an Err holding a string", got.String(), got.Type())
 			}
 			if !strings.Contains(f.Message, tt.says) {
 				t.Errorf("says %q, want it to mention %q", f.Message, tt.says)
@@ -1010,12 +1007,20 @@ func TestReadingAMemberThatIsNotThere(t *testing.T) {
 	}
 }
 
+// failureText is what an Err that a Go call came back with holds: the text of
+// the error, err.Error(), as a string.
+type failureText struct{ Message string }
+
 // errOf is the error inside an Err that a Go call came back with.
-func errOf(v meowrt.Value) (*meowrt.Furball, bool) {
+func errOf(v meowrt.Value) (*failureText, bool) {
 	if !meowrt.IsErr(v) {
 		return nil, false
 	}
-	return meowrt.AsFurball(meowrt.TryError(v))
+	s, ok := meowrt.TryError(v).(*meowrt.String)
+	if !ok {
+		return nil, false
+	}
+	return &failureText{Message: s.Val}, true
 }
 
 // okOf is the value inside an Ok that a Go call came back with.

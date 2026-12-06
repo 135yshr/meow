@@ -988,7 +988,7 @@ meow user(a int) int {
 func TestPureFuncCallsImportedPackage(t *testing.T) {
 	_, errs := check(t, `
 nab "http"
-meow grab(url string) landing[any, furball] {
+meow grab(url string) landing[any, string] {
   bring http.pounce(url)
 }
 `)

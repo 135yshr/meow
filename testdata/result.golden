@@ -4,8 +4,8 @@ tumbled(odd)
 ok 50
 over 100
 odd
-landed(12)
-[landed(1), tumbled(Hiss! Cannot read "x" as an Int, nya~), landed(3)]
+caught(12)
+[caught(1), missed, caught(3)]
 -1
 4 0
 2 0

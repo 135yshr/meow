@@ -296,11 +296,11 @@ func (c *clipper) value(v Value) {
 func (c *clipper) kitty(k *Kitty) {
 	switch {
 	case k.isCollar():
-		c.plain(k.TypeName + "(")
+		c.plain(displayName(k.TypeName) + "(")
 		c.value(k.Fields["value"])
 		c.plain(")")
 	case k.Sum != "":
-		c.plain(k.TypeName)
+		c.plain(displayName(k.TypeName))
 		if len(k.FieldNames) == 0 {
 			return
 		}
@@ -316,7 +316,7 @@ func (c *clipper) kitty(k *Kitty) {
 		}
 		c.plain(")")
 	default:
-		c.plain(k.TypeName + "{")
+		c.plain(displayName(k.TypeName) + "{")
 		for i, name := range k.FieldNames {
 			if c.cut {
 				return

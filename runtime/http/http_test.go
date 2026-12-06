@@ -85,9 +85,9 @@ func TestPounceConnectionRefused(t *testing.T) {
 	srv := newTestServer()
 	url := srv.URL
 	srv.Close() // ensure connection refused
-	v := flat(meowhttp.Pounce(meowrt.NewString(url + "/get")))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
+	name, fields := failure(t, meowhttp.Pounce(meowrt.NewString(url+"/get")))
+	if name != "Unreachable" || fields["url"].String() != url+"/get" || fields["message"].String() == "" {
+		t.Fatalf("expected Unreachable(url, message), got %s %v", name, fields)
 	}
 }
 
@@ -234,13 +234,9 @@ func TestPounceExceedsMaxBodyBytes(t *testing.T) {
 		"maxBodyBytes": meowrt.NewInt(16),
 	})
 	// /large returns 2048 bytes, limit is 16
-	v := flat(meowhttp.Pounce(meowrt.NewString(srv.URL+"/large"), opts))
-	f, ok := v.(*meowrt.Furball)
-	if !ok {
-		t.Fatalf("expected Furball, got %T", v)
-	}
-	if !strings.Contains(f.Message, "exceeds") {
-		t.Errorf("expected truncation error, got %q", f.Message)
+	name, fields := failure(t, meowhttp.Pounce(meowrt.NewString(srv.URL+"/large"), opts))
+	if name != "TooLarge" || fields["limit"].String() != "16" {
+		t.Errorf("expected TooLarge(16), got %s %v", name, fields)
 	}
 }
 
@@ -624,13 +620,26 @@ func expectDefect(t *testing.T, fn func()) {
 	t.Fatal("did not end in a defect")
 }
 
+// failure is the HttpError an Err holds: the name of its variant and its fields.
+func failure(t *testing.T, v meowrt.Value) (string, map[string]meowrt.Value) {
+	t.Helper()
+	if !meowrt.IsErr(v) {
+		t.Fatalf("expected an Err, got %s", v)
+	}
+	k, ok := meowrt.TryError(v).(*meowrt.Kitty)
+	if !ok || k.Sum != "HttpError" {
+		t.Fatalf("expected an HttpError, got %s", meowrt.TryError(v))
+	}
+	return k.TypeName, k.Fields
+}
+
 // flat is what a call came back with: the value inside an Ok, or the error
 // inside an Err, so that a test reads either as it is.
 func flat(v meowrt.Value) meowrt.Value {
 	if meowrt.IsErr(v) {
 		return meowrt.TryError(v)
 	}
-	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == meowrt.SumResult && k.TypeName == meowrt.VariantOk {
 		return meowrt.TryValue(v)
 	}
 	return v

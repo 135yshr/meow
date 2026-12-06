@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
@@ -20,7 +21,7 @@ func parseErrors(src string) string {
 
 // A result type is the prelude's Result[T, E], an ordinary generic type.
 func TestResultIsAnOrdinaryGenericType(t *testing.T) {
-	prog, errs := whisker.Parse(`fn divide(a Int, b Int) Result[Int, Error] {
+	prog, errs := whisker.Parse(`fn divide(a Int, b Int) Result[Int, String] {
   return Ok(a / b)
 }
 fn validate(x Int) Result[Unit, String] {
@@ -32,7 +33,7 @@ fn validate(x Int) Result[Unit, String] {
 	}
 	for i := range 2 {
 		rt, ok := prog.Stmts[i].(*ast.FuncStmt).ReturnType.(*ast.NamedType)
-		if !ok || rt.Name != "Result" || len(rt.Args) != 2 {
+		if !ok || rt.Name != prelude.Result || len(rt.Args) != 2 {
 			t.Errorf("function %d returns %#v, want Result with two arguments", i, prog.Stmts[i].(*ast.FuncStmt).ReturnType)
 		}
 	}
@@ -47,22 +48,29 @@ func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 		"function type": "f fn(String) Int | Error := parse\n",
 		"binding":       "x Int | Error := 1\n",
 		"parameter":     "fn f(x Int | Error) Int {\n  return 1\n}\n",
-		"field":         "type Box struct { n int | error }\n",
+		"field":         "type Box struct { n Int | Error }\n",
 	} {
 		got := parseErrors(src)
-		if !strings.Contains(got, "write Result[T, Error]") {
-			t.Errorf("%s: got %q, want a message that says to write Result[T, Error]", name, got)
+		if !strings.Contains(got, "write Result[T, E] with an error type of your own") {
+			t.Errorf("%s: got %q, want a message that says to write Result[T, E]", name, got)
 		}
 	}
 }
 
-func TestAResultTypeOfErrorAloneIsRefused(t *testing.T) {
-	got := parseErrors("fn check(x Int) Error {\n  return ()\n}\n")
-	if !strings.Contains(got, "Result[Unit, Error]") {
-		t.Errorf("got %q, want a message that says to write Result[Unit, Error]", got)
+func TestTheErrorTypeIsGoneEverywhere(t *testing.T) {
+	for _, src := range []string{
+		"fn check(x Int) Error {\n  return ()\n}\n",
+		"fn show(e Error) String {\n  return \"x\"\n}\n",
+	} {
+		got := parseErrors(src)
+		for _, want := range []string{"no built-in error type", "String for a message", "Option[T]"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%q: got %q, want it to say %q", src, got, want)
+			}
+		}
 	}
-	if got := parseErrors("fn show(e Error) String {\n  return \"x\"\n}\n"); got != "" {
-		t.Errorf("a parameter of type error was refused: %q", got)
+	if got := parseErrors("type Error struct { Bad }\nfn f(e Error) Int {\n  return 1\n}\n"); got != "" {
+		t.Errorf("a type the program declares itself was refused: %q", got)
 	}
 }
 

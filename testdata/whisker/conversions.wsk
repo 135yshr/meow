@@ -1,5 +1,5 @@
-// The core has five conversions. parseInt and parseFloat read text and give a
-// Result, toString writes any value as text, toFloat widens an Int, and
+// The core has five conversions. parseInt and parseFloat read text and give an
+// Option, toString writes any value as text, toFloat widens an Int, and
 // truncate drops the fraction of a Float.
 lives := 9
 print(toString(lives) + " lives")

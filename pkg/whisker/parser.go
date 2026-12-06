@@ -26,6 +26,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -52,6 +53,12 @@ type Parser struct {
 	// inEnsures is set while an ensures clause is read: `result` there is the
 	// value the function returns, and a name like any other everywhere else.
 	inEnsures bool
+	// surface holds the name of every use of Option, Result, Some, None, Ok
+	// and Err as written: where the program declares no type or variant of
+	// that name they are the built-in ones, which the AST holds under internal
+	// names (prelude.Option, ...), and are renamed when the whole program has
+	// been read.
+	surface []*string
 	// inHeader is set while the header of an if, for or match is read: the
 	// brace after `x catch name` there opens the body (#238). Brackets inside
 	// the header clear it.
@@ -210,6 +217,7 @@ func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
 		prog.Stmts = appendStmt(prog.Stmts, p.parseStmt())
 		p.skipNewlines()
 	}
+	p.resolveSurface(prog)
 	if len(p.errs) > 0 {
 		return nil, p.errs
 	}
@@ -636,15 +644,12 @@ func (p *Parser) parseResultType() ast.TypeExpr {
 }
 
 // parseResultUnion reads the type a declaration gives as its result. The
-// result types of earlier versions, `int | error` and `error` alone, are gone:
-// both are read (so that one error is said and the rest of the program is
-// still checked) and refused with the spelling that replaces them.
+// result type of earlier versions, `int | error`, is gone: it is read (so that
+// one error is said and the rest of the program is still checked) and refused
+// with the spelling that replaces it.
 func (p *Parser) parseResultUnion() ast.TypeExpr {
 	value := p.parseType()
 	if p.cur.Type != token.BAR {
-		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
-			p.errorf(bt.Token.Pos, "a result type of Error alone is gone: write Result[Unit, Error]")
-		}
 		return value
 	}
 	p.refuseUnion()
@@ -655,7 +660,7 @@ func (p *Parser) parseResultUnion() ast.TypeExpr {
 // gone.
 func (p *Parser) refuseUnion() {
 	bar := p.advance()
-	p.errorf(bar.Pos, "T | Error is gone: write Result[T, Error] (or Result[Unit, Error])")
+	p.errorf(bar.Pos, "T | Error is gone: write Result[T, E] with an error type of your own (Result[Unit, E] for a function with no value), or Option[T] when no reason is needed")
 	for {
 		p.parseType()
 		if p.cur.Type != token.BAR {
@@ -949,7 +954,7 @@ func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
 // --- types ---
 
 // basicTypes are the predeclared type names, by the name the shared AST gives
-// each: Whisker's Error, List and Dict are meow's furball, litter and basket.
+// each: Whisker's List and Dict are meow's litter and basket.
 // There is one integer type and one floating-point type: int8, uint64, byte,
 // rune, float32, float64 and the like are not names of anything, and the
 // checker says what to write instead.
@@ -958,7 +963,6 @@ var basicTypes = map[string]string{
 	"Float":  "float",
 	"String": "string",
 	"Bool":   "bool",
-	"Error":  "furball",
 	"List":   "litter",
 	"Dict":   "basket",
 	"Unit":   "unit",
@@ -971,7 +975,6 @@ var lowercaseTypes = map[string]string{
 	"float":  "Float",
 	"string": "String",
 	"bool":   "Bool",
-	"error":  "Error",
 	"list":   "List",
 	"dict":   "Dict",
 	"unit":   "Unit",
@@ -994,11 +997,60 @@ func (p *Parser) parseType() ast.TypeExpr {
 	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
 		return &ast.BasicType{Token: tok, Name: basic, Args: p.parseTypeArgs()}
 	}
+	if tok.Literal == "Error" && !p.declaredTypes["Error"] {
+		p.errorf(tok.Pos, "%s", ErrorGone)
+		return &ast.BasicType{Token: tok, Name: "any"}
+	}
 	if renamed, ok := lowercaseTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
 		p.errorf(tok.Pos, "%s is not a type: the built-in types are capitalised, so write %s", tok.Literal, renamed)
 		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: p.parseTypeArgs()}
 	}
-	return &ast.NamedType{Token: tok, Name: tok.Literal, Args: p.parseTypeArgs()}
+	nt := &ast.NamedType{Token: tok, Name: tok.Literal}
+	p.noteSurface(&nt.Name)
+	nt.Args = p.parseTypeArgs()
+	return nt
+}
+
+// ErrorGone is the message for the built-in error type, which no longer
+// exists: a failure is a value of a type the program chooses.
+const ErrorGone = "Error is gone: there is no built-in error type. Use a type of your own with a variant for each way it can fail, String for a message (Result[T, String]), or Option[T] when no reason is needed"
+
+// noteSurface remembers a name that may be a built-in one, to be settled when
+// the whole program is read.
+func (p *Parser) noteSurface(name *string) {
+	if slices.Contains(prelude.Surface, *name) {
+		p.surface = append(p.surface, name)
+	}
+}
+
+// resolveSurface gives the built-in sum types and constructors their internal
+// names wherever the program wrote one without declaring a type or variant of
+// that name itself.
+func (p *Parser) resolveSurface(prog *ast.Program) {
+	if len(p.surface) == 0 {
+		return
+	}
+	declared := map[string]bool{}
+	for _, stmt := range prog.Stmts {
+		switch s := stmt.(type) {
+		case *ast.KittyStmt:
+			declared[s.Name] = true
+			for _, v := range s.Variants {
+				declared[v.Name] = true
+			}
+		case *ast.BreedStmt:
+			declared[s.Name] = true
+		case *ast.CollarStmt:
+			declared[s.Name] = true
+		case *ast.TrickStmt:
+			declared[s.Name] = true
+		}
+	}
+	for _, name := range p.surface {
+		if !declared[*name] {
+			*name = prelude.Internal(*name)
+		}
+	}
 }
 
 // parseFuncType reads `fn(T1, T2) R`; the result may be left out. effect is
@@ -1236,7 +1288,9 @@ func (p *Parser) parseName() ast.Expr {
 			return &ast.UnitLit{Token: tok}
 		}
 	}
-	return &ast.Ident{Token: tok, Name: tok.Literal}
+	id := &ast.Ident{Token: tok, Name: tok.Literal}
+	p.noteSurface(&id.Name)
+	return id
 }
 
 func (p *Parser) parseInt() ast.Expr {
@@ -1348,6 +1402,39 @@ func (p *Parser) parseUpdateRest(tok token.Token, base ast.Expr) ast.Expr {
 	return &ast.UpdateExpr{Token: tok, Base: base, Fields: fields}
 }
 
+// parseTry reads a `?` after an operand. A `?` that is followed, on the same
+// line, by a name or a lambda is the infix `x ? f`, where f turns the error
+// into the one the function returns: a function name (a dotted one such as
+// errors.wrap too), a constructor, or an fn. Any other `?` is the postfix `x?`.
+// Both bind like the other postfix forms, tighter than any operator, and chain
+// from the left: `a ? f ? g` is `(a ? f) ? g`.
+func (p *Parser) parseTry(left ast.Expr) ast.Expr {
+	tok := p.advance() // consume ?
+	t := &ast.TryExpr{Token: tok, X: left}
+	switch p.cur.Type {
+	case token.FUNC:
+		t.Map = p.parseLambda()
+	case token.IDENT:
+		if p.atEffectMarker() {
+			t.Map = p.parsePrefix()
+			break
+		}
+		fn := p.parseName()
+		for p.cur.Type == token.DOT {
+			dot := p.advance()
+			var member token.Token
+			if p.cur.Type != token.IDENT && p.cur.Type.IsKeyword() {
+				member = p.advance()
+			} else {
+				member = p.expect(token.IDENT)
+			}
+			fn = &ast.MemberExpr{Token: dot, Object: fn, Member: member.Literal}
+		}
+		t.Map = fn
+	}
+	return t
+}
+
 // parsePostfix applies calls, subscripts, members and the postfix ?, in whatever
 // order they are written.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
@@ -1380,7 +1467,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			p.expect(token.RPAREN)
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
 		case token.QUESTION:
-			left = &ast.TryExpr{Token: p.advance(), X: left}
+			left = p.parseTry(left)
 		default:
 			return left
 		}
@@ -1489,7 +1576,9 @@ func (p *Parser) parseConstructorPattern() ast.Pattern {
 		p.skipNewlines()
 	}
 	p.expect(token.RPAREN)
-	return &ast.ConstructorPattern{Token: nameTok, Name: nameTok.Literal, Args: args}
+	cp := &ast.ConstructorPattern{Token: nameTok, Name: nameTok.Literal, Args: args}
+	p.noteSurface(&cp.Name)
+	return cp
 }
 
 // parseSubPattern reads a pattern in a field of a constructor pattern, where a

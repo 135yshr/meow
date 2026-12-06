@@ -1,6 +1,9 @@
 package meowrt
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // The Result the language predeclares: Ok(value) and Err(error), an ordinary
 // sum like Option. Generated code and the interpreter build one of a program's
@@ -10,75 +13,110 @@ import "strings"
 
 // Ok is the Result that holds v.
 func Ok(v Value) Value {
-	return NewVariant("Result", "Ok", []string{"value"}, v)
+	return NewVariant(SumResult, VariantOk, []string{"value"}, v)
 }
 
 // Err is the Result that holds the error e.
 func Err(e Value) Value {
-	return NewVariant("Result", "Err", []string{"error"}, e)
+	return NewVariant(SumResult, VariantErr, []string{"error"}, e)
 }
 
-// ErrOf is the Result of a failure that came from outside the program, with
-// the message the runtime gives it: an error value is what it holds.
+// ErrOf is the Result of a failure that came from outside the program and has
+// no type of its own, such as the error a Go function returned: an Err that
+// holds the text of the failure as a string.
 func ErrOf(format string, args ...any) Value {
-	return Err(NewFurball(format, args...))
+	return Err(NewString(fmt.Sprintf(format, args...)))
 }
 
-// resultKitty reads v as a variant of the predeclared Result.
-func resultKitty(v Value) (*Kitty, bool) {
+// tryKitty reads v as a variant of the predeclared Result or Option: the two
+// things `?` is applied to.
+func tryKitty(v Value) (*Kitty, bool) {
 	k, ok := v.(*Kitty)
-	if !ok || k.Sum != "Result" || (k.TypeName != "Ok" && k.TypeName != "Err") || len(k.FieldNames) != 1 {
+	if !ok {
 		return nil, false
 	}
-	return k, true
+	switch {
+	case k.Sum == SumResult && (k.TypeName == VariantOk || k.TypeName == VariantErr) && len(k.FieldNames) == 1,
+		k.Sum == SumOption && k.TypeName == VariantSome && len(k.FieldNames) == 1,
+		k.Sum == SumOption && k.TypeName == VariantNone && len(k.FieldNames) == 0:
+		return k, true
+	}
+	return nil, false
 }
 
 // IsErr reports whether v is an Err.
 func IsErr(v Value) bool {
-	k, ok := resultKitty(v)
-	return ok && k.TypeName == "Err"
+	k, ok := v.(*Kitty)
+	return ok && k.Sum == SumResult && k.TypeName == VariantErr && len(k.FieldNames) == 1
 }
 
-// TryIsErr is the test `?` makes of the value it is applied to: it is an Err.
-// A value that is no Result at all is a defect, since `?` takes one.
+// TryIsErr is the test `?` makes of the value it is applied to: it is an Err or
+// a None, the failure to pass on. A value that is neither a Result nor an
+// Option is a defect, since `?` takes one of them.
 func TryIsErr(v Value) bool {
-	k, ok := resultKitty(v)
+	k, ok := tryKitty(v)
 	if !ok {
-		Defect("Hiss! %s needs %s (%s or %s), got %s, nya~", "?", withArticle(Word("Result")), Word("Ok"), Word("Err"), v.Type())
+		Defect("Hiss! %s needs %s or %s (%s, %s, %s or %s), got %s, nya~", "?", withArticle(Word("Result")), withArticle(Word("Option")),
+			Word("Ok"), Word("Err"), Word("Some"), Word("None"), v.Type())
 		return false
 	}
-	return k.TypeName == "Err"
+	return k.TypeName == VariantErr || k.TypeName == VariantNone
 }
 
-// TryValue is the value inside the Ok that `?` was applied to.
+// TryValue is the value inside the Ok or the Some that `?` was applied to.
 func TryValue(v Value) Value {
-	k, ok := resultKitty(v)
-	if !ok || k.TypeName != "Ok" {
-		return Defect("Hiss! %s needs %s to take the value out of, got %s, nya~", "?", withArticle(Word("Ok")), v.Type())
+	k, ok := tryKitty(v)
+	if !ok || (k.TypeName != VariantOk && k.TypeName != VariantSome) {
+		return Defect("Hiss! %s needs %s or %s to take the value out of, got %s, nya~", "?", withArticle(Word("Ok")), withArticle(Word("Some")), v.Type())
 	}
 	return k.Fields[k.FieldNames[0]]
 }
 
-// TryError is the error inside the Err that `?` was applied to.
+// TryError is the error inside the Err that `?` was applied to; a None has none
+// to give, and is handed on as it is.
 func TryError(v Value) Value {
-	k, ok := resultKitty(v)
-	if !ok || k.TypeName != "Err" {
-		return Defect("Hiss! %s needs %s to take the error out of, got %s, nya~", "?", withArticle(Word("Err")), v.Type())
+	k, ok := tryKitty(v)
+	if !ok || (k.TypeName != VariantErr && k.TypeName != VariantNone) {
+		return Defect("Hiss! %s needs %s or %s to take the error out of, got %s, nya~", "?", withArticle(Word("Err")), withArticle(Word("None")), v.Type())
+	}
+	if k.TypeName == VariantNone {
+		return k
 	}
 	return k.Fields[k.FieldNames[0]]
 }
 
-// TryEnd is what `?` does to an Err where there is no function to return it
-// from, the top level of a program and a test: it ends the program, or fails
-// the test, with the error reported. It reports as a failed assertion does,
-// since both are the program saying that what it expected did not hold.
+// TryMapped is the error that `x ? f` passes on: f of the error an Err holds,
+// and, for a None, which has none, what f makes with no arguments. A value that
+// is not a function, such as a constructor with no fields, is the error itself.
+func TryMapped(v, f Value) Value {
+	k, ok := tryKitty(v)
+	if !ok {
+		return Defect("Hiss! %s needs %s or %s to take the error out of, got %s, nya~", "?", withArticle(Word("Err")), withArticle(Word("None")), v.Type())
+	}
+	if k.TypeName == VariantNone {
+		if _, isFunc := f.(*Func); isFunc {
+			return Call(f)
+		}
+		return f
+	}
+	return Call(f, k.Fields[k.FieldNames[0]])
+}
+
+// TryEnd is what `?` does to an Err or a None where there is no function to
+// return it from, the top level of a program and a test: it ends the program,
+// or fails the test, with the error reported. It reports as a failed assertion
+// does, since both are the program saying that what it expected did not hold.
 func TryEnd(e Value) Value {
 	var msg string
 	switch e := e.(type) {
-	case *Furball:
-		msg = e.Msg()
 	case *String:
 		msg = "Hiss! " + e.Val
+	case *Kitty:
+		if e.Sum == SumOption && e.TypeName == VariantNone {
+			msg = "Hiss! ? met " + Word("None") + ", with no reason to give, nya~"
+			break
+		}
+		msg = structuredMessage(e)
 	default:
 		msg = structuredMessage(e)
 	}

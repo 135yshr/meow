@@ -41,14 +41,6 @@ type UnitType struct{}
 func (UnitType) String() string     { return "unit" }
 func (UnitType) Equals(t Type) bool { _, ok := Unwrap(t).(UnitType); return ok }
 
-// FurballType represents the built-in type of error values (meow: furball,
-// Whisker: error): what comes from Go and from meow's own packages as the E of
-// a Result[T, error]. A program cannot make one.
-type FurballType struct{}
-
-func (FurballType) String() string     { return "furball" }
-func (FurballType) Equals(t Type) bool { _, ok := Unwrap(t).(FurballType); return ok }
-
 // AnyType is an internal fallback type for built-in operations whose types
 // cannot be statically determined (e.g. head, tail). User code must
 // provide explicit type annotations; AnyType is not part of the user-facing
@@ -210,7 +202,9 @@ type SumType struct {
 	Args   []Type
 }
 
-func (s SumType) String() string { return nameWithArgs(s.Name, s.Args) }
+func (s SumType) String() string {
+	return nameWithArgs(strings.TrimPrefix(s.Name, "__"), s.Args)
+}
 func (s SumType) Equals(t Type) bool {
 	o, ok := Unwrap(t).(SumType)
 	return ok && s.Name == o.Name && argsEqual(s.Args, o.Args)
@@ -319,18 +313,16 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("bool")
 	case UnitType:
 		return spell("unit")
-	case FurballType:
-		return spell("furball")
 	case ListType:
 		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
 	case SumType:
 		name := t.Name
-		if name == "Option" || name == "Result" {
+		if word, ok := strings.CutPrefix(name, "__"); ok {
 			// The predeclared sums are the dialect's own words (meow: hunt,
 			// landing); the spell function leaves a declared one as it is.
-			name = spell(name)
+			name = spell(word)
 		}
 		return spellWithArgs(name, t.Args, spell)
 	case KittyType:

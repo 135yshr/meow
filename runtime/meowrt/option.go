@@ -5,14 +5,29 @@ package meowrt
 // variant, and these build the predeclared one the same way, so that a builtin
 // such as head can answer with a value a match takes apart.
 
+// The names the predeclared sums live under. They open with two underscores, so
+// that no program can declare one, and read as the shared word (Some) or the
+// dialect's own (caught) wherever they are shown.
+const (
+	internalPrefix = "__"
+	SumOption      = internalPrefix + "Option"
+	VariantSome    = internalPrefix + "Some"
+	VariantNone    = internalPrefix + "None"
+	SumResult      = internalPrefix + "Result"
+	VariantOk      = internalPrefix + "Ok"
+	VariantErr     = internalPrefix + "Err"
+)
+
+var sharedWords = map[string]bool{"Option": true, "Result": true, "Some": true, "None": true, "Ok": true, "Err": true}
+
 // Some is the Option that holds v.
 func Some(v Value) Value {
-	return NewVariant("Option", "Some", []string{"value"}, v)
+	return NewVariant(SumOption, VariantSome, []string{"value"}, v)
 }
 
 // None is the Option that holds nothing.
 func None() Value {
-	return NewVariant("Option", "None", nil)
+	return NewVariant(SumOption, VariantNone, nil)
 }
 
 // UnwrapOr is the value an Option or a Result holds, or def when it is None or
@@ -21,9 +36,9 @@ func UnwrapOr(opt, def Value) Value {
 	k, ok := opt.(*Kitty)
 	if ok {
 		switch {
-		case k.Sum == "Option" && k.TypeName == "Some", k.Sum == "Result" && k.TypeName == "Ok":
+		case k.Sum == SumOption && k.TypeName == VariantSome, k.Sum == SumResult && k.TypeName == VariantOk:
 			return k.Fields[k.FieldNames[0]]
-		case k.Sum == "Option" && k.TypeName == "None", k.Sum == "Result" && k.TypeName == "Err":
+		case k.Sum == SumOption && k.TypeName == VariantNone, k.Sum == SumResult && k.TypeName == VariantErr:
 			return def
 		}
 	}

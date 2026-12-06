@@ -246,21 +246,28 @@ func SplitTries(e Expr) (Expr, []*TryExpr) {
 // WrapTries puts back the tries SplitTries took off, around something else.
 func WrapTries(e Expr, tries []*TryExpr) Expr {
 	for i := len(tries) - 1; i >= 0; i-- {
-		e = &TryExpr{Token: tries[i].Token, X: e}
+		e = &TryExpr{Token: tries[i].Token, X: e, Map: tries[i].Map}
 	}
 	return e
 }
 
-// TryExpr represents the postfix `expr?`: the value of X when X is an Ok, and
-// when X is an Err, the enclosing function returns that Err in its place. It is
-// spelled the same in both dialects. It is sugar: the parsers produce it, and
-// the desugaring pass (pkg/desugar) rewrites it to a match before anything is
-// checked, so the checker, the code generator and the interpreter never see it.
+// TryExpr represents the postfix `expr?` and the infix `expr ? f`: the value
+// of X when X is an Ok (or a Some), and when X is an Err (or a None), the
+// enclosing function returns the failure in its place, with Map applied to the
+// error when there is one. It is spelled the same in both dialects. It is
+// sugar: the parsers produce it, and the desugaring pass (pkg/desugar) rewrites
+// it to a match before anything is checked, so the checker, the code generator
+// and the interpreter never see it.
 type TryExpr struct {
 	// Token is the ? token.
 	Token token.Token
 	// X is the expression whose failure is passed on.
 	X Expr
+	// Map is the f of `x ? f`: a lambda, a function name or a constructor that
+	// turns the error into the one the function returns (for a None, which
+	// has none, it is called with no arguments and makes it). Nil for a
+	// postfix `x?`.
+	Map Expr
 }
 
 func (n *TryExpr) Pos() token.Position { return n.Token.Pos }
@@ -303,6 +310,15 @@ type TryOrigin struct {
 	// with the error reported, by a call of a runtime helper, and not by a
 	// return.
 	Exit bool
+	// Map is the f of `x ? f`, or nil: the function that makes the failure
+	// the function returns from the error (see TryExpr). It is kept here so
+	// that the checker can make the failure arm again when what `?` was
+	// applied to turns out to be an Option.
+	Map Expr
+	// Option is set by the checker once it has made the arms for an Option:
+	// Some(v) and None, in place of the Ok(v) and Err(e) the desugaring wrote
+	// before it knew what x was.
+	Option bool
 }
 
 // MatchArm represents a single arm in a peek expression.

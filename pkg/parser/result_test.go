@@ -22,13 +22,13 @@ func parseErrorText(src string) string {
 // A result type is the prelude's Result[T, E], an ordinary generic type: there
 // is nothing special to read.
 func TestResultIsAnOrdinaryGenericType(t *testing.T) {
-	prog := parse(t, `meow divide(a int, b int) landing[int, furball] {
+	prog := parse(t, `meow divide(a int, b int) landing[int, string] {
   landed(a / b)
 }
 meow validate(x int) landing[unit, string] {
   landed(())
 }`)
-	for i, want := range []string{"Result", "Result"} {
+	for i, want := range []string{"__Result", "__Result"} {
 		rt, ok := prog.Stmts[i].(*ast.FuncStmt).ReturnType.(*ast.NamedType)
 		if !ok || rt.Name != want || len(rt.Args) != 2 {
 			t.Errorf("function %d returns %#v, want %s with two arguments", i, prog.Stmts[i].(*ast.FuncStmt).ReturnType, want)
@@ -47,20 +47,46 @@ func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 		"field":         "kitty Box {\n  n: int | furball\n}\n",
 	} {
 		got := parseErrorText(src)
-		if !strings.Contains(got, "write landing[T, furball]") {
-			t.Errorf("%s: got %q, want a message that says to write landing[T, furball]", name, got)
+		if !strings.Contains(got, "T | furball is gone: write landing[T, E]") {
+			t.Errorf("%s: got %q, want a message that says to write landing[T, E]", name, got)
 		}
 	}
 }
 
-func TestAResultTypeOfFurballAloneIsRefused(t *testing.T) {
-	got := parseErrorText("meow check(x int) furball {\n  ()\n}\n")
-	if !strings.Contains(got, "landing[unit, furball]") {
-		t.Errorf("got %q, want a message that says to write landing[unit, furball]", got)
+// The built-in error type is gone wherever a type is written, and the message
+// says what to use instead: a type of the program's own, a string, or a hunt.
+func TestFurballIsNoTypeAnyMore(t *testing.T) {
+	for name, src := range map[string]string{
+		"result alone": "meow check(x int) furball {\n  ()\n}\n",
+		"parameter":    "meow show(e furball) string {\n  \"x\"\n}\n",
+		"binding":      "nyan e furball = 1\n",
+		"in a landing": "meow f() landing[int, furball] {\n  landed(1)\n}\n",
+		"field":        "kitty Box {\n  e: furball\n}\n",
+	} {
+		got := parseErrorText(src)
+		for _, want := range []string{"furball is gone", "kitty of your own", "landing[T, string]", "hunt[T]"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: got %q, want it to say %q", name, got, want)
+			}
+		}
 	}
-	// An error as the type of a parameter is a value of that type, not a result.
-	if got := parseErrorText("meow show(e furball) string {\n  \"x\"\n}\n"); got != "" {
-		t.Errorf("a parameter of type furball was refused: %q", got)
+}
+
+// A program may declare its own Option, Result, Some and the like: the
+// built-in ones are hunt, landing and the rest, held under names no program can
+// declare, and the two do not meet.
+func TestAProgramMayDeclareTypesCalledOptionAndResult(t *testing.T) {
+	prog := parse(t, `kitty Option[T] {
+  Some(value: T)
+  None
+}
+meow f(o Option[int]) hunt[int] { caught(1) }`)
+	fn := prog.Stmts[1].(*ast.FuncStmt)
+	if nt := fn.Params[0].TypeAnn.(*ast.NamedType); nt.Name != "Option" {
+		t.Errorf("the program's own Option is %q", nt.Name)
+	}
+	if nt := fn.ReturnType.(*ast.NamedType); nt.Name != "__Option" {
+		t.Errorf("hunt is %q, want __Option", nt.Name)
 	}
 }
 

@@ -3,17 +3,34 @@ package file
 import (
 	"bufio"
 	"errors"
-	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// furball is an Err holding the error, as a Furball with the "Hiss! ... nya~"
-// form.
-func furball(format string, args ...any) meowrt.Value {
-	return meowrt.Err(&meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)})
+// The failure type of the file module, FileError, is declared for a program that
+// imports the module (see pkg/prelude); a failure is built here by the name of
+// its variant, as the interpreter and generated code build a program's own.
+const sumName = "FileError"
+
+// failed is an Err that holds the FileError of reading or opening path: NotFound
+// when there is no such file, PermissionDenied when it may not be read, and
+// Failed, with what the system said, for anything else.
+func failed(path string, err error) meowrt.Value {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return meowrt.Err(meowrt.NewVariant(sumName, "NotFound", []string{"path"}, meowrt.NewString(path)))
+	case errors.Is(err, fs.ErrPermission):
+		return meowrt.Err(meowrt.NewVariant(sumName, "PermissionDenied", []string{"path"}, meowrt.NewString(path)))
+	}
+	message := err.Error()
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		message = pe.Err.Error()
+	}
+	return meowrt.Err(meowrt.NewVariant(sumName, "Failed", []string{"path", "message"}, meowrt.NewString(path), meowrt.NewString(message)))
 }
 
 // pathOf reads the path a call was given. A path that is not a string, or is a
@@ -23,8 +40,6 @@ func pathOf(name string, path meowrt.Value) *meowrt.String {
 	switch p := path.(type) {
 	case *meowrt.String:
 		return p
-	case *meowrt.Furball:
-		meowrt.Defect("Hiss! %s was given an error (it said: %s), nya~", name, p.Msg())
 	case nil:
 		meowrt.Defect("Hiss! %s expects a String path, got nothing, nya~", name)
 	}
@@ -37,7 +52,7 @@ func Snoop(path meowrt.Value) meowrt.Value {
 	p := pathOf("snoop", path)
 	data, err := os.ReadFile(p.Val)
 	if err != nil {
-		return furball("%s", err)
+		return failed(p.Val, err)
 	}
 	// Strip one trailing line terminator, not every trailing blank line.
 	text := string(data)
@@ -55,7 +70,7 @@ func Stalk(path meowrt.Value) meowrt.Value {
 	p := pathOf("stalk", path)
 	f, err := os.Open(p.Val)
 	if err != nil {
-		return furball("%s", err)
+		return failed(p.Val, err)
 	}
 	defer f.Close()
 
@@ -67,15 +82,15 @@ func Stalk(path meowrt.Value) meowrt.Value {
 	for scanner.Scan() {
 		text := scanner.Text()
 		if len(text) > maxLineBytes {
-			return furball("stalk %s: a line is longer than 1 MiB", p.Val)
+			return failed(p.Val, errors.New("a line is longer than 1 MiB"))
 		}
 		lines = append(lines, meowrt.NewString(text))
 	}
 	if err := scanner.Err(); err != nil {
 		if errors.Is(err, bufio.ErrTooLong) {
-			return furball("stalk %s: a line is longer than 1 MiB", p.Val)
+			return failed(p.Val, errors.New("a line is longer than 1 MiB"))
 		}
-		return furball("%s", err)
+		return failed(p.Val, err)
 	}
 	return meowrt.Ok(meowrt.NewList(lines...))
 }

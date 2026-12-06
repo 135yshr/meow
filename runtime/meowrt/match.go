@@ -111,7 +111,7 @@ func showValue(v Value) string {
 		return strconv.Quote(v.Val)
 	case *Kitty:
 		if v.isCollar() {
-			return v.TypeName + "(" + showValue(v.Fields["value"]) + ")"
+			return displayName(v.TypeName) + "(" + showValue(v.Fields["value"]) + ")"
 		}
 		parts := make([]string, len(v.FieldNames))
 		for i, name := range v.FieldNames {
@@ -123,11 +123,11 @@ func showValue(v Value) string {
 		}
 		if v.Sum != "" {
 			if len(parts) == 0 {
-				return v.TypeName
+				return displayName(v.TypeName)
 			}
-			return v.TypeName + "(" + strings.Join(parts, ", ") + ")"
+			return displayName(v.TypeName) + "(" + strings.Join(parts, ", ") + ")"
 		}
-		return v.TypeName + "{" + strings.Join(parts, ", ") + "}"
+		return displayName(v.TypeName) + "{" + strings.Join(parts, ", ") + "}"
 	}
 	return v.String()
 }

@@ -386,8 +386,8 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"pounce meow bad(s string) landing[float, furball] {\n  nya(\"converting\")\n  bring landed(fluff(s)?)\n}\nnya(bad(\"nope\")?)\n",
-			"prog.nyan:5:1: Hiss! Cannot read \"nope\" as a Float, nya~",
+			"pounce meow bad(n int) int {\n  nya(\"dividing\")\n  bring 10 / n\n}\nnya(bad(0))\n",
+			"prog.nyan:3:3: Hiss! Division by zero, nya~",
 		},
 	}
 	for _, tt := range tests {

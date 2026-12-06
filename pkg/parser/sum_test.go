@@ -65,7 +65,7 @@ func TestConstructorPatternWithGuard(t *testing.T) {
 	}
 
 	first, ok := m.Arms[0].Pattern.(*ast.ConstructorPattern)
-	if !ok || first.Name != "Some" || len(first.Args) != 1 {
+	if !ok || first.Name != "__Some" || len(first.Args) != 1 {
 		t.Fatalf("arm 0: expected Some(...), got %#v", m.Arms[0].Pattern)
 	}
 	inner, ok := first.Args[0].(*ast.ConstructorPattern)

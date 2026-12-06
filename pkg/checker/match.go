@@ -21,7 +21,7 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 	}
 	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
 	if e.Try != nil {
-		if _, _, ok := c.tryRules(e, subjectType); !ok {
+		if _, ok := c.tryRules(e, subjectType); !ok {
 			return types.AnyType{}
 		}
 	}
@@ -58,8 +58,7 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = types.AnyType{}
 		}
 	}
-	_, subjectIsError := subjectType.(types.FurballType)
-	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError {
+	if _, ok := subjectType.(types.SumType); !ok {
 		// Nothing says what the subject is, so the first variant an arm names
 		// does: every other arm has to take apart the same sum.
 		var first types.Type
@@ -139,7 +138,7 @@ func (c *Checker) checkListPattern(p *ast.ListPattern, want types.Type) {
 	case types.ListType:
 		elem = w.Elem
 	case types.IntType, types.FloatType, types.StringType, types.BoolType, types.UnitType,
-		types.FurballType, types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
+		types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
 		c.addError(p.Token.Pos, "a list pattern can never match a value of type %s", c.typeName(w))
 	}
 	for _, e := range p.Elems {
@@ -202,11 +201,6 @@ func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Typ
 func (c *Checker) checkConstructorFits(name string, pos token.Position, want types.Type) {
 	w := c.completeType(types.Unwrap(want))
 	if w == nil || types.IsAny(w) {
-		return
-	}
-	if _, isError := w.(types.FurballType); isError {
-		// An error may carry a value of any user-defined type (fail(V)), so
-		// any constructor can match one.
 		return
 	}
 	if _, isPose := w.(types.TrickType); isPose {

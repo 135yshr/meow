@@ -54,7 +54,7 @@ fn total(xs List[Int]) Int {
 // Typed code calls a generic function: the arguments and the result are
 // converted at the call.
 fn bump(x Int) Int { id(x) + maxOf(x, 3) }
-fn firstPlus(x Int) Int { unwrapOr(head([x, 2]), 0) + 1 }
+fn firstPlus(x Int) Int { length([x, 2], 0) + 1 }
 
 print(id(42))
 print(id("meow"))

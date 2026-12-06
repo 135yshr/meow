@@ -275,3 +275,31 @@ func newDialect(d *Dialect, renames map[string]string) *Dialect {
 	}
 	return d
 }
+
+// SumPrefix opens the internal name of a built-in sum type or constructor: the
+// AST holds Some as __Some, so that a program may declare a variant of its own
+// called Some (see pkg/prelude).
+const SumPrefix = "__"
+
+var sumWords = map[string]bool{"Option": true, "Result": true, "Some": true, "None": true, "Ok": true, "Err": true}
+
+// SharedWord is the shared word for the internal name of a built-in sum type
+// or constructor (__Some is Some), and name itself for any other.
+func SharedWord(name string) string {
+	if word, ok := strings.CutPrefix(name, SumPrefix); ok && sumWords[word] {
+		return word
+	}
+	return name
+}
+
+// SpellSum is how the dialect writes a name the AST holds: the internal name
+// of a built-in sum type or constructor in the dialect's own word (meow:
+// caught for __Some), any other name as it is. A nil dialect writes the shared
+// word.
+func (d *Dialect) SpellSum(name string) string {
+	word := SharedWord(name)
+	if word == name || d == nil {
+		return word
+	}
+	return d.Term(word)
+}

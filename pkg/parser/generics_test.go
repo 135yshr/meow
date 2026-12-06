@@ -32,14 +32,14 @@ func TestGenericTypeExpressions(t *testing.T) {
 		t.Fatalf("xs = %+v", xs)
 	}
 	opt := xs.Args[0].(*ast.NamedType)
-	if opt.Name != "Option" || len(opt.Args) != 1 || opt.Args[0].(*ast.BasicType).Name != "int" {
+	if opt.Name != "__Option" || len(opt.Args) != 1 || opt.Args[0].(*ast.BasicType).Name != "int" {
 		t.Errorf("Option[int] = %+v", opt)
 	}
 	if d := fn.Params[1].TypeAnn.(*ast.BasicType); d.Name != "basket" || len(d.Args) != 1 {
 		t.Errorf("d = %+v", d)
 	}
 	ft := fn.Params[2].TypeAnn.(*ast.FuncTypeExpr)
-	if len(ft.Params) != 1 || ft.Return.(*ast.NamedType).Name != "Option" {
+	if len(ft.Params) != 1 || ft.Return.(*ast.NamedType).Name != "__Option" {
 		t.Errorf("function type = %+v", ft)
 	}
 	if r := fn.ReturnType.(*ast.BasicType); r.Name != "litter" || len(r.Args) != 1 {

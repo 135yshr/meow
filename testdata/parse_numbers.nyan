@@ -18,11 +18,11 @@ nya(settle(fluff("3.5"), -1.0))
 nya(settle(fluff("-0.25"), -1.0))
 nya(settle(fluff("42"), -1.0))
 
-# Text that does not spell a number is an tumbled, not a wrong answer, so it can be
-# taken apart like any other failure.
-nya(peek(to_int("forty two")) { landed(n) => "a number", tumbled(e) => "not a number" })
-nya(peek(to_int("")) { landed(n) => "a number", tumbled(e) => "empty" })
-nya(peek(fluff("3.5.1")) { landed(n) => "a float", tumbled(e) => "not a float" })
+# Text that does not spell a number is a missed, not a wrong answer, so it can be
+# taken apart like any other hunt.
+nya(peek(to_int("forty two")) { caught(n) => "a number", missed => "not a number" })
+nya(peek(to_int("")) { caught(n) => "a number", missed => "empty" })
+nya(peek(fluff("3.5.1")) { caught(n) => "a float", missed => "not a float" })
 
 # Numbers still convert as they did.
 nya(to_int(3.9))
@@ -34,8 +34,8 @@ nyan budget = settle(to_int(env.hunt("MEOW_BUDGET_MS", "15000")), 0)
 nya(budget * 2)
 
 # And inside a fully typed function.
-meow parse(s string) landing[int, furball] {
-  landed(to_int(s)?)
+meow parse(s string) landing[int, string] {
+  landed(to_int(s) ? paw() { "not a number: " + s })
 }
 nya(settle(parse("123"), 0))
 nya(settle(parse("12x"), 0))

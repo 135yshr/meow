@@ -53,7 +53,7 @@ meow total(xs litter[int]) int {
 # Typed code calls a generic meow: the arguments and the result are converted
 # at the call.
 meow bump(x int) int { id(x) + max_of(x, 3) }
-meow first_plus(x int) int { unwrap_or(head([x, 2]), 0) + 1 }
+meow first_plus(x int) int { length([x, 2], 0) + 1 }
 
 nya(id(42))
 nya(id("meow"))

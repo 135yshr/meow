@@ -20,15 +20,15 @@ nya(settle(to_int("42"), 0))
 nya(to_int(3.7))
 nyan rs = lick(["1", "b", "3"], to_int)
 nya(settle(rs[0], -1), settle(rs[1], -1), settle(rs[2], -1))
-nya(peek(fluff("x")) { landed(v) => "yes", tumbled(err) => "no: " + voice(err) })
-`, "0\n42\n3\n1 -1 3\nno: Hiss! Cannot read \"x\" as a Float, nya~\n"},
+nya(peek(fluff("x")) { caught(v) => "yes", missed => "no" })
+`, "0\n42\n3\n1 -1 3\nno\n"},
 		{dialect.Whisker, `print(unwrapOr(parseInt("forty"), 0))
 print(unwrapOr(parseInt("42"), 0))
 print(truncate(3.7))
 rs := map(["1", "b", "3"], parseInt)
 print(unwrapOr(rs[0], -1), unwrapOr(rs[1], -1), unwrapOr(rs[2], -1))
-print(match parseFloat("x") { Ok(v) => "yes", Err(e) => "no: " + toString(e) })
-`, "0\n42\n3\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
+print(match parseFloat("x") { Some(v) => "yes", None => "no" })
+`, "0\n42\n3\n1 -1 3\nno\n"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -90,7 +90,7 @@ func TestReadingAFileIsAResult(t *testing.T) {
 	src := `nab "file"
 nya(settle(file.snoop("/no/such/file.txt"), "none"))
 nya(len(settle(file.stalk("/no/such/file.txt"), [])))
-pounce meow first(path string) landing[string, furball] {
+pounce meow first(path string) landing[string, FileError] {
   nyan text = file.snoop(path)?
   bring landed(text)
 }
@@ -99,7 +99,7 @@ nya(file.snoop("/no/such/file.txt")?)
 nya("not reached")
 `
 	got := runBinary(t, dialect.Meow, src)
-	if got.status != 1 || got.stdout != "none\n0\nhandled\n" || !strings.Contains(got.stderr, "no such file") {
+	if got.status != 1 || got.stdout != "none\n0\nhandled\n" || !strings.Contains(got.stderr, "NotFound") {
 		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
 	}
 }

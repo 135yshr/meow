@@ -146,7 +146,7 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 	case *UnitLit:
 		return "nil"
 	case *Ident:
-		return e.Name
+		return x.d.SpellSum(e.Name)
 	case *ResultExpr:
 		return x.res
 	case *SelfExpr:
@@ -183,9 +183,15 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 	case *MemberExpr:
 		return exprString(e.Object, precPostfix, x) + "." + e.Member
 	case *TryExpr:
+		if e.Map != nil {
+			return exprString(e.X, precPostfix, x) + " ? " + exprString(e.Map, precPostfix, x)
+		}
 		return exprString(e.X, precPostfix, x) + "?"
 	case *MatchExpr:
 		if e.Try != nil {
+			if e.Try.Map != nil {
+				return exprString(e.Subject, precPostfix, x) + " ? " + exprString(e.Try.Map, precPostfix, x)
+			}
 			return exprString(e.Subject, precPostfix, x) + "?"
 		}
 	case *IndexExpr:

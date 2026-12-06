@@ -15,9 +15,16 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// furball wraps an error as a Meow Furball value with the "Hiss! ... nya~" form.
+// furball is a failure on its way out of this package: it carries the message
+// that result turns into the Malformed of a JsonError. It never reaches a
+// program as it is.
 func furball(format string, args ...any) *meowrt.Furball {
-	return &meowrt.Furball{Message: fmt.Sprintf("Hiss! "+format+", nya~", args...)}
+	return &meowrt.Furball{Message: fmt.Sprintf(format, args...)}
+}
+
+// malformed is the JsonError a failure becomes: Malformed(message).
+func malformed(message string) meowrt.Value {
+	return meowrt.NewVariant("JsonError", "Malformed", []string{"message"}, meowrt.NewString(message))
 }
 
 // maxDepth bounds how deeply nested a document may be. Beyond it the
@@ -28,14 +35,15 @@ const maxDepth = 200
 // Unravel reads JSON text and returns it as Meow values: an object becomes a
 // basket, an array a litter, and null ().
 //
-// The answer is a Result: an Ok of the value, or an Err of an error for text
-// that is not JSON at all — an HTML error page from a proxy, say.
+// The answer is a Result: an Ok of the value, or an Err of a JsonError,
+// Malformed(message), for text that is not JSON at all — an HTML error page
+// from a proxy, say.
 func Unravel(args ...meowrt.Value) meowrt.Value { return result(unravel(args...)) }
 
-// result is an Ok of v, or an Err when v is an error.
+// result is an Ok of v, or an Err of Malformed when v is a failure.
 func result(v meowrt.Value) meowrt.Value {
 	if f, ok := v.(*meowrt.Furball); ok {
-		return meowrt.Err(f)
+		return meowrt.Err(malformed(f.Msg()))
 	}
 	return meowrt.Ok(v)
 }
@@ -43,9 +51,6 @@ func result(v meowrt.Value) meowrt.Value {
 func unravel(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
 		return furball("unravel expects 1 argument, got %d", len(args))
-	}
-	if f, ok := args[0].(*meowrt.Furball); ok {
-		return f
 	}
 	s, ok := args[0].(*meowrt.String)
 	if !ok {
@@ -70,16 +75,13 @@ func unravel(args ...meowrt.Value) meowrt.Value {
 	return toMeow(decoded, 0)
 }
 
-// Wind renders a Meow value as JSON text: an Ok of the text, or an Err of an
-// error for a value JSON has no shape for.
+// Wind renders a Meow value as JSON text: an Ok of the text, or an Err of a
+// JsonError for a value JSON has no shape for.
 func Wind(args ...meowrt.Value) meowrt.Value { return result(wind(args...)) }
 
 func wind(args ...meowrt.Value) meowrt.Value {
 	if len(args) != 1 {
 		return furball("wind expects 1 argument, got %d", len(args))
-	}
-	if f, ok := args[0].(*meowrt.Furball); ok {
-		return f
 	}
 	plain, fb := toGo(args[0], 0)
 	if fb != nil {

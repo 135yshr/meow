@@ -76,7 +76,6 @@ var Whisker = newDialect(&Dialect{
 		"groom":   "method",
 		"litter":  "List",
 		"basket":  "Dict",
-		"furball": "Error",
 		// The built-in types are PascalCase.
 		"list":   "List",
 		"int":    "Int",
@@ -84,10 +83,8 @@ var Whisker = newDialect(&Dialect{
 		"string": "String",
 		"bool":   "Bool",
 		"unit":   "Unit",
-		// Words only the runtime uses: how a function value prints, and the
-		// name of an error value's type.
-		"meow":    "fn",
-		"Furball": "Error",
+		// A word only the runtime uses: how a function value prints.
+		"meow": "fn",
 		// The voice of every message: meow opens one with "Hiss!" and closes
 		// it with "nya~"; Whisker says "error:" and closes with nothing.
 		"Hiss!": "error:",

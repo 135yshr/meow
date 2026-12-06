@@ -93,8 +93,8 @@ func TestIntegersBeyondInt64BecomeFloats(t *testing.T) {
 // Decode stops at the end of the first value, so trailing text would otherwise
 // go unnoticed.
 func TestTrailingTextIsRejected(t *testing.T) {
-	if _, ok := flat(Unravel(meowrt.NewString(`{"a":1} nonsense`))).(*meowrt.Furball); !ok {
-		t.Error("expected a Furball for text after the value")
+	if !isMalformed(flat(Unravel(meowrt.NewString(`{"a":1} nonsense`)))) {
+		t.Error("expected Malformed for text after the value")
 	}
 }
 
@@ -117,7 +117,7 @@ func TestUnravelNested(t *testing.T) {
 	}
 }
 
-// Text that is not JSON is a Furball rather than a panic: a reply turns out to
+// Text that is not JSON is a JsonError rather than a panic: a reply turns out to
 // be an HTML error page from a proxy often enough that a program has to be able
 // to recover from it.
 func TestUnravelRejectsNonJSON(t *testing.T) {
@@ -132,8 +132,8 @@ func TestUnravelRejectsNonJSON(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := flat(Unravel(tt.in)).(*meowrt.Furball); !ok {
-				t.Error("expected a Furball")
+			if !isMalformed(flat(Unravel(tt.in))) {
+				t.Error("expected Malformed")
 			}
 		})
 	}
@@ -164,9 +164,9 @@ func TestWind(t *testing.T) {
 
 // Saying so beats writing something that reads back as a different value.
 func TestWindRejectsShapelessValues(t *testing.T) {
-	got := flat(Wind(&meowrt.Furball{Message: "boom"}))
-	if _, ok := got.(*meowrt.Furball); !ok {
-		t.Error("expected a Furball")
+	got := flat(Wind(meowrt.NewFunc("f", func(args ...meowrt.Value) meowrt.Value { return meowrt.NewUnit() })))
+	if !isMalformed(got) {
+		t.Error("expected Malformed")
 	}
 }
 
@@ -188,12 +188,12 @@ func TestRoundTrip(t *testing.T) {
 func TestUnravelBoundsNesting(t *testing.T) {
 	deep := strings.Repeat("[", maxDepth+50) + strings.Repeat("]", maxDepth+50)
 
-	if _, ok := flat(Unravel(meowrt.NewString(deep))).(*meowrt.Furball); !ok {
-		t.Error("expected a Furball for a document nested past the bound")
+	if !isMalformed(flat(Unravel(meowrt.NewString(deep)))) {
+		t.Error("expected Malformed for a document nested past the bound")
 	}
 }
 
-func TestArityErrorsAreFurballs(t *testing.T) {
+func TestArityErrorsAreMalformed(t *testing.T) {
 	tests := []struct {
 		name string
 		got  meowrt.Value
@@ -205,11 +205,17 @@ func TestArityErrorsAreFurballs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, ok := tt.got.(*meowrt.Furball); !ok {
-				t.Errorf("expected a Furball, got %s", tt.got.String())
+			if !isMalformed(tt.got) {
+				t.Errorf("expected Malformed, got %s", tt.got.String())
 			}
 		})
 	}
+}
+
+// isMalformed reports whether v is the Malformed(message) of a JsonError.
+func isMalformed(v meowrt.Value) bool {
+	k, ok := v.(*meowrt.Kitty)
+	return ok && k.Sum == "JsonError" && k.TypeName == "Malformed" && len(k.Fields) == 1
 }
 
 // flat is what a call came back with: the value inside an Ok, or the error
@@ -218,7 +224,7 @@ func flat(v meowrt.Value) meowrt.Value {
 	if meowrt.IsErr(v) {
 		return meowrt.TryError(v)
 	}
-	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == meowrt.SumResult && k.TypeName == meowrt.VariantOk {
 		return meowrt.TryValue(v)
 	}
 	return v

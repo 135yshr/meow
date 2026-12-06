@@ -43,10 +43,45 @@ func TestSnoopCRLF(t *testing.T) {
 	}
 }
 
+// failure is the FileError an Err holds: the name of its variant and its fields.
+func failure(t *testing.T, v meowrt.Value) (string, map[string]meowrt.Value) {
+	t.Helper()
+	if !meowrt.IsErr(v) {
+		t.Fatalf("expected an Err, got %s", v)
+	}
+	k, ok := meowrt.TryError(v).(*meowrt.Kitty)
+	if !ok || k.Sum != "FileError" {
+		t.Fatalf("expected a FileError, got %s", meowrt.TryError(v))
+	}
+	return k.TypeName, k.Fields
+}
+
 func TestSnoopNotFound(t *testing.T) {
-	v := flat(file.Snoop(meowrt.NewString("/nonexistent/path.txt")))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
+	name, fields := failure(t, file.Snoop(meowrt.NewString("/nonexistent/path.txt")))
+	if name != "NotFound" || fields["path"].String() != "/nonexistent/path.txt" {
+		t.Fatalf("expected NotFound(path), got %s %v", name, fields)
+	}
+}
+
+func TestSnoopPermissionDenied(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read anything")
+	}
+	p := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(p, []byte("x"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	name, fields := failure(t, file.Snoop(meowrt.NewString(p)))
+	if name != "PermissionDenied" || fields["path"].String() != p {
+		t.Fatalf("expected PermissionDenied(path), got %s %v", name, fields)
+	}
+}
+
+func TestSnoopOfADirectoryIsFailed(t *testing.T) {
+	dir := t.TempDir()
+	name, fields := failure(t, file.Snoop(meowrt.NewString(dir)))
+	if name != "Failed" || fields["path"].String() != dir || fields["message"].String() == "" {
+		t.Fatalf("expected Failed(path, message), got %s %v", name, fields)
 	}
 }
 
@@ -97,9 +132,9 @@ func TestStalkEmpty(t *testing.T) {
 }
 
 func TestStalkNotFound(t *testing.T) {
-	v := flat(file.Stalk(meowrt.NewString("/nonexistent/path.txt")))
-	if _, ok := v.(*meowrt.Furball); !ok {
-		t.Fatalf("expected Furball, got %T", v)
+	name, _ := failure(t, file.Stalk(meowrt.NewString("/nonexistent/path.txt")))
+	if name != "NotFound" {
+		t.Fatalf("expected NotFound, got %s", name)
 	}
 }
 
@@ -134,9 +169,9 @@ func TestStalkLineLimit(t *testing.T) {
 	if err := os.WriteFile(p, line(1<<20+1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, ok := flat(file.Stalk(meowrt.NewString(p))).(*meowrt.Furball)
-	if !ok || !strings.Contains(f.Message, p) || !strings.Contains(f.Message, "1 MiB") {
-		t.Errorf("want a Furball naming the path and limit, got %v", f)
+	name, fields := failure(t, file.Stalk(meowrt.NewString(p)))
+	if name != "Failed" || fields["path"].String() != p || !strings.Contains(fields["message"].String(), "1 MiB") {
+		t.Errorf("want Failed naming the path and limit, got %s %v", name, fields)
 	}
 }
 
@@ -160,7 +195,7 @@ func flat(v meowrt.Value) meowrt.Value {
 	if meowrt.IsErr(v) {
 		return meowrt.TryError(v)
 	}
-	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == "Result" && k.TypeName == "Ok" {
+	if k, ok := v.(*meowrt.Kitty); ok && k.Sum == meowrt.SumResult && k.TypeName == meowrt.VariantOk {
 		return meowrt.TryValue(v)
 	}
 	return v

@@ -34,7 +34,7 @@ func newStatusServer() *httptest.Server {
 // A failed request must not look like a successful one. Returning the error
 // body as an ordinary String left 401 indistinguishable from 200 unless the
 // caller matched on the body text.
-func TestVerbsReportNon2xxAsFurball(t *testing.T) {
+func TestVerbsReportNon2xxAsBadStatus(t *testing.T) {
 	srv := newStatusServer()
 	defer srv.Close()
 
@@ -49,13 +49,12 @@ func TestVerbsReportNon2xxAsFurball(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + tt.path)))
-			f, ok := got.(*meowrt.Furball)
-			if !ok {
-				t.Fatalf("expected a Furball, got %T (%s)", got, got.String())
+			name, fields := failure(t, meowhttp.Pounce(meowrt.NewString(srv.URL+tt.path)))
+			if name != "BadStatus" {
+				t.Fatalf("expected BadStatus, got %s", name)
 			}
-			if !strings.Contains(f.Message, tt.want) {
-				t.Errorf("expected the status %s in %q", tt.want, f.Message)
+			if fields["status"].String() != tt.want {
+				t.Errorf("expected the status %s, got %s", tt.want, fields["status"])
 			}
 		})
 	}
@@ -66,8 +65,8 @@ func TestVerbsStillReturnBodyOnSuccess(t *testing.T) {
 	defer srv.Close()
 
 	got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/ok")))
-	if _, ok := got.(*meowrt.Furball); ok {
-		t.Fatalf("unexpected Furball: %s", got.String())
+	if meowrt.IsErr(got) {
+		t.Fatalf("unexpected failure: %s", got.String())
 	}
 	if got.String() != "ok body" {
 		t.Errorf("got %q, want %q", got.String(), "ok body")
@@ -149,8 +148,8 @@ func TestChaseWithBody(t *testing.T) {
 		meowrt.NewString(srv.URL),
 		meowrt.NewMap(map[string]meowrt.Value{"marker": meowrt.NewString("abc")}),
 	))
-	if _, ok := got.(*meowrt.Furball); ok {
-		t.Fatalf("unexpected Furball: %s", got.String())
+	if meowrt.IsErr(got) {
+		t.Fatalf("unexpected failure: %s", got.String())
 	}
 	if gotMethod != "POST" {
 		t.Errorf("method: got %q, want POST", gotMethod)
@@ -179,8 +178,8 @@ func TestChaseWithoutBodyAndWithOptions(t *testing.T) {
 			"headers": meowrt.NewMap(map[string]meowrt.Value{"Authorization": meowrt.NewString("Bearer t0ken")}),
 		}),
 	))
-	if _, ok := got.(*meowrt.Furball); ok {
-		t.Fatalf("unexpected Furball: %s", got.String())
+	if meowrt.IsErr(got) {
+		t.Fatalf("unexpected failure: %s", got.String())
 	}
 	if gotAuth != "Bearer t0ken" {
 		t.Errorf("authorization: got %q, want %q", gotAuth, "Bearer t0ken")
@@ -240,17 +239,13 @@ func TestChaseKeepsRepeatedHeaders(t *testing.T) {
 
 // The status alone rarely explains a failure, and the verb functions no longer
 // return the body for these responses.
-func TestVerbFurballCarriesBodyExcerpt(t *testing.T) {
+func TestBadStatusCarriesBodyExcerpt(t *testing.T) {
 	srv := newStatusServer()
 	defer srv.Close()
 
-	got := flat(meowhttp.Pounce(meowrt.NewString(srv.URL + "/status/401")))
-	f, ok := got.(*meowrt.Furball)
-	if !ok {
-		t.Fatalf("expected a Furball, got %T", got)
-	}
-	if !strings.Contains(f.Message, "unauthorized") {
-		t.Errorf("expected the error body in the message, got %q", f.Message)
+	_, fields := failure(t, meowhttp.Pounce(meowrt.NewString(srv.URL+"/status/401")))
+	if !strings.Contains(fields["body"].String(), "unauthorized") {
+		t.Errorf("expected the error body in BadStatus, got %q", fields["body"])
 	}
 }
 

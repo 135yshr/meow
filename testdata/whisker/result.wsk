@@ -47,13 +47,13 @@ print(describe(bounded(50)))
 print(describe(bounded(500)))
 print(describe(bounded(7)))
 
-// Reading text as a number gives a Result, and so does a map over a function
-// that gives one: a list of Results.
+// Reading text as a number gives an Option, and so does a map over a function
+// that gives one: a list of Options.
 print(parseInt("12"))
 print(map(["1", "x", "3"], parseInt))
 print(unwrapOr(parseInt("x"), -1))
 
-// unwrap_or takes the value out of an Option or a Result.
+// unwrapOr takes the value out of an Option or a Result.
 print(unwrapOr(Some(4), 0), unwrapOr(None, 0))
 print(unwrapOr(quarter(8), 0), unwrapOr(quarter(3), 0))
 

@@ -1944,7 +1944,7 @@ kitty Option { Some(value), None }
 kitty Result { Ok(value), Err(why) }
 meow f(o Option) int { bring peek(o) { Some(x) => x, None => 0 } }
 nya(f(Some(3)))
-nya(f(head([4])))
+nya(peek(head([4])) { caught(x) => x, missed => 0 })
 nya(peek(Ok(1)) { Ok(x) => x, Err(w) => 0 })
 `)
 	if want := "3\n4\n1\n"; got != want {

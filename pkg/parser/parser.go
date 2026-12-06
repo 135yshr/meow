@@ -9,6 +9,7 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -47,13 +48,17 @@ type Parser struct {
 
 // predeclaredName is the name the shared AST gives each of the reserved words
 // for the built-in sum types and their constructors.
+//
+// They are the internal names (prelude.Option, ...), not Option and Result:
+// a program may declare a type of either name, and hunt is still the built-in
+// one.
 var predeclaredName = map[token.TokenType]string{
-	token.TYPE_OPTION: "Option",
-	token.TYPE_RESULT: "Result",
-	token.SOME:        "Some",
-	token.NONE:        "None",
-	token.OK:          "Ok",
-	token.ERR:         "Err",
+	token.TYPE_OPTION: prelude.Option,
+	token.TYPE_RESULT: prelude.Result,
+	token.SOME:        prelude.Some,
+	token.NONE:        prelude.None,
+	token.OK:          prelude.Ok,
+	token.ERR:         prelude.Err,
 }
 
 // catWord is the word meow writes for a name the AST gives a built-in sum type
@@ -415,7 +420,8 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	case token.TYPE_BOOL:
 		name = "bool"
 	case token.TYPE_ERROR:
-		name = "furball"
+		p.errs = append(p.errs, newError(tok.Pos, "%s", FurballGone))
+		return &ast.BasicType{Token: tok, Name: "any"}
 	case token.TYPE_LIST:
 		name = "litter"
 	case token.TYPE_MAP:
@@ -430,6 +436,10 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	}
 	return &ast.BasicType{Token: tok, Name: name, Args: p.parseTypeArgs()}
 }
+
+// FurballGone is the message for the built-in error type, which no longer
+// exists: a failure is a value of a type the program chooses.
+const FurballGone = "furball is gone: there is no built-in error type. Use a kitty of your own with a variant for each way it can fail, string for a message (landing[T, string]), or hunt[T] when no reason is needed"
 
 // parseValueTypeExpr reads the type of a binding, a parameter or a field. A |
 // after it is the removed `T | furball`, which is said and read past.
@@ -446,7 +456,7 @@ func (p *Parser) refuseUnion() {
 		return
 	}
 	bar := p.advance()
-	p.errs = append(p.errs, newError(bar.Pos, "T | furball is gone: write landing[T, furball] (or landing[unit, furball])"))
+	p.errs = append(p.errs, newError(bar.Pos, "T | furball is gone: write landing[T, E] with an error type of your own (landing[unit, E] for a function with no value), or hunt[T] when no reason is needed"))
 	for {
 		p.parseTypeExpr()
 		if p.cur.Type != token.BAR {
@@ -457,15 +467,12 @@ func (p *Parser) refuseUnion() {
 }
 
 // parseResultTypeExpr reads the type a function declares as its result. The
-// result types of v0.4x, `int | furball` and `furball` alone, are gone: both
-// are read (so that one error is said and the rest of the program is still
-// checked) and refused with the spelling that replaces them.
+// result type of v0.4x, `int | furball`, is gone: it is read (so that one error
+// is said and the rest of the program is still checked) and refused with the
+// spelling that replaces it.
 func (p *Parser) parseResultTypeExpr() ast.TypeExpr {
 	value := p.parseTypeExpr()
 	if p.cur.Type != token.BAR {
-		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
-			p.errs = append(p.errs, newError(bt.Token.Pos, "a result type of furball alone is gone: write landing[unit, furball]"))
-		}
 		return value
 	}
 	p.refuseUnion()
@@ -1328,11 +1335,33 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 		case token.LPAREN:
 			left = p.finishCall(left)
 		case token.QUESTION:
-			left = &ast.TryExpr{Token: p.advance(), X: left}
+			left = p.parseTry(left)
 		default:
 			return left
 		}
 	}
+}
+
+// parseTry reads a `?` after an operand. A `?` that is followed, on the same
+// line, by a name or a lambda is the infix `x ? f`, where f turns the error
+// into the one the function returns: a function name (a dotted one such as
+// errors.wrap too), a constructor, or a paw. Any other `?` is the postfix `x?`.
+// Both bind like the other postfix forms, tighter than any operator, and chain
+// from the left: `a ? f ? g` is `(a ? f) ? g`.
+func (p *Parser) parseTry(left ast.Expr) ast.Expr {
+	tok := p.advance() // consume ?
+	t := &ast.TryExpr{Token: tok, X: left}
+	switch p.cur.Type {
+	case token.IDENT:
+		fn := p.parseIdent()
+		for p.cur.Type == token.DOT {
+			fn = p.parseMember(fn)
+		}
+		t.Map = fn
+	case token.LAMBDA, token.EFFECT:
+		t.Map = p.parsePrefix()
+	}
+	return t
 }
 
 func (p *Parser) parseIndex(left ast.Expr) ast.Expr {
@@ -1437,6 +1466,8 @@ func (p *Parser) atConstructorPattern() bool {
 }
 
 func isCapitalised(name string) bool {
+	// The built-in constructors are held under internal names (__Some).
+	name = dialect.SharedWord(name)
 	return name != "" && name[0] >= 'A' && name[0] <= 'Z'
 }
 

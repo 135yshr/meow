@@ -1,14 +1,20 @@
 // Package desugar rewrites the sugar of the shared AST into the forms the
 // checker, the code generator and the interpreter know.
 //
-// The one piece of sugar is `x?`, the postfix that passes an Err on. There is
-// no early return in the language, so it is not a return: it is a bind over
-// the rest of the block it is in. In a block `S1; n := e?; REST` the result is
+// The one piece of sugar is `x?` and its infix form `x ? f`, which pass a
+// failure on. There is no early return in the language, so it is not a return:
+// it is a bind over the rest of the block it is in. In a block `S1; n := e?; REST` the result is
 //
 //	S1
 //	match e { Ok(v) => { n := v; REST }, Err(x) => Err(x) }
 //
-// and a `?` inside a larger statement is first worked out ahead of it:
+// Before it knows what e is, the pass writes the arms for a Result. With the
+// infix form the Err arm is Err(f(x)). The checker, which knows the type of e
+// and of the function the `?` is in, makes the arms again for an Option (Some
+// and None, and with an f, None giving Err(f())) and refuses a combination
+// that has no meaning (see ast.TryOrigin).
+//
+// A `?` inside a larger statement is first worked out ahead of it:
 //
 //	nya(g(), f(x)? + 1)     // with REST after it
 //
@@ -177,13 +183,13 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 		errRet := &ast.ReturnStmt{
 			Token:     t.Token,
 			Synthetic: true,
-			Value:     &ast.CallExpr{Token: t.Token, Fn: use(prelude.Err), Args: []ast.Expr{use(x)}},
+			Value:     &ast.CallExpr{Token: t.Token, Fn: use(prelude.Err), Args: []ast.Expr{mapped(t, use(x))}},
 		}
 		m := &ast.MatchExpr{
 			Token:   t.Token,
 			Subject: t.X,
 			Tail:    true,
-			Try:     &ast.TryOrigin{Token: t.Token},
+			Try:     &ast.TryOrigin{Token: t.Token, Map: t.Map},
 			Arms: []ast.MatchArm{
 				{Pattern: pat(pos, prelude.Ok, v), Body: &ast.BlockExpr{Token: t.Token, Stmts: rest}, Tail: rest},
 				{Pattern: pat(pos, prelude.Err, x), Body: errRet.Value, Tail: []ast.Stmt{errRet}},
@@ -260,6 +266,7 @@ func (r *rewriter) expr(e ast.Expr) ast.Expr {
 		return nil
 	case *ast.TryExpr:
 		n.X = r.expr(n.X)
+		n.Map = r.expr(n.Map)
 		if r.inFunc {
 			return e
 		}
@@ -335,6 +342,14 @@ func (r *rewriter) pattern(p ast.Pattern) {
 	}
 }
 
+// mapped is the error a `?` passes on: x as it is, or f(x) for `? f`.
+func mapped(t *ast.TryExpr, x ast.Expr) ast.Expr {
+	if t.Map == nil {
+		return x
+	}
+	return &ast.CallExpr{Token: t.Token, Fn: t.Map, Args: []ast.Expr{x}}
+}
+
 func ident(pos token.Position, name string) token.Token {
 	return token.Token{Type: token.IDENT, Literal: name, Pos: pos}
 }
@@ -355,10 +370,10 @@ func (r *rewriter) exit(t *ast.TryExpr) *ast.MatchExpr {
 	return &ast.MatchExpr{
 		Token:   t.Token,
 		Subject: t.X,
-		Try:     &ast.TryOrigin{Token: t.Token, Exit: true},
+		Try:     &ast.TryOrigin{Token: t.Token, Exit: true, Map: t.Map},
 		Arms: []ast.MatchArm{
 			{Pattern: pat(pos, prelude.Ok, v), Body: use(v)},
-			{Pattern: pat(pos, prelude.Err, x), Body: &ast.CallExpr{Token: t.Token, Fn: use(End), Args: []ast.Expr{use(x)}}},
+			{Pattern: pat(pos, prelude.Err, x), Body: &ast.CallExpr{Token: t.Token, Fn: use(End), Args: []ast.Expr{mapped(t, use(x))}}},
 		},
 	}
 }

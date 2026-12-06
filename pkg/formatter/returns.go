@@ -91,7 +91,7 @@ func (u *unreturn) function(f *ast.FuncStmt) {
 // give: `unit`, and `error` alone.
 func givesNoValue(t ast.TypeExpr) bool {
 	bt, ok := t.(*ast.BasicType)
-	return ok && (bt.Name == "furball" || bt.Name == "unit")
+	return ok && bt.Name == "unit"
 }
 
 func (u *unreturn) commit(e edits) {

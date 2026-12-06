@@ -117,7 +117,7 @@ func TestPatternErrors(t *testing.T) {
 	}{
 		{"arity", `nya(peek(Some(1)) { Some(x, y) => 1, _ => 0 })`, "Some has 1 field(s) but the pattern gives 2"},
 		{"other sum, known subject", "kitty Color { Red, Green }\n" + `meow f(o Option) int { bring peek(o) { Red => 0, _ => 1 } }`, "Red is a variant of Color, not of Option"},
-		{"other sum, unknown subject", "kitty Color { Red, Green }\n" + `nya(peek(head([])) { Some(x) => 1, Red => 0, _ => 1 })`, "Red is a variant of Color, not of Option"},
+		{"other sum, unknown subject", "kitty Color { Red, Green }\n" + `nya(paw(o) { peek(o) { Some(x) => 1, Red => 0, _ => 1 } }(None))`, "Red is a variant of Color, not of Option"},
 		{"kitty against a known sum", "kitty Box { value: int }\n" + `meow f(o Option) int { bring peek(o) { Box(x) => x } }`, "Box is not a variant of Option"},
 		{"collar against a known sum", "collar Celsius = int\n" + `meow f(o Option) int { bring peek(o) { Celsius(x) => x, _ => 0 } }`, "Celsius is not a variant of Option"},
 		{"kitty beside variants, unknown subject", "kitty Point { x: int }\n" + `nya(paw(o) { peek(o) { Point(_) => 1, Some(_) => 2, None => 3 } }(None))`, "Point is not a variant of Option"},

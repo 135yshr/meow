@@ -21,12 +21,27 @@ func UseWords(m map[string]string) {
 	words = m
 }
 
-// Word is the program's dialect's word for what meow calls w.
+// Word is the program's dialect's word for what meow calls w. The internal name
+// of a built-in sum type or constructor (__Some) is looked up by its shared
+// word (Some), so that it reads caught in meow and Some in Whisker.
 func Word(w string) string {
+	if rest, ok := strings.CutPrefix(w, internalPrefix); ok && sharedWords[rest] {
+		w = rest
+	}
 	if t, ok := words[w]; ok {
 		return t
 	}
 	return w
+}
+
+// displayName is how a type or variant of the given name is written in a
+// message or a printed value: a built-in one in the program's dialect's word,
+// any other as the program declared it.
+func displayName(name string) string {
+	if rest, ok := strings.CutPrefix(name, internalPrefix); ok && sharedWords[rest] {
+		return Word(rest)
+	}
+	return name
 }
 
 // Say is msg in the program's dialect's voice. meow's messages open with

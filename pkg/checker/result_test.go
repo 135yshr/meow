@@ -36,7 +36,7 @@ type LookupError struct {
 
 func TestResultTypesAreAccepted(t *testing.T) {
 	for name, src := range map[string]string{
-		"error":           "fn f(b Int) Result[Int, Error] {\n  return Ok(b)\n}\n",
+		"error":           "fn f(b Int) Result[Int, String] {\n  return Ok(b)\n}\n",
 		"a function type": "fn parse(s String) Result[Int, String] {\n  return Ok(1)\n}\nf fn(String) Result[Int, String] := parse\nprint(unwrapOr(f(\"a\"), 0))\n",
 		"a method result": "type Box struct { n Int }\nfn (b Box) get() Result[Int, String] {\n  if b.n == 0 { return Err(\"empty\") }\n  return Ok(b.n)\n}\nfn use(b Box) Result[Int, String] {\n  return Ok(b.get()? + 1)\n}\n",
 	} {

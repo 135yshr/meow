@@ -84,9 +84,10 @@ func Len(v Value) Value {
 	}
 }
 
-// ToInt converts a value to an integer. Text that is not a whole number is a
-// failure the caller can handle: it came from outside the program. A value of
-// any other kind that has no integer to give is a defect.
+// ToInt converts a value to an integer. Text that is not a whole number gives
+// None, since it came from outside the program and may well not be one; text
+// that is gives Some of the number. A value of any other kind that has no
+// integer to give is a defect.
 func ToInt(v Value) Value {
 	refuseFailure(v)
 	switch v := v.(type) {
@@ -110,9 +111,9 @@ func ToInt(v Value) Value {
 		// to get a number into a program at all.
 		n, err := strconv.ParseInt(strings.TrimSpace(v.Val), 10, 64)
 		if err != nil {
-			return ErrOf("Hiss! Cannot read %q as an Int, nya~", v.Val)
+			return None()
 		}
-		return Ok(NewInt(n))
+		return Some(NewInt(n))
 	default:
 		return Defect("Hiss! Cannot convert %s to Int, nya~", v.Type())
 	}
@@ -134,16 +135,15 @@ func ToFloat(v Value) Value {
 		// that reads such text should hear that it is not a number, rather
 		// than be handed one it cannot convert later.
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || strings.ContainsAny(text, "_xXpP") {
-			return ErrOf("Hiss! Cannot read %q as a Float, nya~", v.Val)
+			return None()
 		}
-		return Ok(NewFloat(f))
+		return Some(NewFloat(f))
 	default:
 		return Defect("Hiss! Cannot convert %s to Float, nya~", v.Type())
 	}
 }
 
-// ParseInt reads text as an integer: Ok(n), or an error that says what was not
-// a number. Text is the one thing it takes, since text is what arrives from
+// ParseInt reads text as an integer: Some(n), or None when it is not a number. Text is the one thing it takes, since text is what arrives from
 // outside the program; handing it anything else is a defect.
 func ParseInt(v Value) Value {
 	refuseFailure(v)
@@ -154,8 +154,7 @@ func ParseInt(v Value) Value {
 	return ToInt(s)
 }
 
-// ParseFloat reads text as a float: Ok(x), or an error that says what was not
-// a number. It takes text and nothing else.
+// ParseFloat reads text as a float: Some(x), or None when it is not a number. It takes text and nothing else.
 func ParseFloat(v Value) Value {
 	refuseFailure(v)
 	s, ok := v.(*String)

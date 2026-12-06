@@ -30,7 +30,7 @@ func sum(name string, variants ...string) *ast.KittyStmt {
 func TestInjectPutsOptionAndResultBeforeTheProgram(t *testing.T) {
 	prog := &ast.Program{Stmts: []ast.Stmt{sum("Shape", "Dot")}}
 	prelude.Inject(prog)
-	if got, want := names(prog), []string{"Option", "Result", "Shape"}; !slices.Equal(got, want) {
+	if got, want := names(prog), []string{"__Option", "__Result", "Shape"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	if !prelude.Declared(prog.Stmts[0]) || prelude.Declared(prog.Stmts[2]) {
@@ -47,23 +47,77 @@ func TestInjectIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestAProgramTakesANameOverByDeclaringTheTypeOrAVariant(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		decl *ast.KittyStmt
-		want []string
-	}{
-		{"own Option", sum("Option", "Some", "None"), []string{"Result", "Option"}},
-		{"own Result", sum("Result", "Fine", "Bad"), []string{"Option", "Result"}},
-		{"a None elsewhere", sum("Maybe", "Just", "None"), []string{"Result", "Maybe"}},
-		{"an Ok elsewhere", sum("Status", "Ok", "Down"), []string{"Option", "Status"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			prog := &ast.Program{Stmts: []ast.Stmt{tt.decl}}
-			prelude.Inject(prog)
-			if got := names(prog); !slices.Equal(got, tt.want) {
-				t.Fatalf("got %v, want %v", got, tt.want)
+// The built-in types have names no program can declare, so a program that
+// declares an Option, a Result or a variant called Some leaves them alone.
+func TestAProgramMayDeclareTheWordsTheBuiltinsAreSpelledWith(t *testing.T) {
+	prog := &ast.Program{Stmts: []ast.Stmt{sum("Option", "Some", "None"), sum("Result", "Ok", "Err")}}
+	prelude.Inject(prog)
+	want := []string{"__Option", "__Result", "Option", "Result"}
+	if got := names(prog); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestInternalAndSharedNames(t *testing.T) {
+	for _, w := range prelude.Surface {
+		in := prelude.Internal(w)
+		if in == w || !prelude.IsInternal(in) || prelude.Shared(in) != w {
+			t.Errorf("%s: internal %q, shared %q", w, in, prelude.Shared(in))
+		}
+	}
+	for _, name := range []string{"Shape", "__Other", "Option"} {
+		if prelude.IsInternal(name) || prelude.Shared(name) != name || prelude.Internal(name) != name && name != "Option" {
+			t.Errorf("%s is not an internal name", name)
+		}
+	}
+}
+
+func TestInjectDeclaresTheFailureTypeOfEachModuleImported(t *testing.T) {
+	prog := &ast.Program{Stmts: []ast.Stmt{
+		&ast.FetchStmt{Path: "file"},
+		&ast.FetchStmt{Path: "json"},
+		&ast.FetchStmt{Path: "file"},
+		&ast.FetchStmt{Path: "os", Go: true},
+		&ast.FetchStmt{Path: "http", Go: true},
+		sum("Shape", "Dot"),
+	}}
+	prelude.Inject(prog)
+	want := []string{"__Option", "__Result", "FileError", "JsonError", "Shape"}
+	if got := names(prog); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestTheFailureTypesHaveTheirVariants(t *testing.T) {
+	prog := &ast.Program{Stmts: []ast.Stmt{&ast.FetchStmt{Path: "file"}, &ast.FetchStmt{Path: "http"}, &ast.FetchStmt{Path: "json"}}}
+	prelude.Inject(prog)
+	got := map[string][]string{}
+	for _, s := range prog.Stmts {
+		if k, ok := s.(*ast.KittyStmt); ok {
+			for _, v := range k.Variants {
+				var fields []string
+				for _, f := range v.Fields {
+					fields = append(fields, f.Name)
+				}
+				got[k.Name+"."+v.Name] = fields
 			}
-		})
+		}
+	}
+	want := map[string][]string{
+		"FileError.NotFound":         {"path"},
+		"FileError.PermissionDenied": {"path"},
+		"FileError.Failed":           {"path", "message"},
+		"HttpError.BadStatus":        {"status", "body"},
+		"HttpError.Unreachable":      {"url", "message"},
+		"HttpError.TooLarge":         {"limit"},
+		"JsonError.Malformed":        {"message"},
+	}
+	for name, fields := range want {
+		if !slices.Equal(got[name], fields) {
+			t.Errorf("%s: fields %v, want %v", name, got[name], fields)
+		}
+	}
+	if _, ok := prelude.ModuleError("env"); ok {
+		t.Error("env has no failure type")
 	}
 }

@@ -121,6 +121,9 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.X, yield) {
 			return false
 		}
+		if n.Map != nil && !walk(n.Map, yield) {
+			return false
+		}
 	case *MatchExpr:
 		if !walk(n.Subject, yield) {
 			return false

@@ -46,13 +46,13 @@ nya(describe(bounded(50)))
 nya(describe(bounded(500)))
 nya(describe(bounded(7)))
 
-# Reading text as a number gives a landing, and so does a map over a function
-# that gives one: a list of Results.
+# Reading text as a number gives a hunt, and so does a map over a function
+# that gives one: a list of hunts.
 nya(chew_int("12"))
 nya(lick(["1", "x", "3"], chew_int))
 nya(settle(chew_int("x"), -1))
 
-# settle takes the value out of an hunt or a landing.
+# settle takes the value out of a hunt or a landing.
 nya(settle(caught(4), 0), settle(missed, 0))
 nya(settle(quarter(8), 0), settle(quarter(3), 0))
 

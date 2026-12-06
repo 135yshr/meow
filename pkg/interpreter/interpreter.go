@@ -41,9 +41,6 @@ type Interpreter struct {
 	// variantSum names the sum kitty each variant constructor belongs to;
 	// the variants are in kittyDefs as the kitties they build.
 	variantSum map[string]string
-	// ownSums holds the sums the program declared with the name of a
-	// predeclared one, Option or Result.
-	ownSums    map[string]bool
 	collarDefs map[string]*ast.CollarStmt
 	funcDefs   map[string]*ast.FuncStmt
 	// topLevelBindings names what a `nyan` binds at the top level of the
@@ -69,7 +66,6 @@ func New(w io.Writer) *Interpreter {
 		output:           w,
 		kittyDefs:        make(map[string]*ast.KittyStmt),
 		variantSum:       make(map[string]string),
-		ownSums:          make(map[string]bool),
 		collarDefs:       make(map[string]*ast.CollarStmt),
 		funcDefs:         make(map[string]*ast.FuncStmt),
 		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
@@ -227,7 +223,6 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 		switch s := stmt.(type) {
 		case *ast.KittyStmt:
 			if s.IsSum() {
-				interp.ownSums[s.Name] = !s.Prelude
 				for _, v := range s.VariantStmts() {
 					interp.kittyDefs[v.Name] = v
 					interp.variantSum[v.Name] = s.Name
@@ -1211,12 +1206,16 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 
 // --- Try ---
 
-// evalTry works out the exit form of `x?`: the value inside the Ok x holds, or,
-// when x is an Err, the end of the program (or the test) with the error
-// reported. A `?` in a function is an ordinary match (see pkg/desugar).
+// evalTry works out the exit form of `x?` and `x ? f`: the value inside the Ok
+// (or the Some) x holds, or, when x is an Err (or a None), the end of the
+// program (or the test) with the error reported, which is f of it for `x ? f`.
+// A `?` in a function is an ordinary match (see pkg/desugar).
 func (interp *Interpreter) evalTry(e *ast.MatchExpr, env *Environment) meowrt.Value {
 	v := interp.evalExpr(e.Subject, env)
 	if meowrt.TryIsErr(v) {
+		if e.Try.Map != nil {
+			meowrt.TryEnd(meowrt.TryMapped(v, interp.evalExpr(e.Try.Map, env)))
+		}
 		meowrt.TryEnd(meowrt.TryError(v))
 	}
 	return meowrt.TryValue(v)
@@ -1312,9 +1311,6 @@ func (interp *Interpreter) construct(ks *ast.KittyStmt, args []meowrt.Value) meo
 		fieldNames[i] = f.Name
 	}
 	if sum, ok := interp.variantSum[ks.Name]; ok {
-		if interp.ownSums[sum] && (sum == "Option" || sum == "Result") {
-			return meowrt.NewOwnVariant(sum, ks.Name, fieldNames, args...)
-		}
 		return meowrt.NewVariant(sum, ks.Name, fieldNames, args...)
 	}
 	return meowrt.NewKitty(ks.Name, fieldNames, args...)

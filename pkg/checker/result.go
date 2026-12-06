@@ -4,6 +4,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/desugar"
 	"github.com/135yshr/meow/pkg/prelude"
+	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
 )
 
@@ -46,42 +47,202 @@ func (c *Checker) describe(e ast.Expr) string {
 }
 
 // inferTryMatch checks the exit form of a `?` (see pkg/desugar): where there is
-// no function to return from, an Err ends the program, and the value of the
-// match is the one the Ok holds.
+// no function to return from, an Err (or a None) ends the program, and the
+// value of the match is the one the Ok (or the Some) holds. What the arms say
+// is not read: the code generator and the interpreter end the program
+// themselves, so the `? f` that makes the error is checked here.
 func (c *Checker) inferTryMatch(e *ast.MatchExpr) types.Type {
 	t := c.inferExpr(e.Subject)
-	value, _, ok := c.tryRules(e, t)
+	if e.Try.Map != nil {
+		c.inferExpr(e.Try.Map)
+	}
+	value, ok := c.tryRules(e, t)
 	if !ok {
 		return types.AnyType{}
 	}
 	return value
 }
 
-// tryRules holds a `?` to its rules: what it is applied to is a Result[T, E],
-// and, where it returns the Err, the function around it returns a Result[U, E2]
-// with the E assignable to E2. It answers the T, and the E.
-func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value, errType types.Type, ok bool) {
+// tryKind is what a `?` is applied to, or what the function around it returns.
+type tryKind int
+
+const (
+	tryUnknown tryKind = iota
+	tryResult
+	tryOption
+)
+
+func (c *Checker) tryKindOf(t types.Type) tryKind {
+	if _, _, ok := c.resultOf(t); ok {
+		return tryResult
+	}
+	if _, ok := c.optionOf(t); ok {
+		return tryOption
+	}
+	return tryUnknown
+}
+
+// tryRules holds a `?` to its rules. What it is applied to is a Result[T, E]
+// or an Option[T]. Where it passes the failure on, the function around it
+// returns a Result[U, E2] or an Option[U], and the pair has a meaning:
+//
+//	Result, r?        in a function that returns a Result: the E is assignable to E2
+//	Result, r ? f     in a function that returns a Result: Err(f(x))
+//	Option, o?        in a function that returns an Option: None
+//	Option, o ? f     in a function that returns a Result: None gives Err(f())
+//
+// Every other pair is refused. It answers the T, and when the arms were written
+// for a Result and the `?` is applied to an Option, makes them again.
+func (c *Checker) tryRules(e *ast.MatchExpr, t types.Type) (value types.Type, ok bool) {
 	pos := e.Try.Token.Pos
 	if c.inContractClause && c.fn == c.contractFn {
 		c.addError(pos, "? cannot be used in a contract clause: a clause states what is true and does not leave the function; work the value out in the body and state a fact about it")
 	}
-	if !c.isPredeclared(prelude.Ok) || !c.isPredeclared(prelude.Err) {
-		c.addError(pos, "? needs the predeclared Result, and this program declares its own Ok or Err")
-		return nil, nil, false
-	}
-	value, errType = types.AnyType{}, types.AnyType{}
+	subject := tryUnknown
+	value, errType := types.Type(types.AnyType{}), types.Type(types.AnyType{})
 	if u := types.Unwrap(t); !types.IsAny(u) {
-		v, er, isResult := c.resultOf(u)
-		if !isResult {
-			c.addError(pos, "? takes a Result[T, E], but %s is %s: ? passes an Err on, and only a Result has one", ast.ExprStringIn(e.Subject, c.dialect), c.typeName(t))
-			return nil, nil, false
+		if v, er, isResult := c.resultOf(u); isResult {
+			subject, value, errType = tryResult, v, er
+		} else if v, isOption := c.optionOf(u); isOption {
+			subject, value = tryOption, v
+		} else {
+			c.addError(pos, "? takes a Result[T, E] or an Option[T], but %s is %s: ? passes a failure on, and only those have one", ast.ExprStringIn(e.Subject, c.dialect), c.typeName(t))
+			return nil, false
 		}
-		value, errType = v, er
 	}
-	if !e.Try.Exit && !c.checkTryReturn(e, errType) {
-		return nil, nil, false
+	if e.Try.Exit {
+		if subject == tryOption {
+			c.retargetTry(e)
+		}
+		return value, true
 	}
-	return value, errType, true
+	fn, want, ok := c.tryFunction(e)
+	if !ok {
+		return nil, false
+	}
+	if subject == tryUnknown {
+		// What ? is applied to is not known, so the function says what the
+		// failure is: one that returns an Option gets a None.
+		if fn == tryOption {
+			subject = tryOption
+		}
+	}
+	name := c.fnName()
+	subjectText := ast.ExprStringIn(e.Subject, c.dialect)
+	switch {
+	case subject == tryResult && fn == tryOption:
+		c.addError(pos, "? passes the Err of %s on, but function %s returns an Option, which has no error to hold it: return a Result[T, E] from it, or take the Result apart with %s on %s and %s",
+			subjectText, name, c.term("peek"), "Ok", "Err")
+		return nil, false
+	case subject == tryOption && e.Try.Map == nil && fn == tryResult:
+		c.addError(pos, "an Option has no error to pass on: write %s ? f to give one (f is a function name, a constructor or a lambda that takes nothing and makes the error), since function %s returns a Result",
+			subjectText, name)
+		return nil, false
+	case subject == tryOption && e.Try.Map != nil && fn == tryOption:
+		c.addError(pos, "%s ? f turns a None into an Err, but function %s returns an Option, which has none: write %s? to give back None", subjectText, name, subjectText)
+		return nil, false
+	}
+	if subject == tryOption {
+		c.retargetTry(e)
+		return value, true
+	}
+	if e.Try.Map == nil && fn == tryResult {
+		if types.IsAny(errType) || types.IsAny(types.Unwrap(want)) {
+			return value, true
+		}
+		if !c.assignable(want, errType) {
+			c.addError(pos, "? returns the Err of %s from function %s as it is, so its error type %s has to be assignable to the error type %s of the Result the function returns: write %s ? f to turn one into the other",
+				subjectText, name, c.typeName(errType), c.typeName(want), subjectText)
+			return nil, false
+		}
+	}
+	return value, true
+}
+
+// fnName is the name of the function around a `?`, for a message.
+func (c *Checker) fnName() string {
+	if c.fn == nil {
+		return ""
+	}
+	return c.fn.name
+}
+
+// tryFunction says what the function around a `?` returns: a Result (and its
+// error type), an Option, or something the checker leaves to the running
+// program (a lambda, or a result type of anything). A function that returns
+// anything else cannot pass a failure on, and is refused.
+func (c *Checker) tryFunction(e *ast.MatchExpr) (kind tryKind, want types.Type, ok bool) {
+	f := c.fn
+	if f == nil || f.lambda {
+		// A lambda declares no result type, so what it returns is left to the
+		// running program, as everything about a lambda is.
+		return tryUnknown, nil, true
+	}
+	pos := e.Try.Token.Pos
+	if !f.declared {
+		c.addError(pos, "? returns a failure from function %s, which declares no result type: declare it as Result[T, E], with the E of what ? is applied to (or Option[T] for an Option)", f.name)
+		return tryUnknown, nil, false
+	}
+	if types.IsAny(f.ret) {
+		return tryUnknown, nil, true
+	}
+	if _, w, isResult := c.resultOf(f.ret); isResult {
+		return tryResult, w, true
+	}
+	if _, isOption := c.optionOf(f.ret); isOption {
+		return tryOption, nil, true
+	}
+	c.addError(pos, "? returns a failure from function %s, which returns %s and not a Result or an Option: declare its result type as Result[T, E], with the E of what ? is applied to (or Option[T] for an Option)", f.name, c.typeName(f.ret))
+	return tryUnknown, nil, false
+}
+
+// retargetTry makes the arms of a `?` again for an Option: the desugaring wrote
+// them for a Result, before the type of what `?` was applied to was known.
+//
+//	Some(v) => the rest         None => None                 (o?)
+//	Some(v) => the rest         None => Err(f())             (o ? f)
+//
+// Where there is no function to return from nothing but the Try mark is read,
+// so the arms are left as they are.
+func (c *Checker) retargetTry(e *ast.MatchExpr) {
+	if e.Try.Option || len(e.Arms) != 2 {
+		return
+	}
+	e.Try.Option = true
+	if e.Try.Exit {
+		return
+	}
+	pos := e.Try.Token.Pos
+	tok := func(name string) token.Token { return token.Token{Type: token.IDENT, Literal: name, Pos: pos} }
+	if cp, ok := e.Arms[0].Pattern.(*ast.ConstructorPattern); ok {
+		cp.Name = prelude.Some
+		cp.Token = tok(prelude.Some)
+	}
+	var failure ast.Expr = &ast.Ident{Token: tok(prelude.None), Name: prelude.None}
+	if f := e.Try.Map; f != nil {
+		var made ast.Expr = &ast.CallExpr{Token: e.Try.Token, Fn: f}
+		if id, isName := f.(*ast.Ident); isName && c.isNullaryVariant(id.Name) {
+			// A constructor with no fields is the error itself.
+			made = id
+		}
+		failure = &ast.CallExpr{Token: e.Try.Token, Fn: &ast.Ident{Token: tok(prelude.Err), Name: prelude.Err}, Args: []ast.Expr{made}}
+	}
+	e.Arms[1].Pattern = &ast.LiteralPattern{Token: tok(prelude.None), Value: &ast.Ident{Token: tok(prelude.None), Name: prelude.None}}
+	e.Arms[1].Body = failure
+	e.Arms[1].Tail = []ast.Stmt{&ast.ReturnStmt{Token: e.Try.Token, Synthetic: true, Value: failure}}
+}
+
+// isNullaryVariant reports whether name is a variant that takes no fields.
+func (c *Checker) isNullaryVariant(name string) bool {
+	if c.info.VariantSum[name] == "" {
+		return false
+	}
+	st, ok := c.info.SumTypes[c.info.VariantSum[name]]
+	if !ok {
+		return false
+	}
+	v, ok := st.Variant(name)
+	return ok && len(v.Fields) == 0
 }
 
 // unplacedTry is the refusal of a `?` the desugar pass could not bind over the
@@ -90,40 +251,6 @@ func (c *Checker) unplacedTry(e *ast.TryExpr) types.Type {
 	c.addError(e.Token.Pos, "? cannot be used here: it passes an Err on and carries on with the rest of the block, so it has to be in a statement of the function's own body, or of a branch or an arm that ends it, and not in a part that may not run (the right side of && or ||, a guard, a contract clause) or in a block that something follows: work it out on a line of its own first")
 	c.inferExpr(e.X)
 	return types.AnyType{}
-}
-
-// checkTryReturn holds the function around a `?` to the rule that makes the
-// return in its Err arm well typed: the function returns a Result[U, E2], and
-// the E of what `?` was applied to is assignable to E2.
-func (c *Checker) checkTryReturn(e *ast.MatchExpr, errType types.Type) bool {
-	f := c.fn
-	if f == nil || f.lambda {
-		// A lambda declares no result type, so what it returns is left to the
-		// running program, as everything about a lambda is.
-		return true
-	}
-	pos := e.Try.Token.Pos
-	if !f.declared {
-		c.addError(pos, "? returns an Err from function %s, which declares no result type: declare it as Result[T, E], with the E of what ? is applied to", f.name)
-		return false
-	}
-	if types.IsAny(f.ret) {
-		return true
-	}
-	_, want, ok := c.resultOf(f.ret)
-	if !ok {
-		c.addError(pos, "? returns an Err from function %s, which returns %s and not a Result: declare its result type as Result[T, E], with the E of what ? is applied to", f.name, c.typeName(f.ret))
-		return false
-	}
-	if types.IsAny(errType) || types.IsAny(types.Unwrap(want)) {
-		return true
-	}
-	if !c.assignable(want, errType) {
-		c.addError(pos, "? returns the Err of %s from function %s as it is, so its error type %s has to be assignable to the error type %s of the Result the function returns",
-			ast.ExprStringIn(e.Subject, c.dialect), f.name, c.typeName(errType), c.typeName(want))
-		return false
-	}
-	return true
 }
 
 // listOf is the type of a list of the types of its items: one type when they
@@ -141,7 +268,8 @@ func (c *Checker) listOf(e *ast.ListLit, items []types.Type) types.Type {
 
 // stdPackageResult is the type of a call to a function of Meow's own `file`,
 // `http` or `json` package. What those read comes from outside the program, so each call
-// is a Result[T, error]: the value, or the error that reading it met.
+// is a Result[T, E] with the failure type of the package: FileError, HttpError
+// or JsonError, which importing the package declares.
 func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 	obj, ok := m.Object.(*ast.Ident)
 	if !ok || c.bound(obj.Name) {
@@ -155,25 +283,25 @@ func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 	case "file":
 		switch m.Member {
 		case "snoop":
-			return c.resultType(types.StringType{}, types.FurballType{}), true
+			return c.resultType(types.StringType{}, c.moduleError(prelude.FileError)), true
 		case "stalk":
-			return c.resultType(types.ListType{Elem: types.StringType{}}, types.FurballType{}), true
+			return c.resultType(types.ListType{Elem: types.StringType{}}, c.moduleError(prelude.FileError)), true
 		}
 	case "http":
-		return c.resultType(types.AnyType{}, types.FurballType{}), true
+		return c.resultType(types.AnyType{}, c.moduleError(prelude.HttpError)), true
 	case "json":
 		switch m.Member {
 		case "unravel":
-			return c.resultType(types.AnyType{}, types.FurballType{}), true
+			return c.resultType(types.AnyType{}, c.moduleError(prelude.JsonError)), true
 		case "wind":
-			return c.resultType(types.StringType{}, types.FurballType{}), true
+			return c.resultType(types.StringType{}, c.moduleError(prelude.JsonError)), true
 		}
 	}
 	return nil, false
 }
 
 // convertedFrom is the type of to_int or fluff given args: text may not be a
-// number, so converting it gives a Result[number, error]; a number or a bool
+// number, so converting it gives an Option[number]; a number or a bool
 // always converts, so it gives the number. What is not known to be either is
 // left unknown.
 //
@@ -198,7 +326,7 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 	}
 	switch argType.(type) {
 	case types.StringType:
-		return c.resultType(target, types.FurballType{})
+		return c.optionType(target)
 	case types.AnyType, nil:
 		return types.AnyType{}
 	default:
@@ -207,8 +335,8 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 }
 
 // parsedFrom is the type of chew_int or chew_float: they read text, and
-// text is the only thing they take. What they give is a Result of the number,
-// since text from outside the program may not be one.
+// text is the only thing they take. What they give is an Option of the number,
+// since text from outside the program may not be one: none says it was not.
 func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
 	name := ast.ExprStringIn(e.Fn, c.dialect)
 	if len(args) == 1 {
@@ -218,7 +346,7 @@ func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type
 			c.addError(args[0].Pos(), "%s takes a String, but this is %s", name, c.typeName(t))
 		}
 	}
-	return c.resultType(target, types.FurballType{})
+	return c.optionType(target)
 }
 
 // truncatedFrom is the type of clip: a Float in, the Int nearest zero out.

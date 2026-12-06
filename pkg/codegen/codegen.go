@@ -53,9 +53,6 @@ type Generator struct {
 	// variantSum names the sum kitty each variant constructor belongs to.
 	// The variants themselves are in kittyDefs, as the kitties they build.
 	variantSum map[string]string
-	// ownSums holds the sums the program declared with the name of a
-	// predeclared one, Option or Result.
-	ownSums map[string]bool
 	// goImports holds the imports written as `nab go "path"`, by the name the
 	// program calls them: name → Go import path. They are kept apart from
 	// Meow's own imports and emitted under their own prefix, so a Go package
@@ -1188,7 +1185,7 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 // It boxes the subject to meow.Value and returns the match result as meow.Value.
 func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	if e.Try != nil && e.Try.Exit {
-		return g.genTry(g.boxValue(e.Subject))
+		return g.genTry(e, g.boxValue(e.Subject))
 	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.boxValue(e.Subject), g.boxValue)
@@ -1744,11 +1741,9 @@ func (g *Generator) collectKittyDefs(prog *ast.Program) {
 	g.kittyDefs = make(map[string]*ast.KittyStmt)
 	g.collarDefs = make(map[string]*ast.CollarStmt)
 	g.variantSum = make(map[string]string)
-	g.ownSums = make(map[string]bool)
 	for _, stmt := range prog.Stmts {
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
 			if ks.IsSum() {
-				g.ownSums[ks.Name] = !ks.Prelude
 				// A sum kitty has no constructor of its own; each variant is one.
 				for _, v := range ks.VariantStmts() {
 					g.kittyDefs[v.Name] = v
@@ -2244,9 +2239,6 @@ func (g *Generator) genConstruct(ks *ast.KittyStmt, argStr string) string {
 	}
 	if sum, ok := g.variantSum[ks.Name]; ok {
 		ctor := "meow.NewVariant"
-		if g.ownSums[sum] && (sum == "Option" || sum == "Result") {
-			ctor = "meow.NewOwnVariant"
-		}
 		if argStr == "" {
 			return fmt.Sprintf("%s(%q, %q, []string{%s})",
 				ctor, sum, ks.Name, strings.Join(fieldNames, ", "))
@@ -2435,16 +2427,20 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
 }
 
-// genTry writes the exit form of `x?`, where there is no function to return
-// from: the value inside an Ok, or the end of the program (or the test) with
-// the error reported.
-func (g *Generator) genTry(subject string) string {
-	return fmt.Sprintf("func() meow.Value {\n\t__try := %s\n\tif meow.TryIsErr(__try) {\n\t\tmeow.TryEnd(meow.TryError(__try))\n\t}\n\treturn meow.TryValue(__try)\n}()", subject)
+// genTry writes the exit form of `x?` and `x ? f`, where there is no function
+// to return from: the value inside an Ok or a Some, or the end of the program
+// (or the test) with the error reported, which is f of the error for `x ? f`.
+func (g *Generator) genTry(e *ast.MatchExpr, subject string) string {
+	failure := "meow.TryError(__try)"
+	if e.Try.Map != nil {
+		failure = fmt.Sprintf("meow.TryMapped(__try, %s)", g.genExpr(e.Try.Map))
+	}
+	return fmt.Sprintf("func() meow.Value {\n\t__try := %s\n\tif meow.TryIsErr(__try) {\n\t\tmeow.TryEnd(%s)\n\t}\n\treturn meow.TryValue(__try)\n}()", subject, failure)
 }
 
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	if e.Try != nil && e.Try.Exit {
-		return g.genTry(g.genExpr(e.Subject))
+		return g.genTry(e, g.genExpr(e.Subject))
 	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.genExpr(e.Subject), g.genExpr)

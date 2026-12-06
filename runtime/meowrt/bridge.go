@@ -177,7 +177,9 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 }
 
 // returnsError reports whether a Go function's last result is an error: such a
-// call answers a Result[T, error], with the error as the Err.
+// call answers a Result[T, String], with the text of the error, err.Error(), as
+// the Err. A function that returns only an error answers a Result[Unit, String],
+// and a method that does answers an Ok of the receiver.
 func returnsError(t reflect.Type) bool {
 	n := t.NumOut()
 	return n > 0 && t.Out(n-1).Implements(errorType)
@@ -236,11 +238,6 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		// so they are answered in one place: a field holding a function, or a
 		// method groomed on, is called the same way either way.
 		return Call(GetMember(v, name), args...)
-	case *Furball:
-		// An error holds a message, which is what it can be asked for.
-		if name == Word("mew") && len(args) == 0 {
-			return NewString(v.Msg())
-		}
 	}
 	// What was read out of Go is still the Go value it was read out of, so what
 	// could be called on it there can be called on it here. Reading a url.URL
@@ -334,7 +331,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 }
 
 // callAndRecover makes the call. A function whose last result is an error
-// answers a Result: Ok of what it returned, or Err of the error. A panic is the
+// answers a Result: Ok of what it returned, or Err of the text of the error. A panic is the
 // library's failure: an Err for such a function, and a defect for any other.
 //
 // What is being called is someone else's code, reached by reflection. A
@@ -353,7 +350,7 @@ func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value)
 				panic(r)
 			}
 			if returnsError(fn.Type()) {
-				v = ErrOf("Hiss! %s came apart: %v, nya~", what, r)
+				v = ErrOf("%s came apart: %v", what, r)
 				return
 			}
 			v = Defect("Hiss! %s came apart: %v, nya~", what, r)
@@ -364,16 +361,16 @@ func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value)
 
 // resultOf turns what a Go function returned into one Meow value.
 //
-// A function whose last result is an error answers a Result: an Err of that
-// error when it is not nil, and otherwise an Ok of the rest (nothing at all,
-// one value, or a list of them).
+// A function whose last result is an error answers a Result: an Err of the text
+// of that error when it is not nil, and otherwise an Ok of the rest (nothing at
+// all, one value, or a list of them).
 func resultOf(what string, t reflect.Type, out []reflect.Value) Value {
 	if !returnsError(t) {
 		return valuesOf(out)
 	}
 	last := out[len(out)-1]
 	if !isNothing(last) {
-		return ErrOf("Hiss! %s: %s, nya~", what, last.Interface().(error))
+		return ErrOf("%s", last.Interface().(error).Error())
 	}
 	return Ok(valuesOf(out[:len(out)-1]))
 }

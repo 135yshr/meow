@@ -17,7 +17,7 @@ func TestBindFromFunctionAndListTypes(t *testing.T) {
 
 func TestUnboundVariablesBecomeAny(t *testing.T) {
 	a := TypeVar{Name: "A", ID: 1}
-	got := Instantiate(SumType{Name: "Option", Args: []Type{a}}, []TypeVar{a}, map[int]Type{})
+	got := Instantiate(SumType{Name: "__Option", Args: []Type{a}}, []TypeVar{a}, map[int]Type{})
 	if got.String() != "Option[any]" {
 		t.Errorf("got %s", got)
 	}
@@ -33,7 +33,7 @@ func TestAnyArgumentBindsAny(t *testing.T) {
 }
 
 func TestInstantiationsAreGradualOnArguments(t *testing.T) {
-	opt := func(args ...Type) SumType { return SumType{Name: "Option", Args: args} }
+	opt := func(args ...Type) SumType { return SumType{Name: "__Option", Args: args} }
 	if !opt(IntType{}).Equals(opt(AnyType{})) || !opt(IntType{}).Equals(opt()) {
 		t.Error("Option[int] should fit Option[any] and the bare Option")
 	}
@@ -44,7 +44,7 @@ func TestInstantiationsAreGradualOnArguments(t *testing.T) {
 
 func TestEraseRemovesEveryVariable(t *testing.T) {
 	a := TypeVar{Name: "A", ID: 1}
-	ty := FuncType{Params: []Type{ListType{Elem: a}}, Return: SumType{Name: "Option", Args: []Type{a}}}
+	ty := FuncType{Params: []Type{ListType{Elem: a}}, Return: SumType{Name: "__Option", Args: []Type{a}}}
 	if HasVar(Erase(ty)) || !HasVar(ty) {
 		t.Error("Erase should remove variables, and only from the copy")
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -46,15 +47,15 @@ func expectString(funcName string, v meowrt.Value) (string, error) {
 	if v == nil {
 		meowrt.Defect("Hiss! %s expects a String, got nothing, nya~", funcName)
 	}
-	if f, ok := v.(*meowrt.Furball); ok {
-		meowrt.Defect("Hiss! %s was given an error (it said: %s), nya~", funcName, f.Msg())
-	}
 	s, ok := v.(*meowrt.String)
 	if !ok {
 		meowrt.Defect("Hiss! %s expects a String, got %s, nya~", funcName, v.Type())
 	}
 	return s.Val, nil
 }
+
+// errTooLarge says a response body went past the limit.
+var errTooLarge = errors.New("response body is too large")
 
 // readBody reads the response body, up to limit bytes.
 func readBody(resp *http.Response, limit int64) (string, error) {
@@ -63,38 +64,78 @@ func readBody(resp *http.Response, limit int64) (string, error) {
 		return "", err
 	}
 	if int64(len(body)) > limit {
-		return "", fmt.Errorf("response body exceeds %d bytes", limit)
+		return "", errTooLarge
 	}
 	return string(body), nil
 }
 
-// bodyOrFurball is the result used by the verb functions, which answer an Ok of
-// the response body, or an Err.
+// The failure type of the http module, HttpError, is declared for a program that
+// imports the module (see pkg/prelude); a failure is built here by the name of
+// its variant, as the interpreter and generated code build a program's own.
+const sumName = "HttpError"
+
+func failure(variant string, fieldNames []string, args ...meowrt.Value) meowrt.Value {
+	return meowrt.Err(meowrt.NewVariant(sumName, variant, fieldNames, args...))
+}
+
+// badStatus is the Err of a 4xx or 5xx response: BadStatus(status, body), with
+// the bounded excerpt of the body that says why.
+func badStatus(status int, body string) meowrt.Value {
+	return failure("BadStatus", []string{"status", "body"}, meowrt.NewInt(int64(status)), meowrt.NewString(excerpt(body)))
+}
+
+// unreachable is the Err of a request that could not be made or did not get an
+// answer: Unreachable(url, message).
+func unreachable(url string, err error) meowrt.Value {
+	var ue *neturl.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return failure("Unreachable", []string{"url", "message"}, meowrt.NewString(url), meowrt.NewString(err.Error()))
+}
+
+// bodyFailure is the Err of a response body that could not be read whole: too
+// large for the limit, or cut short on the way.
+func bodyFailure(url string, limit int64, err error) meowrt.Value {
+	if errors.Is(err, errTooLarge) {
+		return failure("TooLarge", []string{"limit"}, meowrt.NewInt(limit))
+	}
+	return unreachable(url, err)
+}
+
+// bodyOrFailure is the result used by the verb functions, which answer an Ok of
+// the response body, or an Err of an HttpError.
 //
-// A 4xx or 5xx response is a failed request, so it is an Err holding a
-// Furball that names the status.
-func bodyOrFurball(funcName string, resp *http.Response, limit int64) meowrt.Value {
+// A 4xx or 5xx response is a failed request, so it is a BadStatus that holds
+// the status and an excerpt of the body.
+func bodyOrFailure(url string, resp *http.Response, limit int64) meowrt.Value {
 	body, err := readBody(resp, limit)
 	if err != nil {
-		return furball(err)
+		return bodyFailure(url, limit, err)
 	}
 	if resp.StatusCode >= 400 {
 		// The status alone rarely explains the failure, and the body is no
 		// longer returned for these responses, so carry an excerpt of it.
-		return meowrt.Err(&meowrt.Furball{Message: fmt.Sprintf(
-			"Hiss! %s got HTTP %d %s%s, nya~",
-			funcName, resp.StatusCode, http.StatusText(resp.StatusCode), bodyExcerpt(body))})
+		return badStatus(resp.StatusCode, body)
 	}
 	return meowrt.Ok(meowrt.NewString(body))
 }
 
-// maxExcerptBytes bounds how much of an error body is quoted in a Furball, so
-// that a large error page cannot swamp the message.
+// maxExcerptBytes bounds how much of an error body a BadStatus keeps, so that a
+// large error page cannot swamp the message.
 const maxExcerptBytes = 200
 
 // bodyExcerpt renders a short, single-line quote of an error body, or "" when
 // there is nothing useful to show.
 func bodyExcerpt(body string) string {
+	if text := excerpt(body); text != "" {
+		return ": " + text
+	}
+	return ""
+}
+
+// excerpt is the short, single-line start of an error body, or "".
+func excerpt(body string) string {
 	trimmed := strings.TrimSpace(body)
 	if trimmed == "" {
 		return ""
@@ -109,15 +150,15 @@ func bodyExcerpt(body string) string {
 	if truncated {
 		trimmed += "..."
 	}
-	return ": " + trimmed
+	return trimmed
 }
 
 // fullResponse builds the Map returned by chase, describing the whole response
 // rather than just its body.
-func fullResponse(resp *http.Response, limit int64) meowrt.Value {
+func fullResponse(url string, resp *http.Response, limit int64) meowrt.Value {
 	body, err := readBody(resp, limit)
 	if err != nil {
-		return furball(err)
+		return bodyFailure(url, limit, err)
 	}
 	// Join repeated values rather than taking the first: chase exists to report
 	// the whole response, and headers such as Set-Cookie legitimately repeat.
@@ -195,22 +236,6 @@ func misuse(err error) meowrt.Value {
 	return meowrt.Defect("Hiss! %s, nya~", err.Error())
 }
 
-// furball is an Err holding the error, as a Furball with the "Hiss! ... nya~"
-// form.
-func furball(err error) meowrt.Value {
-	return meowrt.Err(&meowrt.Furball{Message: "Hiss! " + err.Error() + ", nya~"})
-}
-
-// firstFurball returns the first Furball value among args, or nil.
-func firstFurball(args []meowrt.Value) meowrt.Value {
-	for _, a := range args {
-		if f, ok := a.(*meowrt.Furball); ok {
-			meowrt.Defect("Hiss! a request was given an error (it said: %s), nya~", f.Msg())
-		}
-	}
-	return nil
-}
-
 // doWithBody performs an HTTP request with a body (POST/PUT).
 // Supported argument patterns:
 //
@@ -219,9 +244,6 @@ func firstFurball(args []meowrt.Value) meowrt.Value {
 //	(url, mapBody, opts) → JSON body, ct=application/json, headers can override
 //	(url, strBody, opts) → string body, Content-Type via headers
 func doWithBody(funcName, method string, args []meowrt.Value) meowrt.Value {
-	if f := firstFurball(args); f != nil {
-		return f
-	}
 	if len(args) < 2 || len(args) > 3 {
 		return misuse(fmt.Errorf("%s expects 2-3 arguments, got %d", funcName, len(args)))
 	}
@@ -259,7 +281,7 @@ func doWithBody(funcName, method string, args []meowrt.Value) meowrt.Value {
 
 	req, err := newRequest(method, u, strings.NewReader(body))
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
@@ -268,18 +290,15 @@ func doWithBody(funcName, method string, args []meowrt.Value) meowrt.Value {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	defer resp.Body.Close()
-	return bodyOrFurball(funcName, resp, opts.maxBodyBytes)
+	return bodyOrFailure(u, resp, opts.maxBodyBytes)
 }
 
 // doSimple handles the common GET/DELETE/OPTIONS pattern: single URL argument
 // plus optional headers/options map.
 func doSimple(funcName, method string, args []meowrt.Value) meowrt.Value {
-	if f := firstFurball(args); f != nil {
-		return f
-	}
 	posArgs, opts, err := parseOptions(args, 1)
 	if err != nil {
 		return misuse(err)
@@ -293,15 +312,15 @@ func doSimple(funcName, method string, args []meowrt.Value) meowrt.Value {
 	}
 	req, err := newRequest(method, u, nil)
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	applyHeaders(req, opts)
 	resp, err := client.Do(req)
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	defer resp.Body.Close()
-	return bodyOrFurball(funcName, resp, opts.maxBodyBytes)
+	return bodyOrFailure(u, resp, opts.maxBodyBytes)
 }
 
 // Pounce performs an HTTP GET request and returns the response body as a String.
@@ -347,9 +366,6 @@ func Prowl(args ...meowrt.Value) meowrt.Value {
 //	http.chase("POST", url, {"name": "Nyantyu"})
 //	http.chase("POST", url, "raw body", {"headers": {...}})
 func Chase(args ...meowrt.Value) meowrt.Value {
-	if f := firstFurball(args); f != nil {
-		return f
-	}
 	if len(args) < 2 || len(args) > 4 {
 		return misuse(fmt.Errorf("chase expects 2-4 arguments (method, url [, body [, options]]), got %d", len(args)))
 	}
@@ -398,7 +414,7 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 
 	req, err := newRequest(method, u, body)
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
@@ -407,8 +423,8 @@ func Chase(args ...meowrt.Value) meowrt.Value {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return furball(err)
+		return unreachable(u, err)
 	}
 	defer resp.Body.Close()
-	return fullResponse(resp, opts.maxBodyBytes)
+	return fullResponse(u, resp, opts.maxBodyBytes)
 }

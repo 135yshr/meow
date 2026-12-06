@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
@@ -14,7 +15,7 @@ func TestGenericFunctionDeclaration(t *testing.T) {
 		t.Fatalf("type params = %+v", fn.TypeParams)
 	}
 	o := fn.Params[0].TypeAnn.(*ast.NamedType)
-	if o.Name != "Option" || len(o.Args) != 1 || o.Args[0].(*ast.NamedType).Name != "A" {
+	if o.Name != prelude.Option || len(o.Args) != 1 || o.Args[0].(*ast.NamedType).Name != "A" {
 		t.Errorf("o = %+v", o)
 	}
 	f := fn.Params[1].TypeAnn.(*ast.FuncTypeExpr)

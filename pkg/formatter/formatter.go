@@ -58,7 +58,7 @@ func formatSource(d *dialect.Dialect, source, filename string, style bool) strin
 		source = Format(slices.Values(dropped), cfg)
 		toks = lex(source)
 	}
-	formatted := Format(slices.Values(migrateNames(d, migrateSums(d, migrateResults(d, toks)))), cfg)
+	formatted := Format(slices.Values(migrateNames(d, migrateSums(d, toks))), cfg)
 	if !style {
 		return formatted
 	}
@@ -527,6 +527,16 @@ func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
 	return len(want) == 0
 }
 
+// opensTryMap reports whether a token that follows a ? starts the f of the
+// infix `x ? f`: a name or a lambda.
+func opensTryMap(t token.TokenType) bool {
+	switch t {
+	case token.IDENT, token.LAMBDA, token.FUNC, token.EFFECT:
+		return true
+	}
+	return false
+}
+
 // needsSpaceBefore reports whether toks[idx] wants a space in front of it,
 // given the meaningful token before it.
 //
@@ -546,9 +556,10 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	if cur == token.COMMA {
 		return false
 	}
-	// A ? sits against what it follows: `parse(s)?`.
+	// A ? sits against what it follows: `parse(s)?`. The infix one, which a
+	// name or a lambda follows on the same line, is spaced: `parse(s) ? Wrap`.
 	if cur == token.QUESTION {
-		return false
+		return idx+1 < len(toks) && opensTryMap(toks[idx+1].Type)
 	}
 	// Space after comma
 	if prev == token.COMMA {

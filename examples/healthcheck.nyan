@@ -11,16 +11,16 @@ nab "file"
 nab "clock"
 nab "env"
 
-# http.chase reports a non-2xx status in its map rather than as an tumbled, which
+# http.chase reports a non-2xx status in its map rather than as a tumbled, which
 # is what a health check wants: 503 is an answer, an unreachable host is not.
-# An tumbled here means the request could not be made at all, so it is worth one
+# A tumbled here means the request could not be made at all, so it is worth one
 # retry before calling the endpoint down.
-pounce meow retry(url string) landing[basket, furball] {
+pounce meow retry(url string) landing[basket, HttpError] {
   clock.nap(200)
   http.chase("GET", url)
 }
 
-pounce meow probe(url string) landing[basket, furball] {
+pounce meow probe(url string) landing[basket, HttpError] {
   peek(http.chase("GET", url)) {
     landed(r) => landed(r),
     tumbled(e) => retry(url)
