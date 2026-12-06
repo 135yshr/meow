@@ -478,11 +478,13 @@ nyan humid = Humidity(72)
 | `breed` | You want a readable alias with zero cost (documentation only) |
 | `collar` | You want the compiler to prevent accidental mixing of similar types |
 
-## 11. Interfaces and Methods
+## 11. No Methods or Interfaces
 
-### Defining Methods with `groom`
+There are no methods and no interfaces: everything is a plain function that
+takes the value as its first argument. Writing `groom` (a method) or `pose` (an
+interface) is a compile error that says what to write instead.
 
-You can add methods to `kitty` and `collar` types using `groom`. Inside a method body, `self` refers to the instance the method is called on:
+### A function over the value
 
 ```meow
 kitty Cat {
@@ -490,70 +492,63 @@ kitty Cat {
   age: int
 }
 
-groom Cat {
-  meow show() string {
-    self.name + " (age " + voice(self.age) + ")"
-  }
-  meow is_kitten() bool {
-    self.age < 1
-  }
+meow show(c Cat) string {
+  c.name + " (age " + voice(c.age) + ")"
+}
+meow is_kitten(c Cat) bool {
+  c.age < 1
 }
 
 nyan nyantyu = Cat("Nyantyu", 3)
 nyan tyako = Cat("Tyako", 0)
 
-nya(nyantyu.show()) # => Nyantyu (age 3)
-nya(tyako.is_kitten()) # => true
+nya(show(nyantyu)) # => Nyantyu (age 3)
+nya(tyako |=| is_kitten) # => true
 ```
 
-Methods on `collar` types use `self.value` to access the wrapped inner value:
+A `collar` is read with `.value`:
 
 ```meow
 collar Label = string
 
-groom Label {
-  meow display() string {
-    "[ " + self.value + " ]"
-  }
+meow display(l Label) string {
+  "[ " + l.value + " ]"
 }
 
-nyan tag = Label("important")
-nya(tag.display()) # => [ important ]
+nya(display(Label("important"))) # => [ important ]
 ```
 
-### Defining Interfaces with `pose`
+### A sum kitty for a closed set of cases
 
-A `pose` defines an interface — a named set of method signatures that types can implement:
+Where you would have reached for an interface with a few known implementations,
+declare the cases as a sum kitty and take it apart with `peek`:
 
 ```meow
-pose Showable {
-    meow show() string
-}
-```
-
-Types structurally satisfy a `pose` if they have all required methods. No explicit declaration is needed — if a type has the methods, it satisfies the pose:
-
-```meow
-kitty Dog {
-  name: string
+kitty Pet {
+  Tabby(name: string)
+  Hound(name: string)
 }
 
-groom Dog {
-  meow show() string {
-    self.name
+meow speak(p Pet) string {
+  peek(p) {
+    Tabby(n) => n + " says meow",
+    Hound(n) => n + " says woof"
   }
 }
-
-# Both Cat and Dog satisfy Showable because they both have show() string
 ```
 
-### When to use `groom`
+### The function itself
 
-| Pattern | Example |
-|---------|---------|
-| Add behavior to a struct | `groom Cat { meow speak() string { ... } }` |
-| Add behavior to a newtype | `groom Label { meow display() string { ... } }` |
-| Implement an interface | Define matching methods via `groom` |
+Where the behaviour is the caller's to choose, take the function as a
+parameter:
+
+```meow
+meow introduce(c Cat, label paw(Cat) string) string {
+  "Meet " + label(c)
+}
+
+nya(introduce(nyantyu, show)) # => Meet Nyantyu (age 3)
+```
 
 ## 12. Standard Library
 

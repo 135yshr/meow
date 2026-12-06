@@ -38,18 +38,20 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 26 identifiers are reserved as keywords:
+The following 23 identifiers are reserved as keywords:
 
 ```ebnf
 keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
         | "paw"    | "nya"   | "lick"     | "picky" | "curl"
         | "peek"   | "hiss"  | "nab"      | "flaunt"
         | "yarn"   | "hairball" | "kitty" | "breed"
-        | "collar" | "pose"  | "groom"    | "self"  | "pounce"
+        | "collar" | "pounce"
         | "beg"    | "vow"   | "prey" .
 ```
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
+
+`pose` and `groom` once began interfaces and methods, which the language no longer has (see [No methods or interfaces](#no-methods-or-interfaces)). They stay reserved so that writing one says what to write instead.
 
 `purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: the loop forms were removed, and writing one is a syntax error that names the functions to iterate with instead. They have no other meaning.
 
@@ -158,7 +160,6 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | generic `kitty` | A struct or sum with type parameters | `kitty Option[T] { Some(value: T), None }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
-| `pose` | Interface (method signatures) | `pose Showable { meow show() string }` |
 
 A `litter` written out with one kind of thing in it is a litter of that kind,
 and one written with several is a litter of anything — `[1, 2, 3]` holds ints,
@@ -251,7 +252,7 @@ ResultType   = TypeExpr .
 
 A function type is written the way a lambda's head is: `paw`, the parameter
 types in parentheses, and the return type. It can stand anywhere a type can —
-a parameter, a return type, a binding, a kitty field, a pose method, or a
+a parameter, a return type, a binding, a kitty field, or a
 `breed` — so a higher-order function can say what it takes and what it gives:
 
 ```meow
@@ -279,8 +280,8 @@ the type of what they hold; written bare they hold values of no known type. A
 
 A value whose type is known and is not a function cannot be called: writing
 `f string` or `f litter` for a parameter and then calling `f` is a compile
-error. A kitty field of a function type is called the way a method is,
-`h.run(x)`.
+error. A kitty field of a function type is called with a dot, `h.run(x)`: it is a
+field that holds a function.
 
 #### Result Types
 
@@ -490,8 +491,7 @@ the values it saw then. A tail call may be written anywhere in the function's
 own body, including inside `sniff` and as the last expression of a `peek` arm
 that ends the function (see [Match Expression](#match-expression)). Only a call of the function to
 itself counts: a call to another function, one inside a lambda or a nested
-`meow`, one written as a pipe (`bring x |=| f`), and a groomed method calling
-itself are ordinary calls.
+`meow`, and one written as a pipe (`bring x |=| f`) are ordinary calls.
 
 ### Lambda Expression
 
@@ -557,10 +557,10 @@ MemberExpr = Expr "." MemberName .
 MemberName = identifier | keyword | type_keyword .
 ```
 
-Reaches a field on a `kitty` instance, a method defined by `groom`, or a member of an imported package. Reaching one is all this does; calling it is a `CallExpr` around it.
+Reaches a field on a `kitty` instance, or a member of an imported package or of a value held from Go. Reaching one is all this does; calling it is a `CallExpr` around it.
 
 A member that is read rather than called is a value of its own. A field is what
-it holds; a method — one groomed on, or one belonging to something from Go — is
+it holds; a method of something from Go is
 that method bound to what it was reached through, which is a function like any
 other:
 
@@ -589,7 +589,7 @@ right:
 
 ```meow
 nya(make().name)                # a member of what a call returned
-nya(cats[0].shout())            # a method of a subscripted element
+nya(cats[0].name)               # a field of a subscripted element
 nya(c.home.x)                   # a member of a member
 nya(adder(1)(2))                # a call of what a call returned
 nya(handlers[0](3))             # a call through a subscript
@@ -1129,7 +1129,7 @@ meow outer(x int) int {
 
 #### Pure Functions and Effects (pounce)
 
-A function is pure by default: it computes its result from its arguments and does nothing else. A pure function (or method, or lambda) may only call other pure functions and builtins that have no side effects. A function that has side effects says so with `pounce`:
+A function is pure by default: it computes its result from its arguments and does nothing else. A pure function (or lambda) may only call other pure functions and builtins that have no side effects. A function that has side effects says so with `pounce`:
 
 ```meow
 meow add(a int, b int) int {
@@ -1148,7 +1148,7 @@ What counts as an effect:
 - the builtins `nya` (print), `scram` (exit), `prowl`, `seed`, and the assertions `judge`, `expect`, `refuse` and `betray`; every other builtin is pure, since a failure is a value;
 - every member of a Go package imported with `nab go`;
 - every member of Meow's own packages: `clock`, `random` and `env`, and the testing package;
-- a call of a function, method or lambda whose type says it has effects.
+- a call of a function or lambda whose type says it has effects.
 
 Where effects are allowed:
 
@@ -1215,7 +1215,7 @@ meow adds(n int) int {
 
 #### Contracts (beg and vow)
 
-A named function or a method may state what it needs and what it promises, between its signature and its body:
+A named function may state what it needs and what it promises, between its signature and its body:
 
 ```ebnf
 FuncStmt = [ "pounce" ] "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ]
@@ -1251,7 +1251,7 @@ The report has five fields:
 | `values` | basket | each name the clause mentions that has a value to show, and that value: the parameters, and for a `vow` also `prey` | `lo = 5`, `hi = 2` |
 | `position` | string | who is answerable, as `file:line:column` | `main.nyan:20:7` |
 
-The `values` are the names the clause mentions, not every argument the function was called with: the parameters it names, `prey` for a `vow` when it names that, and `self` in a method. A `beg` that mentions only `lo` and `hi` reports those two and not `x`. A global the clause reads is not listed, since the function has no value of its own to show for it, and neither is a name that is no parameter. A `vow` that names `prey` and a global reports only `prey`:
+The `values` are the names the clause mentions, not every argument the function was called with: the parameters it names, and `prey` for a `vow` when it names that. A `beg` that mentions only `lo` and `hi` reports those two and not `x`. A global the clause reads is not listed, since the function has no value of its own to show for it, and neither is a name that is no parameter. A `vow` that names `prey` and a global reports only `prey`:
 
 ```meow
 nyan limit = 10
@@ -1263,7 +1263,7 @@ meow below(x int, y int) int
 nya(betray(paw() { below(50, 7) }).values)    # => {prey: 50}
 ```
 
-The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A `beg` is reported at the call for a call of a named function written with any number of arguments, none included, and for a call written as a pipe, `x |=| f(y)` or `x |=| f`, where the call is the name after the pipe. The calls that are not of that kind have no call to point at, and report the statement they were made from: a call through a function value (a function held in a variable, or passed to `lick`), a method call, and a partially applied function, which is completed by a call through a function value. `meow run`, `meow build` and the playground report the same position for each.
+The position says whose mistake it is. A `beg` is the caller's to keep, so its position is the call that broke it, where the called function's name is written. A `vow` is the function's own promise, so its position is the function, where its `meow` begins. A `beg` is reported at the call for a call of a named function written with any number of arguments, none included, and for a call written as a pipe, `x |=| f(y)` or `x |=| f`, where the call is the name after the pipe. The calls that are not of that kind have no call to point at, and report the statement they were made from: a call through a function value (a function held in a variable, or passed to `lick`), and a partially applied function, which is completed by a call through a function value. `meow run`, `meow build` and the playground report the same position for each.
 
 ```text
 main.nyan:20:7: Yowl! clamp's beg was ignored: lo <= hi, nya~
@@ -1597,8 +1597,7 @@ value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
 and `x509` is given a real key), and what a program wrote itself arrives as a
 plain one, a litter as a slice and a basket as a map. A `string` goes where Go
 wants a `[]byte`, as its bytes, and a `[]byte` from Go arrives as the `string` it
-spells. An interface with methods is another matter: only something held from Go
-can satisfy one.
+spells.
 
 ```meow
 nab go "fmt"
@@ -1688,10 +1687,8 @@ another type or variant.
 
 [Constructor patterns](#constructor-patterns) are the way to reach what a
 variant carries. A field may also be read with `.` when every variant of the
-sum has it, and called like a method when it holds a function; reading one that
-some variant lacks is a compile error. A method
-groomed onto a sum kitty belongs to every variant, and a variant cannot be
-groomed on its own.
+sum has it, and called when it holds a function; reading one that
+some variant lacks is a compile error.
 
 ### Breed Statement
 
@@ -1710,75 +1707,43 @@ CollarStmt = "collar" identifier "=" TypeExpr newline .
 
 Declares a newtype wrapper. See [Newtype (collar)](#newtype-collar) above.
 
-### Pose Statement
+### No methods or interfaces
 
-```ebnf
-PoseStmt   = "pose" identifier "{" { PoseMethod } "}" .
-PoseMethod = "meow" identifier "(" [ ParamList ] ")" [ TypeExpr ] newline .
+The language has no methods and no interfaces. Everything is a plain function:
+a value's behaviour is a function that takes the value as its first argument.
+Field access, `x.field`, stays, and so does calling a field that holds a
+function, `h.run(x)`; a member of a value held from Go is Go's, and is called
+with a dot as before.
+
+Writing a method or an interface is a compile error that says what to write:
+
+```text
+methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area
+interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type paw(T) R)
 ```
 
-Defines an interface — a named set of method signatures. Types structurally satisfy a pose if they have all required methods with matching signatures.
-
-```meow
-pose Showable {
-    meow show() string
-}
-```
-
-A `pose` is a compile-time construct used for structural type checking. It does not generate runtime code.
-
-A pose name is a type, and may annotate a parameter, a return type or a binding.
-A `kitty` or `collar` is accepted where a pose is expected when its `groom`
-blocks give it every method the pose declares, with the same parameter and
-return types; otherwise the program is rejected (`Cat does not satisfy Showable:
-missing method show`). A method called on a value typed as a pose is looked up
-in the pose.
-
-```meow
-meow display(s Showable) string {
-  s.show()
-}
-nya(display(Cat("tama", 2)))
-```
-
-### Groom Statement
-
-```ebnf
-GroomStmt = "groom" identifier [ "[" identifier { "," identifier } "]" ] "{" { FuncStmt } "}" .
-```
-
-Adds methods to an existing `kitty` or `collar` type. Each method is a `meow` function that receives the instance as `self` implicitly.
+`groom` (methods) and `pose` (interfaces) are reserved words that give those
+messages; a call such as `c.show()` on a value of a type the program declares,
+where `show` is not a field, gives the first. The forms to use instead:
 
 ```meow
 kitty Cat { name: string, age: int }
 
-groom Cat {
-  meow show() string {
-    self.name + " (age " + voice(self.age) + ")"
-  }
-  meow is_kitten() bool {
-    self.age < 1
-  }
+# A function over the value, called plainly or with the pipe.
+meow show(c Cat) string { c.name + " (age " + voice(c.age) + ")" }
+nya(show(Cat("Nyantyu", 3)))
+nya(Cat("Nyantyu", 3) |=| show)
+
+# A sum kitty for a closed set of cases, taken apart with peek.
+kitty Shape { Circle(r: float), Rect(w: float, h: float) }
+meow area(s Shape) float {
+  peek(s) { Circle(r) => 3.14 * r * r, Rect(w, h) => w * h }
 }
 
-nyan c = Cat("Nyantyu", 3)
-nya(c.show()) # => Nyantyu (age 3)
+# The function itself, when the cases are open.
+meow describe(label paw(Cat) string, c Cat) string { label(c) }
+nya(describe(show, Cat("Tama", 1)))
 ```
-
-A groomed method read rather than called is that method bound to the instance,
-and has the method's own type — see [Member Expression](#member-expression):
-
-```meow
-nyan tell = c.show
-nya(tell())         # => Nyantyu (age 3)
-```
-
-A method of a generic kitty names the type's parameters after the type,
-`groom Box[T] { ... }`, and sees them in its signatures and body. A method cannot
-declare type parameters of its own (`meow get[U]()` is an error); write a
-`meow` when one is needed.
-
-The `self` keyword refers to the instance the method is called on. For `kitty` types, `self.field` accesses fields. For `collar` types, `self.value` accesses the wrapped value.
 
 ### Generics
 
@@ -1945,14 +1910,6 @@ pounce meow status(url string) landing[int, string] {
 `0644`), and `encoding/json` is reached the same way: `json.marshal` writes a
 value as JSON text. Reading JSON text into a value takes a pointer to fill in,
 which the bridge does not make, so `json.valid` is what can be asked of text.
-
-### Self Expression
-
-```ebnf
-SelfExpr = "self" .
-```
-
-Refers to the current instance within a `groom` block. Only valid inside method bodies defined by `groom`.
 
 ### Expression Statement
 

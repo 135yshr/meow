@@ -72,9 +72,9 @@ Hello, Nyantyu!
 - **Transpiles to Go** — Generates clean, readable Go code
 - **Native binaries** — Compiled output runs at full Go speed
 - **Gradual typing** — Annotate function signatures; everything else is inferred and boxed as `meow.Value`
-- **First-class functions** — Lambdas with `paw(x) { x * 2 }`, and a named function or method taken as a value: `lick([1, 2], double)`
+- **First-class functions** — Lambdas with `paw(x) { x * 2 }`, and a named function taken as a value: `lick([1, 2], double)`
 - **Structs & newtypes** — `kitty` (struct), `collar` (newtype), `breed` (alias)
-- **Interfaces & methods** — `pose` (interface), `groom` (method impl)
+- **Plain functions** — no methods and no interfaces: a function takes the value first, `show(c)` or `c |=| show`; a sum `kitty` or a function parameter stands where an interface would
 - **Standard library** — `nab "env"`, `nab "clock"`, `nab "random"`
 - **Go libraries** — `nab go "net/url"` reaches any Go package by its import path, with no wrapper written for it; files, HTTP and JSON are Go's `os`, `net/http` and `encoding/json`
 - **List operations** — `lick` (map), `picky` (filter), `curl` (reduce)
@@ -316,9 +316,6 @@ nyan result = peek(score) {
 | `kitty` | Struct definition | `kitty Cat { name: string }` |
 | `breed` | Type alias | `breed Name = string` |
 | `collar` | Newtype wrapper | `collar UserId = int` |
-| `pose` | Interface definition | `pose Showable { meow show() string }` |
-| `groom` | Method implementation | `groom Cat { meow show() string { ... } }` |
-| `self` | Self reference in methods | `bring self.name` |
 | `nab` | Import stdlib package | `nab "clock"` |
 | `nab go` | Import a Go package by path | `nab go "net/url"` |
 | `flaunt` | Export *(planned)* | — |
@@ -405,7 +402,6 @@ Check the [`examples/`](examples/) directory:
 | [`fizzbuzz.nyan`](examples/fizzbuzz.nyan) | Classic FizzBuzz with `sniff`/`scratch` chains |
 | [`list_ops.nyan`](examples/list_ops.nyan) | `lick`, `picky`, `curl` demo |
 | [`error_handling.nyan`](examples/error_handling.nyan) | `hiss`, `?`, `~>` demo |
-| [`trick_example.nyan`](examples/trick_example.nyan) | `pose`, `groom`, `self` demo |
 | [`pure_function.nyan`](examples/pure_function.nyan) | pure functions by default, `pounce` for side effects, checked at compile time |
 | [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
 | [`prop_example_test.nyan`](examples/prop_example_test.nyan) | `prop_` property tests with `seed` examples |

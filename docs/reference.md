@@ -25,9 +25,7 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `kitty` | Struct (composite type) definition, or a sum type of variants | `kitty Cat { name: string }` |
 | `breed` | Type alias (transparent) | `breed Nickname = string` |
 | `collar` | Newtype (nominal wrapper) | `collar UserId = int` |
-| `pose` | Interface definition | `pose Showable { meow show() string }` |
-| `groom` | Add methods to a type | `groom Cat { meow show() string { ... } }` |
-| `self` | Instance reference in methods | `self.name` |
+| `pose`, `groom` | Retired: interfaces and methods are gone (see [No methods or interfaces](#no-methods-or-interfaces)) | --- |
 | `pounce` | Effect marker: the function (or lambda, or function type) has side effects | `pounce meow show(x int) { nya(x) }` |
 | `beg` | Precondition of a function (requires) | `beg x > 0` |
 | `vow` | Postcondition of a function (ensures) | `vow prey >= 0` |
@@ -294,7 +292,7 @@ What counts as an effect:
   is pure too, so a pure function may be declared to fail.
 - Every member of a Go package (`nab go "..."`), and of Meow's own `clock`,
   `random`, `env` and testing packages.
-- A call of a function, method or lambda whose type has the marker.
+- A call of a function or lambda whose type has the marker.
 
 The top level of a program and the test functions (`test_`, `prop_`, `fuzz_`,
 `catwalk_`) are effect contexts: they may call whatever they like. A contract
@@ -446,9 +444,7 @@ nya(map_option(Some(1), paw(x) { x + 1 }))   # => Some(2)
 
 A type parameter has no operators unless it is `comparable` (`==`, `!=`) or
 `ordered` (also `<`, `>`, `<=`, `>=`; `int` and `float`). `comparable` and
-`ordered` mean this only after a type parameter's name. A method of a generic
-`kitty` names its parameters after the type, `groom Option[T] { ... }`, and cannot
-declare any of its own. See the [spec](spec.md#generics).
+`ordered` mean this only after a type parameter's name. See the [spec](spec.md#generics).
 
 ### Newtype (Collar)
 
@@ -820,15 +816,12 @@ for what comes back and how it is read.
 
 ### Member Access
 
-The `.` operator accesses fields on `kitty` instances, calls methods defined by `groom`, and calls functions on imported packages:
+The `.` operator accesses fields on `kitty` instances, reads fields that hold functions, and calls functions on imported packages and methods of values from Go:
 
 ```meow
 # Kitty field access
 nyan nyantyu = Cat("Nyantyu", 3)
 nya(nyantyu.name)   # => Nyantyu
-
-# Method call (defined by groom)
-nya(nyantyu.show())  # => Nyantyu (age 3)
 
 # Package function call
 nab "clock"
@@ -839,29 +832,10 @@ A member may be named after a keyword, since nothing but a member can follow a
 dot — a Go method named `String` is written `.string()`.
 
 A member read rather than called is a value of its own. A field is what it
-holds; a method is that method bound to what it was reached through, which is a
-function like any other:
+holds; a method of a value from Go is that method bound to what it was reached
+through, which is a function like any other.
 
-```meow
-nyan tell = nyantyu.show      # not called: the method, bound to nyantyu
-nya(tell())                   # => Nyantyu (age 3)
-```
-
-What it was reached through is already settled, so a bound method's arguments
-are the ones the method itself declares — not the thing it is called on. A
-method taking one argument therefore pipes and maps on that argument:
-
-```meow
-groom Cat {
-  meow greets(who string) string { self.name + " greets " + who }
-}
-
-nya("Kuro" |=| nyantyu.greets) # => Nyantyu greets Kuro
-nya(lick(["Tama", "Mike"], nyantyu.greets)) # => [Nyantyu greets Tama, Nyantyu greets Mike]
-```
-
-The same holds for a named function, which can be kept, piped into, or mapped
-over a list:
+A named function can be kept, piped into, or mapped over a list:
 
 ```meow
 meow double(n int) int { n * 2 }
@@ -875,55 +849,36 @@ nya(lick([1, 2, 3], double)) # => [2, 4, 6]
 A binding takes a name over for as long as it is in scope, whether the name is
 read or called, so a local of the same name is the one that is reached.
 
-### Interface (Pose)
+### No methods or interfaces
 
-Define an interface with `pose` — a named set of method signatures:
+The language has no methods and no interfaces: everything is a plain function
+that takes the value as its first argument. `x.field` reads a field, and a field
+that holds a function is called with a dot, `h.run(x)`. Writing a method
+(`groom`) or an interface (`pose`) is a compile error:
 
-```meow
-pose Showable {
-    meow show() string
-}
+```text
+methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area
+interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type paw(T) R)
 ```
 
-A type structurally satisfies a `pose` if it has all required methods with matching signatures. No explicit declaration is needed (structural typing).
-
-### Methods (Groom)
-
-Add methods to a `kitty` or `collar` type with `groom`:
-
 ```meow
-kitty Cat {
-  name: string,
-  age: int
-}
+kitty Cat { name: string, age: int }
 
-groom Cat {
-  meow show() string {
-    self.name + " (age " + voice(self.age) + ")"
-  }
-  meow is_kitten() bool {
-    self.age < 1
-  }
-}
-
+# A function over the value; call it plainly or with the pipe.
+meow show(c Cat) string { c.name + " (age " + voice(c.age) + ")" }
 nyan c = Cat("Nyantyu", 3)
-nya(c.show()) # => Nyantyu (age 3)
-nya(c.is_kitten()) # => false
-```
+nya(show(c))     # => Nyantyu (age 3)
+nya(c |=| show)  # => Nyantyu (age 3)
 
-`self` refers to the instance the method is called on. For `kitty` types, use `self.field` to access fields. For `collar` types, use `self.value` to access the wrapped value:
-
-```meow
-collar Label = string
-
-groom Label {
-  meow display() string {
-    "[ " + self.value + " ]"
-  }
+# A sum kitty, for a closed set of cases.
+kitty Shape { Circle(r: float), Rect(w: float, h: float) }
+meow area(s Shape) float {
+  peek(s) { Circle(r) => 3.14 * r * r, Rect(w, h) => w * h }
 }
 
-nyan tag = Label("important")
-nya(tag.display()) # => [ important ]
+# The function itself, when the behaviour is the caller's to choose.
+meow describe(c Cat, label paw(Cat) string) string { label(c) }
+nya(describe(c, show))
 ```
 
 ### Testing
@@ -966,6 +921,6 @@ meow export lean abs.nyan           # write pure functions and contracts as Lean
 meow export lean abs.nyan -o Abs.lean
 ```
 
-`meow export lean` writes each pure function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, a function marked `pounce` as `skipped: f (has side effects)`, and a method (in a `groom` block) as `skipped: T.m (a method)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
+`meow export lean` writes each pure function as a Lean `def`, ordered after the functions it calls, and each `vow` as a `theorem` with the `beg` clauses as hypotheses and the proof left as `sorry`. A function that cannot be written is reported on standard error as `skipped: f (reason)`, and a function marked `pounce` as `skipped: f (has side effects)`, in the order they appear in the file. None of them changes the exit status; the command fails when nothing can be written. See [Proving with Lean](proving-with-lean.md).
 
 See [stdlib.md](stdlib.md) for `judge`, `expect`, `refuse`, `betray`, and other testing functions.

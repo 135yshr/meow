@@ -53,8 +53,7 @@ the `vow` is its conclusion. A function that cannot be written (a litter,
 a basket, a parameter with no type) is reported on standard error as
 `skipped: f (reason)`, and so is any function that calls it. A function marked `pounce`
 is left out too, and said so: it is reported as
-`skipped: f (has side effects)`, and a method (a function in a `groom` block, which is
-never pure) as `skipped: T.m (a method)`. The lines come in the order the
+`skipped: f (has side effects)`. The lines come in the order the
 declarations appear in the file; the export fails only when there is nothing to
 write at all, and then the lines are printed first.
 

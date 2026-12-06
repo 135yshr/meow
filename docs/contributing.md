@@ -409,7 +409,7 @@ point is a real page a reader gains something from, not a page per tag for its
 own sake.
 
 Between releases, aim for roughly one non-release post a month — a language
-feature in depth, `pose`/`groom`, how the two backends stay in step — so the
+feature in depth, how the two backends stay in step — so the
 site keeps moving when the compiler does not.
 
 ## Dependencies

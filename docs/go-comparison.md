@@ -23,8 +23,8 @@ A side-by-side reference for Go developers learning Meow. Meow transpiles to Go,
 | Struct | `type Cat struct { ... }` | `kitty Cat { ... }` |
 | Type alias | `type Name = string` | `breed Name = string` |
 | Newtype | `type UserId int` | `collar UserId = int` |
-| Interface | `type Showable interface { ... }` | `pose Showable { ... }` |
-| Method | `func (c Cat) Show() string` | `groom Cat { meow show() string { ... } }` |
+| Interface | `type Showable interface { ... }` | none: a sum `kitty`, or a function parameter `paw(T) R` |
+| Method | `func (c Cat) Show() string` | none: `meow show(c Cat) string`, called `show(c)` or `c |=| show` |
 | Import | `import "net/http"` | `nab go "net/http"` |
 | Error | `errors.New("msg")` | `hiss("msg")` |
 | Return an error | `return 0, err` | `bring hiss("msg")`, or `f()?` to pass one on |
@@ -127,14 +127,13 @@ Go's defined types (`type X int`) and Meow's `collar` both create distinct types
 
 ### Interfaces and Methods
 
-Both Go and Meow use structural typing for interfaces — a type satisfies an interface if it has all required methods.
+Go has methods and interfaces; Meow has neither. Behaviour is a function that
+takes the value as its first argument, and what an interface would abstract over
+is a sum `kitty` (for a closed set of cases) or a function passed as a
+parameter.
 
 **Go:**
 ```go
-type Showable interface {
-    Show() string
-}
-
 type Cat struct {
     Name string
     Age  int
@@ -151,29 +150,23 @@ func (c Cat) IsKitten() bool {
 
 **Meow:**
 ```meow
-pose Showable {
-  meow show() string
-}
-
 kitty Cat {
   name: string,
   age: int
 }
 
-groom Cat {
-  meow show() string {
-    self.name
-  }
-  meow is_kitten() bool {
-    self.age < 1
-  }
+meow show(c Cat) string {
+  c.name
+}
+meow is_kitten(c Cat) bool {
+  c.age < 1
 }
 ```
 
 Key differences:
-- Go declares methods with a receiver (`func (c Cat) Show()`); Meow groups methods in a `groom` block and uses `self`
-- Go interface satisfaction is implicit; Meow's `pose` satisfaction is also structural (no explicit declaration needed)
-- Go receivers can be pointer or value; Meow always passes by reference via `self`
+- Go declares methods with a receiver (`func (c Cat) Show()`); Meow writes a plain function and calls it as `show(c)` or `c |=| show`
+- Go's interface is satisfied implicitly by methods; Meow has no interfaces: use a sum `kitty` for a closed set of cases, or pass the function itself (`paw(Cat) string`)
+- Writing `groom` or `pose` is a compile error that says so
 
 ### Error Handling
 

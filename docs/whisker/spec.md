@@ -76,9 +76,9 @@ everywhere else:
 | Word | Where it means something | Meaning |
 |------|--------------------------|---------|
 | `struct` | after `type Name` | a struct (or sum) type |
-| `interface` | after `type Name` | an interface type |
-| `effect` | before `fn` (and in a function type, interface method or lambda) | a function with side effects |
-| `requires`, `ensures` | after a function's or method's signature, before its body | a precondition, a postcondition |
+| `interface` | after `type Name` | retired: an error that says what to write instead |
+| `effect` | before `fn` (and in a function type or lambda) | a function with side effects |
+| `requires`, `ensures` | after a function's signature, before its body | a precondition, a postcondition |
 | `result` | inside an `ensures` clause | the value the function returns |
 | `go` | directly after `import` | the path names a Go package |
 | `comparable`, `ordered` | after a type parameter's name, in `[T ...]` | a [constraint](#generics) on the type parameter |
@@ -111,7 +111,7 @@ letter     = "a" ... "z" | "A" ... "Z" | "_" .
 digit      = "0" ... "9" .
 ```
 
-Identifiers name bindings, functions, types, fields and methods. By
+Identifiers name bindings, functions, types, fields. By
 convention, values and functions use `camelCase` (no underscore) and types use `PascalCase`.
 
 ### Integer Literals
@@ -223,7 +223,7 @@ holds whatever it holds. Nothing is refused for being mixed; what changes is
 only how much is known about an element before the program runs.
 
 The program declares further types with `type`: aliases, new types, structs,
-sum types and interfaces (see [Type Declarations](#type-declarations)).
+and sum types (see [Type Declarations](#type-declarations)).
 
 ### Type Expressions
 
@@ -502,7 +502,7 @@ print(Temperature(72) == Humidity(72))         // false
 CallExpr = Expr "(" [ Expr { "," Expr } ] ")" .
 ```
 
-A call applies a function, a lambda, a method, a built-in, or a type's
+A call applies a function, a lambda, a built-in, or a type's
 constructor, to its arguments.
 
 **Arity.** Calling a function with fewer arguments than it takes is a partial
@@ -569,7 +569,7 @@ print(count(10000000, 0)) // 10000000
 
 The arguments are worked out before the next turn begins. Only a call of the
 function to itself counts: a call inside a lambda or a nested function, one
-written as a pipe, and a method calling itself are ordinary calls, and so is
+written as a pipe, are ordinary calls, and so is
 any call in a function with a contract.
 
 ### Lambda Expression
@@ -608,17 +608,17 @@ under a key of a dict. A position outside the list is an error; a key that is
 not in the dict is a defect too; `get(dict, key)` asks for an `Option` instead: `Some(value)`, or `None`.
 
 A member reaches a field of a struct, the value inside a new type (`.value`),
-a method, or a member of an imported Go package. A member read rather than called
-is a value of its own: a field is what it holds, and a method is that method
-bound to what it was reached through, a function like any other:
+or a member of an imported Go package or of a value held from Go. A member read
+rather than called is a value of its own: a field is what it holds, and a Go
+method is that method bound to what it was reached through, a function like any
+other:
 
 ```whisker
-type User struct { name String }
-fn (u User) hi() String { "hi " + u.name }
+import go "strings"
 
-u := User("mike")
-say := u.hi
-print(say())                    // hi mike
+r := strings.newReplacer("a", "b")
+swap := r.replace
+print(swap("aaa"))              // bbb
 ```
 
 When the value a member is reached through is an error, the member is that
@@ -633,14 +633,15 @@ form. They chain in any order and read left to right:
 
 ```whisker
 type Point struct { x Int, y Int }
-fn (p Point) show() String { toString(p.x) + "," + toString(p.y) }
+fn show(p Point) String { toString(p.x) + "," + toString(p.y) }
 fn adder(n Int) fn(Int) Int { fn(x Int) { x + n } }
 points := [Point(1, 2)]
 handlers := [fn(x) { x * 2 }]
 
 print(adder(1)(2))              // 3: a call of what a call returned
 print(handlers[0](3))           // 6: a call through an index
-print(points[0].show())         // 1,2: a method of an indexed element
+print(points[0] |> show)        // 1,2: a function of an indexed element
+print(points[0].x)              // 1: a field of an indexed element
 print(fn(x) { x * 2 }(5))       // 10: a lambda called where it is written
 print((5 |> Point(6)).x)        // 5: a member of a parenthesized expression
 ```
@@ -1100,7 +1101,7 @@ returns it, so the two may be mixed. A body that ends in anything else (a
 binding, a function) has no value to return, and is refused with `does not
 return on all paths`. A function without a result type returns nothing,
 whatever its body ends with, and one declared `Unit` has no value to give
-either. The same holds for methods.
+either.
 
 ```whisker
 effect fn shout(name String) String {
@@ -1142,7 +1143,7 @@ print(outer(5)) // 15
 #### Pure Functions and Effects
 
 A function is pure by default: it computes its result from its arguments and
-does nothing else. A pure function (or method, or lambda) may call only other
+does nothing else. A pure function (or lambda) may call only other
 pure functions and builtins that have no side effects. A function that has
 side effects says so with `effect`:
 
@@ -1161,7 +1162,7 @@ What counts as an effect:
   since a failure is a value;
 - every member of a Go package imported with `import go`;
 - every member of the standard packages (`clock`, `random`, `env` and testing);
-- a call of a function, method or lambda whose type says it has effects.
+- a call of a function or lambda whose type says it has effects.
 
 Where effects are allowed:
 
@@ -1236,7 +1237,7 @@ Between the signature and the body, any number of contract clauses may be
 written: `requires <expr>` is a precondition, `ensures <expr>` a postcondition,
 and inside an `ensures` clause `result` is the returned value. The clauses keep
 the order they were written in, may share the signature's line or sit on lines
-of their own, and are allowed on named functions and methods, not on a lambda.
+of their own, and are allowed on named functions, not on a lambda.
 `whisker fmt` writes each clause on its own line, indented two spaces, with the
 opening brace on a line of its own.
 
@@ -1280,7 +1281,7 @@ The report has five fields:
 
 The `values` are the names the clause mentions, not every argument the function
 was called with: the parameters it names, `result` for an `ensures` when it
-names that, and `self` in a method. A `requires` that mentions only `lo` and
+names that. A `requires` that mentions only `lo` and
 `hi` reports those two and not `x`. A global the clause reads is not listed,
 since the function has no value of its own to show for it, and neither is a name
 that is no parameter. An `ensures` that names `result` and a global reports only
@@ -1304,7 +1305,7 @@ a named function written with any number of arguments, none included, and for a
 call written as a pipe, `x |> f(y)` or `x |> f`, where the call is the name after
 the pipe. The calls that are not of that kind have no call to point at, and
 report the statement they were made from: a call through a function value (a
-function held in a variable, or passed to `map`), a method call, and a partially
+function held in a variable, or passed to `map`), and a partially
 applied function, which is completed by a call through a function value.
 `whisker run`, `whisker build` and the playground report the same position for
 each.
@@ -1682,8 +1683,7 @@ levels down. A pointer to a plain number or text is read as that value, and
 out of Go arrives as the Go value it was, and what the program wrote itself
 arrives as a plain one, a list as a slice and a dict as a map. A list of ints
 read from a Go `[]byte`, arrives as a `[]byte`; any other list
-of ints arrives as a slice of `int64`. An interface with methods can be
-satisfied only by something held from Go. A function that takes a context is
+of ints arrives as a slice of `int64`. A function that takes a context is
 given one that lasts thirty seconds from the call.
 
 ```whisker
@@ -1705,15 +1705,13 @@ Go package is also out of reach in the playground, which has no Go toolchain.
 ### Type Declarations
 
 ```ebnf
-TypeDecl      = "type" identifier [ TypeParams ] ( AliasDecl | NewTypeDecl | StructDecl | InterfaceDecl ) .
+TypeDecl      = "type" identifier [ TypeParams ] ( AliasDecl | NewTypeDecl | StructDecl ) .
 AliasDecl     = "=" TypeExpr newline .
 NewTypeDecl   = TypeExpr newline .
 StructDecl    = "struct" "{" ( { Field [ "," ] newline } | { Variant [ "," ] newline } ) "}" .
 Field         = identifier TypeExpr .
 Variant       = identifier [ "(" [ VariantField { "," VariantField } ] ")" ] .
 VariantField  = identifier [ TypeExpr ] .
-InterfaceDecl = "interface" "{" { MethodSig } "}" .
-MethodSig     = identifier "(" [ ParamList ] ")" [ TypeExpr ] newline .
 ```
 
 | Form | Meaning |
@@ -1722,7 +1720,6 @@ MethodSig     = identifier "(" [ ParamList ] ")" [ TypeExpr ] newline .
 | `type A Int` | `A` is a new type, distinct from `Int` |
 | `type P struct { x Int }` | a struct |
 | `type S struct { Circle(r Float), Dot }` | a sum type |
-| `type S interface { area() Float }` | an interface |
 | `type Pair[A, B] struct { first A, second B }` | a generic struct (see [Generics](#generics)) |
 | `type Pred[T] = fn(T) Bool` | a generic alias |
 
@@ -1791,62 +1788,45 @@ A variant prints the way it is written and compares by value; two variants of
 the same sum type are always comparable, and different variants are unequal. A
 variant's name shares the namespace of types. [Constructor
 patterns](#constructor-patterns) reach what a variant carries; a field may also
-be read with `.` when every variant has it. A method declared for a sum type
-belongs to every variant.
+be read with `.` when every variant has it.
 
-#### Interfaces
+### No methods or interfaces
 
-An interface is a named set of method signatures. A struct, sum type or new
-type satisfies it when its methods include every one the interface names, with
-the same parameter and result types; nothing declares that it does. An
-interface's name is a type, and may annotate a parameter, a result or a
-binding. A value of a type that does not satisfy it is refused:
+The language has no methods and no interfaces. Everything is a plain function:
+a value's behaviour is a function that takes the value as its first argument.
+`x.field` reads a field, and a field that holds a function is called with a
+dot, `h.run(x)`; a member of a value held from Go is Go's, and is called with a
+dot as before.
+
+Writing a method, `fn (c T) name(...)`, or an interface, `type T interface {
+... }`, is a compile error that says what to write:
+
+```text
+methods are gone: write a function that takes the value as its first argument, e.g. fn area(s Shape) Float, and call it as area(s) or s |> area
+interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type fn(T) R)
+```
+
+A call such as `c.show()` on a value of a type the program declares, where
+`show` is not a field, gives the first. The forms to use instead:
 
 ```whisker
-type Showable interface {
-  show() String
-}
-
 type Cat struct { name String, age Int }
-fn (c Cat) show() String { c.name + " (age " + toString(c.age) + ")" }
 
-fn display(s Showable) String { s.show() }
-print(display(Cat("tama", 2)))   // tama (age 2)
-```
+// A function over the value, called plainly or with the pipe.
+fn show(c Cat) String { c.name + " (age " + toString(c.age) + ")" }
+print(show(Cat("tama", 2)))     // tama (age 2)
+print(Cat("tama", 2) |> show)   // tama (age 2)
 
-Passing a type without a `show` method is refused with `Rock does not satisfy
-Showable: missing method show`. An interface is checked before the program
-runs, and generates no code of its own.
-
-### Methods
-
-```ebnf
-MethodDecl = "fn" "(" identifier identifier [ "[" identifier { "," identifier } "]" ] ")" identifier
-             "(" [ ParamList ] ")" [ TypeExpr ] Block .
-```
-
-A method names its receiver before the method name. In the body, the receiver
-name is the value the method was called on.
-
-```whisker
-type User struct { name String, age Int }
-
-fn (u User) show() String {
-  u.name + " (age " + toString(u.age) + ")"
+// A sum type for a closed set of cases, taken apart with match.
+type Shape struct { Circle(r Float), Rect(w Float, h Float) }
+fn area(s Shape) Float {
+  match s { Circle(r) => 3.14 * r * r, Rect(w, h) => w * h }
 }
 
-type Age Int
-fn (a Age) next() Age { Age(a.value + 1) }
+// The function itself, when the behaviour is the caller's to choose.
+fn describe(label fn(Cat) String, c Cat) String { label(c) }
+print(describe(show, Cat("tama", 2)))
 ```
-
-Methods may be declared for a struct, a sum type or a new type. A method read
-rather than called is bound to its receiver (see [Index and Member
-Expressions](#index-and-member-expressions)).
-
-A method of a generic type names the type's parameters in its receiver,
-`fn (o Option[T]) or(d T) T`, and sees them in its signature and body. A method
-cannot declare type parameters of its own (`fn (o Option[T]) f[U]()` is an
-error); write a function when one is needed.
 
 ### Generics
 
@@ -2201,7 +2181,7 @@ value except `false`, `()`, zero, `""`, an empty list or dict
 ## Program Structure
 
 A Whisker program is a single `.wsk` file holding a sequence of top-level
-statements: imports, type declarations, functions, methods, bindings and
+statements: imports, type declarations, functions, bindings and
 expression statements. There is no `main` function: the top-level statements
 run in order, from the top of the file. Functions and types may be used above
 the line that declares them; a top-level binding may be read by a function

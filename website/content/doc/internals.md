@@ -56,7 +56,7 @@ A `*dialect.Dialect` holds what a language spells its own way:
 - **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
 - **Runtime words.** `Dialect.RuntimeWords` gives the runtime the same table, read through `meowrt.Word`. A compiled program installs it from a `dialect_words.go` the compiler writes beside `main.go`, so both dialects still transpile to the same Go. The interpreter installs it at the start of every run. A Whisker `map` on a non-list says `map requires a List`, not `lick`, and a function value prints as `<fn name>`.
 
-Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method becomes a `LearnStmt`, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
+Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method declaration is refused, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
 
 Both dialects have the same two numeric types, `int` (64-bit, overflow is a defect) and `float`; see [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md#numbers).
 
@@ -154,7 +154,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 }
 ```
 
-Prefix parsers handle: literals, identifiers, `self`, unary operators, lambdas, lists, maps, match expressions, and grouped expressions `(...)`.
+Prefix parsers handle: literals, identifiers, unary operators, lambdas, lists, maps, match expressions, and grouped expressions `(...)`.
 
 `parsePostfix` applies trailing index suffixes `[...]` and the two forms of `?` (`parseTry`: infix when a name or a lambda follows on the same line, postfix otherwise). Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
 
@@ -178,8 +178,7 @@ Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is re
 | `KITTY` | `parseKittyStmt` |
 | `BREED` | `parseBreedStmt` |
 | `COLLAR` | `parseCollarStmt` |
-| `POSE` | `parseTrickStmt` |
-| `GROOM` | `parseLearnStmt` |
+| `RETIRED` (`pose`, `groom`, ...) | `parseRetiredStmt`, which says what replaced the word |
 | other | `parseExprStmtOrAssign` |
 
 ### Newline Handling
@@ -244,7 +243,6 @@ classDiagram
     Expr <|-- CatchExpr
     Expr <|-- MatchExpr
     Expr <|-- MemberExpr
-    Expr <|-- SelfExpr
 
     Stmt <|-- VarStmt
     Stmt <|-- FuncStmt
@@ -254,8 +252,6 @@ classDiagram
     Stmt <|-- KittyStmt
     Stmt <|-- BreedStmt
     Stmt <|-- CollarStmt
-    Stmt <|-- TrickStmt
-    Stmt <|-- LearnStmt
     Stmt <|-- ExprStmt
 
     Pattern <|-- LiteralPattern
@@ -280,9 +276,9 @@ classDiagram
 
 1. **Top-level names**: Records the name of every top-level `nyan` binding, so a function written above a binding it reads can still name it
 2. **Imports**: Records each `nab` under its effective name and reports two imports claiming the same name
-3. **Declaration registration**: Registers `breed`, `collar`, `kitty` and `pose` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow` signature in `FuncTypes`
+3. **Declaration registration**: Registers `breed`, `collar`, and `kitty` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow` signature in `FuncTypes`
 4. **Collisions**: Reports a top-level definition that shadows an imported package
-5. **Underlying types**: Now that every name exists, resolves what each `breed`, `collar`, `kitty` and `pose` actually stands for, so a declaration may refer forward to one written below it. A fixup follows, replacing a snapshot taken before the type it wrapped had itself been resolved — `breed A = B` resolved ahead of `breed B = int` holds a stale `B`
+5. **Underlying types**: Now that every name exists, resolves what each `breed`, `collar`, and `kitty` actually stands for, so a declaration may refer forward to one written below it. A fixup follows, replacing a snapshot taken before the type it wrapped had itself been resolved — `breed A = B` resolved ahead of `breed B = int` holds a stale `B`
 
 Only then does the third pass check the statements: verifying type annotations, checking calls, and recording every expression's type in `ExprTypes`.
 
@@ -321,7 +317,7 @@ for _, p := range fn.Params {
 }
 ```
 
-and to annotate its return type whenever its body contains a `bring`. Once it declares a return type, it must return on every path. The same rule holds for `groom` methods.
+and to annotate its return type whenever its body contains a `bring`. Once it declares a return type, it must return on every path.
 
 What stays gradual is everything else:
 
@@ -501,7 +497,7 @@ Generates:
 meow.NewKitty("Cat", []string{"name", "age"}, meow.NewString("Nyantyu"), meow.NewInt(3))
 ```
 
-Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, a `groom` method registered for its type, or a member of a value held from Go — whichever the receiver turns out to be. A `Furball` receiver is returned unchanged, so a failure earlier in a chain is the answer to the whole chain.
+Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, or a member of a value held from Go — whichever the receiver turns out to be. A `Furball` receiver is returned unchanged, so a failure earlier in a chain is the answer to the whole chain.
 
 ### Test Mode
 
@@ -627,22 +623,6 @@ An operator or builtin handed the wrong kind of value does not carry it along: t
 
 Test assertion failures are `meowrt.AssertionFailure` panics, built by `assertionFailure` and inspected by `Run`: they fail the test and cannot be caught.
 
-### Method Registry
-
-`tricks.go` maintains a package-level method registry for `groom` method dispatch:
-
-```go
-var (
-    methodRegistry   = map[string]map[string]func(...Value) Value{}
-    methodRegistryMu sync.RWMutex
-)
-```
-
-- `RegisterMethod(typeName, methodName, fn)` — registers a method
-- `LookupMethod(typeName, methodName)` — looks up a method
-- `DispatchMethod(obj, methodName, args...)` — calls a method on a `Kitty` value
-- `ClearMethods()` — clears all registered methods (used by the interpreter between runs)
-
 ## Interpreter (`pkg/interpreter/`)
 
 The interpreter provides an alternative execution path that walks the AST directly, without generating Go source or invoking `go build`. It is used by the WASM-based Playground to run `.nyan` code in the browser.
@@ -688,10 +668,10 @@ type Environment struct {
 
 Like the codegen, the interpreter uses a two-pass approach:
 
-1. **Pass 1 (Declaration collection)**: Records `KittyStmt` and `CollarStmt` definitions, registers `FuncStmt` in the globals, and installs `LearnStmt` methods in the registry. `BreedStmt` and `TrickStmt` are type-level and need nothing at runtime
+1. **Pass 1 (Declaration collection)**: Records `KittyStmt` and `CollarStmt` definitions, registers `FuncStmt` in the globals. `BreedStmt` is type-level and need nothing at runtime
 2. **Pass 2 (Execution)**: Runs all other top-level statements sequentially
 
-`Run` also calls `meowrt.ClearMethods()` and resets the step count, the exit code and the recorded position first, since the playground runs one program after another in the same process.
+`Run` resets the step count, the exit code and the recorded position first, since the playground runs one program after another in the same process.
 
 ### Return Signal
 
@@ -715,13 +695,11 @@ The interpreter reuses `runtime/meowrt` extensively:
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
 | Builtins | `Hiss`, `Recover`, `RecoverWith`, `AsFurball`, `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
-| Methods | `RegisterMethod`, `LookupMethod`, `DispatchMethod`, `ClearMethods` |
 | Matching | `MatchValue`, `MatchRange` |
 
 ### Limitations
 
 - `nab` is not supported in either form. Meow's own packages want OS-level APIs the browser does not have, and `nab go` wants a Go toolchain, which the browser does not have either. Reaching one raises `Hiss! nab "..." is not supported in the playground, nya~`, naming the import the way the program wrote it
-- Method registry is global — `ClearMethods()` is called at the start of each `Run` to avoid accumulation across invocations
 
 ## WASM Playground (`cmd/playground/`, `playground/`)
 

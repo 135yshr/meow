@@ -11,7 +11,7 @@ These eleven words cannot be used as names.
 | Word | Meaning | Example |
 |------|---------|---------|
 | `let` | Reserved, but binds nothing: write `x := 42` | `x := 42` |
-| `fn` | Function, method or lambda | `fn add(a Int, b Int) Int { a + b }` |
+| `fn` | Function or lambda | `fn add(a Int, b Int) Int { a + b }` |
 | `return` | Return a value (deprecated: make the value the last expression) | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
@@ -28,7 +28,7 @@ Ordinary names everywhere except where this table says.
 | Word | Meaning there | Example |
 |------|---------------|---------|
 | `struct` | After `type Name`: a struct or sum type | `type User struct { name String }` |
-| `interface` | After `type Name`: an interface | `type Showable interface { show() String }` |
+| `interface` | After `type Name`: retired, an error that says what to write instead | --- |
 | `effect` | Before `fn`: a function that has side effects | `effect fn show(x Int) { print(x) }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
 | `comparable`, `ordered` | After a type parameter's name: its constraint | `fn maxOf[T ordered](a T, b T) T { ... }` |
@@ -399,10 +399,6 @@ type Shape struct {               // a sum type: one of the variants
   Rect(w Float, h Float)
   Dot
 }
-
-type Showable interface {
-  show() String
-}
 ```
 
 ### Generics
@@ -431,9 +427,7 @@ print(mapOption(Some(1), fn(x) { x + 1 }))     // Some(2)
 
 Type arguments are always inferred (`f[Int](x)` is not syntax). A type parameter
 has no operators unless it is `comparable` (`==`, `!=`) or `ordered` (also `<`,
-`>`, `<=`, `>=`; `Int` and `Float`). A method of a generic type names the
-parameters in its receiver, `fn (o Option[T]) or(d T) T`, and cannot declare any
-of its own. See the [spec](spec.md#generics).
+`>`, `<=`, `>=`; `Int` and `Float`). See the [spec](spec.md#generics).
 
 ### Prelude
 
@@ -454,14 +448,33 @@ print(unwrapOr(find([1, 3], fn(x) { x % 2 == 0 }), 0))   // 0
 takes the value out of one. `Result` is an ordinary sum that `match` takes apart,
 and `?` passes an `Err` on. See the [spec](spec.md#prelude).
 
-### Methods
+### No methods or interfaces
+
+There are no methods and no interfaces: everything is a function that takes the
+value as its first argument. `x.field` reads a field, and a field that holds a
+function is called with a dot. A method declaration or an `interface` is a
+compile error that says what to write:
+
+```text
+methods are gone: write a function that takes the value as its first argument, e.g. fn area(s Shape) Float, and call it as area(s) or s |> area
+interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type fn(T) R)
+```
 
 ```whisker
 type User struct { name String, age Int }
 
-fn (u User) show() String { u.name + " (age " + toString(u.age) + ")" }
+fn show(u User) String { u.name + " (age " + toString(u.age) + ")" }
 
-print(User("Hoge", 3).show())
+print(show(User("Hoge", 3)))
+print(User("Hoge", 3) |> show)
+
+// A sum type for a closed set of cases.
+type Shape struct { Circle(r Float), Rect(w Float, h Float) }
+fn area(s Shape) Float { match s { Circle(r) => 3.14 * r * r, Rect(w, h) => w * h } }
+
+// The function itself, when the behaviour is the caller's to choose.
+fn describe(label fn(User) String, u User) String { label(u) }
+print(describe(show, User("Hoge", 3)))
 ```
 
 ### Imports
@@ -474,7 +487,7 @@ import go yml "gopkg.in/yaml.v3"  // renamed
 
 ### Contracts
 
-A named function or method may say what it needs (`requires`) and what it
+A named function may say what it needs (`requires`) and what it
 promises (`ensures`) between its signature and its body. Inside an `ensures`,
 `result` is the value returned. Every clause is checked each time the function
 runs. A clause that does not hold is a *defect*, not an error: nothing
@@ -510,7 +523,7 @@ writes the pure functions as Lean definitions and each `ensures` as a theorem
 with `sorry` for its proof, to be proved there (see the
 [specification](spec.md#contracts)).
 A function marked `effect` is reported on standard error as
-`skipped: f (has side effects)`, and a method as `skipped: T.m (a method)`, along with
+`skipped: f (has side effects)`, along with
 any pure function that cannot be written, in the order they appear in the file; none
 of them changes the exit status.
 

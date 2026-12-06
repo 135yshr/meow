@@ -32,7 +32,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test`, `prop`, `fuzz`, `example` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example`, `test_`→`test`, `prop_`→`prop`, `fuzz_`→`fuzz`, `example_`→`example` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let`, and `DEFINE` is named `:=` |
-| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
+| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `bring`→`return`, `basket`→`dict`, `kitty`→`struct`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
@@ -222,14 +222,14 @@ no counterpart.
 | `litter` | `list` | predeclared |
 | `basket` | `dict` | predeclared |
 | `kitty` | `type X struct { … }` | contextual (`struct`) |
-| `pose` | `type X interface { … }` | contextual (`interface`) |
+| `pose` | `type X interface { … }` | retired in both: an error says what to write |
 | `pounce` | `effect fn` | contextual (`effect`) |
 | `beg` | `requires` | contextual (`requires`) |
 | `vow` | `ensures` | contextual (`ensures`) |
 | `prey` | `result` | contextual (`result`) |
 | `breed` | `type X = T` | syntax |
 | `collar` | `type X T` | syntax |
-| `groom` | `fn (x X) m() { … }` | syntax |
+| `groom` | `fn (x X) m() { … }` | retired in both: an error says what to write |
 | `self` | the receiver's name | removed |
 | `flaunt` | — | removed |
 
