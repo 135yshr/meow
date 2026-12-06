@@ -10,6 +10,7 @@ import (
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/gopkg"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
@@ -57,6 +58,11 @@ type Generator struct {
 	// called `testing` cannot take the place of the one the test wrapper
 	// needs.
 	goImports map[string]string
+	// goSource reads what a Go package exports; nil spells members by rule.
+	goSource gopkg.Source
+	// goMembers holds the Go name settled for each member written on a Go
+	// package, by import path.
+	goMembers map[goMember]string
 	// nativeVars holds the identifiers currently emitted as native Go values
 	// (int64, string, ...) rather than as meow.Value. It is populated while
 	// generating a fully-typed function body, and is what lets the untyped
@@ -347,6 +353,9 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
 		return "", err
 	}
+	if err := g.resolveGoMembers(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
@@ -419,6 +428,9 @@ func isGeneratedName(name string) bool {
 // and the output-comparing functions (catwalk_, example_) with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
+	if err := g.resolveGoMembers(prog); err != nil {
 		return "", err
 	}
 	prefixes := g.prefixes()
@@ -1931,7 +1943,7 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 				g.markPackageUsed(goPkg)
 				// Something a Go package holds rather than does: read it if
 				// Meow has a shape for it, hold it if not.
-				return fmt.Sprintf("meow.FromGo(go_%s.%s)", goPkg, goName(e.Member))
+				return fmt.Sprintf("meow.FromGo(go_%s.%s)", goPkg, g.goMemberName(goPkg, e.Member))
 			}
 			if realPkg, ok := g.resolveImportName(obj.Name); ok {
 				g.markPackageUsed(realPkg)
@@ -2197,7 +2209,7 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 // named as the program wrote it so that anything going wrong says which call
 // it was.
 func (g *Generator) genGoCall(pkg, wrote, member, argStr string) string {
-	call := fmt.Sprintf("meow.CallGo(%q, go_%s.%s", wrote+"."+member, pkg, goName(member))
+	call := fmt.Sprintf("meow.CallGo(%q, go_%s.%s", wrote+"."+member, pkg, g.goMemberName(pkg, member))
 	if argStr != "" {
 		call += ", " + argStr
 	}
