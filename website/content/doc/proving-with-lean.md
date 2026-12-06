@@ -97,6 +97,24 @@ leaves that to you, with a note at the top of the file. Use `termination_by` and
   Meow's integers do, so a statement about them is a statement about Meow's.
   `meow verify` found the case that breaks `abs` without its `beg`; Lean needs
   the same `h1`.
+- **Unsigned integers.** A `uint` is a Lean `Nat`, not `UInt64`: Lean's `UInt64`
+  wraps around where a `uint` that overflows is a defect, and a `Nat` does not
+  wrap at all. Each `uint` parameter `x` gets a hypothesis `x_lt : x < 2 ^ 64`
+  in every theorem, so the statement is about the values a `uint` can hold:
+
+  ```lean
+  def bucket (h : Nat) (n : Nat) : Nat := h % n
+
+  theorem bucket_ensures_1 (h : Nat) (n : Nat) (h_lt : h < 2 ^ 64) (n_lt : n < 2 ^ 64) (h1 : n > 0) : bucket h n < n := by sorry
+  ```
+
+  The proof is over unbounded arithmetic, so `omega` and the `Nat` lemmas of Lean's
+  library (`Nat.mod_lt` closes the theorem above) are the tools to reach for
+  rather than `bv_decide`. A `Nat` agrees with the program wherever the program
+  does not stop with a defect: `a - b` with `b > a` is `0` in Lean and a defect
+  in Meow, and a sum past `2 ^ 64` is a larger number in Lean and a defect in
+  Meow, so a theorem about them needs a hypothesis that rules those inputs out
+  (`beg a >= b`).
 - **Division by zero.** Dividing by zero is a defect in Meow: the program ends with a report. In Lean, `x / 0`
   is `0`. A proof about a function that divides does not cover a zero divisor,
   so add a hypothesis (`beg d != 0`) and prove that callers satisfy it. The
