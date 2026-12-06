@@ -950,8 +950,8 @@ nab go "net/url" tag u
 
 nya(strings.to_upper("nyan"))
 
-nyan parsed = u.parse("https://meow.oreha.dev/playground/")
-nya(parsed["host"] + parsed["path"])
+nyan parsed = u.parse("https://meow.oreha.dev/playground/")?
+nya(parsed.host + parsed.path)
 ```
 
 ```
