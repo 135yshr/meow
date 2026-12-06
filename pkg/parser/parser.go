@@ -1328,6 +1328,9 @@ func (p *Parser) atMapLiteral() bool {
 }
 
 func (p *Parser) parsePattern() ast.Pattern {
+	if p.cur.Type == token.LBRACKET {
+		return p.parseListPattern()
+	}
 	if p.cur.Type == token.IDENT && p.cur.Literal == "_" {
 		tok := p.advance()
 		return &ast.WildcardPattern{Token: tok}
@@ -1391,4 +1394,58 @@ func (p *Parser) parseSubPattern() ast.Pattern {
 		return &ast.BindPattern{Token: tok, Name: tok.Literal}
 	}
 	return p.parsePattern()
+}
+
+// parseListPattern reads [p1, p2, ..rest]: the elements by position and, last,
+// an optional rest that takes the elements after them. A rest nobody reads is
+// written .._. Each element is read as a field of a constructor is, so a
+// lower-case name binds it.
+func (p *Parser) parseListPattern() ast.Pattern {
+	open := p.advance() // [
+	lp := &ast.ListPattern{Token: open}
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		if p.cur.Type == token.DOTDOT {
+			dots := p.advance()
+			rest := p.parseRestPattern(dots)
+			if lp.Rest != nil {
+				p.errs = append(p.errs, newError(dots.Pos, "a list pattern can have only one rest"))
+			} else {
+				lp.Rest = rest
+			}
+		} else {
+			elem := p.parseSubPattern()
+			if lp.Rest != nil {
+				p.errs = append(p.errs, newError(elem.Pos(), "the rest of a list pattern must come last: nothing can follow .."))
+			} else {
+				lp.Elems = append(lp.Elems, elem)
+			}
+		}
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RBRACKET)
+	return lp
+}
+
+// parseRestPattern reads what follows the .. of a list pattern: a name that
+// takes the remaining elements, or _ when they are not wanted.
+func (p *Parser) parseRestPattern(dots token.Token) ast.Pattern {
+	if p.cur.Type != token.IDENT || isCapitalised(p.cur.Literal) {
+		p.errs = append(p.errs, newError(dots.Pos, "expected a name or _ after .. in a list pattern"))
+		if p.cur.Type != token.COMMA && p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+			p.advance() // skip what is not a name, so the pattern can go on
+		}
+		return &ast.WildcardPattern{Token: dots}
+	}
+	tok := p.advance()
+	if tok.Literal == "_" {
+		return &ast.WildcardPattern{Token: tok}
+	}
+
+	return &ast.BindPattern{Token: tok, Name: tok.Literal}
 }

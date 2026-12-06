@@ -124,6 +124,29 @@ func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
 		c.define(p.Name, want)
 	case *ast.ConstructorPattern:
 		c.checkConstructorPattern(p, want)
+	case *ast.ListPattern:
+		c.checkListPattern(p, want)
+	}
+}
+
+// checkListPattern checks [a, b, ..rest] against what is matched. On a list of
+// T each element is a T and the rest is a list of T; on a value of no known
+// type the elements are of no known type either, and the length and the
+// elements are tested when the program runs.
+func (c *Checker) checkListPattern(p *ast.ListPattern, want types.Type) {
+	var elem types.Type = types.AnyType{}
+	switch w := c.completeType(types.Unwrap(want)).(type) {
+	case types.ListType:
+		elem = w.Elem
+	case types.IntType, types.FloatType, types.StringType, types.BoolType, types.UnitType,
+		types.FurballType, types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
+		c.addError(p.Token.Pos, "a list pattern can never match a value of type %s", c.typeName(w))
+	}
+	for _, e := range p.Elems {
+		c.checkPattern(e, elem)
+	}
+	if p.Rest != nil {
+		c.checkPattern(p.Rest, types.ListType{Elem: elem})
 	}
 }
 
@@ -435,6 +458,9 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 	if slices.ContainsFunc(rows, allIrrefutable) {
 		return nil, false
 	}
+	if slices.ContainsFunc(rows, func(r []ast.Pattern) bool { _, ok := r[0].(*ast.ListPattern); return ok }) {
+		return c.uncoveredList(rows, cols)
+	}
 	ctors := c.columnConstructors(rows, cols[0])
 	if ctors == nil || !c.namesConstructorIn(rows) {
 		// Nothing here is taken apart, so only a row that matches anything in
@@ -515,4 +541,64 @@ func shape(k constructor) string {
 		return k.name
 	}
 	return k.name + "(" + strings.TrimSuffix(strings.Repeat("_, ", k.arity), ", ") + ")"
+}
+
+// uncoveredList is uncovered for a first column in which some row takes a list
+// apart. A list is one of the lengths 0, 1, 2, ... and every row either names
+// the length it takes ([a, b] takes 2) or the shortest one ([a, ..r] takes 1
+// and every longer). No row names a length past the longest it writes, so the
+// lengths up to one past it are the ones to try: that last one stands for all
+// longer lists, which only a row with a rest takes.
+//
+// At each length the column is replaced by one column per element, and the rows
+// that take that length by their element patterns, so that nested patterns are
+// looked at in the same walk.
+func (c *Checker) uncoveredList(rows [][]ast.Pattern, cols []types.Type) ([]string, bool) {
+	var elem types.Type = types.AnyType{}
+	if lt, ok := c.completeType(types.Unwrap(cols[0])).(types.ListType); ok {
+		elem = lt.Elem
+	}
+	longest := 0
+	for _, r := range rows {
+		if lp, ok := r[0].(*ast.ListPattern); ok {
+			longest = max(longest, len(lp.Elems))
+		}
+	}
+	for n := 0; n <= longest+1; n++ {
+		rest := n == longest+1
+		var spec [][]ast.Pattern
+		for _, r := range rows {
+			row := make([]ast.Pattern, 0, n+len(r)-1)
+			if irrefutable(r[0]) {
+				for range n {
+					row = append(row, &ast.WildcardPattern{})
+				}
+				spec = append(spec, append(row, r[1:]...))
+				continue
+			}
+			lp, ok := r[0].(*ast.ListPattern)
+			if !ok || (lp.Rest == nil && (rest || len(lp.Elems) != n)) || len(lp.Elems) > n {
+				continue
+			}
+			row = append(row, lp.Elems...)
+			for range n - len(lp.Elems) {
+				row = append(row, &ast.WildcardPattern{})
+			}
+			spec = append(spec, append(row, r[1:]...))
+		}
+		colTypes := make([]types.Type, 0, n+len(cols)-1)
+		for range n {
+			colTypes = append(colTypes, elem)
+		}
+		w, ok := c.uncovered(spec, append(colTypes, cols[1:]...))
+		if !ok {
+			continue
+		}
+		head := "[" + strings.Join(w[:n], ", ")
+		if rest {
+			head += ", .._"
+		}
+		return append([]string{head + "]"}, w[n:]...), true
+	}
+	return nil, false
 }

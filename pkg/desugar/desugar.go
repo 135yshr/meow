@@ -328,6 +328,10 @@ func (r *rewriter) pattern(p ast.Pattern) {
 		for _, a := range p.Args {
 			r.pattern(a)
 		}
+	case *ast.ListPattern:
+		for _, a := range p.Elems {
+			r.pattern(a)
+		}
 	}
 }
 

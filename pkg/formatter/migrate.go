@@ -379,6 +379,13 @@ func children(n ast.Node) []ast.Node {
 		for _, a := range n.Args {
 			add(a)
 		}
+	case *ast.ListPattern:
+		for _, a := range n.Elems {
+			add(a)
+		}
+		if n.Rest != nil {
+			add(n.Rest)
+		}
 	}
 	return out
 }

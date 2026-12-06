@@ -527,3 +527,25 @@ func TestFormatIfExpressions(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatListPatterns(t *testing.T) {
+	input := `meow f(xs litter[int]) int {
+peek(xs) {
+[] => 0,
+[a,..rest] => a,
+[ 0 , .._ ] => 1
+}
+}
+`
+	want := `meow f(xs litter[int]) int {
+  peek(xs) {
+    [] => 0,
+    [a, ..rest] => a,
+    [0, .._] => 1
+  }
+}
+`
+	if got := format(t, input); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

@@ -1282,6 +1282,19 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 			}
 		}
 		return true
+	case *ast.ListPattern:
+		if !meowrt.MatchList(subject, len(p.Elems), p.Rest != nil) {
+			return false
+		}
+		for i, a := range p.Elems {
+			if !interp.matchPattern(meowrt.ListElem(subject, i), a, env) {
+				return false
+			}
+		}
+		if p.Rest != nil {
+			return interp.matchPattern(meowrt.ListRest(subject, len(p.Elems)), p.Rest, env)
+		}
+		return true
 	default:
 		return false
 	}

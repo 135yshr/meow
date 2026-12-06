@@ -167,7 +167,7 @@ func TestEveryPeekIsExhaustive(t *testing.T) {
 		{"a string", `nya(peek("a") { "a" => 1 })`, "does not cover every string; add a _ arm"},
 		{"a float", `nya(peek(1.5) { 1.5 => 1 })`, "does not cover every float; add a _ arm"},
 		{"a range of ints", `nya(peek(3) { 1 .. 5 => 1, 6 .. 9 => 2 })`, "does not cover every int; add a _ arm"},
-		{"a list", `nya(peek([1]) { [1] => 1 })`, "does not cover every"},
+		{"a list", `nya(peek([1]) { [1] => 1 })`, "does not cover []"},
 		{"a guarded wildcard", `nya(peek(3) { _ sniff (yarn) => 1 })`, "does not cover every int; add a _ arm"},
 		{"an unknown subject", `nyan f = paw(x) { peek(x) { 1 => 1 } }`, "does not cover every value; add a _ arm"},
 		{"a bool missing hairball", `nya(peek(yarn) { yarn => 1 })`, "does not cover hairball"},

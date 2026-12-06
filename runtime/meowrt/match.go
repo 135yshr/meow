@@ -41,6 +41,38 @@ func ConstructorField(v Value, i int) Value {
 	return k.Fields[k.FieldNames[i]]
 }
 
+// MatchList reports whether v is a list of n elements, or of at least n when
+// rest is set. It is the test a list pattern such as [a, b] or [a, ..rest]
+// makes before its elements are looked at.
+func MatchList(v Value, n int, rest bool) bool {
+	l, ok := v.(*List)
+	if !ok {
+		return false
+	}
+	return len(l.Items) == n || (rest && len(l.Items) > n)
+}
+
+// ListElem returns the i-th element of a list MatchList has accepted.
+func ListElem(v Value, i int) Value {
+	l, ok := v.(*List)
+	if !ok || i < 0 || i >= len(l.Items) {
+		return Defect("Hiss! no element %d to match, nya~", i)
+	}
+	return l.Items[i]
+}
+
+// ListRest returns the elements of a list MatchList has accepted from the n-th
+// on, as a list. It shares the backing array of the list, so it costs the same
+// however long the list is. Its capacity ends where its length does, so
+// nothing appended to it can write into the list it was taken from.
+func ListRest(v Value, n int) Value {
+	l, ok := v.(*List)
+	if !ok || n < 0 || n > len(l.Items) {
+		return Defect("Hiss! no rest from element %d to match, nya~", n)
+	}
+	return &List{Items: l.Items[n:len(l.Items):len(l.Items)]}
+}
+
 // formatting is how many structuredMessage calls are running at once. The
 // program's own mew() runs inside one, and may fail with an error that is shown
 // by that same mew(): without a bound that ends in Go's stack overflow, which

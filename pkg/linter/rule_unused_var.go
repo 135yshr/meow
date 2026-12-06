@@ -238,5 +238,12 @@ func (c *unusedChecker) checkPattern(p ast.Pattern) {
 		for _, a := range q.Args {
 			c.checkPattern(a)
 		}
+	case *ast.ListPattern:
+		for _, a := range q.Elems {
+			c.checkPattern(a)
+		}
+		if q.Rest != nil {
+			c.checkPattern(q.Rest)
+		}
 	}
 }

@@ -395,9 +395,28 @@ func (n *ConstructorPattern) Pos() token.Position { return n.Token.Pos }
 func (n *ConstructorPattern) nodeTag()            {}
 func (n *ConstructorPattern) patternTag()         {}
 
+// ListPattern matches a list by its length and its elements: [] is the empty
+// list, [a, b] a list of exactly two, and [a, ..rest] a list of at least one
+// whose remaining elements rest is bound to. The rest is the last thing in the
+// brackets, and a rest nobody reads is written .._.
+type ListPattern struct {
+	// Token is the opening bracket.
+	Token token.Token
+	// Elems holds one pattern per element it names, from the front.
+	Elems []Pattern
+	// Rest is what the elements after Elems are bound to: a BindPattern for
+	// ..name, a WildcardPattern for .._, and nil when the pattern has no rest
+	// and so matches a list of exactly len(Elems).
+	Rest Pattern
+}
+
+func (n *ListPattern) Pos() token.Position { return n.Token.Pos }
+func (n *ListPattern) nodeTag()            {}
+func (n *ListPattern) patternTag()         {}
+
 // BindPattern matches any value and binds it to a name for the guard and the
-// body of its arm. It appears only inside a ConstructorPattern: a bare name at
-// the top of an arm is still compared by value.
+// body of its arm. It appears only inside a ConstructorPattern or a
+// ListPattern: a bare name at the top of an arm is still compared by value.
 type BindPattern struct {
 	// Token is the identifier token.
 	Token token.Token
@@ -421,6 +440,13 @@ func PatternBindings(p Pattern) []*BindPattern {
 		case *ConstructorPattern:
 			for _, a := range q.Args {
 				visit(a)
+			}
+		case *ListPattern:
+			for _, a := range q.Elems {
+				visit(a)
+			}
+			if q.Rest != nil {
+				visit(q.Rest)
 			}
 		}
 	}

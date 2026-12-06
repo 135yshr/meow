@@ -20,6 +20,12 @@ func TestUnreachableArm(t *testing.T) {
 		{"a guard covers nothing", armDecl + "nya(peek(Some(1)) { Some(x) sniff (x > 0) => x, Some(y) => y, None => 0 })", 0},
 		{"a narrower arm does not cover its variant", armDecl + "nya(peek(Some(1)) { Some(0) => 0, Some(x) => x, None => 1 })", 0},
 		{"literals then _", "nya(peek(3) { 1 => 1, 2 => 2, _ => 3 })", 0},
+		{"a list arm after [] and [_, .._]", "nya(peek([1]) { [] => 0, [_, .._] => 1, [x] => 2 })", 1},
+		{"the same list length twice", "nya(peek([1]) { [] => 0, [x] => 1, [y] => 2, _ => 3 })", 1},
+		{"_ after every list length", "nya(peek([1]) { [] => 0, [x, ..r] => 1, _ => 3 })", 1},
+		{"a longer list after a shorter rest", "nya(peek([1]) { [a, ..r] => 1, [a, b, ..s] => 2, _ => 3 })", 1},
+		{"list lengths that leave a gap", "nya(peek([1]) { [] => 0, [a, b, ..r] => 1, [x] => 2 })", 0},
+		{"a narrower list element covers nothing whole", "nya(peek([1]) { [0] => 0, [x] => 1, [] => 2, [_, _, .._] => 3 })", 0},
 		{"a name that is not a variant is a value", "nyan a = 1\nnya(peek(3) { a => 1, a => 2, _ => 3 })", 0},
 	}
 	for _, tt := range tests {

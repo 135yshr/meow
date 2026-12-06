@@ -159,6 +159,15 @@ func walk(node Node, yield func(Node) bool) bool {
 				return false
 			}
 		}
+	case *ListPattern:
+		for _, a := range n.Elems {
+			if !walk(a, yield) {
+				return false
+			}
+		}
+		if n.Rest != nil && !walk(n.Rest, yield) {
+			return false
+		}
 	case *BindPattern:
 		// leaf node
 	case *FetchStmt:

@@ -2565,7 +2565,8 @@ func takesApart(e *ast.MatchExpr) bool {
 		if arm.Guard != nil {
 			return true
 		}
-		if _, ok := arm.Pattern.(*ast.ConstructorPattern); ok {
+		switch arm.Pattern.(type) {
+		case *ast.ConstructorPattern, *ast.ListPattern:
 			return true
 		}
 	}
@@ -2633,6 +2634,20 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 			return g.genArmPattern(field, p.Args[i], func() string { return fields(i + 1) })
 		}
 		return fmt.Sprintf("if meow.MatchConstructor(%s, %q, %d) {\n%s}\n", subject, p.Name, len(p.Args), fields(0))
+	case *ast.ListPattern:
+		var elems func(i int) string
+		elems = func(i int) string {
+			if i < len(p.Elems) {
+				elem := fmt.Sprintf("meow.ListElem(%s, %d)", subject, i)
+				return g.genArmPattern(elem, p.Elems[i], func() string { return elems(i + 1) })
+			}
+			if p.Rest == nil {
+				return inner()
+			}
+			rest := fmt.Sprintf("meow.ListRest(%s, %d)", subject, len(p.Elems))
+			return g.genArmPattern(rest, p.Rest, inner)
+		}
+		return fmt.Sprintf("if meow.MatchList(%s, %d, %t) {\n%s}\n", subject, len(p.Elems), p.Rest != nil, elems(0))
 	default:
 		return fmt.Sprintf("if %s {\n%s}\n", g.genPatternCond(subject, pattern), inner())
 	}
@@ -2645,6 +2660,15 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 		for i, a := range p.Args {
 			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
 			c := g.genPatternCond(field, a)
+			if c != "true" {
+				conds = append(conds, c)
+			}
+		}
+		return strings.Join(conds, " && ")
+	case *ast.ListPattern:
+		conds := []string{fmt.Sprintf("meow.MatchList(%s, %d, %t)", subject, len(p.Elems), p.Rest != nil)}
+		for i, a := range p.Elems {
+			c := g.genPatternCond(fmt.Sprintf("meow.ListElem(%s, %d)", subject, i), a)
 			if c != "true" {
 				conds = append(conds, c)
 			}
