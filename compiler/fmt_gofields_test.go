@@ -97,6 +97,21 @@ func TestFmtRewritesLongIndexChainInOneRun(t *testing.T) {
 	}
 }
 
+// The lexer drops a leading byte order mark before it counts columns, so an
+// index on the first line is still replaced where it is, not a byte early.
+func TestFmtRewritesFirstLineOfBOMFile(t *testing.T) {
+	src := "\uFEFFnab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u[\"path\"])\n"
+	if got, want := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow), "\uFEFFnab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u.path)\n"; got != want {
+		t.Errorf("index on a later line: got %q, want %q", got, want)
+	}
+	// The first line holds the index, the import comes after it.
+	first := "\uFEFFmeow f() { nya(ast.new_scope(())[\"outer\"]) }\nnab go \"go/ast\"\n"
+	want := "\uFEFFmeow f() { nya(ast.new_scope(()).outer) }\nnab go \"go/ast\"\n"
+	if got := compiler.RewriteGoFieldIndexes(first, "t.nyan", dialect.Meow); got != want {
+		t.Errorf("index on the first line: got %q, want %q", got, want)
+	}
+}
+
 // A program with no Go import does not start the Go toolchain.
 func TestFmtWithoutGoImportsDoesNotNeedGo(t *testing.T) {
 	t.Setenv("PATH", "")

@@ -3,6 +3,7 @@ package compiler
 import (
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -56,10 +57,13 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 		if !ok {
 			return source
 		}
-		source = next
-		if prog, err = c.parse(source, filename); err != nil {
+		// A candidate that no longer parses is a rewrite that is wrong, so the
+		// source as it was before this pass is what stays.
+		cand, err := c.parse(next, filename)
+		if err != nil {
 			return source
 		}
+		source, prog = next, cand
 	}
 }
 
@@ -74,6 +78,11 @@ func replaceFieldIndexes(source, filename string, d *dialect.Dialect, rewrites m
 		at[samePos(t.Pos)] = i
 	}
 	starts := lineStarts(source)
+	// The lexer drops a leading byte order mark before it counts columns, so
+	// the first line's columns begin after it.
+	if strings.HasPrefix(source, bom) {
+		starts[0] = len(bom)
+	}
 	type edit struct {
 		from, to int
 		text     string
@@ -101,6 +110,9 @@ func replaceFieldIndexes(source, filename string, d *dialect.Dialect, rewrites m
 	}
 	return source, true
 }
+
+// bom is the byte order mark that a file may begin with.
+const bom = "\uFEFF"
 
 func samePos(p token.Position) token.Position { return token.Position{Line: p.Line, Column: p.Column} }
 
