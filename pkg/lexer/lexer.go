@@ -145,7 +145,16 @@ func (l *Lexer) readNumber() token.Token {
 	if isFloat {
 		return l.makeToken(token.FLOAT, lit, pos)
 	}
+	if l.peek() == 'u' && !isIdentRune(l.peekAt(1)) {
+		l.advance() // the suffix of an unsigned literal
+		return l.makeToken(token.UINT, lit, pos)
+	}
 	return l.makeToken(token.INT, lit, pos)
+}
+
+// isIdentRune reports whether r can continue a name.
+func isIdentRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }
 
 func (l *Lexer) readIdent() token.Token {
