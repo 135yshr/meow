@@ -1,3 +1,8 @@
+# [v0.46.0](https://github.com/135yshr/meow/compare/v0.45.0...v0.46.0) (2026-12-06)
+
+## ✨ New Features
+- [`aa3e248`](https://github.com/135yshr/meow/commit/aa3e248)  feat: チェッカーが Go のパッケージの型を読む入口とローダを作る (#278 A) (#302) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#278`](https://github.com/135yshr/meow/issues/278) [`#272`](https://github.com/135yshr/meow/issues/272) [`#297`](https://github.com/135yshr/meow/issues/297) [`#297`](https://github.com/135yshr/meow/issues/297) [`#272`](https://github.com/135yshr/meow/issues/272) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.45.0](https://github.com/135yshr/meow/compare/v0.44.0...v0.45.0) (2026-12-06)
 
 ## ✨ New Features

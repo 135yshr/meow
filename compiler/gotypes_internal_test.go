@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	gotypes "go/types"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -169,7 +170,7 @@ func TestTypesLoaderReadsStandardLibraryTypes(t *testing.T) {
 	if !ok {
 		t.Fatalf("url.URL is %T, want a type name", u.Scope().Lookup("URL"))
 	}
-	if _, ok := tn.Type().Underlying().(*gotypes.Struct); !ok {
+	if _, isStruct := tn.Type().Underlying().(*gotypes.Struct); !isStruct {
 		t.Errorf("url.URL is %s, want a struct", tn.Type().Underlying())
 	}
 	obj, _, _ := gotypes.LookupFieldOrMethod(gotypes.NewPointer(tn.Type()), true, u, "Hostname")
@@ -200,6 +201,15 @@ func TestGoPackagesReadsAPackageOnce(t *testing.T) {
 	}
 	if typeLists != 1 {
 		t.Errorf("the types of strings were listed %d times, want once", typeLists)
+	}
+}
+
+// unsafe has no export file, and the importer knows it without one, so its
+// members resolve like any package's.
+func TestGoPackagesReadsUnsafe(t *testing.T) {
+	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "unsafe"), newTypesLoader(gopkg.GoList("")))
+	if _, err := gp.Member("unsafe", "pointer"); err != nil {
+		t.Errorf("unsafe.Pointer: %v", err)
 	}
 }
 
@@ -264,7 +274,13 @@ func fakeProxy(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	return "file://" + root
+	// A file URL has a path with forward slashes that starts with one, so a
+	// Windows directory C:\x is file:///C:/x, not file://C:\x.
+	p := filepath.ToSlash(root)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 // moduleFiles is the text of the go.mod and go.sum of the module the tests run in.
@@ -301,7 +317,7 @@ func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.recordGoPins(prog); err != nil {
+	if err = c.recordGoPins(prog); err != nil {
 		t.Fatal(err)
 	}
 	site, err := newBuildSite("meow-order-*")
