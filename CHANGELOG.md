@@ -1,3 +1,8 @@
+# [v0.43.1](https://github.com/135yshr/meow/compare/v0.43.0...v0.43.1) (2026-12-06)
+
+## 🐛 Bug Fixes
+- [`a2497c1`](https://github.com/135yshr/meow/commit/a2497c1)  fix: leave a _ discard out of verify and export lean (#294) (Issues: [`#294`](https://github.com/135yshr/meow/issues/294) [`#277`](https://github.com/135yshr/meow/issues/277) [`#269`](https://github.com/135yshr/meow/issues/269) [`#275`](https://github.com/135yshr/meow/issues/275) [`#277`](https://github.com/135yshr/meow/issues/277))
+
 # [v0.43.0](https://github.com/135yshr/meow/compare/v0.42.0...v0.43.0) (2026-12-06)
 
 ## ✨ New Features
