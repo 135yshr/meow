@@ -1698,8 +1698,15 @@ path names one with `@`: `import go "github.com/aws/aws-sdk-go-v2/aws/arn@v1.32.
 A package imported and never called is still imported, for what its `init`
 does, as Go's `import _` is: `import go "image/png"` registers the format.
 
-Generics, channels, and functions taking functions are not reached this way. A
-Go package is also out of reach in the playground, which has no Go toolchain.
+Generics, channels, and functions taking functions are not reached this way.
+
+The playground has no Go toolchain, so it reaches only the Go packages built
+into it: `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `regexp`,
+`encoding/json` and `time`. They are called as above, through the same bridge
+and under the same rules about effects. Any other `import go`, a pinned one
+(`@version`) included, is refused before the program runs, so that nothing it
+printed comes first; the refusal lists the packages the playground has and the
+command that runs the program with them all, `whisker run file.wsk`.
 
 #### Out-parameters: `_`
 
