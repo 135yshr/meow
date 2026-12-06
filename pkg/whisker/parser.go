@@ -1286,9 +1286,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseInt()
 	case token.UINT:
 		tok := p.advance()
-		val, err := strconv.ParseUint(tok.Literal, 10, 64)
+		val, err := strconv.ParseUint(strings.TrimSuffix(tok.Literal, "u"), 10, 64)
 		if err != nil {
-			p.errorf(tok.Pos, "%su overflows uint", tok.Literal)
+			p.errorf(tok.Pos, "%s overflows uint", tok.Literal)
 		}
 		return &ast.UIntLit{Token: tok, Value: val}
 	case token.FLOAT:

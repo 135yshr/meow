@@ -1131,9 +1131,9 @@ func (p *Parser) parseInt() ast.Expr {
 
 func (p *Parser) parseUInt() ast.Expr {
 	tok := p.advance()
-	val, err := strconv.ParseUint(tok.Literal, 10, 64)
+	val, err := strconv.ParseUint(strings.TrimSuffix(tok.Literal, "u"), 10, 64)
 	if err != nil {
-		p.errs = append(p.errs, newError(tok.Pos, "%su overflows uint", tok.Literal))
+		p.errs = append(p.errs, newError(tok.Pos, "%s overflows uint", tok.Literal))
 	}
 	return &ast.UIntLit{Token: tok, Value: val}
 }

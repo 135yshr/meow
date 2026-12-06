@@ -146,8 +146,8 @@ func (l *Lexer) readNumber() token.Token {
 		return l.makeToken(token.FLOAT, lit, pos)
 	}
 	if l.peek() == 'u' && !isIdentRune(l.peekAt(1)) {
-		l.advance() // the suffix of an unsigned literal
-		return l.makeToken(token.UINT, lit, pos)
+		l.advance() // the suffix of an unsigned literal, kept in its text
+		return l.makeToken(token.UINT, l.input[start:l.pos], pos)
 	}
 	return l.makeToken(token.INT, lit, pos)
 }

@@ -17,7 +17,7 @@ const (
 	IDENT
 	INT
 	FLOAT
-	UINT // 1024u: the digits are the literal, the u is dropped
+	UINT // 1024u: the literal keeps its u
 	STRING
 
 	// Operators

@@ -13,7 +13,7 @@ func TestUIntLiteral(t *testing.T) {
 		typ token.TokenType
 		lit string
 	}{
-		{token.UINT, "1024"}, {token.UINT, "0"}, {token.INT, "7"},
+		{token.UINT, "1024u"}, {token.UINT, "0u"}, {token.INT, "7"},
 		{token.INT, "3"}, {token.IDENT, "user"}, {token.EOF, ""},
 	}
 	if len(tokens) != len(want) {

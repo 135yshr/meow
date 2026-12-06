@@ -55,7 +55,7 @@ func (n *IntLit) exprTag()            {}
 
 // UIntLit represents an unsigned integer literal (1024u).
 type UIntLit struct {
-	// Token is the source token; its literal is the digits, without the u.
+	// Token is the source token; its literal is the source text, with the u.
 	Token token.Token
 	// Value is the parsed value, 0 up to 2^64-1.
 	Value uint64
