@@ -39,12 +39,12 @@ All user-facing identifiers in Meow use **snake_case**. This is enforced by `meo
 ```meow
 # Good
 nyan max_value int = 100
-meow find_max(nums litter) int { ... }
+meow find_max(nums litter[int]) int { ... }
 meow test_basic_pipe() { ... }
 
 # Bad — will trigger lint warning
 nyan maxValue int = 100
-meow findMax(nums litter) int { ... }
+meow findMax(nums litter[int]) int { ... }
 ```
 
 - **Variables**: `snake_case` — `my_cat`, `total_count`, `is_valid`
@@ -66,7 +66,7 @@ meow add(a int, b int) int {
 
 # Works but slower — generates boxed meow.Value operations
 meow add(a, b) {
-  bring a + b
+  a + b
 }
 ```
 
@@ -92,24 +92,110 @@ meow distance(x1 int, y1 int, x2 int, y2 int) float { ... }
 meow distance(x1, y1, x2, y2 int) float { ... }
 ```
 
-## Error Handling Patterns
+## Everything Is an Expression
 
-A function that can fail says so in its signature, and a call of it is a value that holds the result or the failure. Handle it where you use it. There are two ways, and `hiss` makes the failure in the first place:
-
-### `?` — Use to pass the failure on
-
-Best when the caller is the one who can do something about it:
+A function gives its last expression, so there is nothing to `return`. `sniff`/`scratch` and `peek` are expressions too: give each path its value instead of leaving early.
 
 ```meow
-meow load_port(port_str string) int | furball {
-  nyan port = chew_int(port_str)?
-  port
+# Good — each path gives its value
+meow sign(n int) string {
+  sniff (n < 0) { "negative" } scratch sniff (n == 0) { "zero" } scratch { "positive" }
+}
+
+# Deprecated — `bring` still works, but `meow lint` warns and `meow fmt` rewrites it
+meow sign(n int) string {
+  sniff (n < 0) { bring "negative" }
+  sniff (n == 0) { bring "zero" }
+  bring "positive"
 }
 ```
 
-The function stops at the first failure and returns it. At the top of a program, a `?` that meets a failure ends the program with exit status 1 and says why.
+A value nobody uses is a compile error, so a value you compute for its own sake is discarded on purpose with `nyan _ = ...`:
 
-### `~>` — Use for recovery with a default value
+```meow
+pounce meow note(n int) int {
+  nya("noted", n)
+  n
+}
+
+nyan _ = note(1)   # run for the effect; the number it gives back is not wanted
+```
+
+## Keep Functions Pure
+
+A function can only compute until it is marked `pounce`. Keep the `pounce` functions at the edge of a program (reading input, printing, calling Go) and the logic in pure functions behind them. A pure function can be tested on generated inputs, has a contract that `meow verify` can prove, and can be called from anywhere.
+
+```meow
+# Pure: gives the same answer for the same input
+meow total(prices litter[int]) int {
+  curl(prices, 0, paw(acc, p) { acc + p })
+}
+
+# Effect: says so, and only another effect function can call it
+pounce meow report(prices litter[int]) {
+  nya("total:", total(prices))
+}
+```
+
+## Immutable Data
+
+Nothing is reassigned, so there is no counter to bump: fold with `curl`, map with `lick`, or recurse (a function whose last act is to call itself runs as a loop). To change a record, copy it with the field replaced:
+
+```meow
+kitty User {
+  name: string
+  age: int
+}
+
+meow birthday(u User) User {
+  { u | age: u.age + 1 }
+}
+```
+
+```meow
+# Good — a fold, or a tail call
+meow sum_to(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { sum_to(n - 1, acc + n) }
+}
+```
+
+## Error Handling Patterns
+
+A function that can fail says so in its signature with a `landing[T, E]` (`landed(v)` or `tumbled(e)`), or a `hunt[T]` (`caught(v)` or `missed`) when there is nothing to say about why. `landing` is the only way a function fails: there is no built-in error type and nothing to throw. A call of one is a value that holds the result or the failure. Handle it where you use it.
+
+### Say how it can fail with a type of your own
+
+`E` is a `string` for a message, or a `kitty` with a variant for each way the call can go wrong. A variant makes the handler's job visible, and `peek` has to cover each one:
+
+```meow
+kitty LoadError {
+  BadPort(text: string)
+  PortRange(port: int)
+}
+
+meow load_port(text string) landing[int, LoadError] {
+  nyan port = chew_int(text) ? paw() { BadPort(text) }
+  sniff (port < 1 || port > 65535) { tumbled(PortRange(port)) } scratch { landed(port) }
+}
+```
+
+### `?` — Use to pass the failure on
+
+Best when the caller is the one who can do something about it. The function stops at the first failure and gives it back:
+
+```meow
+meow load_two(a string, b string) landing[int, LoadError] {
+  nyan x = load_port(a)?
+  nyan y = load_port(b)?
+  landed(x + y)
+}
+```
+
+At the top of a program, a `?` that meets a failure ends the program with exit status 1 and says why.
+
+There are four forms. `r?` passes a `landing` on as it is. `r ? f` maps its error with `f` (a lambda, a function name or a constructor) and passes that on: use it when the error type of `r` is not the one the function declares. `o ? f` does the same for a `hunt`, which holds no error, so `f` takes no arguments (as `chew_int(text) ? paw() { BadPort(text) }` above). `o?` on a `hunt` is for a function that itself returns a `hunt`.
+
+### `settle` — Use for recovery with a default value
 
 Best when you have a sensible fallback:
 
@@ -118,11 +204,11 @@ nyan config = settle(os.read_file("config.txt"), "default config")
 nyan port = settle(chew_int(port_str), 8080)
 ```
 
-### `~>` with handler — Use when you need to inspect the error
+### `peek` — Use when you need to inspect the error
 
 ```meow
-nyan result = peek(http.get(url)) {
-  landed(resp) => resp.status,
+nyan status = peek(http.get(url)) {
+  landed(resp) => voice(resp.status_code),
   tumbled(err) => {
     nya("Request failed:", err)
     "{}"
@@ -130,21 +216,25 @@ nyan result = peek(http.get(url)) {
 }
 ```
 
-### `hiss` — Use to make an error, and say so in the signature
+### Collect every error
 
-An error is what the outside world can do to a correct program. Make it with `hiss` and `bring` it, and write `| furball` after the return type so a caller can see the function may fail:
+`?` stops at the first failure. To report all of them, look at the results together: a `peek` over a tuple of results has an arm for each combination, and `sift` splits a litter of results of any length into its values and its errors:
 
 ```meow
-meow require_positive(n int) int | furball {
-  sniff (n <= 0) {
-    hiss("expected positive number, got:", voice(n))
-  } scratch {
-    n
-  }
+nyan (names, problems) = sift(lick(inputs, parse_name))
+```
+
+### Go's errors
+
+A Go function whose last result is an `error` gives a `landing[T, string]` that holds `err.Error()`. Use it like any other:
+
+```meow
+pounce meow read_config(path string) landing[string, string] {
+  os.read_file(path)
 }
 ```
 
-What is not an error is a mistake in the program: a division by zero, an index out of range, a builtin used wrongly. Those are defects, and `~>` does not take them (see below).
+What is not an error is a mistake in the program: a division by zero, an index out of range, a builtin used wrongly. Those are defects, and nothing handles them (see below).
 
 ## Pipe Operator Idioms
 
@@ -324,13 +414,11 @@ meow clamp(x int, lo int, hi int) int
   vow prey >= lo
   vow prey <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo } scratch sniff (x > hi) { hi } scratch { x }
 }
 ```
 
-Every clause is checked each time the function runs, and a violation is a defect, not an error: `~>` does not catch it, and the program stops with a report and exit status 3, `Yowl! clamp's beg was ignored: lo <= hi, nya~`, after the position of the call that broke it. (`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error.) Write one clause per rule, so the message names the rule that broke.
+Every clause is checked each time the function runs, and a violation is a defect, not an error: nothing handles it, and the program stops with a report and exit status 3, `Yowl! clamp's beg was ignored: lo <= hi, nya~`, after the position of the call that broke it. (`Yowl!` is the cry of a defect where `Hiss!` is the cry of an error.) Write one clause per rule, so the message names the rule that broke.
 
 ### Let the tools use the contract
 
@@ -339,7 +427,7 @@ Every clause is checked each time the function runs, and a violation is a defect
 | A check on every call | `meow run` | A clause that does not hold ends the program with a report and status 3 |
 | A check on many inputs | `meow test` | Tries the `vow` of each pure function (one not marked `pounce`) in the file under test that has at least one parameter, all of types that can be generated, on generated inputs, with no property to write. Other functions are skipped without a message |
 | A proof for all inputs | `meow verify` | z3 shows that no input satisfies every `beg` and still breaks a `vow` (integers and bools; a function it cannot read is `skipped`) |
-| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, is skipped; so is one marked `pounce`, and so is a method, each reported on standard error |
+| A proof by hand | `meow export lean` | Writes the function and each `vow` as a Lean theorem, to prove in Lean. A function Lean cannot say, such as one that uses a `litter`, a list pattern or a tuple, is skipped, and so is one marked `pounce`, each reported on standard error |
 
 A contract is only tried and proved on a pure function, which is any function not marked `pounce`. A clause is a pure place: it may call any function that has no side effects, and nothing that has them, whether it names the function or reaches it through a variable whose type says it has effects.
 
@@ -348,9 +436,9 @@ A contract is only tried and proved on a pure function, which is any function no
 A contract is for what is true of a correct program. What a user typed, a file held or a server answered can be wrong in a correct program, and nothing can catch a broken contract, so it must not be left to one. Check it where it comes in, as an error, and let the contract guard what is behind the check:
 
 ```meow
-meow clamp_input(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { hiss("lo is above hi") } scratch {
-    clamp(x, lo, hi) # clamp has beg lo <= hi
+meow clamp_input(x int, lo int, hi int) landing[int, string] {
+  sniff (lo > hi) { tumbled("lo is above hi") } scratch {
+    landed(clamp(x, lo, hi)) # clamp has beg lo <= hi
   }
 }
 ```
@@ -397,10 +485,12 @@ meow test_string_operations() {
 
 ### Testing error conditions
 
+A failure is a value, so a test takes it apart like any other:
+
 ```meow
 meow test_division_by_zero() {
-  nyan result = divide(10, 0) ~> err { voice(err) }
-  expect(result, "Hiss! division by zero", "should be a failure")
+  nyan why = peek(divide(10, 0)) { landed(n) => "no failure", tumbled(e) => e }
+  expect(why, "division by zero", "should be a failure")
 }
 ```
 
@@ -420,7 +510,7 @@ meow prop_order_is_symmetric(a int, b int) {
 }
 ```
 
-Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
+Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter[T]`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
 
 ### Fuzz testing
 
@@ -502,6 +592,7 @@ meow lint .       # lint all .nyan files
 Current lint rules:
 - `snake-case` — identifiers must be snake_case
 - `unused-var` — a binding that is declared and never read
+- `no-return` — a `bring`: write the value as the last expression instead
 - `unreachable-code` — statements after a `bring`
 - `unreachable-arm` — an arm of a `peek` that the arms before it already cover
 - `empty-block` — a function or `sniff` body with nothing in it
