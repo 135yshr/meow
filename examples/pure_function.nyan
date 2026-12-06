@@ -34,17 +34,17 @@ show("area", area(4, 5)) # => area 20
 #
 # meow noisy(a int) int {
 #   nya(a)                    # Hiss! function noisy is pure, so it cannot call nya, ...
-#   bring a
+#   a
 # }
 #
 # meow user(a int) int {
 #   show("a", a)              # Hiss! function user is pure, so it cannot call show, ...
-#   bring a
+#   a
 # }
 #
 # A function that has side effects, handed to lick, makes that call an effect
 # call as well: lick takes the effect of the function it is given.
 #
 # meow leak(xs litter) litter {
-#   bring lick(xs, paw(x int) { nya(x) })   # Hiss! ... cannot call lick with a function that has side effects
+#   lick(xs, paw(x int) { nya(x) })   # Hiss! ... cannot call lick with a function that has side effects
 # }

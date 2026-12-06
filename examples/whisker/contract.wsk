@@ -9,8 +9,7 @@ fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 
 // Two ensures: the result lies between the bounds.
@@ -19,9 +18,7 @@ fn clamp(x Int, lo Int, hi Int) Int
   ensures result >= lo
   ensures result <= hi
 {
-  if x < lo { return lo }
-  if x > hi { return hi }
-  return x
+  if x < lo { lo } else if x > hi { hi } else { x }
 }
 
 // A function that is not pure may carry a contract too; it is checked as it runs.
@@ -29,7 +26,7 @@ effect fn report(x Int) Int
   requires x >= 0
 {
   print("report: ", x)
-  return x
+  x
 }
 
 print(abs(-5))

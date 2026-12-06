@@ -49,8 +49,7 @@ meow down_count(lines litter) int {
     # Every line starts with either a status or DOWN, so anything that does not
     # start with a 2 is an endpoint that did not answer well. Counting only the
     # DOWN lines would have a 503 reported and then called healthy.
-    sniff (nibble(l, 0, 1) == "2") { bring acc }
-    bring acc + 1
+    sniff (nibble(l, 0, 1) == "2") { acc } scratch { acc + 1 }
   })
 }
 

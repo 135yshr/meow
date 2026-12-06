@@ -8,25 +8,23 @@ fn f(x Int) Int
   requires x > 0
   ensures result >= 0
 {
-  if x == 5 { return -3 }
-  return x
+  if x == 5 { -3 } else { x }
 }
 
 // A list is not a native type, so this one is boxed.
-fn first(xs List) Int
+fn first(xs List[Int]) Int
   requires len(xs) > 0
   requires len(xs) < 3
   ensures result > 0
 {
-  return unwrapOr(head(xs), 0)
+  unwrapOr(head(xs), 0)
 }
 
 // A recursive call is checked too.
 fn fact(n Int) Int
   requires n >= 0
 {
-  if n <= 1 { return 1 }
-  return n * fact(n - 1)
+  if n <= 1 { 1 } else { n * fact(n - 1) }
 }
 
 fn noContract(x Int) Int {

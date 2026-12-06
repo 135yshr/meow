@@ -9,8 +9,7 @@ meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 
 # Two vows: the result lies between the bounds.
@@ -19,9 +18,7 @@ meow clamp(x int, lo int, hi int) int
   vow prey >= lo
   vow prey <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo } scratch sniff (x > hi) { hi } scratch { x }
 }
 
 # A function with side effects may carry a contract too; it is checked as it runs.
@@ -29,7 +26,7 @@ pounce meow report(x int) int
   beg x >= 0
 {
   nya("report: ", x)
-  bring x
+  x
 }
 
 nya(abs(0 - 5))
