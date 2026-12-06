@@ -262,35 +262,13 @@ func capitalizeFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// goName spells a name the way Go writes it: new_from_config becomes
-// NewFromConfig, which is how a Meow program says a Go name in its own words.
+// goName spells a name the way Go writes it when the package's own names are
+// not known: new_from_config becomes NewFromConfig. With the names known,
+// resolveGoMembers settles a member first and this is only the fallback.
 //
 // A name already written in Go's own spelling is left alone, which is the way
-// out for the ones this cannot reach — ParseURL is not what parse_url spells,
-// so it is written as ParseURL.
-func goName(member string) string {
-	if member == "" {
-		return member
-	}
-	if r := rune(member[0]); r >= 'A' && r <= 'Z' {
-		return member
-	}
-	var b strings.Builder
-	up := true
-	for _, r := range member {
-		if r == '_' {
-			up = true
-			continue
-		}
-		if up {
-			b.WriteString(strings.ToUpper(string(r)))
-			up = false
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+// out for the ones this cannot reach.
+func goName(member string) string { return gopkg.Spell(member) }
 
 // New creates a new code generator.
 func New() *Generator {
