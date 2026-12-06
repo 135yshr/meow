@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +55,18 @@ func NewInt(v int64) *Int     { return &Int{Val: v} }
 func (i *Int) Type() string   { return "Int" }
 func (i *Int) String() string { return fmt.Sprintf("%d", i.Val) }
 func (i *Int) IsTruthy() bool { return i.Val != 0 }
+
+// UInt represents an unsigned integer value, 0 up to 2^64-1.
+type UInt struct {
+	Val uint64
+	origin
+}
+
+// NewUInt creates a new UInt value.
+func NewUInt(v uint64) *UInt   { return &UInt{Val: v} }
+func (u *UInt) Type() string   { return "UInt" }
+func (u *UInt) String() string { return strconv.FormatUint(u.Val, 10) }
+func (u *UInt) IsTruthy() bool { return u.Val != 0 }
 
 // Float represents a floating-point value.
 type Float struct {
@@ -400,6 +413,8 @@ func ToJSON(v Value) string {
 		return string(b)
 	case *Int:
 		return fmt.Sprintf("%d", val.Val)
+	case *UInt:
+		return strconv.FormatUint(val.Val, 10)
 	case *Float:
 		return fmt.Sprintf("%g", val.Val)
 	case *Bool:
@@ -463,6 +478,20 @@ func TryAsInt(v Value) (int64, *Furball) {
 	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected int but got %s, nya~", v.Type())}
 }
 
+// TryAsUInt extracts a uint64 from a Value, returning a Furball on type mismatch.
+func TryAsUInt(v Value) (uint64, *Furball) {
+	if f, ok := v.(*Furball); ok {
+		return 0, f
+	}
+	if u, ok := v.(*UInt); ok {
+		return u.Val, nil
+	}
+	if v == nil {
+		return 0, &Furball{Message: "Hiss! expected uint but got nil, nya~"}
+	}
+	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected uint but got %s, nya~", v.Type())}
+}
+
 // TryAsFloat extracts a float64 from a Value, returning a Furball on type mismatch.
 func TryAsFloat(v Value) (float64, *Furball) {
 	if fb, ok := v.(*Furball); ok {
@@ -524,6 +553,16 @@ func TryAsBool(v Value) (bool, *Furball) {
 // zero value.
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
+	if f != nil {
+		panicWith(f)
+	}
+	return n
+}
+
+// AsUInt extracts a uint64 from a Value; like AsInt it is a defect on
+// anything else.
+func AsUInt(v Value) uint64 {
+	n, f := TryAsUInt(v)
 	if f != nil {
 		panicWith(f)
 	}

@@ -3,7 +3,6 @@ package meowrt
 import (
 	"context"
 	"fmt"
-	"math"
 	"reflect"
 	"strings"
 	"time"
@@ -533,6 +532,8 @@ func keep(v Value, from any) {
 	switch n := v.(type) {
 	case *Int:
 		n.from = from
+	case *UInt:
+		n.from = from
 	case *Float:
 		n.from = from
 	case *String:
@@ -595,15 +596,12 @@ func readGo(rv reflect.Value, w *walk) Value {
 		return NewBool(rv.Bool())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return NewInt(rv.Int())
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		u := rv.Uint()
-		if u > math.MaxInt64 {
-			// An Int cannot say this number, and a wrong one is worse than none,
-			// so it is held as what it is. Held, it still goes back into a call
-			// asking for a uint64 exactly as it came.
-			return NewOpaque(fmt.Sprintf("%s %d", rv.Type(), u), rv.Interface())
-		}
-		return NewInt(int64(u))
+	case reflect.Uint8, reflect.Uint16, reflect.Uint32:
+		return NewInt(int64(rv.Uint()))
+	case reflect.Uint, reflect.Uint64, reflect.Uintptr:
+		// These are 64 bits wide and may not fit an Int: they are a UInt,
+		// whatever their value.
+		return NewUInt(rv.Uint())
 	case reflect.Float32, reflect.Float64:
 		return NewFloat(rv.Float())
 	case reflect.String:
@@ -770,9 +768,15 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return reflect.ValueOf(b.Val).Convert(t), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		reflect.Uint8, reflect.Uint16, reflect.Uint32:
 		if n, ok := v.(*Int); ok {
 			return wholeNumber(n.Val, t)
+		}
+		return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
+	case reflect.Uint, reflect.Uint64, reflect.Uintptr:
+		// A UInt and nothing else: an Int does not go where a UInt is asked for.
+		if n, ok := v.(*UInt); ok {
+			return reflect.ValueOf(n.Val).Convert(t), nil
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 	case reflect.Float32, reflect.Float64:
@@ -911,6 +915,8 @@ func toAny(v Value) (any, error) {
 	case *String:
 		return n.Val, nil
 	case *Int:
+		return n.Val, nil
+	case *UInt:
 		return n.Val, nil
 	case *Float:
 		return n.Val, nil

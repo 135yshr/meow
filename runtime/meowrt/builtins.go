@@ -127,6 +127,8 @@ func ToFloat(v Value) Value {
 		return v
 	case *Int:
 		return NewFloat(float64(v.Val))
+	case *UInt:
+		return NewFloat(float64(v.Val))
 	case *String:
 		text := strings.TrimSpace(v.Val)
 		f, err := strconv.ParseFloat(text, 64)
@@ -174,6 +176,33 @@ func Truncate(v Value) Value {
 		return Defect("Hiss! Cannot truncate %s, only a Float, nya~", v.Type())
 	}
 	return ToInt(f)
+}
+
+// ToUInt converts an Int to a UInt: Some of it, or None when it is negative.
+func ToUInt(v Value) Value {
+	refuseFailure(v)
+	i, ok := v.(*Int)
+	if !ok {
+		return Defect("Hiss! Cannot convert %s to UInt, only an Int, nya~", v.Type())
+	}
+	if i.Val < 0 {
+		return None()
+	}
+	return Some(NewUInt(uint64(i.Val)))
+}
+
+// UIntToInt converts a UInt to an Int: Some of it, or None when it is larger
+// than the largest Int.
+func UIntToInt(v Value) Value {
+	refuseFailure(v)
+	u, ok := v.(*UInt)
+	if !ok {
+		return Defect("Hiss! Cannot convert %s to Int, only a UInt, nya~", v.Type())
+	}
+	if u.Val > math.MaxInt64 {
+		return None()
+	}
+	return Some(NewInt(int64(u.Val)))
 }
 
 // ToString converts a value to a string.

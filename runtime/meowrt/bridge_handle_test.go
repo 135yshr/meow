@@ -17,7 +17,7 @@ func TestAHashIsAHandleWhoseWritesTakeEffect(t *testing.T) {
 	want := fnv.New64a()
 	want.Write([]byte("nyan"))
 	got := meowrt.CallMember(h, "sum64")
-	if o, ok := got.(*meowrt.Opaque); !ok || o.V.(uint64) != want.Sum64() {
+	if u, ok := got.(*meowrt.UInt); !ok || u.Val != want.Sum64() {
 		t.Errorf("sum64 = %v, want %d", got, want.Sum64())
 	}
 }

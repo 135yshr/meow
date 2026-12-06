@@ -20,6 +20,13 @@ type FloatType struct{}
 func (FloatType) String() string     { return "float" }
 func (FloatType) Equals(t Type) bool { _, ok := Peel(t).(FloatType); return ok }
 
+// UIntType represents the uint type: an unsigned 64-bit integer, 0 up to
+// 2^64-1. It never mixes with int.
+type UIntType struct{}
+
+func (UIntType) String() string     { return "uint" }
+func (UIntType) Equals(t Type) bool { _, ok := Peel(t).(UIntType); return ok }
+
 // StringType represents the string type.
 type StringType struct{}
 
@@ -306,10 +313,10 @@ func IsAny(t Type) bool {
 	return ok
 }
 
-// IsNumeric reports whether t is IntType or FloatType.
+// IsNumeric reports whether t is IntType, UIntType or FloatType.
 func IsNumeric(t Type) bool {
 	switch t.(type) {
-	case IntType, FloatType:
+	case IntType, UIntType, FloatType:
 		return true
 	}
 	return false
@@ -325,6 +332,8 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("int")
 	case FloatType:
 		return spell("float")
+	case UIntType:
+		return spell("uint")
 	case StringType:
 		return spell("string")
 	case BoolType:

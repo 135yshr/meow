@@ -17,6 +17,7 @@ const (
 	IDENT
 	INT
 	FLOAT
+	UINT // 1024u: the literal keeps its u
 	STRING
 
 	// Operators
@@ -89,6 +90,7 @@ const (
 	// Type keywords
 	TYPE_INT    // int
 	TYPE_FLOAT  // float
+	TYPE_UINT   // uint
 	TYPE_STRING // string
 	TYPE_BOOL   // bool
 	TYPE_ERROR  // error value type (meow: furball)

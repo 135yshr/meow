@@ -476,6 +476,8 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		name = "int"
 	case token.TYPE_FLOAT:
 		name = "float"
+	case token.TYPE_UINT:
+		name = "uint"
 	case token.TYPE_STRING:
 		name = "string"
 	case token.TYPE_BOOL:
@@ -612,7 +614,7 @@ func (p *Parser) parseFuncTypeExpr(effect bool) ast.TypeExpr {
 // that closes a kitty, as in `kitty Handler { run: paw() Result }`.
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
-	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
+	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_UINT, token.TYPE_STRING, token.TYPE_BOOL,
 		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.IDENT, token.LPAREN:
 		return true
 	}
@@ -621,7 +623,7 @@ func (p *Parser) isReturnTypeToken() bool {
 
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
-	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
+	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_UINT, token.TYPE_STRING, token.TYPE_BOOL,
 		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.LPAREN:
 		return true
 	case token.IDENT:
@@ -1024,6 +1026,8 @@ func (p *Parser) parsePrefix() ast.Expr {
 	switch p.cur.Type {
 	case token.INT:
 		return p.parseInt()
+	case token.UINT:
+		return p.parseUInt()
 	case token.FLOAT:
 		return p.parseFloat()
 	case token.STRING:
@@ -1123,6 +1127,15 @@ func (p *Parser) parseInt() ast.Expr {
 		p.errs = append(p.errs, newError(tok.Pos, "%s overflows int", tok.Literal))
 	}
 	return &ast.IntLit{Token: tok, Value: val}
+}
+
+func (p *Parser) parseUInt() ast.Expr {
+	tok := p.advance()
+	val, err := strconv.ParseUint(strings.TrimSuffix(tok.Literal, "u"), 10, 64)
+	if err != nil {
+		p.errs = append(p.errs, newError(tok.Pos, "%s overflows uint", tok.Literal))
+	}
+	return &ast.UIntLit{Token: tok, Value: val}
 }
 
 func (p *Parser) parseFloat() ast.Expr {

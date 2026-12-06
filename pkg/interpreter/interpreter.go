@@ -588,6 +588,8 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 	switch types.Unwrap(ft.Return).(type) {
 	case types.IntType:
 		_, f = meowrt.TryAsInt(result)
+	case types.UIntType:
+		_, f = meowrt.TryAsUInt(result)
 	case types.FloatType:
 		_, f = meowrt.TryAsFloat(result)
 	case types.StringType:
@@ -604,7 +606,7 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 func nativeSig(ft types.FuncType) bool {
 	native := func(t types.Type) bool {
 		switch types.Unwrap(t).(type) {
-		case types.IntType, types.FloatType, types.StringType, types.BoolType:
+		case types.IntType, types.UIntType, types.FloatType, types.StringType, types.BoolType:
 			return true
 		}
 		return false
@@ -627,6 +629,8 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return meowrt.NewInt(e.Value)
+	case *ast.UIntLit:
+		return meowrt.NewUInt(e.Value)
 	case *ast.FloatLit:
 		return meowrt.NewFloat(e.Value)
 	case *ast.StringLit:

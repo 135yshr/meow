@@ -16,9 +16,17 @@ func mapped(t *testing.T, imports, decl string) types.Type {
 }
 
 func TestMapIntegerKindsToInt(t *testing.T) {
-	for _, k := range []string{"int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr"} {
+	for _, k := range []string{"int", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32"} {
 		if got := mapped(t, "", k); !got.Equals(types.IntType{}) {
 			t.Errorf("%s maps to %s, want int", k, got)
+		}
+	}
+}
+
+func TestMapWideUnsignedKindsToUInt(t *testing.T) {
+	for k, want := range map[string]string{"uint": "uint", "uint64": "uint", "uintptr": "uint", "[]uint64": "list[uint]", "[3]uint": "list[uint]", "map[string]uintptr": "basket[uint]"} {
+		if got := mapped(t, "", k); got.String() != want {
+			t.Errorf("%s maps to %s, want %s", k, got, want)
 		}
 	}
 }

@@ -8,6 +8,10 @@ func Add(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewInt(AddInt(a.Val, b.Val))
 		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewUInt(AddUInt(a.Val, b.Val))
+		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val + b.Val)
@@ -28,6 +32,10 @@ func Sub(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewInt(SubInt(a.Val, b.Val))
 		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewUInt(SubUInt(a.Val, b.Val))
+		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val - b.Val)
@@ -44,6 +52,10 @@ func Mul(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewInt(MulInt(a.Val, b.Val))
 		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewUInt(MulUInt(a.Val, b.Val))
+		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewFloat(a.Val * b.Val)
@@ -59,6 +71,10 @@ func Div(a, b Value) Value {
 	case *Int:
 		if b, ok := b.(*Int); ok {
 			return NewInt(DivInt(a.Val, b.Val))
+		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewUInt(DivUInt(a.Val, b.Val))
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
@@ -78,6 +94,11 @@ func Mod(a, b Value) Value {
 			return NewInt(ModInt(ai.Val, bi.Val))
 		}
 	}
+	if au, aok := a.(*UInt); aok {
+		if bu, bok := b.(*UInt); bok {
+			return NewUInt(ModUInt(au.Val, bu.Val))
+		}
+	}
 	return Defect("Hiss! Cannot modulo %s and %s, nya~", a.Type(), b.Type())
 }
 
@@ -88,6 +109,8 @@ func Negate(v Value) Value {
 		return NewInt(NegInt(v.Val))
 	case *Float:
 		return NewFloat(-v.Val)
+	case *UInt:
+		return Defect("Hiss! Cannot negate %s, an unsigned integer has no negative, nya~", v.Type())
 	default:
 		return Defect("Hiss! Cannot negate %s, nya~", v.Type())
 	}
@@ -111,6 +134,10 @@ func Equal(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
+			return NewBool(a.Val == b.Val)
+		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
 			return NewBool(a.Val == b.Val)
 		}
 	case *Float:
@@ -202,6 +229,10 @@ func LessThan(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val < b.Val)
 		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewBool(a.Val < b.Val)
+		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val < b.Val)
@@ -215,6 +246,10 @@ func GreaterThan(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
+			return NewBool(a.Val > b.Val)
+		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
 			return NewBool(a.Val > b.Val)
 		}
 	case *Float:
@@ -232,6 +267,10 @@ func LessEqual(a, b Value) Value {
 		if b, ok := b.(*Int); ok {
 			return NewBool(a.Val <= b.Val)
 		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
+			return NewBool(a.Val <= b.Val)
+		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			return NewBool(a.Val <= b.Val)
@@ -245,6 +284,10 @@ func GreaterEqual(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
+			return NewBool(a.Val >= b.Val)
+		}
+	case *UInt:
+		if b, ok := b.(*UInt); ok {
 			return NewBool(a.Val >= b.Val)
 		}
 	case *Float:
