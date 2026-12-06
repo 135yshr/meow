@@ -34,7 +34,7 @@ effect fn report(x Int) Int
 
 print(abs(-5))
 print(clamp(15, 0, 10))
-report(3)
+_ := report(3)
 
 // A broken contract is a defect, not an error: nothing can handle it, and the
 // program ends with a report and status 3. So a condition that depends on what

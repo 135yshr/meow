@@ -408,7 +408,7 @@ func TestTypedNativeCallStatementIsNotWrapped(t *testing.T) {
 }
 
 meow caller(n int) int {
-  doubled(["oops"])
+  nyan _ = doubled(["oops"])
   bring n
 }
 
@@ -479,5 +479,17 @@ func TestEveryAcceptedBuiltinCanBeNamedAsAValue(t *testing.T) {
 		if !accepted[name] {
 			t.Errorf("codegen can name %q as a value but the checker does not accept it", name)
 		}
+	}
+}
+
+// `_` is written to Go as the blank identifier, so it can be repeated in one
+// scope and declares nothing.
+func TestDiscardIsTheBlankIdentifier(t *testing.T) {
+	code := generate(t, "nyan _ = 1 + 2\nnyan _ = 3 + 4\n")
+	if strings.Count(code, "_ = meow.Add(") != 2 {
+		t.Errorf("expected two blank assignments, got:\n%s", code)
+	}
+	if strings.Contains(code, "meow_kw__") {
+		t.Errorf("_ was given a name, got:\n%s", code)
 	}
 }

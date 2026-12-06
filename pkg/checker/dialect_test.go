@@ -130,6 +130,7 @@ func TestTheFiveConversionsTakeWhatTheyAreFor(t *testing.T) {
 
 func TestWhiskerSpellsCurlAsFoldAndPointsReduceAtIt(t *testing.T) {
 	fn, stmt := call("fold", intLit(1), intLit(2), intLit(3))
+	stmt = &ast.VarStmt{Name: "_", Value: stmt.(*ast.ExprStmt).Expr}
 	if _, errs := checker.NewWithDialect(dialect.Whisker).Check(&ast.Program{Stmts: []ast.Stmt{stmt}}); len(errs) > 0 {
 		t.Fatalf("fold: %v", errs)
 	}

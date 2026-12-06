@@ -659,9 +659,9 @@ nya(area(3, 4))     # => 13
 ```meow
 nyan nums = [1, 2, 3, 4, 5]
 
-lick(nums, paw(x) { x * 2 })           # => [2, 4, 6, 8, 10]
-picky(nums, paw(x) { x % 2 == 0 })     # => [2, 4]
-curl(nums, 0, paw(acc, x) { acc + x })  # => 15
+nya(lick(nums, paw(x) { x * 2 }))           # => [2, 4, 6, 8, 10]
+nya(picky(nums, paw(x) { x % 2 == 0 }))     # => [2, 4]
+nya(curl(nums, 0, paw(acc, x) { acc + x }))  # => 15
 ```
 
 ### Map Literals
@@ -677,7 +677,7 @@ nyan headers = {
 
 ```meow
 nyan double = paw(x) { x * 2 }
-nums |=| lick(double)
+nyan doubled = nums |=| lick(double)
 ```
 
 The pipe operator passes the left value as the first argument of the right expression:
@@ -751,7 +751,7 @@ needs list patterns that take every length between them, such as `[]` and
 after the arms that already cover everything (`unreachable-arm`).
 
 ```meow
-peek(n) { 0 => "zero", 1 => "one" }   # Hiss! peek does not cover every int; add a _ arm
+nyan _ = peek(n) { 0 => "zero", 1 => "one" }   # Hiss! peek does not cover every int; add a _ arm
 ```
 
 An arm's body is an expression, or a block worth its last expression. A `{`

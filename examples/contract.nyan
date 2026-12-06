@@ -34,7 +34,7 @@ pounce meow report(x int) int
 
 nya(abs(0 - 5))
 nya(clamp(15, 0, 10))
-report(3)
+nyan _ = report(3)
 
 # A broken contract is a defect, not an error: nothing can handle it, and the
 # program ends with a report and status 3. So a condition that depends on what

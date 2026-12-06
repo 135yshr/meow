@@ -23,7 +23,7 @@ func TestAFuzzedContractViolationIsReported(t *testing.T) {
 meow fuzz_positive(x int) {
   seed(0)
 
-  positive(x)
+  nyan _ = positive(x)
 }
 `
 	path := filepath.Join(dir, "fuzz_positive.nyan")

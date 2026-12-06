@@ -112,7 +112,7 @@ func TestComposedFunctionMayGiveAResult(t *testing.T) {
 
 func TestComposeTakesTheEffectOfEitherOperand(t *testing.T) {
 	pre := "fn inc(x Int) Int { x + 1 }\neffect fn say(x Int) Int {\n  print(x)\n  x\n}\n"
-	if got := wskErrs(t, pre+"h := inc >> say\nh(1)\n"); got != "" {
+	if got := wskErrs(t, pre+"h := inc >> say\n_ := h(1)\n"); got != "" {
 		t.Errorf("at the top level: errors %q, want none", got)
 	}
 	// Building the composition in a pure function is fine; calling it there is not.

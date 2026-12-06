@@ -133,12 +133,12 @@ func TestGoldenTestFiles(t *testing.T) {
 
 // A function that is not marked pounce cannot print.
 func TestEffectsAreChecked(t *testing.T) {
-	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nf(1)\n"
+	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
 	_, err := compiler.New(nil).CompileToGo(src, "e.nyan")
 	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call nya") {
 		t.Fatalf("expected an effect error, got: %v", err)
 	}
-	const marked = "pounce meow f(x int) int {\n  nya(x)\n  bring x\n}\nf(1)\n"
+	const marked = "pounce meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
 	if _, err := compiler.New(nil).CompileToGo(marked, "e.nyan"); err != nil {
 		t.Fatalf("a pounce function may print, got: %v", err)
 	}

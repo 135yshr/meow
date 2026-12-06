@@ -30,14 +30,14 @@ func TestADefectInATestFailsThatTestAndTheRunContinues(t *testing.T) {
 }
 
 meow test_breaks_the_beg() {
-  clamp(1, 5, 2)
+  nyan _ = clamp(1, 5, 2)
 }
 
 meow test_after() {
   expect(clamp(1, 0, 2), 1)
 }
 `, []string{
-			"FAIL: test_breaks_the_beg - prog_test.nyan:8:3: Yowl! clamp's beg was ignored: lo <= hi, nya~\n      lo = 5\n      hi = 2\n",
+			"FAIL: test_breaks_the_beg - prog_test.nyan:8:12: Yowl! clamp's beg was ignored: lo <= hi, nya~\n      lo = 5\n      hi = 2\n",
 			"PASS: test_after\n",
 			"1 passed, 1 failed, nya~\n",
 		}},
@@ -48,14 +48,14 @@ meow test_after() {
 }
 
 fn testBreaksTheRequires() {
-  clamp(1, 5, 2)
+  _ := clamp(1, 5, 2)
 }
 
 fn testAfter() {
   assertEq(clamp(1, 0, 2), 1)
 }
 `, []string{
-			"FAIL: testBreaksTheRequires - prog_test.wsk:8:3: contract violated: clamp requires lo <= hi\n      lo = 5\n      hi = 2\n",
+			"FAIL: testBreaksTheRequires - prog_test.wsk:8:8: contract violated: clamp requires lo <= hi\n      lo = 5\n      hi = 2\n",
 			"PASS: testAfter\n",
 			"1 passed, 1 failed\n",
 		}},

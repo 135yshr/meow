@@ -11,7 +11,7 @@ pounce meow announce(what string) string {
 }
 
 pounce meow uses_it(n int) int {
-  announce("a number")
+  nyan _ = announce("a number")
   n
 }
 nya(voice(uses_it(7)))

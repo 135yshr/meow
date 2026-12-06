@@ -1,10 +1,9 @@
-# Go reserved words, `_`, `main` and `init` are ordinary names in Meow.
+# Go reserved words, `main` and `init` are ordinary names in Meow.
 nyan type = 7
 nyan range = 10
 nyan map = [1, 2, 3]
 nyan default = "d"
-nyan _ = 4
-nya(type + 1, range, map, default, _)
+nya(type + 1, range, map, default)
 
 meow go(n int) int {
   n * 2
