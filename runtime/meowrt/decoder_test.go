@@ -346,6 +346,58 @@ func TestTasteAnyWithAnElementThatIsNoDecoderIsADefect(t *testing.T) {
 	}
 }
 
+// Started green: the decoders already build new values and read in order.
+func TestDecodingIsDeterministicAndLeavesTheInputAlone(t *testing.T) {
+	decoderWords(t)
+	in := dict("xs", NewList(NewInt(1), NewFloat(2), NewInt(3)), "name", NewString("x"))
+	before := in.String()
+	d := TasteMap2(joinArgs(), SniffOut(NewString("xs"), TasteLitter(TasteFloat)), SniffOut(NewString("name"), TasteString))
+	first := decoded(d, in)
+	for range 50 {
+		if got := decoded(d, in); got != first {
+			t.Fatalf("gave %q then %q", first, got)
+		}
+	}
+	if in.String() != before {
+		t.Errorf("the input became %s, was %s", in, before)
+	}
+}
+
+// Started green: asDecoder already refuses what is not a decoder.
+func TestDecodeWithAValueThatIsNoDecoderIsADefect(t *testing.T) {
+	decoderWords(t)
+	got := defectAsFurball(func() Value { return Decode(NewInt(1), NewInt(1)) })
+	f, ok := got.(*Furball)
+	if !ok || !strings.Contains(f.Message, "needs a Decoder, got Int") {
+		t.Errorf("gave %v", got)
+	}
+}
+
+// Started green.
+func TestADecoderIsAValueOfItsOwnType(t *testing.T) {
+	decoderWords(t)
+	if TasteInt.Type() != "Decoder" || TasteInt.String() != "<Decoder>" {
+		t.Errorf("a decoder is %q of type %q", TasteInt.String(), TasteInt.Type())
+	}
+	UseWords(nil)
+	if TasteInt.String() != "<palate>" {
+		t.Errorf("in meow a decoder is %q", TasteInt.String())
+	}
+}
+
+// Started green: the words come from the table, and meow's are the default.
+func TestAMeowProgramsMessagesUseMeowsWords(t *testing.T) {
+	UseWords(nil)
+	d := TasteLitter(TasteBasket(TasteInt))
+	in := NewList(dict("a", NewString("x")))
+	if got := decoded(d, in); got != "Err(at [0].a: expected int, found string)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewMap(nil)); got != "Err(at the top: expected litter, found basket)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
 func TestSniffMaybeReadsAFieldThatMayBeAbsent(t *testing.T) {
 	decoderWords(t)
 	d := SniffMaybe(NewString("email"), TasteString)
