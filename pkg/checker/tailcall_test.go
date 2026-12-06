@@ -6,8 +6,8 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 )
 
-// tailCallLines answers the lines of the bring statements recorded as self
-// tail calls.
+// tailCallLines answers the lines of the returns recorded as self tail calls: a
+// call that is the last expression of a path.
 func tailCallLines(t *testing.T, src string) map[int]bool {
 	t.Helper()
 	info, errs := check(t, src)
@@ -23,14 +23,13 @@ func tailCallLines(t *testing.T, src string) map[int]bool {
 
 func TestSelfTailCallsAreRecorded(t *testing.T) {
 	lines := tailCallLines(t, `meow walk(n int, acc int) int {
-  sniff (n == 0) { bring acc }
-  sniff (n > 5) {
-    bring walk(n - 2, acc)
+  sniff (n == 0) { acc } scratch sniff (n > 5) {
+    walk(n - 2, acc)
   } scratch {
-    bring walk(n - 1, acc)
+    walk(n - 1, acc)
   }
 }`)
-	for _, line := range []int{4, 6} {
+	for _, line := range []int{3, 5} {
 		if !lines[line] {
 			t.Errorf("line %d is a self tail call", line)
 		}
@@ -41,36 +40,35 @@ func TestSelfTailCallsAreRecorded(t *testing.T) {
 }
 
 func TestOnlySelfTailCallsAreRecorded(t *testing.T) {
-	lines := tailCallLines(t, `meow other(n int) int { bring n }
+	lines := tailCallLines(t, `meow other(n int) int { n }
 meow fact(n int) int {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }
 meow calls_other(n int) int {
-  bring other(n)
+  other(n)
 }
 meow partial(a int, b int) int {
-  sniff (a == 0) { bring b }
-  nyan f = paw(x int) { bring partial(x, b) }
-  bring f(a - 1)
+  nyan f = paw(x int) { partial(x, b) }
+  f(a - 1)
 }
 meow shadowed(n int) int {
   nyan shadowed = paw(x int) { x }
-  bring shadowed(n)
+  shadowed(n)
 }
 meow outer(n int) int {
-  meow outer(m int) int { bring m }
-  bring outer(n)
+  meow outer(m int) int { m }
+  outer(n)
 }`)
 	if len(lines) != 0 {
 		t.Errorf("none of these is a self tail call, got lines %v", lines)
 	}
 }
 
-func TestTailCallsRecordTheReturnStatement(t *testing.T) {
+func TestTailCallsRecordTheReturnOfTheCall(t *testing.T) {
 	info, errs := check(t, `meow loop(n int) int {
-  sniff (n == 0) { bring 0 }
-  bring loop(n - 1)
+  sniff (n == 0) { 0 } scratch {
+    loop(n - 1)
+  }
 }`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)

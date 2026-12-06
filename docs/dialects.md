@@ -32,7 +32,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test`, `prop`, `fuzz`, `example` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example`, `test_`→`test`, `prop_`→`prop`, `fuzz_`→`fuzz`, `example_`→`example` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let`, and `DEFINE` is named `:=` |
-| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `bring`→`return`, `basket`→`dict`, `kitty`→`struct`, ... |
+| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `sniff`→`if`, `basket`→`dict`, `kitty`→`struct`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
@@ -49,10 +49,10 @@ those messages as they were.
 
 ### Error messages speak the program's dialect
 
-The checker writes its messages in meow's words — `bring`, `basket`,
+The checker writes its messages in meow's words — `sniff`, `basket`,
 `paw(int) int` — and a checker made with `checker.NewWithDialect` puts each
-through `Dialect.Term`, so a Whisker program reads `return used outside
-function` and `assigned fn(int) int`. Where a sentence takes a different shape
+through `Dialect.Term`, so a Whisker program reads `if` where a meow one
+reads `sniff`, and `assigned fn(int) int`. Where a sentence takes a different shape
 in Whisker, such as how to rename an import, the checker writes the Whisker
 sentence itself.
 
@@ -211,7 +211,7 @@ no counterpart.
 |------|---------|------|
 | `nyan` | `x := v` | syntax (`let` stays reserved, and refused) |
 | `meow` | `fn` | reserved |
-| `bring` | `return` | reserved |
+| `bring` | `return` | reserved, and refused: removed, a function gives its last expression |
 | `sniff` | `if` | reserved |
 | `scratch` | `else` | reserved |
 | `peek` | `match` | reserved |

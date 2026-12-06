@@ -14,16 +14,6 @@ func isUnit(t types.Type) bool {
 	return ok
 }
 
-// ifValueForm names an if written as a value in the program's own words.
-func (c *Checker) ifValueForm() string {
-	word := c.term("sniff")
-	article := "a"
-	if strings.ContainsRune("aeiou", rune(word[0])) {
-		article = "an"
-	}
-	return article + " " + word + " that is a value"
-}
-
 // checkCondition checks the condition of an if, which is a bool.
 func (c *Checker) checkCondition(s *ast.IfStmt) {
 	condType := types.Unwrap(c.inferValue(s.Condition))
@@ -82,26 +72,18 @@ func (c *Checker) inferIfExpr(e *ast.IfStmt) types.Type {
 func (c *Checker) inferBranch(stmts []ast.Stmt) types.Type {
 	c.pushScope()
 	defer c.popScope()
-	c.inIfValue++
-	defer func() { c.inIfValue-- }()
 	for _, stmt := range stmts {
 		if nested, ok := stmt.(*ast.FuncStmt); ok {
 			c.define(nested.Name, c.funcSignatureType(nested))
 		}
 	}
 	var t types.Type = types.UnitType{}
-	c.badIfBranch = false
 	for i, stmt := range stmts {
 		if es, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
 			t = c.inferExpr(es.Expr)
 			continue
 		}
 		c.checkStmt(stmt)
-	}
-	if c.badIfBranch {
-		// A bring was refused in it; one message about it is enough.
-		c.badIfBranch = false
-		return types.AnyType{}
 	}
 	return t
 }

@@ -54,7 +54,7 @@
 //
 // Only a place that always runs can hold a `?` this way. One in an operand
 // that may not run (the right of && and ||, a guard, a contract clause), or in
-// an if that also has a bring in it, is left as a TryExpr, and the checker
+// an if that also has a return in it, is left as a TryExpr, and the checker
 // refuses it.
 //
 // Where there is no function to return from, at the top level of a program and
@@ -626,7 +626,7 @@ func (r *rewriter) branching(sl slot, apply bool) bool {
 
 // wrapStmt makes an if that is a statement, has a `?` in a branch and is not
 // the end of the function a value of a Result, as wrapIf does, bound by a `?`
-// that is a statement of its own. An if with a bring in it stays as it is.
+// that is a statement of its own. An if with a return in it stays as it is.
 func (r *rewriter) wrapStmt(s ast.Stmt, ends bool) ast.Stmt {
 	n, ok := s.(*ast.IfStmt)
 	if !ok || ends || r.done[n] || !holdsTry(n.Body, n.ElseBody) || ast.ContainsReturn(n.Body) || ast.ContainsReturn(n.ElseBody) {

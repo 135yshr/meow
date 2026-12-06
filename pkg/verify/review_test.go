@@ -2,54 +2,11 @@ package verify_test
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/135yshr/meow/pkg/verify"
 )
-
-// What follows a branch is read in the scope the `if` is written in: a binding
-// made inside the branch must not reach it.
-func TestAContinuationDoesNotSeeABranchLocal(t *testing.T) {
-	v, err := translate(t, `fn f(x Int) Int
-  requires x == 0
-  ensures result == 0
-{
-  if x == 0 {
-    x := 1
-    if x > 5 { return 7 }
-  }
-  return x
-}
-`, "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := script(v)
-	// The final `return x` is the parameter x, so it must not be the inner x_1.
-	if !strings.Contains(s, "(define-fun result () (_ BitVec 64) (ite") || strings.Contains(s, "(ite (bvsgt x_1 (_ bv5 64)) (_ bv7 64) x_1)") {
-		t.Errorf("the continuation captured the branch's binding:\n%s", s)
-	}
-}
-
-// Many `if`s in a row each carry what follows them to two paths; it has to be
-// translated once, not once per path.
-func TestARunOfIfsIsTranslatedOnce(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("fn f(x Int) Int\n  ensures result == x\n{\n")
-	for i := range 30 {
-		fmt.Fprintf(&b, "  if x == %d { return x }\n  if x < 0 { y := x }\n", i)
-	}
-	b.WriteString("  return x\n}\n")
-	v, err := translate(t, b.String(), "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(script(v)); n > 200000 {
-		t.Errorf("the script grew to %d bytes", n)
-	}
-}
 
 // (In meow, which keeps snake_case names.) A parameter called x_1 and a local called x must not become the same symbol.
 func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {

@@ -17,9 +17,8 @@ import (
 // A call of a name a binding has taken is typed by what the binding holds, not
 // by the builtin it is named after.
 func TestACallOfAShadowedBuiltinIsTypedByTheBinding(t *testing.T) {
-	// The lambda's body is a trailing expression rather than a `bring`, so its
-	// return type is concrete: a block-bodied lambda that returns by `bring`
-	// declares nothing, and any would prove nothing here either way.
+	// The lambda's body is its trailing expression, so its return type is
+	// concrete: any would prove nothing here.
 	info, errs := check(t, `nyan len = paw(s) { "counted" }
 nyan answer = len("x")`)
 	if len(errs) > 0 {

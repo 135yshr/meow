@@ -83,7 +83,7 @@ keyword = "fn" | "if" | "else" | "match" | "type" | "import" | "let" .
 | 変更 | 語 | 理由 |
 |---|---|---|
 | 削除 | `for` `break` `continue` | 反復は再帰と HOF に一本化 |
-| 削除（段階的） | `return` | 本体はブロック式。早期脱出は `if`/`match`/`?` で書く。Phase 1 で非推奨（lint 警告 + `fmt` 書き換え）、Phase 2 で削除（§2.10 決定 3、§2.11 P8） |
+| 削除（段階的） | `return` | 本体はブロック式。早期脱出は `if`/`match`/`?` で書く。Phase 1 で非推奨、Phase 2 で削除済み（コンパイルエラー。§2.10 決定 3、§2.11 P8） |
 | 維持 | `let` | 既存どおり「`x := ...` を書け」と指摘するためだけの予約 |
 
 文脈語: `struct` `interface` `catch` `requires` `ensures` `result` `go` に加え **`effect`**（`fn` の直前でのみ意味を持つ）。
@@ -353,7 +353,7 @@ HOF（`map` `filter` `fold` `flat_map` `any` `all`）は **純粋な関数だけ
 1. **meow 方言も変更する（旧案 B）** — meow にも Whisker と同じ規則を適用する。`purr`/`bolt`/`slink`（ループ）と `trill` を meow から削除し、`.nyan` 126 本（うちループ使用 26 本）を移行する。共有 AST の `RangeStmt` / `WhileStmt` 等も最終的に削除できる。
    `effect` は meow では猫語キーワード **`pounce`**（予約語）と綴る: `pounce meow f() { ... }`。Whisker では `fn` の直前でのみ意味を持つ文脈語 `effect`。
 2. **型名は現行どおり小文字** — `int` `float` `bool` `string` `error` `list` `dict` と新設の `unit`。ジェネリックな形は `list[T]` / `dict[V]`。ユーザー宣言型と型パラメータは PascalCase のまま（`Option[T]`、`Result[T, E]`）。大文字化と非推奨別名の移行は行わない。
-3. **`return` は段階的に削除** — Phase 1: 非推奨（lint 警告 + `whisker fmt` / `meow fmt` が機械的に書き換えられる範囲を自動移行）。Phase 2: 削除。
+3. **`return` は段階的に削除** — Phase 1: 非推奨（lint 警告 + `whisker fmt` / `meow fmt` が機械的に書き換えられる範囲を自動移行）。Phase 2: 削除（**済み**）。`return` / `bring` はコンパイルエラーになり、語は予約されたまま。`fmt` は古いソースを読んで、コードを複製せずに外せる `return` を書き換える。lint ルール `no-return` は削除した。
 4. **`int` は 64bit 符号付き** — オーバーフローは defect（終了コード 3）。ラップアラウンドはしない。サイズ付き整数型は削除する。任意精度（`math/big`）は不採用。
 5. **副作用は `effect fn`（Whisker）/ `pounce meow`（meow）で書く** — `IO[T]` 型は採用しない。
 
@@ -368,7 +368,7 @@ HOF（`map` `filter` `fold` `flat_map` `any` `all`）は **純粋な関数だけ
 | P5 | 式指向化（`if` 式・ブロックの値・`unit`・全箇所での網羅的 `match`） |
 | P6 | レコード更新構文 + `>>`/`<<` |
 | P7 | ジェネリクス（`Option`/`Result` プレリュード、`T \| error` = `Result[T, error]`） |
-| P8 | 式の末尾位置での TCO + `return` の非推奨 lint |
+| P8 | 式の末尾位置での TCO + `return` の非推奨 lint（削除は Phase 2 で済み） |
 
 各 Phase は単独で `go test ./...` が通る状態でコミットする。`.wsk` / `.nyan`・golden・ドキュメントの移行は、各 Phase の中で該当する変更と同時に行う。
 
@@ -385,7 +385,7 @@ P1〜P8 を実装済み。各項目は実装を確認したうえで書いてい
 | P5 | `if` 式、ブロックの値、`unit`、関数本体・`if`/`else`・`match` アームが最後の式を値として返す。条件は `bool` のみ。`judge`/`refuse`（Whisker は `assert`/`assert_not`）と契約節（`requires`/`ensures`、meow は `beg`/`vow`）も `bool` のみを受け付け、静的に非 bool と分かればチェッカエラー、そうでなければ実行時に defect `condition must be bool, got X`。 |
 | P6 | レコード更新構文 `{ r \| field: v }`、合成演算子 `>>` / `<<`。 |
 | P7 | ジェネリクス（型消去）、`Option`/`Result` プレリュード、`T \| error` = `Result[T, error]`、`ordered`/`comparable` 制約。 |
-| P8 | 自己末尾呼び出しの TCO（`if`・`match` を貫通）、契約付き関数も対象。`return`/`bring` を非推奨にし、lint ルール `no-return` で警告。`fmt` が機械的に外せる範囲を書き換える: (a) 本体末尾の `return e`、(b) 末尾の `if`/`else`（else-if 連鎖）・`match` アームの各 `return`、(c) 関数本体直下の早期脱出 `if c { return a }` + 残り → `if c { a } else { 残り }`、(d) 戻り値を持たない関数（`unit`/`error`/結果型なし）末尾の裸の `return`。契約付き関数、lambda・handler 内の return、関数全体を安全に書き換えられない場合は触らない。サンプル・テストプログラムを移行し、playground とサイトの例を修正。 |
+| P8 | 自己末尾呼び出しの TCO（`if`・`match` を貫通）、契約付き関数も対象。`return`/`bring` を非推奨にし、lint ルール `no-return` で警告（のち Phase 2 で削除済み: コンパイルエラーになり、`no-return` も削除）。`fmt` が機械的に外せる範囲を書き換える: (a) 本体末尾の `return e`、(b) 末尾の `if`/`else`（else-if 連鎖）・`match` アームの各 `return`、(c) 関数本体直下の早期脱出 `if c { return a }` + 残り → `if c { a } else { 残り }`、(d) 戻り値を持たない関数（`unit`/`error`/結果型なし）末尾の裸の `return`。契約付き関数、lambda・handler 内の return、関数全体を安全に書き換えられない場合は触らない。サンプル・テストプログラムを移行し、playground とサイトの例を修正。 |
 
 ### 既知の制限と先送り項目
 
@@ -397,7 +397,7 @@ P1〜P8 を実装済み。各項目は実装を確認したうえで書いてい
 - **`ordered`** 制約を満たすのは `int` と `float` のみ（`string` は `comparable` のみ）。
 - **let 多相はない**: 多相は宣言した型パラメータ付きの関数だけ。束縛した lambda は一般化されない。
 - **相互再帰の TCO はない**（自己末尾呼び出しのみ）。§2.9 で予定した `non-tail-recursion` lint も未実装。
-- **`return` はまだ削除していない**: 非推奨（lint 警告 + `fmt` 書き換え）の段階で、削除は後のリリース。`fmt` が書き換えない形（式の途中や束縛内の return、契約付き関数など）は手で直す。
+- **`return` / `bring` は削除済み**: コンパイルエラー（lint ルール `no-return` も削除）。`fmt` が書き換えない形（外すと残りのブロックを複数の枝に複製することになるもの。例: `if a { if b { return 1 } } return 2`）は手で直す。
 - **未使用値のエラーなし**: 最後でない式文の値を捨てても（`x + 1` だけの行など）エラーにならない。
 
 ---
@@ -414,7 +414,7 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 - **メソッドとインターフェース**: `groom` / `pose`（Whisker は `fn (x T) m()` と `interface`）。振る舞いは値を第一引数に取る普通の関数で書く。閉じた場合分けは直和型、振る舞いを呼び出し側が選ぶ場合は関数引数にする。
 - **標準モジュール `file` / `http` / `json`**: ファイル・HTTP・JSON は Go の `os`・`net/http`・`encoding/json` を `import go`（meow は `nab go`）で使う。
 - **変換関数**: `int()` / `float()` / `string()` と `to_int` / `to_bytes` / `to_runes` / `round`。変換は 5 つだけ（Whisker: `parseInt` `parseFloat` `toString` `toFloat` `truncate`）。それ以上の変換は effect コードから Go のパッケージで行う。
-- **`return` / `bring` は非推奨**（削除ではない）。lint ルール `no-return` が警告し、`fmt` が機械的に外せる範囲を書き換える。
+- **`return` / `bring` は削除済み**。コンパイルエラーになり、`fmt` が機械的に外せる範囲を書き換える。lint ルール `no-return` は削除した。
 
 ### 式と効果
 
@@ -467,10 +467,9 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 | 契約（`requires` / `ensures` / `result`）の維持 | 実装済み |
 | 命名規則（meow の猫語、Whisker の camelCase / PascalCase） | 実装済み |
 | `fmt` による自動移行 | 実装済み |
-| `return` / `bring` の非推奨（`no-return` lint と `fmt` の書き換え） | 実装済み |
+| `return` / `bring` の削除（コンパイルエラーと `fmt` の書き換え。`no-return` lint は削除） | 実装済み |
 
 ### 先送りしたもの
 
 - **`verify` / `export lean` のリストパターンとタプルは一部が未対応**: どちらもリストパターン・タプル・分解束縛を扱う。`verify` はリストを SMT の代数的データ型、タプルを要素ごとの記号として扱い、リストのパターンが取った残りに対する自己再帰を、関数自身の契約で置き換えて長さについての帰納法として証明する。`export lean` は Lean の `List` と `×`、構造的再帰として書き出す。残る未対応は、`verify` のタプルのリストとそれ以外の再帰、`export lean` のリストやタプルのパターンの中のレンジと比較する名前で、いずれも理由付きの `skipped` として報告する。`mutation` は対応済みで、タプルの要素と分解束縛の値、パターンが比べるリテラルとレンジを変異させ、リストパターンの長さの条件（`[a, b]` ↔ `[a, b, .._]`）を入れ替える。
 - **Elm 風の JSON デコーダは未定**: JSON は Go の `encoding/json` を `_` の出力引数で読む（`json.unmarshal(text, _)`）。デコーダを組み合わせて書く方式を言語に入れるかは決めていない。
-- **`return` / `bring` の削除は後のリリースで行う予定**: 今は非推奨で、lint の警告と `fmt` の書き換えがある。`fmt` が書き換えない形（式の途中や束縛内の `return`、契約付き関数など）は手で直す。

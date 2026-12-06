@@ -68,14 +68,17 @@ func TestAddIsOneLine(t *testing.T) {
 	golden(t, "add", r.Source)
 }
 
-func TestIfElseWithEarlyReturnAndLet(t *testing.T) {
+func TestIfElseWithLet(t *testing.T) {
 	r := export(t, `fn classify(x Int) Int {
-  if x < 0 { return -1 }
-  y := x * 2
-  if y > 100 {
-    2
+  if x < 0 {
+    -1
   } else {
-    1
+    y := x * 2
+    if y > 100 {
+      2
+    } else {
+      1
+    }
   }
 }
 `, leanexport.Options{})

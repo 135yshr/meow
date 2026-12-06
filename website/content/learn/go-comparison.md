@@ -402,7 +402,7 @@ A broken `beg` or `vow`, a division by zero and an index out of range are not er
 
 ### Everything Is an Expression, and Pure by Default
 
-A Go function is statements that `return`; a Meow function is an expression whose value is its last expression. `sniff`/`scratch` and `peek` give values, so there is no early `return` to write. (`bring` is still read, but it is deprecated: `meow lint` warns on it and `meow fmt` rewrites it.)
+A Go function is statements that `return`; a Meow function is an expression whose value is its last expression. `sniff`/`scratch` and `peek` give values, so there is no early `return` to write. (`bring`, meow's return statement, was removed: it is a compile error, and `meow fmt` rewrites old sources.)
 
 A Go function may do anything. A Meow function can only compute, unless it is marked `pounce`: printing, the clock and Go calls with effects need it, and only another `pounce` function can call one. A value that is computed and never used is a compile error; to discard one on purpose, bind it to `_` (`nyan _ = f()`).
 

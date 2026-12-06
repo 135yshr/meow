@@ -846,7 +846,6 @@ Patterns:
 Rules:
   snake-case             Identifiers must use snake_case
   unused-var             Declared variables must be used
-  unreachable-code       Code after bring is unreachable
   unreachable-arm        A peek arm the arms before it already cover
   empty-block            Function/if bodies must not be empty
   shadows-builtin        A binding must not take a builtin's name
@@ -948,7 +947,6 @@ func say(s string) string {
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,
 		"meow", d.Name,
-		"after bring", "after return",
 	).Replace(s)
 }
 

@@ -62,9 +62,17 @@ existing programs.**
   past the largest `Int` is a number to calculate with and no longer an opaque
   value that shows as `<uint64 …>`. A `uint8` … `uint32` is still an `Int`.
 - **Everything is an expression.** A function gives its last expression, and
-  `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) still
-  works but is **deprecated**: `lint` warns (`no-return`), and its removal is
-  planned for a later release.
+  `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
+  **removed**: a compile error that says what to write instead (the word stays
+  reserved), and the `no-return` and `unreachable-code` lint rules are gone
+  (there is no statement left that code can follow unreached). For an early
+  exit, give each path its value with `if`/`else` or `match` (meow:
+  `sniff`/`scratch` or `peek`), or use `?`.
+- **The interpreter stops a deep recursion at 100000 calls** (it was 250000),
+  which a recursion written as an `if`/`else` or `match` value fits in the
+  stack with room to spare; a deeper one is the `recursion depth exceeded`
+  defect it always was. A self tail call takes no depth, and a compiled program
+  is not limited.
 - **Pure by default.** A function that prints, reads the clock or calls Go has to
   be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
   top level, may call one.
@@ -156,9 +164,13 @@ existing programs.**
      `chew_float`, `voice`, `fluff`, `clip`;
    - the markers `pure` (before `fn`) and `trill`, which are gone;
    - the index of a Go struct, `v["host"]`, which becomes `v.host`;
-   - the `return` / `bring` that can go: one that ends a body, one in each branch
-     of a trailing `if`/`else` or `match`, and an early exit followed by the
-     rest of the body. A function with a contract is left as written.
+   - the `return` / `bring` that can go without copying code: one that ends a
+     body, one in each branch of a final `if`/`else` or `match`, an early exit
+     at any depth (it becomes an `else`), an else-if chain, and a bare one in a
+     function that gives nothing. In a lambda, only a final one, or branches
+     whose values are all literals of one kind. A return whose removal would
+     copy the rest of a block into more than one branch (such as
+     `if a { if b { return 1 } } return 2`) is left as written.
 
    It leaves a source that does not parse as it is.
 
@@ -185,7 +197,7 @@ existing programs.**
    reads the outside world is an `effect fn` (meow: `pounce meow`).
 
 4. **Do the rest by hand**: the `return` / `bring` that `fmt` could not remove
-   (it still works, and `lint` lists each one), and the functions that were
+   (the compiler refuses each one, and says what to write), and the functions that were
    written with a counter that the loop body assigns to, which become a fold or
    a function that calls itself.
 
@@ -199,7 +211,6 @@ existing programs.**
   tuple pattern. Each is reported as `skipped`, with the reason.
 - How to read JSON into your own types with decoders, as Elm does, is undecided;
   for now use `json.unmarshal(text, _)` from Go's `encoding/json`.
-- `return` / `bring` is deprecated, not yet removed.
 
 ---
 

@@ -30,7 +30,14 @@ import (
 
 // Parse reads a Whisker source file into the shared AST.
 func Parse(source, filename string) (*ast.Program, []*parser.ParseError) {
-	return New(lexer.NewWithDialect(source, filename, dialect.Whisker).Tokens()).Parse()
+	return ParseIn(dialect.Whisker, source, filename)
+}
+
+// ParseIn is Parse with the dialect's tables given. The formatter alone passes
+// dialect.Whisker.WithReturn(), to read the return statements of an old source
+// it is migrating; every other reader uses Parse, which refuses them.
+func ParseIn(d *dialect.Dialect, source, filename string) (*ast.Program, []*parser.ParseError) {
+	return New(lexer.NewWithDialect(source, filename, d).Tokens()).Parse()
 }
 
 // Parser produces the shared AST from a stream of Whisker tokens.
@@ -778,6 +785,15 @@ func (p *Parser) nextIsElse() bool {
 	}
 }
 
+// skipRetiredReturnValue reads the value written after a retired return, a
+// lambda's braces included, so that the one message is the only one. A return
+// with nothing after it reads nothing.
+func (p *Parser) skipRetiredReturnValue() {
+	if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF, token.COMMENT, token.COMMA, token.RPAREN, token.RBRACKET) {
+		p.parseExpr(precNone)
+	}
+}
+
 // parseRetiredStmt refuses a statement that begins with a word whose construct
 // was removed. The word stays reserved, so that a loop written the old way is
 // told what to write now rather than failing on a name it never meant. The
@@ -785,6 +801,14 @@ func (p *Parser) nextIsElse() bool {
 // message is the only one.
 func (p *Parser) parseRetiredStmt() ast.Stmt {
 	tok := p.advance()
+	if tok.Literal == dialect.Whisker.ReturnWord {
+		p.errorf(tok.Pos, "%s", parser.RetiredReturnMessage(tok.Literal, "if/else", "match", "whisker fmt"))
+		// Read the returned expression, a lambda's braces included, so that
+		// the one message is the only one.
+		p.skipRetiredReturnValue()
+		p.consumeTerminator()
+		return nil
+	}
 	p.errorf(tok.Pos, "%s", parser.RetiredMessage(tok.Literal, "map, filter, fold, each"))
 	depth := 0
 	for p.cur.Type != token.EOF {
@@ -1347,6 +1371,15 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseMatch()
 	case token.IF:
 		return p.parseIf(true)
+	case token.RETIRED:
+		if p.cur.Literal == dialect.Whisker.ReturnWord {
+			// A return written as a value, as in a match arm: the same message
+			// as for the statement.
+			tok := p.advance()
+			p.errorf(tok.Pos, "%s", parser.RetiredReturnMessage(tok.Literal, "if/else", "match", "whisker fmt"))
+			p.skipRetiredReturnValue()
+			return &ast.UnitLit{Token: tok}
+		}
 	case token.PIPE:
 		tok := p.advance()
 		p.errorf(tok.Pos, "|> has nothing on its left; a chain continues across lines only when |> opens the line directly below the expression it continues")

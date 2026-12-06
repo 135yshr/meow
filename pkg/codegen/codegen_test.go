@@ -188,16 +188,16 @@ func TestGenerateImplicitReturn(t *testing.T) {
   nya(who)
 }`)
 	if !strings.Contains(code, "return meow.NewUnit()") {
-		t.Error("expected implicit nil return when function does not end with bring")
+		t.Error("expected a unit return when the function declares no result")
 	}
 }
 
-func TestGenerateNoImplicitReturnWhenExplicit(t *testing.T) {
-	code := generate(t, `meow greet(who) {
-  bring "Hello, " + who + "!"
+func TestGenerateNoUnitReturnWhenTheBodyGivesAValue(t *testing.T) {
+	code := generate(t, `meow greet(who string) string {
+  "Hello, " + who + "!"
 }`)
 	if strings.Count(code, "return ") != 1 {
-		t.Error("expected only explicit return, no implicit nil return")
+		t.Errorf("expected one return, of the last expression, and no unit return:\n%s", code)
 	}
 }
 

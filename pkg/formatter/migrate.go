@@ -13,8 +13,10 @@ import (
 func parseSource(d *dialect.Dialect, source, filename string) *ast.Program {
 	var prog *ast.Program
 	var errs []*parser.ParseError
+	// The dialect is the one that still reads a return, so that an old source
+	// parses; the compiler's own dialect refuses it.
 	if d.ShortBinding {
-		prog, errs = whisker.Parse(source, filename)
+		prog, errs = whisker.ParseIn(d, source, filename)
 	} else {
 		prog, errs = parser.New(lexer.NewWithDialect(source, filename, d).Tokens()).Parse()
 	}

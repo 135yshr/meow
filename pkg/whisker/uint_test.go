@@ -8,7 +8,7 @@ import (
 )
 
 func TestUIntLiteralAndType(t *testing.T) {
-	prog := parseWsk(t, "fn f(a UInt) UInt { return a + 1024u }\n")
+	prog := parseWsk(t, "fn f(a UInt) UInt { a + 1024u }\n")
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	if bt, ok := fn.Params[0].TypeAnn.(*ast.BasicType); !ok || bt.Name != "uint" {
 		t.Errorf("param type = %#v, want BasicType uint", fn.Params[0].TypeAnn)

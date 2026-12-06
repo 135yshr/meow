@@ -2388,7 +2388,13 @@ func (g *Generator) genLambda(e *ast.LambdaExpr) string {
 // the ordinary statement generator.
 func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 	if e.Block == nil {
-		return fmt.Sprintf("\treturn %s\n", g.genExpr(e.Body))
+		// Where the expression is, noted as a block's last line is, so a
+		// failure in it is blamed there and not on the call.
+		body := "return " + g.genExpr(e.Body)
+		if pos := e.Body.Pos(); pos.Line != 0 {
+			body = fmt.Sprintf("meow.Here(%q)\n\t%s", pos.String(), body)
+		}
+		return "\t" + body + "\n"
 	}
 	var b strings.Builder
 	b.WriteString(g.hoistNestedFuncs(e.Block))

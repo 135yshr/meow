@@ -78,9 +78,6 @@ func TestAFunctionWithNoResultTypeGivesUnit(t *testing.T) {
 	if got := checkErrors(t, "meow quiet() {\n  nyan x = 1\n}\nnyan n int = quiet()\n"); !strings.Contains(got, "declared as int") {
 		t.Errorf("a unit is not an int: %q", got)
 	}
-	if got := checkErrors(t, "meow f() {\n  bring 1\n}\n"); !strings.Contains(got, "no return type") {
-		t.Errorf("returning a value from a function with no result type: %q", got)
-	}
 }
 
 // get answers with an Option.

@@ -209,32 +209,19 @@ func TestWhatTryCannotBeNoLongerSaysABlockThatSomethingFollows(t *testing.T) {
 	}
 }
 
-// A call of the function itself that the rest of the function ends in is still
+// A call of the function itself that the last path of the function ends in is still
 // a tail call; one in a branch, which a `?` binds, is not.
 func TestTheRestAfterATryInABranchKeepsItsTailCall(t *testing.T) {
 	src := meowIssue + `meow loop(n int, acc int) landing[int, string] {
   nyan k = sniff (n > 1) { loop(n - 1, acc)? } scratch { half(n)? }
-  sniff (n == 0) { bring landed(acc) }
-  bring loop(n - 2, acc + k)
+  sniff (n == 0) { landed(acc) } scratch {
+    loop(n - 2, acc + k)
+  }
 }
 `
 	lines := tailCallLines(t, src)
 	if len(lines) != 1 || !lines[11] {
 		t.Errorf("tail calls on lines %v, want only line 11", lines)
-	}
-}
-
-func TestAStatementIfWithBothBringAndATryIsStillRefused(t *testing.T) {
-	src := meowIssue + `meow g(n int) landing[int, string] {
-  sniff (n > 0) {
-    half(n)?
-    bring landed(1)
-  }
-  landed(n)
-}
-`
-	if got := checkErrors(t, src); !strings.Contains(got, "? cannot be used here") {
-		t.Errorf("errors = %q, want ? refused", got)
 	}
 }
 

@@ -15,8 +15,7 @@ import (
 // out in the same literal rather than as a literal of its own, so an else-if
 // chain is one function.
 //
-// A `?` in a branch is refused by the checker (the branch may not run), and a
-// bring is refused too, since it would leave the literal and not the function.
+// A `?` in a branch is refused by the checker (the branch may not run).
 
 // genIfValue is the value of an if as a meow.Value.
 func (g *Generator) genIfValue(e *ast.IfStmt) string {

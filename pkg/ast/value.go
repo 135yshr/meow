@@ -1,17 +1,18 @@
 package ast
 
 // This file holds the rules that give a block a value. A block's value is its
-// last expression, so a function whose body ends in one returns it without
-// writing `bring`, and a lambda or an if that ends in one gives it.
+// last expression, so a function whose body ends in one returns it, and a
+// lambda or an if that ends in one gives it. There is no return statement to
+// write (the word was retired): a program has no other way to return.
 //
 // The parsers apply these rules as they build the tree, so that everything
-// after them sees what an explicit `bring` would have given: the checker, the
-// code generator and the interpreter have one way of returning, and a tail
-// call written as the last expression is a `bring f(...)` to all of them.
+// after them sees a ReturnStmt at the end of each path: the checker, the code
+// generator and the interpreter have one way of returning, and a tail call
+// written as the last expression is a return of the call to all of them.
 
 // ImplicitReturn makes the last expression of a function or method body that
-// declares a result type its returned value. A path that ends in `bring`
-// returns what that gives; a path that ends in an expression returns it; the
+// declares a result type its returned value. A path that ends in an expression
+// returns it; the
 // last statement may be an if with an else, whose two branches are each read
 // the same way, however deeply they nest.
 //

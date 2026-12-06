@@ -1,6 +1,6 @@
 // Package linter reads a Meow program and reports what is legal but probably
-// not meant: a name declared and never used, a statement after a `bring`, a
-// body with nothing in it, a binding that quietly takes a builtin's name, a
+// not meant: a name declared and never used, a body
+// with nothing in it, a binding that quietly takes a builtin's name, a
 // `:=` that hides a name from an outer block.
 //
 // Nothing here refuses a program. `pkg/checker` decides what a program may
@@ -62,11 +62,9 @@ func New() *Linter {
 		rules: []Rule{
 			&SnakeCaseRule{},
 			&UnusedVarRule{},
-			&UnreachableCodeRule{},
 			&UnreachableArmRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
-			&NoReturnRule{},
 		},
 	}
 }
@@ -88,11 +86,8 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 	}
 	if d != dialect.Meow {
 		for i, r := range l.rules {
-			switch r.(type) {
-			case *ShadowsBuiltinRule:
+			if _, ok := r.(*ShadowsBuiltinRule); ok {
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
-			case *NoReturnRule:
-				l.rules[i] = &NoReturnRule{Dialect: d}
 			}
 		}
 	}

@@ -456,21 +456,6 @@ meow test_one() {
 	}
 }
 
-func TestAStatementIfWithBothBringAndATryIsNotWrapped(t *testing.T) {
-	src := helpers + `meow f(n int) landing[int, string] {
-  sniff (n > 0) {
-    check(n)?
-    bring landed(1)
-  }
-  landed(n)
-}
-`
-	f := fn(t, rewritten(t, src), "f")
-	if len(tries(f)) == 0 {
-		t.Error("the ? was rewritten in an if that has a bring")
-	}
-}
-
 func TestAStatementIfBranchThatEndsInAnotherStatementGivesUnit(t *testing.T) {
 	src := helpers + `meow f(n int) landing[int, string] {
   sniff (n > 0) {

@@ -42,10 +42,11 @@ var Whisker = newDialect(&Dialect{
 		"json":    `import go "encoding/json"`,
 		"testing": "assert, assertEq and assertNot, which need no import",
 	},
+	ReturnWord: "return",
 	keywords: map[string]token.TokenType{
 		"let":    token.LET,
 		"fn":     token.FUNC,
-		"return": token.RETURN,
+		"return": token.RETIRED, // the return statement was removed; the parser says so
 		"if":     token.IF,
 		"else":   token.ELSE,
 		// Loops were removed; the words stay reserved so the parser can say so.
@@ -61,7 +62,6 @@ var Whisker = newDialect(&Dialect{
 		"vow":     "ensures",
 		"prey":    "result",
 		"nyan":    "let",
-		"bring":   "return",
 		"sniff":   "if",
 		"scratch": "else",
 		"nab":     "import",

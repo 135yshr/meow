@@ -42,15 +42,14 @@ Line comments start with `#` and extend to the end of the line. Block comments s
 
 ### Keywords
 
-The following 23 identifiers are reserved as keywords:
+The following 22 identifiers are reserved as keywords:
 
 ```ebnf
-keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
-        | "paw"    | "nya"   | "lick"     | "picky" | "curl"
-        | "peek"   | "hiss"  | "nab"      | "flaunt"
-        | "yarn"   | "hairball" | "kitty" | "breed"
-        | "collar" | "pounce"
-        | "beg"    | "vow"   | "prey" .
+keyword = "nyan"   | "meow"  | "sniff"    | "scratch" | "paw"
+        | "nya"    | "lick"  | "picky"    | "curl"    | "peek"
+        | "hiss"   | "nab"   | "flaunt"   | "yarn"    | "hairball"
+        | "kitty"  | "breed" | "collar"   | "pounce"  | "beg"
+        | "vow"    | "prey" .
 ```
 
 `flaunt` is reserved for a future export form and has no meaning yet; using it is a syntax error.
@@ -58,6 +57,8 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 `pose` and `groom` once began interfaces and methods, which the language no longer has (see [No methods or interfaces](#no-methods-or-interfaces)). They stay reserved so that writing one says what to write instead.
 
 `purr`, `bolt` and `slink` are reserved too, but only so that the parser can refuse them: the loop forms were removed, and writing one is a syntax error that names the functions to iterate with instead. They have no other meaning.
+
+`bring` is reserved for the same reason. It was the return statement; a function gives the value of its last expression now (see [Returning a Value](#returning-a-value)), and writing `bring` is a compile error that says what to write instead.
 
 `catnap` is reserved for the same reason. It was the nil literal; there is no nil now, and writing `catnap` is a syntax error that points at `missed` (a `hunt`, for a missing value) and `()` (the unit value).
 
@@ -259,7 +260,7 @@ nyan humid = Humidity(72)
 Type annotations appear after identifiers. They are optional on variable
 declarations and on `paw` parameters, where the type is inferred, and required
 on `meow` function signatures: every parameter must have a type, and a function
-containing `bring` must declare its return type. Grouped parameters satisfy the
+that gives a value must declare its result type. Grouped parameters satisfy the
 requirement without repeating the type — in `meow add(a, b int)`, `a` takes the
 type of the next parameter that has one.
 
@@ -519,7 +520,7 @@ interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
 deep), nya~`, which is a defect: it ends the program with exit status 3 and
 nothing catches it. The limit
-is 250000 calls for the interpreter by default and 10000 in the playground, so
+is 100000 calls for the interpreter by default and 10000 in the playground, so
 a deeply recursive program can succeed when compiled and fail there.
 
 A *self tail call* takes no depth at all. When a top-level function declares
@@ -565,14 +566,13 @@ Creates an anonymous function. The body is either a single expression, whose
 value is the result, or a block of statements.
 
 In a block body, a trailing expression statement is the result — matching the
-way the single-expression form yields its value — and `bring` returns from the
-lambda rather than from any enclosing function. A block that does neither
-evaluates to `()`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
+way the single-expression form yields its value. A block that ends in anything
+else evaluates to `()`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
 
 ```meow
 nyan double = paw(x int) { x * 2 }
 
-nyan size = paw(n) { sniff (n > 10) { bring "big" } scratch { bring "small" } }
+nyan size = paw(n) { sniff (n > 10) { "big" } scratch { "small" } }
 
 nyan area = paw(w, h) {
   nyan a = w * h
@@ -602,7 +602,7 @@ The type of the expression is the type the two branches share; branches of diffe
 
 A `sniff` with no `scratch` has no value. Its type is `unit`, so its branch must give nothing too: `nyan x = sniff (c) { 1 }` is refused with `sniff without scratch has no value; add a scratch branch`. Written as a statement (where a statement is expected, with nothing to its left) it is the [Conditional Statement](#conditional-statement), and needs no `scratch`.
 
-In a branch used as a value, `bring` is refused, since it would leave the branch and not the function around it. Give each branch its value as its last expression. A `?` is allowed there (see [Try Expression](#try-expression)): it passes its failure on as the value of the whole `sniff`, and the rest of that branch runs only when there is none. An `sniff` at the end of a function body whose branches `bring` or end in expressions is not affected: it is a statement, and each path returns.
+Give each branch its value as its last expression. A `?` is allowed there (see [Try Expression](#try-expression)): it passes its failure on as the value of the whole `sniff`, and the rest of that branch runs only when there is none. A `sniff` at the end of a function body is the value of the function when each branch ends in an expression.
 
 ### Index Expression
 
@@ -809,7 +809,7 @@ meow plus_one(n int) landing[int, string] {
 }
 ```
 
-When `half(n)` fails, `plus_one` gives that `tumbled`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and a `sniff` with no `scratch` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. Nested `sniff` and `peek` work the same, from the inside out. A `sniff` that has both a `bring` and a `?` in it is refused.
+When `half(n)` fails, `plus_one` gives that `tumbled`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and a `sniff` with no `scratch` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. Nested `sniff` and `peek` work the same, from the inside out.
 
 `?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `peek` arm, nor in a `beg` or `vow` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
@@ -852,8 +852,7 @@ A `{` after `=>` opens a block, unless what follows it is a basket literal: `{}`
 or a string and a colon, `{ "a": 1 }`. Those two shapes are baskets, so a
 basket in an arm stays possible; a basket whose first key is not a string
 literal is written in a block (`{ nyan d = { k: 1 }  d }`) or bound first. A
-block arm may not use `bring`, for the same reason the branches of a
-`sniff` that is a value may not. A [record update](#record-update-expression) in
+block arm is worth its last expression. A [record update](#record-update-expression) in
 an arm is written in parentheses, `=> ({ u | age: 2 })`.
 
 When a `peek` is the last expression of a function body (or of a branch of a
@@ -902,7 +901,7 @@ it, and a constructor pattern nests.
 kitty Option { Some(value), None }
 
 meow describe(found Option) string {
-  bring peek(found) {
+  peek(found) {
     Some(0) => "zero",
     Some(Some(x)) => "nested " + voice(x),
     Some(x) => "got " + voice(x),
@@ -1100,7 +1099,7 @@ Block    = "{" { Stmt } "}" .
 
 Declares a named function. A function that declares no result type has the result type `unit` and returns `()`. A function that can fail returns a `landing[T, E]` or a `hunt[T]` (see [Result Types](#result-types)).
 
-A block has a value: its last expression. A function that declares a result type returns the last expression of its body when that is an expression, however many statements come before it, so `bring` may be left out. The last statement may be a `sniff` with a `scratch`, or a `peek`, whose branches give the value. A path that ends in `bring` returns what that gives, and a path that ends in an expression returns it, so the two may be mixed. A body that ends in anything else (a `nyan`, a `meow`) has no value to return, and is refused with `does not return on all paths`. A function that declares no result type returns nothing, whatever its body ends with, and one declared `unit` has no value to give either.
+A block has a value: its last expression. A function that declares a result type returns the last expression of its body when that is an expression, however many statements come before it, and a function has no other way to give a value. The last statement may be a `sniff` with a `scratch`, or a `peek`, whose branches give the value; an early exit is written as `sniff (c) { a } scratch { rest }`. A body that ends in anything else (a `nyan`, a `meow`) has no value to return, and is refused with `does not return on all paths`. A function that declares no result type returns nothing, whatever its body ends with, and one declared `unit` has no value to give either.
 
 ```meow
 meow greet(name string) string {
@@ -1163,7 +1162,7 @@ own shape is that function, and is checked as one:
 meow double(n int) int { n * 2 }
 
 meow rename() string {
-  nyan double = paw(a, b) { bring a + "/" + b }
+  nyan double = paw(a, b) { a + "/" + b }
   double("x", "y") # => x/y, and takes two arguments
 }
 ```
@@ -1174,12 +1173,12 @@ builtin or the constructor is out of reach for as long as the binding is in
 scope:
 
 ```meow
-nyan upper = paw(s) { bring "shadowed:" + s }
+nyan upper = paw(s) { "shadowed:" + s }
 nya(upper("hi"))                # => shadowed:hi
 nya("hi" |=| upper)             # => shadowed:hi
 
 kitty Point { x: int }
-nyan Point = paw(n) { bring "not the constructor" }
+nyan Point = paw(n) { "not the constructor" }
 nya(Point(2))                   # => not the constructor
 ```
 
@@ -1257,7 +1256,7 @@ meow inc(x int) int { x + 1 }
 run(inc, 1) # a pure function where an effect one is wanted: fine
 
 meow twice(f paw(int) int, x int) int { f(f(x)) }
-# twice(paw(x int) { nya(x) bring x }, 1)
+# twice(paw(x int) { nya(x) x }, 1)
 #   Hiss! expected paw(int) int but got pounce paw(int) (the function has side effects, ...)
 ```
 
@@ -1269,7 +1268,7 @@ The builtins that call the function they are given (`lick`, `picky`, `curl` and 
 nyan names = ["tama", "mike"]
 nya(lick(names, upper))                          # pure callback, pure call
 prowl(names, paw(n) { nya(n) })                   # effect callback
-nya(lick(names, paw(n) { nya(n) bring n }))      # allowed at the top level: lick has effects here
+nya(lick(names, paw(n) { nya(n) n }))      # allowed at the top level: lick has effects here
 ```
 
 Calling a value whose type is not known (the gradual `any`) is not checked: nothing can be said about it, and refusing it would make every program that mixes typed and untyped code unwritable. It is the one place a pure function can reach an effect.
@@ -1289,7 +1288,7 @@ pounce meow helper(x int) int {
 }
 
 meow adds(n int) int {
-  nyan helper = paw(x) { bring x + 1 }
+  nyan helper = paw(x) { x + 1 }
   helper(n) # the local, and so allowed
 }
 ```
@@ -1311,12 +1310,11 @@ meow abs(x int) int
   beg x > -9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring -x }
-  bring x
+  sniff (x < 0) { -x } scratch { x }
 }
 ```
 
-Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever `bring` it comes from. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
+Every clause is checked each time the function runs, under `meow run`, `meow build` and `meow test` alike. The `beg` clauses are checked on the way in, in order, and the first that does not hold ends the call before the body runs; the `vow` clauses are checked, in order, on the value the function is about to return, whichever path it comes from. A recursive call is checked like any other call, so a function with a contract is not turned into a loop for its tail calls.
 
 A clause that does not hold is a *defect*, not an error. A contract is the program's own promise about itself: a `beg` that does not hold means a function was called wrongly, a `vow` that does not hold means it answered wrongly, and a correct program never meets either. So nothing in the language handles one. Nothing catches it, and there is no form that turns it into a value. The program stops, writes a report to standard error and ends with exit status 3. (1 stays the status of an error nothing handled at the top of the program. 2 is never used: the Go runtime ends a program with 2 for a panic of its own, which a report could not be told from.) There is no transition period; a program that used to catch a violation now ends at it, and the report says where.
 
@@ -1339,7 +1337,7 @@ nyan limit = 10
 meow below(x int, y int) int
   vow prey < limit
 {
-  bring x
+  x
 }
 nya(betray(paw() { below(50, 7) }).values)    # => {prey: 50}
 ```
@@ -1377,9 +1375,9 @@ A contract states what is true of a correct program. What depends on the world o
 meow clamp(x int, lo int, hi int) int
   beg lo <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo }
+  scratch sniff (x > hi) { hi }
+  scratch { x }
 }
 
 # The door: the range comes from outside, so it is checked as an error.
@@ -1402,7 +1400,7 @@ meow percent(part int, whole int) int
   beg part >= 0
   vow prey >= 0
 {
-  bring part * 100 / whole
+  part * 100 / whole
 }
 
 # The entrance: both numbers arrive as text from outside, so every way they
@@ -1474,17 +1472,15 @@ Each function is reported as:
 
 A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
-### Return Statement
+### Returning a Value
 
-```ebnf
-ReturnStmt = "bring" [ Expr ] newline .
-```
+A function has no return statement. It gives the value of the last expression of its body, and a lambda block, a `sniff` branch and a block `peek` arm are each worth their last expression the same way. A function with a result type (other than `unit`) returns that expression; a function with no result type, or `unit`, returns nothing.
 
-Returns a value from the enclosing function.
+An early exit is written by giving each path its value: `sniff (c) { a } scratch { rest }`, or a `peek`, or `?` (see [Try Expression](#try-expression)).
 
-> **Deprecated.** `bring` is deprecated and will be removed in a later release. A body is an expression, and a function gives its last expression, so write the value last; for an early exit, give each path its value with `sniff`/`scratch` or `peek`. `meow lint` warns on every `bring` (`no-return`), and `meow fmt` rewrites the ones that can go mechanically: a `bring` that ends a body, one in each branch of a trailing `sniff`/`scratch` or `peek`, and an early exit `sniff (c) { bring a }` followed by the rest of the body.
+`bring` was the return statement and has been removed. The word stays reserved: writing it is a compile error from the parser that says what to write instead (`bring was removed: a function gives the value of the last expression of its body; ...`). `meow fmt` still reads old sources and rewrites the returns that can go without copying code: a `bring` that ends a body, one in each branch of a final `sniff`/`scratch` or `peek`, an early exit at any depth (it becomes a `scratch`), a `scratch sniff` chain, and a bare `bring` in a function that gives nothing. In a lambda it rewrites only a final `bring`, or branches whose values are all literals of one kind, because a lambda declares no type and its branches must agree. A `bring` whose removal would need the rest of a block copied into more than one branch, such as `sniff (a) { sniff (b) { bring 1 } } bring 2`, is left as written, and the compiler refuses it; rewrite those by hand.
 
-A `landing` or a `hunt` is returned like any other value: a function that returns a `landing[T, E]` gives `landed(v)` or `tumbled(e)` as its last expression, or with `bring`.
+A `landing` or a `hunt` is given like any other value: a function whose result is a `landing[T, E]` ends in `landed(v)` or `tumbled(e)`.
 
 ### Conditional Statement
 

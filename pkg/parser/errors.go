@@ -65,3 +65,12 @@ func RetiredMethodMessage(example, pipe string) string {
 func RetiredInterfaceMessage(fnType string) string {
 	return fmt.Sprintf("interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type %s)", fnType)
 }
+
+// RetiredReturnMessage is what a dialect's parser says of the return
+// statement, which no longer exists: a function gives the value of the last
+// expression of its body. word is how the program spelled it, ifElse and match
+// the dialect's words for the two ways to give each path its value, and fmtCmd
+// the command that rewrites most returns.
+func RetiredReturnMessage(word, ifElse, match, fmtCmd string) string {
+	return fmt.Sprintf("%s was removed: a function gives the value of the last expression of its body; for an early exit, give each path its value with %s or %s (%s rewrites most of them)", word, ifElse, match, fmtCmd)
+}

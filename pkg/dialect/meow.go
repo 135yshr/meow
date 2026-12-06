@@ -27,10 +27,11 @@ var Meow = newDialect(&Dialect{
 		"http": `the http module is gone: nab go "net/http" and call http.get / http.post in a pounce function`,
 		"json": `the json module is gone: nab go "encoding/json" and call json.marshal / json.valid`,
 	},
+	ReturnWord: "bring",
 	keywords: map[string]token.TokenType{
 		"nyan":     token.LET,
 		"meow":     token.FUNC,
-		"bring":    token.RETURN,
+		"bring":    token.RETIRED, // the return statement was removed; the parser says so
 		"sniff":    token.IF,
 		"scratch":  token.ELSE,
 		"purr":     token.RETIRED, // loops were removed; the parser says so

@@ -133,13 +133,6 @@ type Checker struct {
 	// goImports are the names of the packages written as `nab go`, which are
 	// not Meow's own whatever their path says.
 	goImports map[string]bool
-	// inIfValue is above zero while the branch of an if that is written as a
-	// value is checked: the branch is a block the expression runs, so a bring
-	// in it would leave the block and not the function around it. Entering a
-	// function or lambda body clears it.
-	inIfValue int
-	// badIfBranch is set when a bring was refused in the branch being checked.
-	badIfBranch bool
 	// lazy is above zero while a part is checked that may not run (the right of
 	// and/or, an arm of a match); `?` is refused in it.
 	lazy int
@@ -196,9 +189,9 @@ type Checker struct {
 // enterBody forgets the handler and lazy parts around a function or lambda
 // body, returning a function that restores them.
 func (c *Checker) enterBody() func() {
-	prevLazy, prevIf := c.lazy, c.inIfValue
-	c.lazy, c.inIfValue = 0, 0
-	return func() { c.lazy, c.inIfValue = prevLazy, prevIf }
+	prevLazy := c.lazy
+	c.lazy = 0
+	return func() { c.lazy = prevLazy }
 }
 
 // lazily checks a part of an expression that may not run, so that a `?` in it can be refused: the failure it passes on is worked
@@ -274,7 +267,7 @@ func (c *Checker) canonicalizeBuiltins() {
 }
 
 // term is the program's dialect's word for what meow calls word, for an error
-// message: Whisker's for bring is return.
+// message: Whisker's for sniff is if.
 func (c *Checker) term(word string) string {
 	d := c.dialect
 	if d == nil {
@@ -1355,11 +1348,6 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 		}
 	}
 
-	// Enforce return type when function has bring statements
-	if fn.ReturnType == nil && hasReturnStmt(fn.Body) {
-		c.addError(fn.Token.Pos, "Function %s has %s statements but no return type annotation", fn.Name, c.term("bring"))
-	}
-
 	prevReturnType := c.currentReturnType
 	retType := c.resolveDeclared(fn.ReturnType)
 	c.currentReturnType = retType
@@ -1467,29 +1455,8 @@ func blockAlwaysReturns(stmts []ast.Stmt) bool {
 	}
 }
 
-// hasReturnStmt checks whether a slice of statements contains any ReturnStmt (bring).
-func hasReturnStmt(stmts []ast.Stmt) bool {
-	for _, stmt := range stmts {
-		switch s := stmt.(type) {
-		case *ast.ReturnStmt:
-			return true
-		case *ast.IfStmt:
-			if hasReturnStmt(s.Body) || hasReturnStmt(s.ElseBody) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
-	if c.inIfValue > 0 {
-		c.addError(s.Token.Pos, "%s is not allowed inside %s; give each branch its value as its last expression", c.term("bring"), c.ifValueForm())
-		c.badIfBranch = true
-		return
-	}
 	if c.currentReturnType == nil {
-		c.addError(s.Token.Pos, "%s used outside function", c.term("bring"))
 		return
 	}
 	if s.Value == nil {
@@ -2292,15 +2259,15 @@ func (c *Checker) inferLambda(e *ast.LambdaExpr) types.Type {
 
 // inferLambdaBody infers the result type of a lambda. A block body is checked
 // statement by statement; its type comes from a trailing expression statement,
-// and is otherwise left open, since `bring` may return from anywhere in it.
+// and is otherwise left open.
 func (c *Checker) inferLambdaBody(e *ast.LambdaExpr) types.Type {
 	if e.Block == nil {
 		t := c.inferExpr(e.Body)
 		return t
 	}
 
-	// `bring` inside a block body returns from the lambda, not from any
-	// enclosing function. A lambda declares no return type, so anything goes.
+	// A return in a block body is the lambda's, not an enclosing function's. A
+	// lambda declares no return type, so anything goes.
 	prevReturnType := c.currentReturnType
 	c.currentReturnType = types.AnyType{}
 	defer func() { c.currentReturnType = prevReturnType }()
