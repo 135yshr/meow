@@ -63,3 +63,29 @@ func TestOutParamIsRefusedForARecordsFunctionField(t *testing.T) {
 		})
 	}
 }
+
+// The refusal of a record's function field says which field and which record
+// it is, and the call gets exactly one error for it.
+func TestOutParamRefusalForAFieldNamesItAndGivesOneError(t *testing.T) {
+	const want = "_ marks a Go out-parameter, so it only goes in a call to a Go function: run is a field of Handler, not a Go function"
+	tests := []struct {
+		name    string
+		dialect *dialect.Dialect
+		src     string
+	}{
+		{"meow", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = h.run(_)\n"},
+		{"whisker", dialect.Whisker, "type Handler struct { run fn(Int) Int }\nfn twice(x Int) Int { x * 2 }\neffect fn use() Int {\n  h := Handler(twice)\n  v := h.run(_)\n  v\n}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := effectErrs(t, tt.dialect, tt.src)
+			lines := strings.Split(strings.TrimSpace(got), "\n")
+			if len(lines) != 1 {
+				t.Fatalf("want exactly one error, got %d:\n%s", len(lines), got)
+			}
+			if !strings.Contains(got, want) {
+				t.Errorf("want an error containing %q, got:\n%s", want, got)
+			}
+		})
+	}
+}
