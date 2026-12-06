@@ -61,6 +61,8 @@ result type is inferred.
 | `string` | UTF-8 string | `nyan name string = "Nyantyu"` |
 | `bool` | Boolean | `nyan ok bool = yarn` |
 | `unit` | What has no value: the type of `nya(...)`, of a `sniff` with no `scratch`, and of a function declared `unit` | `pounce meow log(s string) unit { nya(s) }` |
+| `mystery` | A value whose type is not known until the program runs, such as what Go gives back for an `any`; takes no type arguments | `meow name_of(v mystery) mystery { v["name"] }` |
+| `palate[T]` | A decoder that reads a `mystery` as a `T` (see [Decoders](#decoders-palate)) | `nyan d palate[int] = taste_int` |
 | `litter` | List of values | `nyan nums litter = [1, 2, 3]` |
 | `basket` | Map from string keys to values | `nyan ages basket = {"nyantyu": 3}` |
 
@@ -663,6 +665,26 @@ nyan headers = {
   "Authorization": "Bearer token123"
 }
 ```
+
+### Decoders (palate)
+
+A `palate[T]` reads a `mystery`, such as what `json.unmarshal(text, _)` gives
+back, as a `T`. `taste_int`, `taste_float`, `taste_string` and `taste_bool` are
+decoders (written without parentheses); `taste_litter`, `taste_basket`,
+`sniff_out` and `sniff_maybe` build decoders for lists, baskets and fields;
+`taste_map` to `taste_map8` combine them, and `taste` applies one:
+
+```meow
+kitty User { name: string, age: int, email: hunt[string] }
+
+nyan user = taste_map3(paw(n, a, e) { User(n, a, e) }, sniff_out("name", taste_string), sniff_out("age", taste_int), sniff_maybe("email", taste_string))
+
+nya(taste(user, {"name": "Tama", "age": 3}))     # => landed(User{name: Tama, age: 3, email: missed})
+nya(taste(user, {"name": "Tama", "age": "x"}))   # => tumbled(at .age: expected int, found string)
+```
+
+`taste_then`, `taste_serve`, `taste_spit` and `taste_any` are the other
+combinators. See [Decoders](stdlib.md#decoders) for all of them.
 
 ### Pipe
 

@@ -409,6 +409,82 @@ nya(nibble("にゃんこ", 1, 3))         # => ゃん
 
 ---
 
+## Decoders
+
+A value of no known type, such as what `json.unmarshal(text, _)` gives back (a
+`mystery`), is read by a **decoder**: a value of type `palate[T]` that says which
+parts to read, and as what. Nothing is read until `taste` applies one, and the
+answer is a `landing[T, string]`: `landed` of what was read, or `tumbled` with
+where the value was not what the decoder wanted. Every decoder is pure.
+
+```meow
+nab go "encoding/json"
+
+kitty User { name: string, age: int, email: hunt[string] }
+
+nyan user = taste_map3(paw(n, a, e) { User(n, a, e) }, sniff_out("name", taste_string), sniff_out("age", taste_int), sniff_maybe("email", taste_string))
+
+pounce meow load(text string) landing[User, string] {
+  nyan v = json.unmarshal(text, _)?
+  taste(user, v)
+}
+
+nya(load("{\"name\": \"Tama\", \"age\": 3}"))       # => landed(User{name: Tama, age: 3, email: missed})
+nya(load("{\"name\": \"Tama\", \"age\": \"3\"}"))     # => tumbled(at .age: expected int, found string)
+```
+
+A failure names where it happened, from the value that was decoded: `.name` for
+a field, `[i]` for a list element counted from 0, and `the top` for the value
+itself, as in `at .users[2].age: expected int, found string`. A value that is
+missing is `at .name: missing field`, a JSON `null` is written `null`, and a
+value of the wrong kind to be read as a field or a list is `expected basket,
+found litter`.
+
+### The decoders for a type
+
+`taste_int`, `taste_float`, `taste_string` and `taste_bool` are decoders, not
+functions: they are written without parentheses, and calling one is a compile
+error.
+
+| Decoder | Type | Reads |
+|---------|------|-------|
+| `taste_int` | `palate[int]` | an `int`; a `float` too, when it is a whole number an `int` can hold (JSON numbers are floats). `NaN`, infinity and out-of-range numbers fail |
+| `taste_float` | `palate[float]` | a `float`, or an `int` as a `float` |
+| `taste_string` | `palate[string]` | a `string` |
+| `taste_bool` | `palate[bool]` | a `bool` |
+
+### Reading a litter, a basket and a field
+
+| Function | Type | Reads |
+|----------|------|-------|
+| `taste_litter(d)` | `palate[T] -> palate[litter[T]]` | a litter, each element with `d` |
+| `taste_basket(d)` | `palate[T] -> palate[basket[T]]` | a basket, each value with `d`; keys are visited in sorted order, so the failure reported is always the same |
+| `sniff_out(name, d)` | `string, palate[T] -> palate[T]` | the field `name` of a basket, with `d`; a missing field fails |
+| `sniff_maybe(name, d)` | `string, palate[T] -> palate[hunt[T]]` | the field `name`, as `caught(x)`, or `missed` when it is missing or `null`; a field that is there and of the wrong type fails |
+
+### Applying and combining
+
+| Function | Type | Meaning |
+|----------|------|---------|
+| `taste(d, v)` | `palate[T], mystery -> landing[T, string]` | apply `d` to `v` |
+| `taste_map(f, d)` | `(A -> T), palate[A] -> palate[T]` | read with `d`, then make a `T` with `f` |
+| `taste_map2(f, a, b)` .. `taste_map8(f, a, ..., h)` | `(A, B, ... -> T), palate[A], palate[B], ... -> palate[T]` | read the same value with each decoder, and call `f` on what was read, in order. The leftmost failure is the one reported. The function comes first so a pipe can end in the decoders |
+| `taste_then(f, d)` | `(A -> palate[T]), palate[A] -> palate[T]` | read with `d`, then read the same value, at the same place, with the decoder `f` makes |
+| `taste_serve(x)` | `T -> palate[T]` | read nothing and give `x` |
+| `taste_spit(msg)` | `string -> palate[T]` | always fail, with `msg` and the place |
+| `taste_any(ds)` | `litter[palate[T]] -> palate[T]` | the first decoder that reads; when none does, every failure, in order |
+
+When `taste_any` finds no decoder to read a value, its message lists each
+failure: `none of 2 decoders matched: (1) at .id: expected int, found string;
+(2) at .id: expected string, found float`. An empty litter gives `none of 0
+decoders matched`.
+
+Handing a builtin the wrong kind of value, such as `taste(1, v)` or a function
+for `taste_then` that does not make a decoder, is a defect, as it is for any
+builtin.
+
+---
+
 ## Files, HTTP and JSON
 
 Meow has no package of its own for files, HTTP or JSON. Go's are used, through
@@ -481,7 +557,9 @@ and hand back what was written (see
 [Out-parameters](spec.md#out-parameters-_)). An object is a `basket`, an array a
 `litter`, and every number is a `float`, as Go reads them. A basket is read with
 brackets, `cat["name"]`. Text that is not JSON is a `tumbled` holding Go's
-message.
+message. What it reads is a `mystery`, the type of a value that is not known
+until the program runs; to read it into a `kitty` and be told where it does not
+fit, use a [decoder](#decoders).
 
 ```meow
 nab go "encoding/json"

@@ -148,6 +148,8 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | `unit` | The type of what has no value, with the one value `()`: an `sniff` with no `scratch`, a call of `nya` or `prowl`, a function with no declared result type. There is no `catnap`: it is reserved, and writing it is a compile error that points at `missed` (a `hunt`, for a missing value) and `()` |
 | `mystery` | The type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `mystery` goes where any type is wanted, and any value goes where a `mystery` is. It takes no type arguments. It is not a reserved word: it is read as a type name only where a type is expected, so a variable may still be called `mystery`, and a type the program declares under that name wins (`meow name_of(v mystery) mystery { v["name"] }`) |
 
+| `palate[T]` | A decoder: a value that reads a `mystery` as a `T`. It takes exactly one type argument; bare, `palate` reads a `mystery`. Like `mystery`, it is read as a type name only where a type is expected, and a type the program declares under that name wins (see [Decoders](#decoders)) |
+
 ### Composite Types
 
 | Type | Description | Syntax |
@@ -370,6 +372,43 @@ Param = identifier [ TypeExpr ] .
 ```
 
 Go-style grouped types propagate right-to-left: in `(a, b int)`, both `a` and `b` receive type `int`.
+
+## Decoders
+
+A `palate[T]` is a value that says how to read a value of no known type, a
+`mystery`, as a `T`. It is the way to take apart what Go hands back for an
+`any`, such as the result of `json.unmarshal(text, _)`, and to be told where it
+does not fit. Decoders are values: they are built with builtins, combined with
+builtins, and applied with `taste`:
+
+```text
+taste(d, v) :: palate[T], mystery -> landing[T, string]
+```
+
+The builtins, and the semantics of each, are in
+[the standard library](stdlib.md#decoders). The rules that make decoders part of
+the language rather than a library are these:
+
+- `taste_int`, `taste_float`, `taste_string` and `taste_bool` are **constants**:
+  values of type `palate[int]` and so on, written as names and never called.
+  Writing `taste_int()` is a compile error.
+- Every decoder builtin is **pure**. `taste_map`, `taste_map2` to `taste_map8` and
+  `taste_then` call the function they are given, and take its effect, as `lick`
+  does: a pure function may not pass them a function that has effects.
+- A decoder **fails with a string** that says where, written `at <place>: expected
+  <type>, found <type>`. The place is `.name` for a field of a basket and `[i]`
+  for an element of a litter, counted from 0, joined from the value decoded
+  inwards, or `the top` for the value itself. The names of the types in a message
+  are the dialect's own words. The first failure is the one reported: the
+  leftmost for `taste_map2` and up, and the first key in sorted order for
+  `taste_basket`.
+- Reading a number: a `float` is an `int` when it holds a whole number that an
+  `int` can, since JSON numbers arrive as floats. Anything else, including `NaN`,
+  an infinity or a number too large, fails.
+- A failure is a value (`tumbled`); handing a builtin the wrong kind of value, such
+  as `taste(1, v)`, is a defect.
+- Both execution backends, the compiled program and the playground's interpreter,
+  run the same runtime functions and give the same results and messages.
 
 ## Expressions
 

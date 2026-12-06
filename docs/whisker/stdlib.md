@@ -189,6 +189,81 @@ print(v.values)   // {hi: 2, lo: 5}
 
 See [Testing](#testing) for how test files are run.
 
+## Decoders
+
+A value of no known type, such as what `json.unmarshal(text, _)` gives back (a
+`Dynamic`), is read by a **decoder**: a value of type `Decoder[T]` that says
+which parts to read, and as what. Nothing is read until `decode` applies one,
+and the answer is a `Result[T, String]`: `Ok` of what was read, or `Err` with
+where the value was not what the decoder wanted. Every decoder is pure.
+
+```whisker
+import go "encoding/json"
+
+type User struct { name String, age Int, email Option[String] }
+
+user := decodeMap3(fn(n, a, e) { User(n, a, e) }, field("name", asString), field("age", asInt), optionalField("email", asString))
+
+effect fn load(text String) Result[User, String] {
+  v := json.unmarshal(text, _)?
+  decode(user, v)
+}
+
+print(load("{\"name\": \"Tama\", \"age\": 3}"))       // Ok(User{name: Tama, age: 3, email: None})
+print(load("{\"name\": \"Tama\", \"age\": \"3\"}"))     // Err(at .age: expected Int, found String)
+```
+
+A failure names where it happened, from the value that was decoded: `.name` for
+a field, `[i]` for a list element counted from 0, and `the top` for the value
+itself, as in `at .users[2].age: expected Int, found String`. A value that is
+missing is `at .name: missing field`, a JSON `null` is written `null`, and a
+value of the wrong kind to be read as a field or a list is `expected Dict,
+found List`.
+
+### The decoders for a type
+
+`asInt`, `asFloat`, `asString` and `asBool` are decoders, not functions: they are
+written without parentheses, and calling one is a compile error.
+
+| Decoder | Type | Reads |
+|---------|------|-------|
+| `asInt` | `Decoder[Int]` | an `Int`; a `Float` too, when it is a whole number an `Int` can hold (JSON numbers are floats). `NaN`, infinity and out-of-range numbers fail |
+| `asFloat` | `Decoder[Float]` | a `Float`, or an `Int` as a `Float` |
+| `asString` | `Decoder[String]` | a `String` |
+| `asBool` | `Decoder[Bool]` | a `Bool` |
+
+### Reading a list, a dict and a field
+
+| Function | Type | Reads |
+|----------|------|-------|
+| `asList(d)` | `Decoder[T] -> Decoder[List[T]]` | a list, each element with `d` |
+| `asDict(d)` | `Decoder[T] -> Decoder[Dict[T]]` | a dict, each value with `d`; keys are visited in sorted order, so the failure reported is always the same |
+| `field(name, d)` | `String, Decoder[T] -> Decoder[T]` | the field `name` of a dict, with `d`; a missing field fails |
+| `optionalField(name, d)` | `String, Decoder[T] -> Decoder[Option[T]]` | the field `name`, as `Some(x)`, or `None` when it is missing or `null`; a field that is there and of the wrong type fails |
+
+### Applying and combining
+
+`map` and `flatMap` stay the list's; a decoder has names of its own.
+
+| Function | Type | Meaning |
+|----------|------|---------|
+| `decode(d, v)` | `Decoder[T], Dynamic -> Result[T, String]` | apply `d` to `v` |
+| `decodeMap(f, d)` | `(A -> T), Decoder[A] -> Decoder[T]` | read with `d`, then make a `T` with `f` |
+| `decodeMap2(f, a, b)` .. `decodeMap8(f, a, ..., h)` | `(A, B, ... -> T), Decoder[A], Decoder[B], ... -> Decoder[T]` | read the same value with each decoder, and call `f` on what was read, in order. The leftmost failure is the one reported. The function comes first so a pipe can end in the decoders |
+| `decodeAndThen(f, d)` | `(A -> Decoder[T]), Decoder[A] -> Decoder[T]` | read with `d`, then read the same value, at the same place, with the decoder `f` makes |
+| `decodeSucceed(x)` | `T -> Decoder[T]` | read nothing and give `x` |
+| `decodeFail(msg)` | `String -> Decoder[T]` | always fail, with `msg` and the place |
+| `decodeOneOf(ds)` | `List[Decoder[T]] -> Decoder[T]` | the first decoder that reads; when none does, every failure, in order |
+
+When `decodeOneOf` finds no decoder to read a value, its message lists each
+failure: `none of 2 decoders matched: (1) at .id: expected Int, found String;
+(2) at .id: expected String, found Float`. An empty list gives `none of 0
+decoders matched`.
+
+Handing a builtin the wrong kind of value, such as `decode(1, v)` or a function
+for `decodeAndThen` that does not make a decoder, is a defect, as it is for any
+builtin.
+
 ## Testing
 
 `whisker test` runs the functions of a test file by their names, and the
@@ -384,7 +459,9 @@ Go's `json.unmarshal` writes what it reads into a place the caller made. A `_`
 in that place's argument has the bridge make it and hand back what was written
 (see [Out-parameters](spec.md#out-parameters-_)). An object is a `Dict`, an array a
 `List`, and every number is a `Float`, as Go reads them. A text that is not JSON
-is an `Err` holding Go's message.
+is an `Err` holding Go's message. What it reads is a `Dynamic`, the type of a
+value that is not known until the program runs; to read it into a struct and be
+told where it does not fit, use a [decoder](#decoders).
 
 ```whisker
 import go "encoding/json"
