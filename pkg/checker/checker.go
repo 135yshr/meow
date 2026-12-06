@@ -1468,6 +1468,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		if c.reachesBuiltin(e.Name) {
 			c.info.BuiltinRefs[e] = true
 			c.noteBuiltin(e)
+			if read, ok := decoderConstants[c.canon(e.Name)]; ok {
+				return types.DecoderType{Elem: read}
+			}
 		}
 		if sum, ok := c.info.VariantSum[e.Name]; ok && c.reachesConstructor(e.Name) {
 			// A variant named rather than called: None is the value itself,
