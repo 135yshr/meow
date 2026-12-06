@@ -1,6 +1,7 @@
 package meowrt
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -17,8 +18,49 @@ func MatchRange(v Value, low, high int64) bool {
 	}
 }
 
-// MatchValue checks if two values are equal.
+// MatchValue reports whether v is equal to the literal a pattern names. A
+// literal of another kind than v — a number against a constructor, say — is
+// not an error here as it is for ==: the arm simply does not match, and
+// matching goes on to the next one.
 func MatchValue(v, pattern Value) bool {
+	switch a := v.(type) {
+	case *List:
+		b, ok := pattern.(*List)
+		if !ok || len(a.Items) != len(b.Items) {
+			return false
+		}
+		for i := range a.Items {
+			if !MatchValue(a.Items[i], b.Items[i]) {
+				return false
+			}
+		}
+		return true
+	case *Tuple:
+		b, ok := pattern.(*Tuple)
+		if !ok || len(a.Elems) != len(b.Elems) {
+			return false
+		}
+		for i := range a.Elems {
+			if !MatchValue(a.Elems[i], b.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case *Kitty:
+		b, ok := pattern.(*Kitty)
+		if !ok || a.TypeName != b.TypeName || len(a.FieldNames) != len(b.FieldNames) {
+			return false
+		}
+		for _, name := range a.FieldNames {
+			if !MatchValue(a.Fields[name], b.Fields[name]) {
+				return false
+			}
+		}
+		return true
+	}
+	if _, ok := v.(*UnitValue); !ok && fmt.Sprintf("%T", v) != fmt.Sprintf("%T", pattern) {
+		return false
+	}
 	return Equal(v, pattern).IsTruthy()
 }
 

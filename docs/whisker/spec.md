@@ -871,8 +871,8 @@ type Option struct {
 
 describe := fn(found) {
   match found {
-    Some(Some(x)) => "nested " + toString(x),
     Some(0) => "zero",
+    Some(Some(x)) => "nested " + toString(x),
     Some(x) => "got " + toString(x),
     None => "nothing"
   }
@@ -880,6 +880,8 @@ describe := fn(found) {
 print(describe(Some(Some(2))))   // nested 2
 print(describe(None))            // nothing
 ```
+
+A literal of another kind than the value it is compared with does not match: `Some(0)` against `Some(Some(2))` falls through to the next arm, and is not an error.
 
 #### List Patterns
 

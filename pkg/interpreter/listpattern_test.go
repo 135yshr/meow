@@ -113,3 +113,27 @@ nya(total(pace(0, 1000000), 0))
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+func TestLiteralPatternOfAnotherKindDoesNotMatch(t *testing.T) {
+	prelude := `kitty Option { Some(value), None }
+
+meow describe(found Option) string {
+  bring peek(found) {
+    Some(0) => "zero",
+    Some(Some(x)) => "nested " + voice(x),
+    Some(x) => "got " + voice(x),
+    None => "nothing"
+  }
+}
+`
+	for body, want := range map[string]string{
+		`nya(describe(Some(0)))`:       "zero",
+		`nya(describe(Some(Some(7))))`: "nested 7",
+		`nya(describe(Some(4)))`:       "got 4",
+		`nya(describe(None))`:          "nothing",
+	} {
+		if got := strings.TrimSpace(runMeow(t, prelude+body)); got != want {
+			t.Errorf("%q printed %q, want %q", body, got, want)
+		}
+	}
+}

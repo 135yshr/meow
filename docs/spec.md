@@ -827,13 +827,20 @@ it, and a constructor pattern nests.
 ```meow
 kitty Option { Some(value), None }
 
-nyan text = peek(found) {
-  Some(0) => "zero",
-  Some(Some(x)) => "nested " + voice(x),
-  Some(x) => "got " + voice(x),
-  None => "nothing"
+meow describe(found Option) string {
+  bring peek(found) {
+    Some(0) => "zero",
+    Some(Some(x)) => "nested " + voice(x),
+    Some(x) => "got " + voice(x),
+    None => "nothing"
+  }
 }
+
+nya(describe(Some(Some(7))))   # nested 7
 ```
+
+A literal of another kind than the value it is compared with does not match: `Some(0)`
+against `Some(Some(7))` falls through to the next arm, and is not an error.
 
 #### List Patterns
 
