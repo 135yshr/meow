@@ -914,6 +914,8 @@ func toAny(v Value) (any, error) {
 		return n.Val, nil
 	case *Int:
 		return n.Val, nil
+	case *UInt:
+		return n.Val, nil
 	case *Float:
 		return n.Val, nil
 	case *Bool:
