@@ -53,14 +53,13 @@ var funcGo = fakeGo{
 	"gen.map":       {Kind: types.GoFuncMember, Path: "gen", Name: "Map"},
 }
 
-func varOf(t *testing.T, imports, expr string) (string, string) {
+func varOf(t *testing.T, imports, expr string) (typ, errs string) {
 	t.Helper()
-	info, errs := goCheck(t, imports+"nyan x = "+expr+"\n", funcGo)
-	got := ""
+	info, tes := goCheck(t, imports+"nyan x = "+expr+"\n", funcGo)
 	if info != nil && info.VarTypes["x"] != nil {
-		got = info.VarTypes["x"].String()
+		typ = info.VarTypes["x"].String()
 	}
-	return got, messages(errs)
+	return typ, messages(tes)
 }
 
 func TestGoCallResultsAreTyped(t *testing.T) {

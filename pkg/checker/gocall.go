@@ -42,7 +42,7 @@ type goMemberResult struct {
 
 // goFuncOf is the signature of the Go function a call names, and what to call
 // it in a message.
-func (c *Checker) goFuncOf(e *ast.CallExpr) (*types.GoFunc, string) {
+func (c *Checker) goFuncOf(e *ast.CallExpr) (f *types.GoFunc, name string) {
 	m, ok := e.Fn.(*ast.MemberExpr)
 	if !ok {
 		return nil, ""
@@ -120,11 +120,11 @@ func goFitsType(want, got types.Type) bool {
 		return true
 	}
 	if w, ok := want.(types.GoType); ok {
-		if g, ok := got.(types.GoType); ok {
+		if g, isGo := got.(types.GoType); isGo {
 			if w.Equals(g) {
 				return true
 			}
-			if a, ok := g.Members.(types.GoAssigner); ok && a.AssignableTo(w) {
+			if a, assigns := g.Members.(types.GoAssigner); assigns && a.AssignableTo(w) {
 				return true
 			}
 		}
