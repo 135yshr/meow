@@ -916,7 +916,6 @@ func (p *Parser) consumeTerminator() {
 
 const (
 	precNone    = iota
-	precCatch   // ~>
 	precOr      // ||
 	precAnd     // &&
 	precEq      // == !=
@@ -931,7 +930,9 @@ const (
 
 func (p *Parser) infixPrec(typ token.TokenType) int {
 	switch typ {
-	case token.OR:
+	case token.OR, token.TILDEARROW:
+		// ~> is retired; it binds as loosely as any operator so that parseInfix
+		// can report it and read what follows.
 		return precOr
 	case token.AND:
 		return precAnd
@@ -939,8 +940,6 @@ func (p *Parser) infixPrec(typ token.TokenType) int {
 		return precEq
 	case token.LT, token.GT, token.LTE, token.GTE:
 		return precCmp
-	case token.TILDEARROW:
-		return precCatch
 	case token.COMPOSE_R, token.COMPOSE_L:
 		return precCompose
 	case token.PIPE:
