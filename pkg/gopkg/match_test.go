@@ -16,6 +16,8 @@ func TestMatch(t *testing.T) {
 		candidates []string
 	}{
 		{"exact spelling", "toUpper", []string{"ToUpper", "ToLower"}, "ToUpper", nil},
+		{"acronym picks the one name", "rfc3339", []string{"RFC3339", "RFC3339Nano", "RFC1123"}, "RFC3339", nil},
+		{"acronym inside a name", "htmlEscape", []string{"HTMLEscape", "HTMLEscapeString", "Marshal"}, "HTMLEscape", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

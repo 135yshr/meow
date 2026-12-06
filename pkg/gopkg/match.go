@@ -22,6 +22,15 @@ func Match(written string, names []string) (pick string, candidates []string) {
 	if old := Spell(written); slices.Contains(names, old) {
 		return old, nil
 	}
+	var found []string
+	for _, n := range names {
+		if strings.EqualFold(n, written) {
+			found = append(found, n)
+		}
+	}
+	if len(found) == 1 {
+		return found[0], nil
+	}
 	return "", nil
 }
 
