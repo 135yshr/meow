@@ -490,8 +490,8 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 	case token.TYPE_UNIT:
 		name = "unit"
 	case token.IDENT:
-		pkg, name := p.parseTypeQualifier(tok)
-		return &ast.NamedType{Token: tok, Pkg: pkg, Name: name, Args: p.parseTypeArgs()}
+		pkg, typeName := p.parseTypeQualifier(tok)
+		return &ast.NamedType{Token: tok, Pkg: pkg, Name: typeName, Args: p.parseTypeArgs()}
 	default:
 		p.errs = append(p.errs, newError(tok.Pos, "expected type, got %s (%q)", tokenName(tok.Type), tok.Literal))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
