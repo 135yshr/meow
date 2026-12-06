@@ -16,19 +16,19 @@ meow area(s Shape) float {
   }
 }
 
-# Option is predeclared: a value that may be missing, without catnap. It is the
-# sum kitty `kitty Option[T] { Some(value: T), None }`, and find and head answer
+# hunt is predeclared: a value that may be missing, without catnap. It is the
+# sum kitty `kitty hunt[T] { caught(value: T), missed }`, and stalk and head answer
 # with one.
-meow find_even(xs litter) Option {
-  find(xs, paw(x) { x % 2 == 0 })
+meow find_even(xs litter) hunt {
+  stalk(xs, paw(x) { x % 2 == 0 })
 }
 
 # A guard (sniff) is tested once its pattern matches.
-meow describe(o Option) string {
+meow describe(o hunt) string {
   peek(o) {
-    Some(n) sniff (n > 10) => "a big even number: " + to_string(n),
-    Some(n) => "an even number: " + to_string(n),
-    None => "no even number"
+    caught(n) sniff (n > 10) => "a big even number: " + voice(n),
+    caught(n) => "an even number: " + voice(n),
+    missed => "no even number"
   }
 }
 

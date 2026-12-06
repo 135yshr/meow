@@ -6,8 +6,8 @@ meow shape(xs litter[int]) string {
     [] => "empty",
     [0] => "zero",
     [x] => "one",
-    [1, y] => "one then " + to_string(y),
-    [a, b, ..rest] => "many, " + to_string(len(rest)) + " after the first two"
+    [1, y] => "one then " + voice(y),
+    [a, b, ..rest] => "many, " + voice(len(rest)) + " after the first two"
   }
 }
 
@@ -33,7 +33,7 @@ meow pairs(xs litter[litter[int]]) string {
     [] => "none",
     [[], .._] => "starts empty",
     [[1..9, .._], .._] => "starts with a digit",
-    [[a, ..more], ..others] => "starts with " + to_string(a)
+    [[a, ..more], ..others] => "starts with " + voice(a)
   }
 }
 
@@ -63,4 +63,4 @@ meow total(xs litter[int], acc int) int {
   }
 }
 
-nya(total(range(0, 1000000), 0))
+nya(total(pace(0, 1000000), 0))

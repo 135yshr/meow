@@ -1,7 +1,7 @@
 # f >> g is paw(x) { g(f(x)) }; f << g is paw(x) { f(g(x)) }.
 meow inc(x int) int { x + 1 }
 meow dbl(x int) int { x * 2 }
-meow show(x int) string { to_string(x) }
+meow show(x int) string { voice(x) }
 
 nyan incThenDbl = inc >> dbl
 nyan dblThenInc = inc << dbl

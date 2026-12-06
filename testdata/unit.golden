@@ -8,6 +8,6 @@ shown
 ()
 true
 [(), 1]
-Some(A)
-None
+caught(A)
+missed
 none

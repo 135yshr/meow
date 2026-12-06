@@ -3,8 +3,8 @@ an even number: 4
 no even number
 7
 0
-Some(1)
-None
+caught(1)
+missed
 big 42
 ok 4
 failed: division by zero

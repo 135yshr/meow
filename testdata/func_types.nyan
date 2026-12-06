@@ -80,7 +80,7 @@ nya(read_code(status_code))
 
 # A pipe hands its value to the call as the first argument, and the call is
 # checked with it: a meow, a function value, a field and a method alike.
-meow tag(s string, n int) string { s + to_string(n) }
+meow tag(s string, n int) string { s + voice(n) }
 nya("x" |=| tag(2))
 nyan tagged paw(string, int) string = tag
 nya("y" |=| tagged(3))

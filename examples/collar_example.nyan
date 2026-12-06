@@ -12,7 +12,7 @@ nya(id)
 nya(email)
 
 # Access the wrapped value with .value
-nya("User " + to_string(id.value) + ": " + email.value)
+nya("User " + voice(id.value) + ": " + email.value)
 
 # Different collar types with the same underlying type are NOT equal
 collar Temperature = int

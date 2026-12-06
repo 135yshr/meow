@@ -5,11 +5,11 @@ meow classify(n int) string {
   sniff (n % 15 == 0) { "FizzBuzz" }
   scratch sniff (n % 3 == 0) { "Fizz" }
   scratch sniff (n % 5 == 0) { "Buzz" }
-  scratch { to_string(n) }
+  scratch { voice(n) }
 }
 
-meow divide(a int, b int) Result[int, string] {
-  sniff (b == 0) { Err("division by zero") } scratch { Ok(a / b) }
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch { landed(a / b) }
 }
 
 pounce meow noisy(x int) int {
@@ -24,7 +24,7 @@ meow count(n int, acc int) int {
 nyan big = sniff (noisy(3) > 5) { "big" } scratch { "small" }
 nya(big)
 nya(classify(15), classify(9), classify(10), classify(7))
-nya(unwrap_or(divide(10, 2), -1), unwrap_or(divide(1, 0), -1))
+nya(settle(divide(10, 2), -1), settle(divide(1, 0), -1))
 nya(1 + sniff (yarn) { 2 } scratch { 3 })
 nya(lick([1, 2, 3, 4], paw(x) { sniff (x % 2 == 0) { x * 10 } scratch { x } }))
 nyan sign = paw(x int) { sniff (x < 0) { "negative" } scratch sniff (x == 0) { "zero" } scratch { "positive" } }

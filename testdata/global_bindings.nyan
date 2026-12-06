@@ -31,15 +31,15 @@ sniff (yarn) {
   nya(inner)
 }
 
-each(range(0, 2), paw(i) {
-  nyan each = "turn " + to_string(i)
-  nya(each)
+prowl(pace(0, 2), paw(i) {
+  nyan prowl = "turn " + voice(i)
+  nya(prowl)
 })
 
 # A global holding a litter is walked like any other.
 nyan hosts = ["h1", "h2"]
 pounce meow list_hosts() int {
-  each(hosts, paw(h) { nya(h) })
+  prowl(hosts, paw(h) { nya(h) })
   len(hosts)
 }
 nya(list_hosts())

@@ -9,6 +9,6 @@ nyan name Nickname = "Nyantyu"
 nyan score Score = 42
 
 # breed aliases work just like their underlying types
-nya(name + " scored " + to_string(score) + " points!")
+nya(name + " scored " + voice(score) + " points!")
 nya(name)
 nya(score)

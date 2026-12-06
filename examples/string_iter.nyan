@@ -4,23 +4,23 @@
 
 nyan greeting = "Hello, Nyantyu!"
 
-# Basic form: each(to_runes(string_expr), paw(ch) { ... })
+# Basic form: prowl(to_runes(string_expr), paw(ch) { ... })
 # ch receives each character as a one-char String.
 nya("=== Each character ===")
-each(to_runes(greeting), paw(ch) { nya(ch) })
+prowl(to_runes(greeting), paw(ch) { nya(ch) })
 
-# With an index: walk range(0, len(chars)) and look the character up.
+# With an index: walk pace(0, len(chars)) and look the character up.
 # i receives the index (Int), chars[i] the character (String).
 nya("=== With index ===")
 nyan letters = to_runes("meow")
-each(range(0, len(letters)), paw(i) { nya(to_string(i) + ": " + letters[i]) })
+prowl(pace(0, len(letters)), paw(i) { nya(voice(i) + ": " + letters[i]) })
 
 # Works with multibyte characters (rune-based, not byte-based).
 nya("=== Multibyte ===")
 nyan kana = to_runes("にゃん")
-each(range(0, len(kana)), paw(i) { nya(to_string(i) + ": " + kana[i]) })
+prowl(pace(0, len(kana)), paw(i) { nya(voice(i) + ": " + kana[i]) })
 
 # Iterating over a variable.
 nya("=== Variable ===")
 nyan word = "cat"
-each(to_runes(word), paw(ch) { nya(ch) })
+prowl(to_runes(word), paw(ch) { nya(ch) })

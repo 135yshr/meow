@@ -135,7 +135,7 @@
   } <span class="kw">scratch</span> <span class="kw">sniff</span> (n % <span class="num">5</span> == <span class="num">0</span>) {
     <span class="str">"Buzz"</span>
   } <span class="kw">scratch</span> {
-    <span class="fn">to_string</span>(n)
+    <span class="fn">voice</span>(n)
   }
 }
 
@@ -196,7 +196,7 @@
 <span class="kw">nyan</span> tyako = <span class="type">Cat</span>(<span class="str">"Tyako"</span>, <span class="num">5</span>)
 <span class="kw">nyan</span> tyomusuke = <span class="type">Cat</span>(<span class="str">"Tyomusuke"</span>, <span class="num">2</span>)
 
-<span class="fn">nya</span>(nyanchu.name + <span class="str">" is "</span> + <span class="fn">to_string</span>(nyanchu.age) + <span class="str">" years old"</span>)</code></pre>
+<span class="fn">nya</span>(nyanchu.name + <span class="str">" is "</span> + <span class="fn">voice</span>(nyanchu.age) + <span class="str">" years old"</span>)</code></pre>
         </div>
         <div class="code-actions">
           <button class="btn-run" onclick="runExample(this)">&#9654; Run</button>

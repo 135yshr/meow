@@ -62,15 +62,15 @@ nya(round(1.0 / 3.0, 4))
 meow both(n int, x float) string {
   nyan whole = round(n, 2)
   nyan part = round(x, 2)
-  to_string(whole) + " " + to_string(part)
+  voice(whole) + " " + voice(part)
 }
 nya(both(42, 3.14159))
 
 # Together: a lined-up report, which is what these were missing for.
 meow row(name string, count int, total int) string {
-  nyan pct = round(100.0 * to_float(count) / to_float(total), 1)
-  pad(name, 8) + pad(to_string(count), 0 - 4) + "  " + to_string(pct) + "%"
+  nyan pct = round(100.0 * fluff(count) / fluff(total), 1)
+  pad(name, 8) + pad(voice(count), 0 - 4) + "  " + voice(pct) + "%"
 }
-each(sort(["ERROR", "WARN", "INFO"]), paw(level) {
+prowl(sort(["ERROR", "WARN", "INFO"]), paw(level) {
   nya(row(level, 2, 6))
 })

@@ -1,32 +1,32 @@
-# x? passes an Err on and gives the value of an Ok.
+# x? passes an tumbled on and gives the value of an landed.
 
-meow parse(s string) Result[int, string] {
-  sniff (s == "") { Err("empty") } scratch {
-    Ok(len(s))
+meow parse(s string) landing[int, string] {
+  sniff (s == "") { tumbled("empty") } scratch {
+    landed(len(s))
   }
 }
 
-meow double(s string) Result[int, string] {
+meow double(s string) landing[int, string] {
   nyan n = parse(s)?
-  Ok(n * 2)
+  landed(n * 2)
 }
 
-meow total(a string, b string) Result[int, string] {
-  Ok(parse(a)? + parse(b)?)
+meow total(a string, b string) landing[int, string] {
+  landed(parse(a)? + parse(b)?)
 }
 
-meow check(x int) Result[unit, string] {
-  sniff (x < 0) { Err("negative") } scratch { Ok(()) }
+meow check(x int) landing[unit, string] {
+  sniff (x < 0) { tumbled("negative") } scratch { landed(()) }
 }
 
-meow checked(x int) Result[int, string] {
+meow checked(x int) landing[int, string] {
   check(x)?
-  Ok(x)
+  landed(x)
 }
 
 nya(double("abc")?)
-nya(unwrap_or(double(""), 0))
+nya(settle(double(""), 0))
 nya(total("ab", "cde")?)
-nya(unwrap_or(total("ab", ""), -1))
+nya(settle(total("ab", ""), -1))
 nya(checked(3)?)
-nya(peek(checked(-3)) { Ok(n) => "ok", Err(e) => e })
+nya(peek(checked(-3)) { landed(n) => "ok", tumbled(e) => e })

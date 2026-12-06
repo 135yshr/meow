@@ -29,7 +29,7 @@ nya(swap.replace("the cat and the dog"))
 # A call taking an empty interface — which a great many Go functions do — gets
 # the plain Go value behind the Meow one.
 nya(fmt.sprintf("%s has %d", "nyan", 4))
-nya(to_string(j.marshal({"name": "nyan", "paws": 4})?))
+nya(voice(j.marshal({"name": "nyan", "paws": 4})?))
 
 # A member is named after a keyword when Go names it that way. Nothing but a
 # member can follow a dot, so `string` is a name there — and String is the most
@@ -64,5 +64,5 @@ nya(lick(["cat", "dog"], swap.replace))
 nyan host = parsed.hostname
 nya(host())
 
-# A call that can fail from Go gives a Result like any other.
-nya(unwrap_or(u.parse("://nope"), "not a url"))
+# A call that can fail from Go gives a landing like any other.
+nya(settle(u.parse("://nope"), "not a url"))

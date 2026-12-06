@@ -17,7 +17,7 @@ meow test_deeply_nested_list() {
 
 meow test_nested_list_head() {
   nyan nested = [[10, 20], [30, 40]]
-  expect(unwrap_or(head(nested), []), [10, 20])
+  expect(settle(head(nested), []), [10, 20])
 }
 
 meow test_nested_list_tail() {

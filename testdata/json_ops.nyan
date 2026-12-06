@@ -9,12 +9,12 @@ nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\", \"at\": 1700}], \"coun
 
 nya(doc["count"])
 nya(len(doc["hits"]))
-each(doc["hits"], paw(hit) {
-  nya(hit["marker"] + " @ " + to_string(hit["at"]))
+prowl(doc["hits"], paw(hit) {
+  nya(hit["marker"] + " @ " + voice(hit["at"]))
 })
 
 # A parsed object is a basket, so keys lists it like any other.
-each(keys(doc), paw(k) { nya(k) })
+prowl(scent(doc), paw(k) { nya(k) })
 
 # JSON has one number type and Meow has two. A whole value comes back as an
 # int, so an id or a count does not arrive reading 42.0.
@@ -42,11 +42,11 @@ nya(json.wind("text")?)
 nyan original = "{\"n\":1,\"s\":\"two\"}"
 nya(json.wind(json.unravel(original)?)?)
 
-# Text that is not JSON is an Err, not a wrong answer — an HTML error page
+# Text that is not JSON is an tumbled, not a wrong answer — an HTML error page
 # from a proxy is exactly what a reply turns out to be often enough.
-nya(unwrap_or(json.unravel("<html>nope</html>"), "not json"))
-nya(unwrap_or(json.unravel(""), "empty"))
-nya(unwrap_or(json.unravel("{unclosed"), "malformed"))
+nya(settle(json.unravel("<html>nope</html>"), "not json"))
+nya(settle(json.unravel(""), "empty"))
+nya(settle(json.unravel("{unclosed"), "malformed"))
 
 # So is a value JSON has no shape for.
-nya(unwrap_or(json.wind(paw(x) { x }), "cannot write that"))
+nya(settle(json.wind(paw(x) { x }), "cannot write that"))

@@ -1,4 +1,4 @@
-# An error is any value a program defines: the Err of a Result carries it, and
+# An error is any value a program defines: the tumbled of a landing carries it, and
 # the caller takes it apart with peek, kind by kind.
 
 kitty ParseError {
@@ -22,13 +22,13 @@ kitty Problem {
   Words(text: string)
 }
 
-meow parse(s string) Result[string, Problem] {
-  sniff (s == "") { Err(Syntax(Empty)) } scratch {
-    sniff (s == "x") { Err(Syntax(BadDigit("x"))) } scratch {
-      sniff (s == "at") { Err(Located(ParseFailed(3, 7))) } scratch {
-        sniff (s == "code") { Err(Status(Code(404))) } scratch {
-          sniff (s == "msg") { Err(Words("just words")) } scratch {
-            Ok("ok " + s)
+meow parse(s string) landing[string, Problem] {
+  sniff (s == "") { tumbled(Syntax(Empty)) } scratch {
+    sniff (s == "x") { tumbled(Syntax(BadDigit("x"))) } scratch {
+      sniff (s == "at") { tumbled(Located(ParseFailed(3, 7))) } scratch {
+        sniff (s == "code") { tumbled(Status(Code(404))) } scratch {
+          sniff (s == "msg") { tumbled(Words("just words")) } scratch {
+            landed("ok " + s)
           }
         }
       }
@@ -38,13 +38,13 @@ meow parse(s string) Result[string, Problem] {
 
 meow kind(s string) string {
   peek(parse(s)) {
-    Ok(v) => v,
-    Err(Syntax(BadDigit(c))) => "bad digit " + c,
-    Err(Syntax(Empty)) => "empty",
-    Err(Located(ParseFailed(l, c))) => "failed at " + to_string(l) + ":" + to_string(c),
-    Err(Status(Code(n))) => "code " + to_string(n),
-    Err(Words(t)) => "other: " + t,
-    Err(_) => "unknown"
+    landed(v) => v,
+    tumbled(Syntax(BadDigit(c))) => "bad digit " + c,
+    tumbled(Syntax(Empty)) => "empty",
+    tumbled(Located(ParseFailed(l, c))) => "failed at " + voice(l) + ":" + voice(c),
+    tumbled(Status(Code(n))) => "code " + voice(n),
+    tumbled(Words(t)) => "other: " + t,
+    tumbled(_) => "unknown"
   }
 }
 
@@ -56,10 +56,10 @@ nya(kind("msg"))
 nya(kind("abc"))
 
 # The error reads as the value it carries.
-nya(peek(parse("x")) { Ok(v) => "fine", Err(e) => to_string(e) })
+nya(peek(parse("x")) { landed(v) => "fine", tumbled(e) => voice(e) })
 
 # An error is passed on whole, and keeps what it carries.
-meow again(s string) Result[string, Problem] {
-  Ok(parse(s)? + "!")
+meow again(s string) landing[string, Problem] {
+  landed(parse(s)? + "!")
 }
-nya(peek(again("at")) { Err(Located(ParseFailed(l, c))) => to_string(l * c), _ => "0" })
+nya(peek(again("at")) { tumbled(Located(ParseFailed(l, c))) => voice(l * c), _ => "0" })

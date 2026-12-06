@@ -1,14 +1,14 @@
-# Result[T, E] is one ordinary sum, Ok(value) or Err(error), and the one way a
-# function says it may fail. Ok and Err are plain constructors: nothing is
-# lifted into a Result for you, and ? is only a shorthand for a peek on the two.
+# landing[T, E] is one ordinary sum, landed(value) or tumbled(error), and the one way a
+# function says it may fail. landed and tumbled are plain constructors: nothing is
+# lifted into a landing for you, and ? is only a shorthand for a peek on the two.
 
-meow half(n int) Result[int, string] {
-  sniff (n % 2 == 0) { Ok(n / 2) } scratch { Err("odd") }
+meow half(n int) landing[int, string] {
+  sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled("odd") }
 }
 
-# e? binds the rest of the block to the Ok:
-#   peek(e) { Ok(v) => { REST }, Err(x) => Err(x) }
-meow quarter(n int) Result[int, string] {
+# e? binds the rest of the block to the landed:
+#   peek(e) { landed(v) => { REST }, tumbled(x) => tumbled(x) }
+meow quarter(n int) landing[int, string] {
   nyan h = half(n)?
   half(h)
 }
@@ -19,23 +19,23 @@ kitty Oops {
   Odd
 }
 
-meow bounded(n int) Result[int, Oops] {
-  sniff (n > 100) { Err(TooBig(100)) } scratch {
-    sniff (n % 2 == 1) { Err(Odd) } scratch { Ok(n) }
+meow bounded(n int) landing[int, Oops] {
+  sniff (n > 100) { tumbled(TooBig(100)) } scratch {
+    sniff (n % 2 == 1) { tumbled(Odd) } scratch { landed(n) }
   }
 }
 
 meow why(e Oops) string {
   peek(e) {
-    TooBig(limit) => "over " + to_string(limit),
+    TooBig(limit) => "over " + voice(limit),
     Odd => "odd"
   }
 }
 
-meow describe(r Result[int, Oops]) string {
+meow describe(r landing[int, Oops]) string {
   peek(r) {
-    Ok(n) => "ok " + to_string(n),
-    Err(e) => why(e)
+    landed(n) => "ok " + voice(n),
+    tumbled(e) => why(e)
   }
 }
 
@@ -46,15 +46,15 @@ nya(describe(bounded(50)))
 nya(describe(bounded(500)))
 nya(describe(bounded(7)))
 
-# Reading text as a number gives a Result, and so does a map over a function
+# Reading text as a number gives a landing, and so does a map over a function
 # that gives one: a list of Results.
-nya(to_int("12"))
-nya(lick(["1", "x", "3"], to_int))
-nya(unwrap_or(to_int("x"), -1))
+nya(chew_int("12"))
+nya(lick(["1", "x", "3"], chew_int))
+nya(settle(chew_int("x"), -1))
 
-# unwrap_or takes the value out of an Option or a Result.
-nya(unwrap_or(Some(4), 0), unwrap_or(None, 0))
-nya(unwrap_or(quarter(8), 0), unwrap_or(quarter(3), 0))
+# settle takes the value out of an hunt or a landing.
+nya(settle(caught(4), 0), settle(missed, 0))
+nya(settle(quarter(8), 0), settle(quarter(3), 0))
 
-# At the top of a program, ? ends it when it meets an Err. This one does not.
+# At the top of a program, ? ends it when it meets an tumbled. This one does not.
 nya(quarter(16)?)

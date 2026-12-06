@@ -6,8 +6,8 @@ meow fizzbuzz(n int) string {
   } scratch sniff (n % 5 == 0) {
     "Buzz"
   } scratch {
-    to_string(n)
+    voice(n)
   }
 }
 
-each(range(1, 21), paw(i) { nya(fizzbuzz(i)) })
+prowl(pace(1, 21), paw(i) { nya(fizzbuzz(i)) })

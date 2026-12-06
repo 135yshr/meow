@@ -17,7 +17,7 @@ nyan tyomusuke = Cat("Tyomusuke", 2)
 nya(nyantyu)
 nya(tyako)
 nya(tyomusuke)
-nya(nyantyu.name + " is " + to_string(nyantyu.age) + " years old")
+nya(nyantyu.name + " is " + voice(nyantyu.age) + " years old")
 
 nyan origin = Point(0, 0)
 nyan p = Point(3, 4)

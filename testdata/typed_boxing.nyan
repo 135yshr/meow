@@ -6,13 +6,13 @@ nya(byte_len("hello"))
 
 meow describe(s string) string {
   nyan bytes = to_bytes(s)
-  to_string(len(bytes))
+  voice(len(bytes))
 }
 nya(describe("meow"))
 
 # each-lambda parameter arithmetic inside a typed function
 pounce meow count_up(n int) int {
-  each(range(0, n), paw(i) { nya(i + 1) })
+  prowl(pace(0, n), paw(i) { nya(i + 1) })
   n
 }
 nya(count_up(3))
@@ -32,8 +32,8 @@ nya(scale(21))
 
 # nested each-lambda parameters in arithmetic
 pounce meow grid(n int) int {
-  each(range(0, n), paw(i) {
-    each(range(0, n), paw(j) { nya(i + j) })
+  prowl(pace(0, n), paw(i) {
+    prowl(pace(0, n), paw(j) { nya(i + j) })
   })
   n
 }

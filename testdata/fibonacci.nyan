@@ -6,4 +6,4 @@ meow fib(n int) int {
   }
 }
 
-each(range(0, 10), paw(i) { nya(fib(i)) })
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })

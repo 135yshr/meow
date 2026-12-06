@@ -31,10 +31,10 @@ nya(digits.replace_all_string("a1b22c333", "#"))
 # A function taking an empty interface — which a great many do — gets the plain
 # Go value behind the Meow one: a litter arrives as a slice, a basket as a map.
 nya(fmt.sprintf("%s has %d paws", "nyan", 4))
-nya(to_string(j.marshal({"name": "nyan", "paws": 4})?))
+nya(voice(j.marshal({"name": "nyan", "paws": 4})?))
 
-# A call that can fail in Go gives a Result like any other.
-nya(unwrap_or(u.parse("://nope"), "not a url"))
+# A call that can fail in Go gives a landing like any other.
+nya(settle(u.parse("://nope"), "not a url"))
 
 # A name holding an initialism cannot be spelled Meow's way — to_valid_utf8
 # would reach for ToValidUtf8 — so it is written the way Go writes it.

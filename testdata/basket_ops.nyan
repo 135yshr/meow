@@ -12,10 +12,10 @@ nya(len({}))
 
 # keys lists a basket's keys in sorted order. Go randomises map iteration, so
 # without sorting a program's output would differ run to run.
-each(keys(m), paw(k) { nya(k) })
+prowl(scent(m), paw(k) { nya(k) })
 
 # The value of a key is one lookup away.
-each(keys(m), paw(k) { nya(k + "=" + to_string(m[k])) })
+prowl(scent(m), paw(k) { nya(k + "=" + voice(m[k])) })
 
 # `basket` names the type, so a function may say it returns one.
 meow settings() basket {
@@ -30,21 +30,21 @@ nya(count_of(m))
 
 # A basket reached through a call has no static type, so keys settles what it
 # was given when it runs.
-each(keys(settings()), paw(k) { nya(k) })
+prowl(scent(settings()), paw(k) { nya(k) })
 
 # Nested baskets list their keys like any other.
 nyan tree = {"outer": {"inner": "leaf"}}
-each(keys(tree["outer"]), paw(k) { nya(k) })
+prowl(scent(tree["outer"]), paw(k) { nya(k) })
 nya(tree["outer"]["inner"])
 
 # An absent key is a defect to index, so presence is asked with get, which
-# answers with an Option.
-nya(get(m, "a"))
-nya(get(m, "zzz"))
+# answers with an hunt.
+nya(snag(m, "a"))
+nya(snag(m, "zzz"))
 
 # Litters and counts are walked with each and range.
 nyan pq = ["p", "q"]
-each(pq, paw(x) { nya(x) })
-each(range(0, len(pq)), paw(i) { nya(to_string(i) + ":" + pq[i]) })
-each(range(0, 3), paw(i) { nya(i) })
-each(range(1, 4), paw(i) { nya(i) })
+prowl(pq, paw(x) { nya(x) })
+prowl(pace(0, len(pq)), paw(i) { nya(voice(i) + ":" + pq[i]) })
+prowl(pace(0, 3), paw(i) { nya(i) })
+prowl(pace(1, 4), paw(i) { nya(i) })

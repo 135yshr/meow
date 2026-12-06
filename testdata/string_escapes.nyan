@@ -1,11 +1,11 @@
 # Escape sequences in string literals. The lexer keeps a literal as written so
 # `meow fmt` can write it back out; the parser decodes it on the way to the AST.
 
-nya("newline:" + to_string(len("\n")))
-nya("tab:" + to_string(len("\t")))
-nya("return:" + to_string(len("\r")))
-nya("quote:" + to_string(len("\"")))
-nya("backslash:" + to_string(len("\\")))
+nya("newline:" + voice(len("\n")))
+nya("tab:" + voice(len("\t")))
+nya("return:" + voice(len("\r")))
+nya("quote:" + voice(len("\"")))
+nya("backslash:" + voice(len("\\")))
 
 # A double quote can only reach a string through an escape, because the lexer
 # needs the backslash to know the string has not ended. Without decoding, JSON

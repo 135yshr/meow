@@ -35,7 +35,7 @@ meow catwalk_arithmetic() {
 
 # Repeated output verification
 meow catwalk_countdown() {
-  each(range(0, 3), paw(i) { nya(3 - i) })
+  prowl(pace(0, 3), paw(i) { nya(3 - i) })
   nya("Go!")
   # Output:
   # 3

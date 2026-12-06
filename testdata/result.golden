@@ -1,11 +1,11 @@
-Ok(2)
-Err(odd)
-Err(odd)
+landed(2)
+tumbled(odd)
+tumbled(odd)
 ok 50
 over 100
 odd
-Ok(12)
-[Ok(1), Err(Hiss! Cannot read "x" as an Int, nya~), Ok(3)]
+landed(12)
+[landed(1), tumbled(Hiss! Cannot read "x" as an Int, nya~), landed(3)]
 -1
 4 0
 2 0

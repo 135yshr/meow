@@ -1,7 +1,7 @@
 # String iteration test (using to_runes)
 
 meow catwalk_string_iter_each_char() {
-  each(to_runes("cat"), paw(ch) { nya(ch) })
+  prowl(to_runes("cat"), paw(ch) { nya(ch) })
   # Output:
   # c
   # a
@@ -10,7 +10,7 @@ meow catwalk_string_iter_each_char() {
 
 meow catwalk_string_iter_with_index() {
   nyan chars = to_runes("ab")
-  each(range(0, len(chars)), paw(i) {
+  prowl(pace(0, len(chars)), paw(i) {
     nya(i)
     nya(chars[i])
   })
@@ -22,7 +22,7 @@ meow catwalk_string_iter_with_index() {
 }
 
 meow catwalk_string_iter_multibyte() {
-  each(to_runes("にゃん"), paw(ch) { nya(ch) })
+  prowl(to_runes("にゃん"), paw(ch) { nya(ch) })
   # Output:
   # に
   # ゃ
@@ -30,7 +30,7 @@ meow catwalk_string_iter_multibyte() {
 }
 
 meow catwalk_string_iter_multibyte_index() {
-  each(range(0, len(to_runes("にゃん"))), paw(i) { nya(i) })
+  prowl(pace(0, len(to_runes("にゃん"))), paw(i) { nya(i) })
   # Output:
   # 0
   # 1
@@ -39,7 +39,7 @@ meow catwalk_string_iter_multibyte_index() {
 
 meow catwalk_string_iter_variable() {
   nyan word = "hi"
-  each(to_runes(word), paw(ch) { nya(ch) })
+  prowl(to_runes(word), paw(ch) { nya(ch) })
   # Output:
   # h
   # i

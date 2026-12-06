@@ -15,13 +15,13 @@ const MEOW_EXAMPLES = [
     }
 }
 
-each(range(0, 11), paw(i) {
+prowl(pace(0, 11), paw(i) {
     nya(fib(i))
 })`
     },
     {
         name: "FizzBuzz",
-        code: `each(range(1, 21), paw(i) {
+        code: `prowl(pace(1, 21), paw(i) {
     sniff (i % 15 == 0) {
         nya("FizzBuzz")
     } scratch {
@@ -91,7 +91,7 @@ nya("Chibi is kitten:", chibi.is_kitten())`
     }
 }
 
-each(range(0, 6), paw(i) {
+prowl(pace(0, 6), paw(i) {
     nyan n = i * 25
     nya(n, "is", classify(n))
 })`
@@ -119,8 +119,8 @@ kitty Option {
 
 meow describe(o Option) string {
     peek(o) {
-        Some(n) sniff (n > 10) => "big " + to_string(n)
-        Some(n) => "small " + to_string(n)
+        Some(n) sniff (n > 10) => "big " + voice(n)
+        Some(n) => "small " + voice(n)
         None => "nothing"
     }
 }
@@ -131,33 +131,33 @@ nya(describe(None))`
     },
     {
         name: "Error Handling",
-        code: `# A function that may fail says so with Result[T, E]: Ok holds the
-# value, Err the reason.
-meow divide(a int, b int) Result[int, string] {
+        code: `# A function that may fail says so with landing[T, E]: landed holds the
+# value, tumbled the reason.
+meow divide(a int, b int) landing[int, string] {
     sniff (b == 0) {
-        Err("division by zero")
+        tumbled("division by zero")
     } scratch {
-        Ok(a / b)
+        landed(a / b)
     }
 }
 
 # peek takes the two apart
 nyan result = peek(divide(10, 0)) {
-    Ok(v) => "value " + to_string(v),
-    Err(e) => "caught: " + e
+    landed(v) => "value " + voice(v),
+    tumbled(e) => "caught: " + e
 }
 nya("Result:", result)
 
-# unwrap_or provides a fallback
-nyan safe = unwrap_or(divide(10, 0), 42)
+# settle provides a fallback
+nyan safe = settle(divide(10, 0), 42)
 nya("Safe value:", safe)
 
-# ? hands an Err on to the caller, and carries on with an Ok
-meow half_of_ratio(a int, b int) Result[int, string] {
+# ? hands a tumbled on to the caller, and carries on with a landed
+meow half_of_ratio(a int, b int) landing[int, string] {
     nyan q = divide(a, b)?
-    Ok(q / 2)
+    landed(q / 2)
 }
-nya("Ok:", unwrap_or(half_of_ratio(20, 2), 0))`
+nya("landed:", settle(half_of_ratio(20, 2), 0))`
     },
     {
         name: "Collar (Newtype)",
@@ -173,7 +173,7 @@ nya("Email:", email.value)`
     {
         name: "Pure Functions",
         code: `# Functions are pure by default: a function may only call other pure
-# functions and side-effect-free builtins (len, lick, to_string, ...).
+# functions and side-effect-free builtins (len, lick, voice, ...).
 # A function that has side effects is marked with pounce.
 
 meow inc(a int) int {

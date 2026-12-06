@@ -1,8 +1,8 @@
-meow risky(n int) Result[int, string] {
+meow risky(n int) landing[int, string] {
   sniff (n == 0) {
-    Err("Division by zero")
+    tumbled("Division by zero")
   } scratch {
-    Ok(10 / n)
+    landed(10 / n)
   }
 }
 
@@ -11,44 +11,44 @@ meow name_it(e string) string {
 }
 
 # a default value
-nya(unwrap_or(risky(0), 0))
-nya(unwrap_or(risky(2), 0))
+nya(settle(risky(0), 0))
+nya(settle(risky(2), 0))
 
-# taking the error apart: peek on Ok and Err
-nya(peek(risky(0)) { Ok(v) => v, Err(e) => 42 })
-nya(peek(risky(5)) { Ok(v) => v, Err(e) => 42 })
+# taking the error apart: peek on landed and tumbled
+nya(peek(risky(0)) { landed(v) => v, tumbled(e) => 42 })
+nya(peek(risky(5)) { landed(v) => v, tumbled(e) => 42 })
 
 # the error is a value, and can be looked at
-nya(peek(risky(0)) { Ok(v) => "ok", Err(e) => e })
+nya(peek(risky(0)) { landed(v) => "ok", tumbled(e) => e })
 
 # a value that is not a failure is the same as it was
-nya(unwrap_or(Some(7), 0))
-nya(unwrap_or(None, 0))
+nya(settle(caught(7), 0))
+nya(settle(missed, 0))
 
 # an unwrapped result can go on down a pipe
-nya(unwrap_or(risky(0), 0) |=| to_string())
+nya(settle(risky(0), 0) |=| voice())
 
 # a function is a value: it is not called
 nyan fallback = name_it
-nya(unwrap_or(Err("x"), fallback))
+nya(settle(tumbled("x"), fallback))
 
 nyan unwrap_or_name = 7
 nya(unwrap_or_name)
 
-meow ok(n int) Result[bool, string] {
+meow ok(n int) landing[bool, string] {
   sniff (n == 0) {
-    Err("Division by zero")
+    tumbled("Division by zero")
   } scratch {
-    Ok(1 / n == 1)
+    landed(1 / n == 1)
   }
 }
 
-sniff (unwrap_or(ok(0), hairball)) {
+sniff (settle(ok(0), hairball)) {
   nya("yes")
 } scratch {
   nya("no")
 }
 
-sniff (peek(ok(0)) { Ok(v) => v, Err(e) => yarn }) {
+sniff (peek(ok(0)) { landed(v) => v, tumbled(e) => yarn }) {
   nya("handled")
 }

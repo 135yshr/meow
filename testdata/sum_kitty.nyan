@@ -26,8 +26,8 @@ meow area(s Shape) float {
 # A guard is tested once the pattern matches, with its bindings in scope.
 meow describe(o Option) string {
   peek(o) {
-    Some(n) sniff (n > 10) => "big " + to_string(n),
-    Some(n) => "small " + to_string(n),
+    Some(n) sniff (n > 10) => "big " + voice(n),
+    Some(n) => "small " + voice(n),
     None => "nothing"
   }
 }
@@ -62,7 +62,7 @@ nya(peek(Some(0)) { Some(0) => "zero", Some(_) => "other", None => "none" })
 
 # A kitty and a collar can be taken apart the same way.
 nya(peek(Point(3, 4)) { Point(0, y) => y, Point(x, y) => x + y })
-nya(peek(Celsius(21)) { Celsius(t) sniff (t > 30) => "hot", Celsius(t) => "fine " + to_string(t) })
+nya(peek(Celsius(21)) { Celsius(t) sniff (t > 30) => "hot", Celsius(t) => "fine " + voice(t) })
 
 # A guard works on any pattern, and an arm whose guard fails falls through.
 nyan seven = 7
@@ -87,7 +87,7 @@ meow doubled(n int) int {
 
 meow label(n int) string {
   nyan c = peek(n) { 0 => Empty, _ => Has(n) }
-  peek(c) { Has(x) => "has " + to_string(x), Empty => "empty" }
+  peek(c) { Has(x) => "has " + voice(x), Empty => "empty" }
 }
 
 nya(doubled(21))

@@ -19,7 +19,7 @@ nya(drain([1, 2, 3], 300000))
 # a list walked head to tail
 meow sum_list(xs litter, acc int) int {
   sniff (len(xs) == 0) { bring acc }
-  bring sum_list(tail(xs), acc + unwrap_or(head(xs), 0))
+  bring sum_list(tail(xs), acc + settle(head(xs), 0))
 }
 nya(sum_list([1, 2, 3, 4, 5], 0))
 
@@ -56,11 +56,11 @@ nya(fact(10))
 
 
 # A function of no arguments can call itself in tail position too.
-meow settle() int {
+meow rest() int {
   sniff (yarn) { bring 7 }
-  bring settle()
+  bring rest()
 }
-nya(settle())
+nya(rest())
 
 # A parameter may have any name, even one the generated loop uses for itself.
 meow shadow(n int, __tail_n int) int {

@@ -22,7 +22,7 @@ kitty Dog {
 # Groom: add methods to Cat
 groom Cat {
   meow show() string {
-    self.name + " (age " + to_string(self.age) + ")"
+    self.name + " (age " + voice(self.age) + ")"
   }
   meow is_kitten() bool {
     self.age < 1

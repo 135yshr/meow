@@ -54,7 +54,7 @@ fn validate(x Int) Result[Unit, String] {
 }
 
 // An Err comes back as it is, with no change of type.
-fn settle(a Int, b Int) Result[Int, String] {
+fn passOn(a Int, b Int) Result[Int, String] {
   r := divide(a, b)
   r
 }
@@ -83,8 +83,8 @@ print(said(parseKey("")))
 print(parseKey("hello")?)
 print(match validate(1) { Ok(u) => "fine", Err(e) => "failed" })
 print(match validate(-1) { Ok(u) => "fine", Err(e) => "failed" })
-print(settle(8, 2)?)
-print(unwrapOr(settle(8, 0), -1))
+print(passOn(8, 2)?)
+print(unwrapOr(passOn(8, 0), -1))
 print(match make() { Empty => "plain value", _ => "other" })
 n Int := unwrapOr(divide(1, 0), -1)
 print(n)

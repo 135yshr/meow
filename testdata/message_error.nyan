@@ -1,4 +1,4 @@
-# An error of a kind of the program's own: the Err of a Result holds any value,
+# An error of a kind of the program's own: the tumbled of a landing holds any value,
 # and a sum type of its own says which failure it was.
 
 kitty ParseError {
@@ -6,24 +6,24 @@ kitty ParseError {
   BadDigit(ch: string)
 }
 
-meow parse(s string) Result[int, ParseError] {
-  sniff (s == "") { Err(Empty) } scratch {
-    sniff (s == "x") { Err(BadDigit(s)) } scratch {
-      Ok(len(s))
+meow parse(s string) landing[int, ParseError] {
+  sniff (s == "") { tumbled(Empty) } scratch {
+    sniff (s == "x") { tumbled(BadDigit(s)) } scratch {
+      landed(len(s))
     }
   }
 }
 
-meow parse_twice(s string) Result[int, ParseError] {
-  Ok(parse(s)? * 2)
+meow parse_twice(s string) landing[int, ParseError] {
+  landed(parse(s)? * 2)
 }
 
 meow describe(e ParseError) string {
   peek(e) { Empty => "empty", BadDigit(c) => c }
 }
 
-nya(unwrap_or(parse("abc"), -1))
-nya(peek(parse("")) { Ok(n) => "ok", Err(e) => describe(e) })
-nya(peek(parse("x")) { Ok(n) => "ok", Err(e) => describe(e) })
-nya(unwrap_or(parse_twice("ab"), -1))
-nya(unwrap_or(parse_twice(""), -1))
+nya(settle(parse("abc"), -1))
+nya(peek(parse("")) { landed(n) => "ok", tumbled(e) => describe(e) })
+nya(peek(parse("x")) { landed(n) => "ok", tumbled(e) => describe(e) })
+nya(settle(parse_twice("ab"), -1))
+nya(settle(parse_twice(""), -1))

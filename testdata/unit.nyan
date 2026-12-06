@@ -1,9 +1,9 @@
 # The unit value, written (): what a call with nothing to say answers with. It
-# is not a missing value (Option's None is) and nothing stands for it but ().
+# is not a missing value (hunt's missed is) and nothing stands for it but ().
 
 nya(())
 nya(() == ())
-nya(to_string(()))
+nya(voice(()))
 
 # print answers with unit, and so does a function that declares no result.
 meow quiet() {
@@ -22,8 +22,8 @@ nyan held = ()
 nya(held == ())
 nya([(), 1])
 
-# A missing basket key is a defect; get asks for an Option instead.
+# A missing basket key is a defect; get asks for an hunt instead.
 nyan m = {"a": "A"}
-nya(get(m, "a"))
-nya(get(m, "b"))
-nya(unwrap_or(get(m, "b"), "none"))
+nya(snag(m, "a"))
+nya(snag(m, "b"))
+nya(settle(snag(m, "b"), "none"))

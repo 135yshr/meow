@@ -39,13 +39,13 @@ report(3)
 # A broken contract is a defect, not an error: nothing can handle it, and the
 # program ends with a report and status 3. So a condition that depends on what
 # comes from outside (a number a user typed, a file's contents) is not a
-# contract. Check it where it comes in with an Err, and let the inside lean on
+# contract. Check it where it comes in with an tumbled, and let the inside lean on
 # the contract.
-meow checked_clamp(x int, lo int, hi int) Result[int, string] {
-  sniff (lo > hi) { Err("lo is above hi") } scratch {
-    Ok(clamp(x, lo, hi))
+meow checked_clamp(x int, lo int, hi int) landing[int, string] {
+  sniff (lo > hi) { tumbled("lo is above hi") } scratch {
+    landed(clamp(x, lo, hi))
   }
 }
 
 nya(checked_clamp(15, 0, 10)?)
-nya(peek(checked_clamp(1, 5, 2)) { Ok(n) => to_string(n), Err(e) => "caught: " + e })
+nya(peek(checked_clamp(1, 5, 2)) { landed(n) => voice(n), tumbled(e) => "caught: " + e })

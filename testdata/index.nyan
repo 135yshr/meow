@@ -23,8 +23,8 @@ nyan key = "age"
 nya(cat[key])
 
 # A missing key is a defect, so presence is asked with get
-nya(get(cat, "collar"))
-nya(unwrap_or(get(cat, "age"), 0))
+nya(snag(cat, "collar"))
+nya(settle(snag(cat, "age"), 0))
 
 # Nested containers
 nyan data = {
@@ -39,4 +39,4 @@ nyan grid = [[1, 2], [3, 4]]
 nya(grid[1][0])
 
 # A lambda parameter the body never mentions must still compile
-each(range(0, 2), paw(unused) { nya("tick") })
+prowl(pace(0, 2), paw(unused) { nya("tick") })

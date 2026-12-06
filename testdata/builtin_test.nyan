@@ -13,9 +13,9 @@ meow test_len_string() {
 }
 
 meow test_head() {
-  expect(head([10, 20, 30]), Some(10))
-  expect(head([42]), Some(42))
-  expect(head(["a", "b"]), Some("a"))
+  expect(head([10, 20, 30]), caught(10))
+  expect(head([42]), caught(42))
+  expect(head(["a", "b"]), caught("a"))
 }
 
 meow test_tail() {
@@ -39,7 +39,7 @@ meow test_append_does_not_mutate() {
 
 meow test_head_tail_roundtrip() {
   nyan nums = [1, 2, 3, 4, 5]
-  nyan first = unwrap_or(head(nums), 0)
+  nyan first = settle(head(nums), 0)
   nyan rest = tail(nums)
   expect(first, 1)
   expect(rest, [2, 3, 4, 5])

@@ -1,7 +1,7 @@
-# A function that may fail says so in its result type: Result[int, string],
-# whatever kind of failure it holds. Result is an ordinary sum: Ok(v) holds the
-# value and Err(e) holds the error, and nothing is lifted into one for you.
-# A function with no value on success returns Result[unit, E].
+# A function that may fail says so in its result type: landing[int, string],
+# whatever kind of failure it holds. landing is an ordinary sum: landed(v) holds the
+# value and tumbled(e) holds the error, and nothing is lifted into one for you.
+# A function with no value on success returns landing[unit, E].
 
 kitty ParseError {
   Empty
@@ -12,48 +12,48 @@ kitty LookupError {
   NotFound
 }
 
-meow divide(a int, b int) Result[int, string] {
-  sniff (b == 0) { Err("division by zero") } scratch {
-    Ok(a / b)
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch {
+    landed(a / b)
   }
 }
 
-# An Err the call does not handle is passed on with ?, to a caller that says it
+# An tumbled the call does not handle is passed on with ?, to a caller that says it
 # may fail.
-meow half_of_ratio(a int, b int) Result[int, string] {
-  Ok(divide(a, b)? / 2)
+meow half_of_ratio(a int, b int) landing[int, string] {
+  landed(divide(a, b)? / 2)
 }
 
-meow parse(s string) Result[int, ParseError] {
-  sniff (s == "") { Err(Empty) } scratch {
-    sniff (s == "x") { Err(BadDigit(s)) } scratch {
-      Ok(len(s))
+meow parse(s string) landing[int, ParseError] {
+  sniff (s == "") { tumbled(Empty) } scratch {
+    sniff (s == "x") { tumbled(BadDigit(s)) } scratch {
+      landed(len(s))
     }
   }
 }
 
-meow lookup(s string) Result[string, LookupError] {
-  sniff (s == "") { Err(NotFound) } scratch {
-    Ok(s)
+meow lookup(s string) landing[string, LookupError] {
+  sniff (s == "") { tumbled(NotFound) } scratch {
+    landed(s)
   }
 }
 
-# Another failure is converted on the way: the function takes the Err apart and
+# Another failure is converted on the way: the function takes the tumbled apart and
 # fails with its own.
-meow parse_key(s string) Result[int, ParseError] {
-  nyan key = unwrap_or(lookup(s), "")
-  sniff (key == "") { Err(Empty) } scratch {
+meow parse_key(s string) landing[int, ParseError] {
+  nyan key = settle(lookup(s), "")
+  sniff (key == "") { tumbled(Empty) } scratch {
     parse(key)
   }
 }
 
 # No value on success.
-meow validate(x int) Result[unit, string] {
-  sniff (x < 0) { Err("negative") } scratch { Ok(()) }
+meow validate(x int) landing[unit, string] {
+  sniff (x < 0) { tumbled("negative") } scratch { landed(()) }
 }
 
-# An Err comes back as it is, with no change of type.
-meow settle(a int, b int) Result[int, string] {
+# An tumbled comes back as it is, with no change of type.
+meow pass_on(a int, b int) landing[int, string] {
   nyan r = divide(a, b)
   r
 }
@@ -67,23 +67,23 @@ meow show(e ParseError) string {
   peek(e) { Empty => "empty", BadDigit(c) => c }
 }
 
-meow said(r Result[int, ParseError]) string {
-  peek(r) { Ok(n) => to_string(n), Err(e) => show(e) }
+meow said(r landing[int, ParseError]) string {
+  peek(r) { landed(n) => voice(n), tumbled(e) => show(e) }
 }
 
 nya(divide(10, 2)?)
-nya(unwrap_or(divide(10, 0), 0))
+nya(settle(divide(10, 0), 0))
 nya(half_of_ratio(10, 2)?)
-nya(peek(half_of_ratio(10, 0)) { Ok(n) => "ok", Err(e) => e })
+nya(peek(half_of_ratio(10, 0)) { landed(n) => "ok", tumbled(e) => e })
 nya(parse("abc")?)
 nya(said(parse("")))
 nya(said(parse("x")))
 nya(said(parse_key("")))
 nya(parse_key("hello")?)
-nya(peek(validate(1)) { Ok(u) => "fine", Err(e) => "failed" })
-nya(peek(validate(-1)) { Ok(u) => "fine", Err(e) => "failed" })
-nya(settle(8, 2)?)
-nya(unwrap_or(settle(8, 0), -1))
+nya(peek(validate(1)) { landed(u) => "fine", tumbled(e) => "failed" })
+nya(peek(validate(-1)) { landed(u) => "fine", tumbled(e) => "failed" })
+nya(pass_on(8, 2)?)
+nya(settle(pass_on(8, 0), -1))
 nya(peek(make()) { Empty => "plain value", _ => "other" })
-nyan n int = unwrap_or(divide(1, 0), -1)
+nyan n int = settle(divide(1, 0), -1)
 nya(n)

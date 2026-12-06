@@ -33,7 +33,7 @@ nya(3 |=| Point)
 
 # A parameter is a binding too, so it takes the name for the body it names.
 meow describe(round int, xs litter) string {
-  to_string(round) + "/" + to_string(len(xs))
+  voice(round) + "/" + voice(len(xs))
 }
 nya(describe(1, [1, 2]))
 

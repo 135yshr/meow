@@ -12,7 +12,7 @@ meow test_collar_constructor() {
 
 meow test_collar_string() {
     nyan id = UserId(42)
-    judge(to_string(id) == "UserId{value: 42}", "collar string representation")
+    judge(voice(id) == "UserId{value: 42}", "collar string representation")
 }
 
 meow test_collar_distinct() {

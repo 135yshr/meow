@@ -20,9 +20,9 @@ sniff (x > 0) {
   nya("negative")
 }
 
-each(range(0, 3), paw(i) { nya(i) })
-each(range(1, 4), paw(j) { nya(j) })
-each(["Nyantyu", "Tyako"], paw(n) { nya(n) })
+prowl(pace(0, 3), paw(i) { nya(i) })
+prowl(pace(1, 4), paw(j) { nya(j) })
+prowl(["Nyantyu", "Tyako"], paw(n) { nya(n) })
 
 nyan double = paw(y) { y * 2 }
 nya(double(5))
@@ -32,16 +32,16 @@ nya(lick(nums, paw(v) { v * 2 }))
 nya(picky(nums, paw(v) { v % 2 == 0 }))
 nya(curl(nums, 0, paw(acc, v) { acc + v }))
 
-meow divide(a int, b int) Result[int, string] {
-  sniff (b == 0) { Err("division by zero") } scratch {
-    Ok(a / b)
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch {
+    landed(a / b)
   }
 }
-nyan val = unwrap_or(divide(10, 0), 0)
+nyan val = settle(divide(10, 0), 0)
 nya(val)
-nyan val2 = peek(divide(10, 0)) { Ok(v) => v, Err(e) => 42 }
+nyan val2 = peek(divide(10, 0)) { landed(v) => v, tumbled(e) => 42 }
 nya(val2)
-nyan result = peek(divide(10, 0)) { Ok(v) => to_string(v), Err(e) => "caught: " + e }
+nyan result = peek(divide(10, 0)) { landed(v) => voice(v), tumbled(e) => "caught: " + e }
 nya(result)
 
 nyan score = 5

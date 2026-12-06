@@ -1,18 +1,18 @@
 # List helper functions
 
-meow find_max(nums litter) Result[int, string] {
+meow find_max(nums litter) landing[int, string] {
   sniff (len(nums) == 0) {
-    Err("find_max: empty litter")
+    tumbled("find_max: empty litter")
   } scratch {
-    nyan first = unwrap_or(head(nums), 0)
+    nyan first = settle(head(nums), 0)
     sniff (len(nums) == 1) {
-      Ok(first)
+      landed(first)
     } scratch {
       nyan rest_max = find_max(tail(nums))?
       sniff (first > rest_max) {
-        Ok(first)
+        landed(first)
       } scratch {
-        Ok(rest_max)
+        landed(rest_max)
       }
     }
   }

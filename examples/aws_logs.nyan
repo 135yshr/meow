@@ -72,37 +72,37 @@ meow take_events(events litter, found litter, room int) litter {
   sniff (room <= 0 || len(events) == 0) {
     found
   } scratch {
-    take_events(tail(events), append(found, as_event(unwrap_or(head(events), {}))), room - 1)
+    take_events(tail(events), append(found, as_event(settle(head(events), {}))), room - 1)
   }
 }
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
-meow read_page(group string, pattern string, want int, token string, found litter, pages int) Result[litter, string] {
+meow read_page(group string, pattern string, want int, token string, found litter, pages int) landing[litter, string] {
   sniff (want <= 0) {
-    Ok(found)
+    landed(found)
   } scratch {
     # Running out of pages is not the same as running out of events. There is a
     # token still outstanding here, so handing back what arrived would be the
-    # partial answer the Err below refuses to give.
+    # partial answer the tumbled below refuses to give.
     sniff (pages <= 0) {
-      Err("gave up with pages still unread in " + group)
+      tumbled("gave up with pages still unread in " + group)
     } scratch {
-      # The Err is the answer. Handing back the pages that did arrive would
+      # The tumbled is the answer. Handing back the pages that did arrive would
       # say "these are the events" when the truth is "some of them, maybe" — and
       # for a check asking whether a marker arrived, that reads as a confident no.
       #
-      # The Err is rebuilt with a message that names the group, and the ? passes
+      # The tumbled is rebuilt with a message that names the group, and the ? passes
       # it on, so the caller leaves with a status that says something went wrong.
       nyan reply = peek(client.filter_log_events(ask_for(group, pattern, want, token))) {
-        Ok(p) => Ok(p),
-        Err(e) => Err("could not read the log group: " + to_string(e))
+        landed(p) => landed(p),
+        tumbled(e) => tumbled("could not read the log group: " + voice(e))
       }
       nyan page = reply?
       nyan more = take_events(events_of(page), found, want)
-      nyan next = to_string(page["next_token"])
+      nyan next = voice(page["next_token"])
       sniff (next == "()" || next == "") {
-        Ok(more)
+        landed(more)
       } scratch {
         read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
       }

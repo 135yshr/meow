@@ -1,34 +1,34 @@
 # Error Handling in Meow
-# Demonstrates Result, Err, the ? postfix, and unwrap_or
+# Demonstrates landing, tumbled, the ? postfix, and settle
 
-meow divide(a int, b int) Result[int, string] {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    Err("division by zero")
+    tumbled("division by zero")
   } scratch {
-    Ok(a / b)
+    landed(a / b)
   }
 }
 
-# --- Err: fail with an error ---
+# --- tumbled: fail with an error ---
 # nya(divide(10, 0)?)   # would end the program with: Hiss! division by zero
 
-# --- peek on Ok and Err: look at the error ---
-nyan result = peek(divide(10, 0)) { Ok(v) => "ok", Err(e) => "caught: " + e }
+# --- peek on landed and tumbled: look at the error ---
+nyan result = peek(divide(10, 0)) { landed(v) => "ok", tumbled(e) => "caught: " + e }
 nya(result)
 
-nyan ok = peek(divide(10, 2)) { Ok(v) => "ok: " + to_string(v), Err(e) => "error: " + e }
+nyan ok = peek(divide(10, 2)) { landed(v) => "ok: " + voice(v), tumbled(e) => "error: " + e }
 nya("ok:", ok)
 
-# --- unwrap_or: concise error recovery ---
+# --- settle: concise error recovery ---
 
 # fallback to a default value
-nyan safe = unwrap_or(divide(10, 0), 0)
+nyan safe = settle(divide(10, 0), 0)
 nya("safe:", safe)
 
 # no error — original result is returned
-nyan normal = unwrap_or(divide(10, 2), 0)
+nyan normal = settle(divide(10, 2), 0)
 nya("normal:", normal)
 
 # a computed value from the error branch
-nyan handled = peek(divide(10, 0)) { Ok(v) => v, Err(e) => 42 }
+nyan handled = peek(divide(10, 0)) { landed(v) => v, tumbled(e) => 42 }
 nya("handled:", handled)

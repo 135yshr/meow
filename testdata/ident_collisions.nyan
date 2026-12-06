@@ -16,11 +16,11 @@ meow meow_kw_type(x int) int {
 }
 nya(type(1), meow_kw_type(1))
 nyan z = 4
-meow inverse(n int) Result[int, string] {
+meow inverse(n int) landing[int, string] {
   sniff (n == 0) {
-    Err("Division by zero")
+    tumbled("Division by zero")
   } scratch {
-    Ok(1 / n)
+    landed(1 / n)
   }
 }
-nya(peek(inverse(z - 4)) { Ok(v) => to_string(v), Err(e) => e })
+nya(peek(inverse(z - 4)) { landed(v) => voice(v), tumbled(e) => e })

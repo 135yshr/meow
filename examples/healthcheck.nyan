@@ -11,26 +11,26 @@ nab "file"
 nab "clock"
 nab "env"
 
-# http.chase reports a non-2xx status in its map rather than as an Err, which
+# http.chase reports a non-2xx status in its map rather than as an tumbled, which
 # is what a health check wants: 503 is an answer, an unreachable host is not.
-# An Err here means the request could not be made at all, so it is worth one
+# An tumbled here means the request could not be made at all, so it is worth one
 # retry before calling the endpoint down.
-pounce meow retry(url string) Result[basket, furball] {
+pounce meow retry(url string) landing[basket, furball] {
   clock.nap(200)
   http.chase("GET", url)
 }
 
-pounce meow probe(url string) Result[basket, furball] {
+pounce meow probe(url string) landing[basket, furball] {
   peek(http.chase("GET", url)) {
-    Ok(r) => Ok(r),
-    Err(e) => retry(url)
+    landed(r) => landed(r),
+    tumbled(e) => retry(url)
   }
 }
 
 pounce meow line(url string) string {
-  nyan answer = unwrap_or(probe(url), {"status": "DOWN"})
+  nyan answer = settle(probe(url), {"status": "DOWN"})
   nyan status = answer["status"]
-  pad(to_string(status), 6) + url
+  pad(voice(status), 6) + url
 }
 
 meow down_count(lines litter) int {
@@ -48,17 +48,17 @@ meow down_count(lines litter) int {
 # The file to read comes from the command line when one was given, so the same
 # check can be pointed at staging or production without editing it.
 meow target_file(given litter) string {
-  unwrap_or(head(given), "examples/targets.txt")
+  settle(head(given), "examples/targets.txt")
 }
 
 nyan targets = file.stalk(target_file(env.haul()))?
 nyan lines = lick(targets, paw(u) { line(u) })
 
-each(sort(lines), paw(l) { nya(l) })
+prowl(sort(lines), paw(l) { nya(l) })
 nya("---")
 
 nyan down = down_count(lines)
-nya(to_string(len(targets)) + " checked, " + to_string(down) + " down")
+nya(voice(len(targets)) + " checked, " + voice(down) + " down")
 
 # A status rather than an error: nothing went wrong with the check itself, and
 # the caller wants the answer, not an error message about it.

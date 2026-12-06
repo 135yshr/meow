@@ -1,17 +1,17 @@
 # Error handling functions
 
-meow divide(a int, b int) Result[int, string] {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    Err("division by zero")
+    tumbled("division by zero")
   } scratch {
-    Ok(a / b)
+    landed(a / b)
   }
 }
 
-meow risky_chain(x int) Result[int, string] {
+meow risky_chain(x int) landing[int, string] {
   sniff (x < 0) {
-    Err("negative input")
+    tumbled("negative input")
   } scratch {
-    Ok(x * 2)
+    landed(x * 2)
   }
 }

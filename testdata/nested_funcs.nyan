@@ -10,7 +10,7 @@ meow outer(x int) int {
   meow inner(y int) int { x + y }
   inner(10)
 }
-nya(to_string(outer(5)))
+nya(voice(outer(5)))
 
 # Calls a sibling written after it. The interpreter registers every nested
 # function before running anything, so order does not matter there; the
@@ -20,7 +20,7 @@ meow siblings(n int) int {
   meow second(v int) int { v * 2 }
   first(n)
 }
-nya(to_string(siblings(3)))
+nya(voice(siblings(3)))
 
 # Calls itself.
 meow fact(n int) int {
@@ -31,7 +31,7 @@ meow fact(n int) int {
   }
   go_down(n)
 }
-nya(to_string(fact(5)))
+nya(voice(fact(5)))
 
 # Shadows a top-level function of the same name, as it does for the checker.
 meow helper(v int) int { 100 }
@@ -39,8 +39,8 @@ meow shadowing(n int) int {
   meow helper(v int) int { v + 1 }
   helper(n)
 }
-nya(to_string(shadowing(1)))
-nya(to_string(helper(1)))
+nya(voice(shadowing(1)))
+nya(voice(helper(1)))
 
 # Declared and never called. Go rejects a variable that is only assigned, so
 # this would have stopped the build without the `_ =` that goes with it.
@@ -48,7 +48,7 @@ meow unused(n int) int {
   meow never(v int) int { v }
   n
 }
-nya(to_string(unused(9)))
+nya(voice(unused(9)))
 
 # Inside an untyped enclosing function, and inside a lambda.
 meow untyped_outer(x int) string {
@@ -68,13 +68,13 @@ meow in_a_block(n int) int {
     0
   }
 }
-nya(to_string(in_a_block(4)))
+nya(voice(in_a_block(4)))
 
 pounce meow in_a_lambda(xs litter) int {
-  each(xs, paw(x) {
-    meow label(v int) string { "saw " + to_string(v) }
+  prowl(xs, paw(x) {
+    meow label(v int) string { "saw " + voice(v) }
     nya(label(x))
   })
   len(xs)
 }
-nya(to_string(in_a_lambda([1, 2])))
+nya(voice(in_a_lambda([1, 2])))
