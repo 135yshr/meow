@@ -51,9 +51,8 @@ func funcs(t *testing.T, d *dialect.Dialect, src string) []*ast.FuncStmt {
 	}
 	var out []*ast.FuncStmt
 	for _, s := range prog.Stmts {
-		switch s := s.(type) {
-		case *ast.FuncStmt:
-			out = append(out, s)
+		if fn, ok := s.(*ast.FuncStmt); ok {
+			out = append(out, fn)
 		}
 	}
 	return out
