@@ -1,0 +1,119 @@
+package meowrt
+
+import "math"
+
+// Decoders, in the way Elm has them: a Decoder says which parts of a value of
+// no known type to read, and as what. Nothing here reads anything until Decode
+// applies one to a value, and every decoder is pure: it builds a new value and
+// leaves the one it was given as it was.
+//
+// A failure is a string that says where it happened and what was wanted:
+//
+//	at .users[2].age: expected Int, found String
+//
+// The place is the path from the value decoded, `.name` for a field and `[i]`
+// for a list element counted from 0, and `the top` for the value itself.
+
+// Decoder is a value that reads another value. run takes the value and the
+// path to it, and answers what it read, or a failure message that is not
+// empty; the message already has the path in it.
+type Decoder struct {
+	run func(v Value, path string) (Value, string)
+}
+
+func (d *Decoder) Type() string   { return "Decoder" }
+func (d *Decoder) String() string { return "<" + Word("palate") + ">" }
+func (d *Decoder) IsTruthy() bool { return true }
+
+// failure is the message for a value that is not what a decoder wanted.
+func failure(path, msg string) string {
+	if path == "" {
+		path = "the top"
+	}
+	return "at " + path + ": " + msg
+}
+
+// foundName is how a message names the type of a value it found: JSON's null
+// is null, and the rest are written in the program's dialect's words.
+func foundName(v Value) string {
+	switch v := v.(type) {
+	case nil, *UnitValue:
+		return "null"
+	case *Int:
+		return Word("int")
+	case *Float:
+		return Word("float")
+	case *String:
+		return Word("string")
+	case *Bool:
+		return Word("bool")
+	case *List:
+		return Word("litter")
+	case *Map:
+		return Word("basket")
+	default:
+		return v.Type()
+	}
+}
+
+func expected(path, want string, v Value) string {
+	return failure(path, "expected "+want+", found "+foundName(v))
+}
+
+// The decoders of the four scalar types.
+var (
+	TasteInt Value = &Decoder{run: func(v Value, path string) (Value, string) {
+		switch x := v.(type) {
+		case *Int:
+			return NewInt(x.Val), ""
+		case *Float:
+			// A float is an int when it holds a whole number that an int can:
+			// JSON reads every number as a float.
+			if x.Val == math.Trunc(x.Val) && x.Val >= -(1<<63) && x.Val < 1<<63 {
+				return NewInt(int64(x.Val)), ""
+			}
+		}
+		return nil, expected(path, Word("int"), v)
+	}}
+	TasteFloat Value = &Decoder{run: func(v Value, path string) (Value, string) {
+		switch x := v.(type) {
+		case *Int:
+			return NewFloat(float64(x.Val)), ""
+		case *Float:
+			return NewFloat(x.Val), ""
+		}
+		return nil, expected(path, Word("float"), v)
+	}}
+	TasteString Value = &Decoder{run: func(v Value, path string) (Value, string) {
+		if x, ok := v.(*String); ok {
+			return NewString(x.Val), ""
+		}
+		return nil, expected(path, Word("string"), v)
+	}}
+	TasteBool Value = &Decoder{run: func(v Value, path string) (Value, string) {
+		if x, ok := v.(*Bool); ok {
+			return NewBool(x.Val), ""
+		}
+		return nil, expected(path, Word("bool"), v)
+	}}
+)
+
+// asDecoder reads what a builtin was given as a decoder; anything else is a
+// defect, the same as any builtin handed the wrong kind of value.
+func asDecoder(builtin string, v Value) *Decoder {
+	if d, ok := v.(*Decoder); ok {
+		return d
+	}
+	Defect("Hiss! %s needs a %s, got %s, nya~", Word(builtin), Word("palate"), typeNameOf(v))
+	return nil
+}
+
+// Decode (taste) applies a decoder to a value: Ok of what it read, or Err of
+// the message that says where the value was not what the decoder wanted.
+func Decode(d, v Value) Value {
+	got, msg := asDecoder("taste", d).run(v, "")
+	if msg != "" {
+		return Err(NewString(msg))
+	}
+	return Ok(got)
+}
