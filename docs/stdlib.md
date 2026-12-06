@@ -190,39 +190,44 @@ The keys of a `basket`, sorted, so that a walk over them gives the same order on
 prowl(scent({"b": 2, "a": 1}), paw(k) { nya(k) })   # a, b
 ```
 
-### `to_int(v)`
+### `chew_int(s)` / `chew_float(s)`
 
-Convert a value to an integer.
+Read a number out of a string, ignoring surrounding space. These are the way a
+number gets into a program: everything it takes from outside itself — the
+environment, a file, an HTTP body — arrives as text.
 
-- `int` → returns as-is
-- `float` → truncates to int
-- `bool` → `yarn` is `1`, `hairball` is `0`
-- `string` → reads a whole number out of it, ignoring surrounding space; this is a `hunt[int]`, since the text may not be one (see below)
-- Other types → a defect
-
-```meow
-nya(to_int(3.7))      # => 3
-nya(to_int(yarn))     # => 1
-nya(to_int("42"))     # => caught(42)
-```
-
-Everything a program takes from outside itself — the environment, a file, an
-HTTP body — arrives as text, so reading a string is how a number gets in:
+- **s** (string): The text to read. `chew_int` wants a whole number; `chew_float` a plain decimal number.
+- **Returns**: A `hunt`: `caught(n)` when the text spells a number, `missed` when it does not. Text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`) is `missed` for `chew_float`.
+- Anything but a string is refused when the program is checked.
 
 ```meow
+nya(chew_int("42"))                    # => caught(42)
+nya(settle(chew_int("forty two"), 0))   # => 0
+nya(chew_float("3.5"))                 # => caught(3.5)
+
 nab "env"
-nyan budget = settle(to_int(env.hunt("BUDGET_MS", "15000")), 15000)
+nyan budget = settle(chew_int(env.hunt("BUDGET_MS", "15000")), 15000)
 ```
 
-Text that does not spell a number is `missed` rather than a wrong answer, so
-a conversion of text is a `hunt`: take it apart with `peek`, take the value with
-`settle`, or pass it on with `?` (`to_int(s) ? paw() { reason }` in a function
-that returns a `landing`, `to_int(s)?` in one that returns a `hunt`). A conversion
-of something known to be a number, `to_int(3.7)`, cannot fail and is not a `hunt`.
+Text that does not spell a number is `missed` rather than a wrong answer: take
+it apart with `peek`, take the value with `settle`, or pass it on with `?`
+(`chew_int(s) ? paw() { reason }` in a function that returns a `landing`,
+`chew_int(s)?` in one that returns a `hunt`).
+
+### `clip(x)`
+
+The integer part of a float: the fraction is dropped, towards zero.
+
+- **x** (float): The number to clip.
+- **Returns**: An `int`. A float with no integer to give (NaN, infinite, too large) is a defect.
 
 ```meow
-nya(settle(to_int("forty two"), 0))   # => 0
+nya(clip(3.7))      # => 3
+nya(clip(-2.7))     # => -2
 ```
+
+Rounding to the nearest whole number is Go's: `nab go "math"`, then
+`math.round(x)`.
 
 ### `fluff(v)`
 
@@ -230,7 +235,7 @@ Convert a value to a float.
 
 - `float` → returns as-is
 - `int` → widens to float
-- `string` → reads a decimal number out of it, ignoring surrounding space; a `hunt[float]`, as for `to_int`
+- `string` → reads a decimal number out of it, ignoring surrounding space; a `hunt[float]`, as for `chew_int`
 - Other types → a defect
 
 ```meow
@@ -238,59 +243,15 @@ nya(fluff(42))       # => 42
 nya(fluff("3.5"))   # => caught(3.5)
 ```
 
-As with `to_int`, unreadable text is `missed`. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
+As with `chew_int`, unreadable text is `missed`. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
 
 ### `voice(v)`
 
 Convert any value to its string representation.
 
-A non-empty list made by `to_bytes` (or read from a Go `[]byte`) is reassembled
-into the original string, so `voice` inverts `to_bytes`. Any other list
-yields its display form, and an empty list is ambiguous rather than empty text,
-so `voice(to_bytes(""))` is `"[]"` rather than `""`.
-
 ```meow
 nya(voice(42))          # => 42
 nya(voice([1, 2, 3]))   # => [1, 2, 3]
-
-nya(voice(to_bytes("hello")))   # => hello
-```
-
-### `to_bytes(s)`
-
-Convert a string to a list of its UTF-8 bytes.
-
-- **s** (string): The string to convert.
-- **Returns**: A list of ints from 0 to 255.
-- **A defect**: If the argument is not a string.
-
-The elements are plain ints: there is no byte type. The list itself remembers
-that it was made from bytes, which is what lets `voice` reassemble it, so a
-list you write out yourself, such as `[65]`, prints as `[65]` while
-`to_bytes("A")` round-trips back to `"A"`. A list made from it by another
-function (`tail`, `lick`, ...) is an ordinary list of ints.
-
-```meow
-nya(to_bytes("ABC"))    # => [65, 66, 67]
-nya(to_bytes("あ"))     # => [227, 129, 130]
-nya(to_bytes(""))       # => []
-```
-
-### `to_runes(s)`
-
-Convert a string to a list of single-character strings, split on characters
-rather than bytes.
-
-- **s** (string): The string to convert.
-- **Returns**: A list of one-character strings.
-- **A defect**: If the argument is not a string.
-
-To go back the other way, join the list with `tangle(runes, "")`.
-
-```meow
-nya(to_runes("ABC"))              # => [A, B, C]
-nya(to_runes("にゃん"))            # => [に, ゃ, ん]
-nya(tangle(to_runes("にゃん"), ""))  # => にゃん
 ```
 
 ### `upper(s)` / `lower(s)`
@@ -373,19 +334,6 @@ left alone.
 nya(reverse([1, 2, 3]))   # => [3, 2, 1]
 ```
 
-### `round(x, places)`
-
-Return the number rounded to the given number of decimal places, 0 to 15.
-
-Rounding is half away from zero, the arithmetic convention, rather than Go's
-half-to-even — a reader expects `2.5` to print as `3`. An `int` is already
-rounded and comes back as one, so it does not start printing as `42.0`.
-
-```meow
-nya(round(3.14159, 2))   # => 3.14
-nya(round(2.5, 0))       # => 3
-```
-
 ### `whiff(s, sub)`
 
 Report whether `s` contains `sub`.
@@ -459,212 +407,70 @@ nya(nibble("にゃんこ", 1, 3))         # => ゃん
 
 ---
 
-## file Package
+## Files, HTTP and JSON
 
-Import with `nab "file"`. Provides file I/O operations.
+Meow has no package of its own for files, HTTP or JSON. Go's are used, through
+`nab go` (see [Importing a Go package](spec.md#importing-a-go-package)), in
+`pounce` code, since every member of a Go package has effects. Writing
+`nab "file"`, `nab "http"` or `nab "json"` is a compile error that names the Go
+package to use.
 
-### `file.snoop(path)`
+A Go function that can fail gives a `landing[T, string]` holding the text of
+Go's error, to be handled with `peek`, `settle` or `?`. A `string` goes where
+Go wants a `[]byte`, as its bytes, and a `[]byte` that Go hands back is the
+`string` it spells. Go names are spelled the way Meow writes names:
+`os.ReadFile` is `os.read_file`.
 
-Read the entire contents of a file as a string. Trailing `\r\n` is stripped.
+| Was | Now |
+|-----|-----|
+| `file.snoop(path)` | `os.read_file(path)` |
+| `file.stalk(path)` | `os.read_file(path)`, then `shred(trim(text), "\n")` |
+| `http.pounce(url)` | `http.get(url)`, then `resp.status_code`, and `io.read_all(resp.body)` for the body |
+| `http.toss(url, body)` | `http.post(url, "application/json", strings.new_reader(body))` |
+| `json.wind(value)` | `json.marshal(value)` from `encoding/json` |
+| `json.unravel(text)` | `json.valid(text)` asks whether text is JSON; reading it into a value is not reachable through the bridge, which cannot make the pointer `json.Unmarshal` fills in |
 
-- **path** (string): File path to read.
-- **Returns**: A `landing[string, FileError]` (see [Result Types](spec.md#result-types)): the file's contents, or a `tumbled` of a `FileError` if it cannot be read. `FileError` is `NotFound(path)` when the file is not there, `PermissionDenied(path)` when it may not be read, and `Failed(path, message)` for any other reason.
-- **A defect**: If `path` is not a string.
+### Files
 
 ```meow
-nab "file"
+nab go "os"
 
-nyan content = settle(file.snoop("data.txt"), "(no such file)")
-nya(content)
+pounce meow save(path string, text string) landing[unit, string] {
+  os.write_file(path, text, 420)     # 420 is 0644, the permission bits
+}
 
-# or by what went wrong
-nya(peek(file.snoop("data.txt")) {
-  landed(text) => text,
-  tumbled(NotFound(path)) => "no " + path,
-  tumbled(PermissionDenied(path)) => "may not read " + path,
-  tumbled(Failed(path, message)) => message
-})
+nya(settle(os.read_file("data.txt"), "(no such file)"))
 ```
 
-### `file.stalk(path)`
+`os.read_file` of a file that is not there is a `tumbled` holding
+`open data.txt: no such file or directory`.
 
-Read a file line by line and return a list of strings.
-
-- **path** (string): File path to read.
-- **Returns**: A `landing[litter, FileError]`: the lines, one string each, or a `tumbled` of a `FileError` if the file cannot be read or a line is longer than 1 MiB (`Failed`).
-- **A defect**: If `path` is not a string.
+### HTTP
 
 ```meow
-nab "file"
+nab go "net/http"
+nab go "io"
 
-nyan lines = settle(file.stalk("data.txt"), [])
-lines |=| lick(paw(line) { "=> " + line }) |=| nya
-```
-
-Maximum line length: 1 MiB.
-
----
-
-## http Package
-
-Import with `nab "http"`. Provides HTTP client operations.
-
-The functions named after a verb — `pounce`, `toss`, `knead`, `swat`, `prowl` —
-return the response body as a string, and give a `tumbled` of a `BadStatus`
-when the response is 4xx or 5xx. Every call of `http` is a `landing[T, HttpError]` (see
-[Result Types](spec.md#result-types)): handle it with `peek`, `settle` or `?`, so a failed request
-is never mistaken for a successful one. `HttpError` has three variants:
-`BadStatus(status, body)` for a 4xx or 5xx reply, with the first part of the body it sent
-(a bounded excerpt); `Unreachable(url, message)` for a request that got no answer;
-and `TooLarge(limit)` for a body over the size limit. A call made wrongly (the wrong number
-of arguments, a body or options of the wrong kind, an unknown option) is a
-defect, not a failure to handle.
-
-To read a status code instead of failing on it, use
-[`http.chase`](#httpchasemethod-url--body--options), which returns the whole
-response.
-
-**Default settings:**
-- Timeout: 10 seconds
-- Max response body: 1 MiB
-- User-Agent: `meow-http-client/2.0`
-
-### Options Map
-
-GET/DELETE/OPTIONS functions accept an optional `options` map as the last argument. POST/PUT functions accept it as the third argument.
-
-```meow
-nyan opts = {
-  "maxBodyBytes": 2097152,
-  "headers": {
-    "Authorization": "Bearer my_token",
-    "Accept": "application/json"
-  }
+pounce meow fetch(url string) landing[string, string] {
+  nyan resp = http.get(url)?
+  nyan body = io.read_all(resp.body)?
+  nyan _ = resp.body.close()
+  landed(body)
 }
 ```
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `"maxBodyBytes"` | int | 1048576 (1 MiB) | Maximum response body size |
-| `"headers"` | map | (none) | Custom HTTP headers |
+Go's `http.get` reports a 404 or a 503 as a response, not as a failure: read
+`resp.status_code` to tell them apart. A `tumbled` means the request could not
+be made. `examples/healthcheck.nyan` is a complete program.
 
-### `http.pounce(url [, options])`
-
-HTTP GET request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
+### JSON
 
 ```meow
-nab "http"
+nab go "encoding/json" tag j
 
-nyan body = http.pounce("https://httpbin.org/get")?
-nya(body)
-```
-
-With custom headers:
-
-```meow
-nyan body = http.pounce("https://api.example.com/data", {
-  "headers": { "Authorization": "Bearer token123" }
-})?
-```
-
-### `http.toss(url, body [, options])`
-
-HTTP POST request.
-
-- **url** (string): Request URL.
-- **body** (string or map): Request body. Maps are automatically serialized to JSON with `Content-Type: application/json`.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-
-# POST with JSON body (map → auto-JSON)
-http.toss("https://httpbin.org/post", {"name": "Nyantyu", "age": 3})?
-
-# POST with raw string body
-http.toss("https://httpbin.org/post", "raw data")?
-```
-
-### `http.knead(url, body [, options])`
-
-HTTP PUT request. Same arguments as `toss`.
-
-```meow
-nab "http"
-http.knead("https://httpbin.org/put", {"name": "Tyako"})?
-```
-
-### `http.swat(url [, options])`
-
-HTTP DELETE request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-http.swat("https://httpbin.org/delete")?
-```
-
-### `http.prowl(url [, options])`
-
-HTTP OPTIONS request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-http.prowl("https://httpbin.org/get")?
-```
-
-### `http.chase(method, url [, body [, options]])`
-
-Perform a request with any method and return the whole response, rather than
-just its body. This is how to inspect a status code: the verb functions answer
-"give me the body, and fail if it did not work", while `chase` answers "tell me
-what happened" — which is what a reachability or health check needs.
-
-- **method** (string): HTTP method, case-insensitive.
-- **url** (string): Request URL.
-- **body** (map, string or `()`, optional): A map is sent as JSON with
-  `Content-Type: application/json`; a string is sent as-is. Pass `()` to
-  send no body. The body is positional rather than trailing so it can never be
-  confused with the options map.
-- **options** (map, optional): Options map.
-- **Returns**: A map describing the response.
-
-| Key | Type | Description |
-|-----|------|-------------|
-| `"status"` | int | HTTP status code |
-| `"ok"` | bool | `yarn` when the status is 2xx |
-| `"body"` | string | Response body |
-| `"headers"` | map | Response headers |
-
-A non-2xx status is reported in the map rather than as a `BadStatus`; an `Unreachable` is
-still the result when the request itself could not be made.
-
-```meow
-nab "http"
-
-nyan resp = http.chase("GET", "https://httpbin.org/status/401")?
-nya(resp["status"])   # => 401
-nya(resp["ok"])       # => false
-
-# With a JSON body
-http.chase("POST", "https://httpbin.org/post", {"name": "Nyantyu"})?
-
-# With no body, but custom headers
-http.chase("GET", "https://httpbin.org/get", (), {
-  "headers": {"Authorization": "Bearer my_token"}
-})?
+pounce meow body(name string) landing[string, string] {
+  j.marshal({"name": name, "paws": 4})
+}
 ```
 
 ---
@@ -1049,68 +855,6 @@ API takes per page — at most 10000 — rather than the total `aws.dig` gathere
 which is why the program above asks for it a page at a time.
 
 **A timeout.** Each bridged call is bounded by 30 seconds, as `nab "aws"` was.
-
----
-
----
-
-## json Package
-
-Import with `nab "json"`. Reads JSON text into Meow values and writes it back.
-
-A program that talks to an HTTP API can otherwise only match replies as text,
-and deciding "did the record arrive" by searching a body for a word answers yes
-when the word appears somewhere else in the payload.
-
-### `json.unravel(text)`
-
-Read JSON text.
-
-- **text** (string): The document to read.
-- **Returns**: An object as a `basket`, an array as a `litter`, `null` as
-  `()`, and strings, numbers and booleans as themselves.
-- Text that is not JSON is a `tumbled` of a `JsonError`, whose one variant is `Malformed(message)`, so `json.unravel` of text from outside is a `landing[any, JsonError]` to handle with `peek`, `settle` or `?`.
-
-```meow
-nab "json"
-
-nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\"}], \"count\": 1}")
-nya(doc["count"])            # => 1
-nya(len(doc["hits"]))        # => 1
-prowl(doc["hits"], paw(hit) { nya(hit["marker"]) })   # => m1
-
-nya(settle(json.unravel("<html>"), "not json"))   # => not json
-```
-
-JSON has one number type and Meow has two, so a whole value comes back as an
-`int` and anything else as a `float` — an id or a count does not arrive
-reading `42.0`. Whole values are read exactly, including ones past 2^53 that a
-float could not hold; past `int64` there is nothing exact left to offer, so
-those read as floats rather than being refused.
-
-### `json.wind(value)`
-
-Write a value as JSON text.
-
-- **value**: A `basket`, `litter`, string, number, boolean or `()` (written as `null`).
-- **Returns**: The JSON text as a string.
-- A value JSON has no shape for — a failure, a `kitty`, a function — is a
-  **defect**, rather than text that would read back as something else.
-
-```meow
-nya(json.wind({"a": 1, "b": [1, 2, 3]}))   # => {"a":1,"b":[1,2,3]}
-```
-
-A round trip keeps what JSON has a shape for, but two things do not survive it.
-Keys lose the order they were written in — a `basket` has no order, so they come
-back sorted, while a `litter` keeps its order, being a sequence. And a whole
-`float` comes back an `int`: JSON has no way to write "the float one", so `1.0`
-is written `1` and read as a whole value, by the rule above.
-
-```meow
-nya(json.wind(1.0))                  # => 1
-nya(json.unravel(json.wind(1.0)))    # => 1, an int now
-```
 
 ---
 

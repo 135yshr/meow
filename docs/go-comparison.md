@@ -25,7 +25,7 @@ A side-by-side reference for Go developers learning Meow. Meow transpiles to Go,
 | Newtype | `type UserId int` | `collar UserId = int` |
 | Interface | `type Showable interface { ... }` | `pose Showable { ... }` |
 | Method | `func (c Cat) Show() string` | `groom Cat { meow show() string { ... } }` |
-| Import | `import "net/http"` | `nab "http"` |
+| Import | `import "net/http"` | `nab go "net/http"` |
 | Error | `errors.New("msg")` | `hiss("msg")` |
 | Return an error | `return 0, err` | `bring hiss("msg")`, or `f()?` to pass one on |
 | Handle an error | `if err != nil { ... }` | `f() ~> 0`, `f() ~> err { ... }` |
@@ -298,8 +298,14 @@ fmt.Println(string(body))
 
 **Meow:**
 ```meow
-nab "http"
-http.pounce("https://example.com") |=| nya
+nab go "net/http"
+nab go "io"
+
+pounce meow show(url string) landing[unit, string] {
+  nyan resp = http.get(url)?
+  nya(io.read_all(resp.body)?)
+  resp.body.close()
+}
 ```
 
 ### Testing
@@ -351,7 +357,7 @@ Go requires manual loops for map/filter/reduce. Meow has built-in `lick`, `picky
 
 ### Single-file Programs
 
-Meow programs are single `.nyan` files. There's no module system — standard library packages are imported with `nab`, but user code lives in one file.
+Meow programs are single `.nyan` files. There's no module system — standard library packages are imported with `nab`, and Go packages with `nab go`, but user code lives in one file.
 
 ## Transpiled Output
 

@@ -335,7 +335,7 @@ What stays gradual is everything else:
 
 There is no built-in error type. A function that can fail returns an ordinary generic sum, `Result[T, E]` or `Option[T]` (below), and the `E` is a type the program or a module names. `furball` and `Error` in a type position are refused by the parsers (`FurballGone` in `pkg/parser`, `ErrorGone` in `pkg/whisker`), and so is `T | furball`, each with a message that names what to write instead.
 
-What comes from outside is typed the same way. `chew_int` and `chew_float` (`to_int` and `fluff` of text) give an `Option`. `file`, `http` and `json` give a `Result[T, FileError]`, `Result[T, HttpError]` and `Result[T, JsonError]` (`moduleError` in `pkg/checker/prelude.go`, from `stdPackageResult`), and a Go function whose last result is an `error` gives a `Result[T, String]` holding `err.Error()` (`bridge.go` builds the `Err` of a String). The module types are declared once, in `pkg/prelude`, and `prelude.Inject` adds the ones a program's imports name, so a program matches `NotFound(path)` like any variant of its own. The runtime builds the same variants by name (`runtime/file`, `runtime/http`, `runtime/json`).
+What comes from outside is typed the same way. `chew_int` and `chew_float` (and `fluff` of text) give an `Option`, and a Go function whose last result is an `error` gives a `Result[T, String]` holding `err.Error()` (`bridge.go` builds the `Err` of a String). That is also how files, HTTP and JSON come back: meow has no package for them, and Go's (`nab go "os"`, `"net/http"`, `"encoding/json"`) are reached through the bridge. The only types `pkg/prelude` declares are `Option` and `Result`.
 
 `?` is desugared by `pkg/desugar` into a tail match whose `Err` arm returns (or, with a `Map`, returns `Err(f(e))`) and whose `Try` mark records the form. The desugar pass does not know types, so it writes the arms for a `Result`; the checker (`inferTryMatch`, `tryRules`, `retargetTry` in `pkg/checker/result.go`) reads the type of the subject and the declared return type, refuses the combinations the language does not allow, and for an `Option` rewrites the arms (`None => None`, or `None => Err(f())`). Where there is no function to return from, the exit form is left alone: codegen and the interpreter call `meowrt.TryIsErr`, `TryValue`, `TryMapped` and `TryEnd`, which handle an `Err` and a `None` alike.
 
@@ -440,15 +440,12 @@ The `stdPackages` map defines available packages:
 var stdPackages = map[string]string{
     "clock":   "github.com/135yshr/meow/runtime/clock",
     "env":     "github.com/135yshr/meow/runtime/env",
-    "file":    "github.com/135yshr/meow/runtime/file",
-    "http":    "github.com/135yshr/meow/runtime/http",
-    "json":    "github.com/135yshr/meow/runtime/json",
     "random":  "github.com/135yshr/meow/runtime/random",
     "testing": "github.com/135yshr/meow/runtime/testing",
 }
 ```
 
-`nab "file"` registers the import, and member calls like `file.snoop(x)` are generated as `meow_file.Snoop(x)` — the function name is capitalized by `capitalizeFirst`.
+`nab "env"` registers the import, and member calls like `env.hunt(x)` are generated as `meow_env.Hunt(x)` — the function name is capitalized by `capitalizeFirst`. The file, http and json packages are gone; a program that imports one is refused by the checker (`checkFetchStmt`, from `Dialect.RetiredPackages`) with the Go package to use.
 
 `nab go "path"` is a separate map (`goImports`). It imports a Go package into the program being built, under a `go_` prefix rather than `meow_`, and its members go through the bridge in `runtime/meowrt/bridge.go`: `pkg.Thing` becomes `meow.FromGo(go_pkg.Thing)`, and `pkg.do(x)` becomes `meow.CallGo("pkg.do", go_pkg.Do, x)`.
 
@@ -602,7 +599,7 @@ type Value interface {
 - `Bool` — wraps `bool`
 - `UnitValue` — the unit value, printed as `()`
 - `Func` — wraps a Go function `func(args ...Value) Value`, with an `Arity` (`-1` = variadic, no currying)
-- `Furball` — an internal carrier of a message, kept for the runtime packages (`json` builds one before turning it into an `Err`); no value a program can see has this type
+- `Furball` — an internal carrier of a message, kept for the runtime's own use (the checks on a builtin's arguments build one); no value a program can see has this type
 - `List` — wraps `[]Value` with helper methods
 - `Map` — wraps `map[string]Value`
 - `Kitty` — dynamic struct with `TypeName`, `FieldNames`, `Fields map[string]Value`

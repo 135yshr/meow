@@ -265,11 +265,6 @@ are refused where a type is written, with a message that names the choices (a
 type of the program's own, `string` for a message, or `hunt` or `Option` when
 no reason is needed).
 
-The failure types of the modules (`FileError`, `HttpError`, `JsonError`) are
-defined in the same place and are injected into a program that imports the
-module, in both dialects' AST, so codegen and the interpreter build their values
-by the same names.
-
 ### `x ? f` and `x?` are one node
 
 `x?` and `x ? f` are one node in the shared AST, `ast.TryExpr`, with an
@@ -289,8 +284,10 @@ The builtins Whisker renames are those in its builtin table in
 conversions `chew_int`→`parseInt`, `chew_float`→`parseFloat`, `voice`→`toString`,
 `fluff`→`toFloat` and `clip`→`truncate`. The others keep their names.
 
-meow's own packages (`file`, `http`, `env`, `clock`, `random`, `json` and
-`testing`) have no counterpart in Whisker. A dialect with a `GoInstead` table
+meow's own packages (`env`, `clock`, `random` and `testing`) have no
+counterpart in Whisker. (`file`, `http` and `json` are gone from meow too: both
+dialects reach Go's `os`, `net/http` and `encoding/json` with `nab go` /
+`import go`.) A dialect with a `GoInstead` table
 (`pkg/dialect/dialect.go`) refuses every import written without `go`, including
 one that happens to be a Go path, such as `import "strings"`; an import written
 with `go` is never refused. The checker's error names what to write instead:

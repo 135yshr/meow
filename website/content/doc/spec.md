@@ -330,7 +330,7 @@ meow describe(r landing[int, ParseError]) string {
 }
 ```
 
-**What reads text and the outside world.** `chew_int` and `chew_float` (`to_int` and `fluff` of a string) give a `hunt`: text either spells a number or it does not, and there is no more to say about it. The `file`, `http` and `json` modules give a `landing` whose error type the module declares (see [Failure types of the modules](#failure-types-of-the-modules)), and a Go function that returns an `error` gives a `landing[T, string]` that holds the text of the error.
+**What reads text and the outside world.** `chew_int` and `chew_float` give a `hunt`: text either spells a number or it does not, and there is no more to say about it. A Go function that returns an `error` gives a `landing[T, string]` that holds the text of the error, which is how a file that is not there or a request that got no answer comes back (see [Files, HTTP and JSON](#files-http-and-json)).
 
 **The `?` forms.** `?` takes the value out of a success and ends the function on a failure (see [Try Expression](#try-expression)). What it may be applied to depends on what the enclosing function returns:
 
@@ -1071,7 +1071,7 @@ the call:
 
 ```meow
 nya(lower())                    # => Hiss! lower requires 1 argument(s), got 0
-nya(3.14159 |=| round)          # => Hiss! round requires 2 argument(s), got 1
+nya("a-b" |=| replace)          # => Hiss! replace requires 3 argument(s), got 1
 ```
 
 A pipe hands the value on its left to whatever stands on its right, so that
@@ -1151,7 +1151,7 @@ What counts as an effect:
 
 - the builtins `nya` (print), `scram` (exit), `prowl`, `seed`, and the assertions `judge`, `expect`, `refuse` and `betray`; every other builtin is pure, since a failure is a value;
 - every member of a Go package imported with `nab go`;
-- every member of Meow's own packages that reach the world: `file`, `http`, `clock`, `random` and `env`, and the testing package. `json` is pure;
+- every member of Meow's own packages: `clock`, `random` and `env`, and the testing package;
 - a call of a function, method or lambda whose type says it has effects.
 
 Where effects are allowed:
@@ -1436,10 +1436,13 @@ NabStmt = "nab" [ "go" ] string_lit [ "tag" identifier ] newline .
 ```
 
 Imports a standard library package. Available packages: `"clock"`, `"env"`,
-`"file"`, `"http"`, `"json"`, `"random"`, `"testing"`.
+`"random"`, `"testing"`. There is no package for files, HTTP or JSON: those are
+Go's, reached with `nab go` (see [Files, HTTP and JSON](#files-http-and-json)).
+Writing `nab "file"`, `nab "http"` or `nab "json"` is a compile error that names
+the Go package to import instead.
 
 ```meow
-nab "http"
+nab "clock"
 ```
 
 #### Importing a Go package
@@ -1596,8 +1599,9 @@ A function taking an empty interface — `fmt.Sprintf`, `json.Marshal` — gets 
 plain Go value behind the Meow one: what was read out of Go arrives as the Go
 value it was (a `*url.URL` as itself, so `json.Marshal` writes Go's field names
 and `x509` is given a real key), and what a program wrote itself arrives as a
-plain one, a litter as a slice and a basket as a map. A litter made by
-`to_bytes`, or read from a Go `[]byte`, arrives as a `[]byte`. An interface with methods is another matter: only something held from Go
+plain one, a litter as a slice and a basket as a map. A `string` goes where Go
+wants a `[]byte`, as its bytes, and a `[]byte` from Go arrives as the `string` it
+spells. An interface with methods is another matter: only something held from Go
 can satisfy one.
 
 ```meow
@@ -1918,30 +1922,33 @@ meow describe(r landing[int, string]) string {
 
 **Names a program may declare.** The two types are held under internal names (`__Option` and `__Result`, with `__Some`, `__None`, `__Ok` and `__Err`) that a program cannot write: a name that starts with `__` is refused. They are shown as `hunt`, `caught`, `missed`, `landing`, `landed` and `tumbled` in Meow, and as `Option`, `Some`, `None`, `Result`, `Ok` and `Err` in Whisker. A program may therefore declare a type called `Option` or `Result`, or variants called `Some`, `None`, `Ok` and `Err`, without touching the built-in ones: its own `Option` and `hunt` are two different types, and `head` answers a `hunt` whatever the program declares.
 
-#### Failure types of the modules
+#### Files, HTTP and JSON
 
-The modules that can fail hand back a `landing` whose error type they declare. The type and its variants are there once the module is imported (`nab "file"`), are written like a type of the program's own (PascalCase), and are matched like one, with the same exhaustiveness. A program may not declare a type or a variant of the same name while it imports the module.
-
-| Module | Type | Variants |
-|--------|------|----------|
-| `file` | `FileError` | `NotFound(path: string)`, `PermissionDenied(path: string)`, `Failed(path: string, message: string)` |
-| `http` | `HttpError` | `BadStatus(status: int, body: string)`, `Unreachable(url: string, message: string)`, `TooLarge(limit: int)` |
-| `json` | `JsonError` | `Malformed(message: string)` |
-
-`NotFound` and `PermissionDenied` are what a file that is not there, or that may not be read, gives (an error that is `fs.ErrNotExist` or `fs.ErrPermission`), and `Failed` is any other reason. `BadStatus` is a reply of 4xx or 5xx, with the bounded excerpt of its body that the module keeps; `Unreachable` is a request that did not get an answer; `TooLarge` is a body over the limit. A call the program should never have made, such as a wrong kind of argument, is a defect and not a `HttpError`.
+Meow has no package of its own for files, HTTP or JSON: Go's are used, through
+`nab go`, in `pounce` code. A Go function that can fail gives a
+`landing[T, string]` holding the text of Go's error, and a `[]byte` is the
+`string` it spells, so `os.read_file` gives the text of a file.
 
 ```meow
-nab "file"
+nab go "os"
+nab go "net/http"
 
-meow describe(r landing[string, FileError]) string {
-  peek(r) {
-    landed(text) => "read " + voice(len(text)),
-    tumbled(NotFound(path)) => "missing " + path,
-    tumbled(PermissionDenied(path)) => "denied " + path,
-    tumbled(Failed(path, message)) => "failed " + path
-  }
+pounce meow first_line(path string) landing[string, string] {
+  nyan text = os.read_file(path)?
+  landed(settle(head(shred(text, "\n")), ""))
+}
+
+pounce meow status(url string) landing[int, string] {
+  nyan resp = http.get(url)?
+  nyan _ = resp.body.close()
+  landed(resp.status_code)
 }
 ```
+
+`os.write_file(path, "text", 420)` writes a file (420 is the permission bits
+`0644`), and `encoding/json` is reached the same way: `json.marshal` writes a
+value as JSON text. Reading JSON text into a value takes a pointer to fill in,
+which the bridge does not make, so `json.valid` is what can be asked of text.
 
 ### Self Expression
 
@@ -2002,11 +2009,11 @@ nya(settle(run_checks(-1), 0)) # => 0
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `to_int` | `to_int(v)` → int | Convert float, bool, int, or string to int. A string must hold a whole number, and what it gives is a `hunt[int]`: `settle(to_int("42"), 0)`. A float with no integer to give (NaN, infinite, too large) is a defect |
+| `chew_int` | `chew_int(s)` → hunt[int] | Read a string that holds a whole number: `settle(chew_int("42"), 0)`. Text that is not one gives `missed` |
+| `chew_float` | `chew_float(s)` → hunt[float] | Read a string that is a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`) |
+| `clip` | `clip(x)` → int | The integer part of a float, towards zero. A float with no integer to give (NaN, infinite, too large) is a defect |
 | `fluff` | `fluff(v)` → float | Convert int, float or string to float. A string must be a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`), and what it holds is a result |
 | `voice` | `voice(v)` → string | Convert any value to its string representation |
-| `to_bytes` | `to_bytes(s)` → list | UTF-8 bytes of a string as a list of ints (0 to 255) |
-| `to_runes` | `to_runes(s)` → list | List of the one-character strings in a string |
 
 ### Collections
 
@@ -2050,12 +2057,6 @@ nya(settle(run_checks(-1), 0)) # => 0
 | `tangle` | `tangle(list, sep)` → string | Join a list of strings with `sep` |
 | `nibble` | `nibble(s, start, end)` → string | Substring between two character positions |
 
-### Math
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `round` | `round(x, places)` → int or float | Round (an int comes back unchanged) to `places` decimal places (0 to 15), half away from zero |
-
 ### Testing
 
 | Function | Signature | Description |
@@ -2098,7 +2099,7 @@ There is no built-in type of error. An error is a value of a type the program, o
 
 A type of the program's own is the usual `e`: a `kitty` with a variant for each way the call can fail, each carrying what a handler needs to know. A message is a `string`.
 
-What comes from outside the program is a `landing` or a `hunt` as well: `chew_int` and `chew_float` (`to_int` and `fluff` of text) give a `hunt`, `file`, `http` and `json` give a `landing` with the type each declares (see [Failure types of the modules](#failure-types-of-the-modules)), and a Go function whose last result is an `error` gives a `landing[T, string]` that holds `err.Error()` (a function that returns only an `error` gives a `landing[unit, string]`, and a method that returns only an `error` gives the receiver on success). A conversion of something known to be a number, `to_int(3.7)`, cannot fail and is not a `hunt`.
+What comes from outside the program is a `landing` or a `hunt` as well: `chew_int` and `chew_float` give a `hunt`, and a Go function whose last result is an `error` gives a `landing[T, string]` that holds `err.Error()` (a function that returns only an `error` gives a `landing[unit, string]`, and a method that returns only an `error` gives the receiver on success). A conversion of something known to be a number, `clip(3.7)`, cannot fail and is not a `hunt`.
 
 ### Declaring errors
 
@@ -2150,7 +2151,7 @@ nya(settle(twice(8, 0), -1)) # => -1
 An error that nothing handles and that reaches the top of the program, through a `?` there, ends it, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
 ```text
-probe.nyan:12:3: Hiss! NotFound("/no/such/file.txt")
+probe.nyan:12:3: Hiss! open /no/such/file.txt: no such file or directory
 ```
 
 A `tumbled` of a `string` reports the text, a `tumbled` of a value of another type reports it as it is written, with its type's name and its fields, and a `missed` reports that `?` met a `missed` with no reason to give.
@@ -2186,8 +2187,7 @@ A Meow program is a single `.nyan` file containing a sequence of top-level state
 package main
 
 import meow "github.com/135yshr/meow/runtime/meowrt"
-import meow_file "github.com/135yshr/meow/runtime/file"    // from nab "file"
-import meow_http "github.com/135yshr/meow/runtime/http"    // from nab "http"
+import meow_clock "github.com/135yshr/meow/runtime/clock"  // from nab "clock"
 import meow_testing "github.com/135yshr/meow/runtime/testing" // from nab "testing"
 
 // user-defined functions

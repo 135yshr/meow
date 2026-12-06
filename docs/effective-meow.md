@@ -102,7 +102,7 @@ Best when the caller is the one who can do something about it:
 
 ```meow
 meow load_port(port_str string) int | furball {
-  nyan port = to_int(port_str)?
+  nyan port = chew_int(port_str)?
   port
 }
 ```
@@ -114,16 +114,19 @@ The function stops at the first failure and returns it. At the top of a program,
 Best when you have a sensible fallback:
 
 ```meow
-nyan config = file.snoop("config.txt") ~> "default config"
-nyan port = to_int(port_str) ~> 8080
+nyan config = settle(os.read_file("config.txt"), "default config")
+nyan port = settle(chew_int(port_str), 8080)
 ```
 
 ### `~>` with handler — Use when you need to inspect the error
 
 ```meow
-nyan result = http.pounce(url) ~> err {
-  nya("Request failed:", err)
-  "{}"
+nyan result = peek(http.get(url)) {
+  landed(resp) => resp.status,
+  tumbled(err) => {
+    nya("Request failed:", err)
+    "{}"
+  }
 }
 ```
 
@@ -161,9 +164,9 @@ nya(result)   # => 220 (sum of squares of even numbers)
 ### File processing with pipe
 
 ```meow
-nab "file"
+nab go "os"
 
-file.stalk("input.txt")?
+shred(os.read_file("input.txt")?, "\n")
   |=| picky(paw(line) { len(line) > 0 })
   |=| lick(paw(line) { "=> " + line })
   |=| nya
@@ -448,13 +451,14 @@ flowchart LR
     end
 ```
 
-### Use `nab` for standard library
+### Use `nab` for packages, and `nab go` for Go's
 
 Declare imports at the top of the file:
 
 ```meow
-nab "file"
-nab "http"
+nab "env"
+nab go "os"
+nab go "net/http"
 
 # ... rest of code
 ```

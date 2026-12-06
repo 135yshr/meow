@@ -324,26 +324,41 @@ a function that returns only an `error` gives a `Result[Unit, String]`.
 A call into a Go package made wrongly, with the wrong kind of value or a method
 it does not have, is a defect.
 
+### Files, HTTP and JSON
+
+Files, HTTP and JSON are Go's, here and in meow: `os`, `net/http` and
+`encoding/json`, called in `effect` code. A `String` goes where Go wants a
+`[]byte`, as its bytes, and a `[]byte` that Go hands back is the `String` it
+spells.
+
+```whisker
+import go "os"
+
+effect fn save(path String, text String) Result[Unit, String] {
+  return os.writeFile(path, text, 420)    // 420 is 0644, the permission bits
+}
+```
+
 ### The usual jobs
 
 | To | Import | Write |
 |----|--------|-------|
-| Read a file | `os` | `toString(os.readFile(path))` |
-| Read a file's lines | `os`, `strings` | `strings.split(strings.trimSuffix(toString(os.readFile(path)), "\n"), "\n")` |
+| Read a file | `os` | `os.readFile(path)`, which is the text of the file |
+| Read a file's lines | `os`, `strings` | `strings.split(strings.trimSuffix(os.readFile(path), "\n"), "\n")` |
 | Read an environment variable | `os` | `os.getenv(name)`, or `os.lookupEnv(name)` for `[value, isSet]` |
 | Read the program's arguments | `os` | `tail(os.args)`, since the first element is the program itself |
 | Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.rFC3339)` |
 | Wait | `time` | `time.sleep(100 * time.millisecond)` |
 | Pick a random number | `math/rand/v2` | `rand.intN(n)` below `n`, `rand.float64()` below 1 |
-| Write JSON | `encoding/json` | `toString(json.marshal(value))` |
-| Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.readAll(resp.body)` |
+| Write JSON | `encoding/json` | `json.marshal(value)`, which is the JSON text |
+| Fetch a URL | `net/http`, `io` | `http.get(url)`, then `io.readAll(resp.body)`, which is the text of the body |
 
 ```whisker
 import go "os"
 import go "strings"
 
 // cats.txt holds the lines Tama, Mike and Kuro.
-names := strings.split(strings.trimSuffix(toString(os.readFile("cats.txt")), "\n"), "\n")
+names := strings.split(strings.trimSuffix(os.readFile("cats.txt"), "\n"), "\n")
 print(names)                                  // [Tama, Mike, Kuro]
 print(match os.readFile("missing.txt") { Ok(b) => "read it", Err(why) => "no such file" })   // no such file
 ```
@@ -357,7 +372,7 @@ import go "io"
 
 resp := http.get("https://example.com/")
 print(resp.statusCode)                       // 200
-page := toString(io.readAll(resp.body))
+page := io.readAll(resp.body)
 resp.body.close()
 print(len(page) > 0)                          // true
 ```

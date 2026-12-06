@@ -51,7 +51,7 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 - **`pkg/codegen`** — AST → Go source. `genCall`/`genTypedCall` map Meow builtin names to `runtime/*` Go functions.
 - **`pkg/formatter`**, **`pkg/linter`**, **`pkg/mutation`** — back the `meow fmt`, `meow lint`, and `meow test -mutate` subcommands.
 - **`pkg/verify`**, **`pkg/leanexport`** — back `meow verify` (a pure function's `beg`/`vow` contract to SMT-LIB, proved by z3) and `meow export lean` (the function and a theorem per `vow`, as Lean 4). Both read the checked AST and the same contract fields (`FuncStmt.Requires`/`Ensures`) that codegen and the interpreter check at run time.
-- **`runtime/`** — Go support code linked into generated binaries: `meowrt` (core `Value` interface, operators, builtins), `file`, `http`, `testing` (also property tests: `prop.go`, `gen.go`, `shrink.go`), `coverage`. `nab "file"` / `nab "http"` in `.nyan` map to these.
+- **`runtime/`** — Go support code linked into generated binaries: `meowrt` (core `Value` interface, operators, builtins, the Go FFI bridge), `clock`, `env`, `random`, `testing` (also property tests: `prop.go`, `gen.go`, `shrink.go`), `coverage`. `nab "clock"` and the like in `.nyan` map to these. There is no module for files, HTTP or JSON: programs reach Go's `os`, `net/http` and `encoding/json` with `nab go`.
 
 **Two execution backends.** The CLI transpiles to Go. The **WASM playground** (`cmd/playground/main_wasm.go`) instead uses **`pkg/interpreter`**, a tree-walking evaluator over the same AST — there is no Go toolchain in the browser. A language change that touches semantics generally must be reflected in **both** codegen and the interpreter.
 

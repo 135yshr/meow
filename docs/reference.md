@@ -17,7 +17,7 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `picky` | Select elements matching a condition (filter) | `picky(nums, paw(x) { x > 0 })` |
 | `curl` | Combine a list into a single value (reduce) | `curl(nums, 0, paw(a, x) { a + x })` |
 | `peek` | Branch based on a value (pattern match) | `peek(v) { 0 => "zero", _ => "other" }` |
-| `nab` | Import standard library package | `nab "http"` |
+| `nab` | Import a standard library package, or with `go` a Go package | `nab "clock"`, `nab go "os"` |
 | `flaunt` | Export *(reserved)* | --- |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
 | `hairball` | False (boolean literal) | `nyan ng = hairball` |
@@ -175,7 +175,7 @@ meow add(a, b int) int {
 | `>>` `<<` | Compose functions: `f >> g` is `paw(x) { g(f(x)) }`, `f << g` is `paw(x) { f(g(x)) }` | `inc >> double` |
 | `{ v \| f: x }` | Record update: a copy of the kitty `v` with field `f` replaced | `{ u \| age: 21 }` |
 | `?` | Pass a failure on to the caller (postfix), or `x ? f` to turn it into the error the function gives (see [Try Expression](spec.md#try-expression)) | `divide(a, b)?`, `chew_int(s) ? paw() { Bad(s) }` |
-| `.` | Member access | `cat.name`, `file.snoop("x")` |
+| `.` | Member access | `cat.name`, `clock.now()` |
 | `..` | Range (inclusive) | `1..10` |
 | `=>` | Match arm separator | `0 => "zero"` |
 | `=` | Bind a name (bindings are immutable) | `nyan x = 1` |
@@ -292,8 +292,8 @@ What counts as an effect:
 - `nya`, `scram`, `prowl`, `seed`, and the assertions `judge`, `expect`,
   `refuse` and `betray`. Every other builtin is pure; a failure is a value and
   is pure too, so a pure function may be declared to fail.
-- Every member of a Go package (`nab go "..."`), and of Meow's own `file`,
-  `http`, `clock`, `random`, `env` and testing packages. `json` is pure.
+- Every member of a Go package (`nab go "..."`), and of Meow's own `clock`,
+  `random`, `env` and testing packages.
 - A call of a function, method or lambda whose type has the marker.
 
 The top level of a program and the test functions (`test_`, `prop_`, `fuzz_`,
@@ -622,7 +622,7 @@ nyan kind = peek(parse("x")) {
 nya(kind) # => 1
 ```
 
-An error of a type of your own is taken apart by kind with `peek`, which checks that every kind is handled. Reading text as a number (`chew_int`, `chew_float`) gives a `hunt`, and the `file`, `http` and `json` modules give a `landing` whose error type the module declares: `FileError`, `HttpError` and `JsonError` (see the [spec](spec.md#failure-types-of-the-modules)).
+An error of a type of your own is taken apart by kind with `peek`, which checks that every kind is handled. Reading text as a number (`chew_int`, `chew_float`) gives a `hunt`, and a Go function that can fail gives a `landing[T, string]` holding Go's error text (see [Files, HTTP and JSON](spec.md#files-http-and-json)).
 
 A mistake in the program itself is not an error: a division by zero, an integer overflow, an index out of range, a builtin used wrongly. It is a defect, which nothing takes; the program ends with exit status 3 (see the [spec](spec.md#defects)).
 
@@ -780,11 +780,8 @@ meow count(n int, acc int) int {
 Use `nab` to import a standard library package:
 
 ```meow
-nab "file"
-nab "http"
 nab "env"
 nab "clock"
-nab "json"
 nab "random"
 nab "testing"
 ```
@@ -792,12 +789,11 @@ nab "testing"
 After importing, call package functions with `package.function()` syntax:
 
 ```meow
-nab "file"
-nyan content = file.snoop("data.txt")
-nya(content)
+nab "clock"
+nya(clock.now() > 0)
 ```
 
-Available packages: `clock`, `env`, `file`, `http`, `json`, `random`, `testing`. See [stdlib.md](stdlib.md) for details.
+Available packages: `clock`, `env`, `random`, `testing`. See [stdlib.md](stdlib.md) for details. Files, HTTP and JSON are Go's, reached with `nab go` (see [Files, HTTP and JSON](stdlib.md#files-http-and-json)).
 
 With `go`, the string is a Go import path rather than one of Meow's own
 packages, and any Go package can be reached without a wrapper written for it:
@@ -835,8 +831,8 @@ nya(nyantyu.name)   # => Nyantyu
 nya(nyantyu.show())  # => Nyantyu (age 3)
 
 # Package function call
-nab "http"
-http.pounce("https://example.com") |=| nya
+nab "clock"
+nya(clock.now())
 ```
 
 A member may be named after a keyword, since nothing but a member can follow a

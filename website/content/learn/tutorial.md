@@ -358,7 +358,7 @@ meow read(s string) landing[int, ParseError] {
 
 `r ? f` does the same for a `landing` whose error is another type: `half(a, b) ? NotNumber` makes the `tumbled` of the `string` into a `ParseError`. A function that returns a `hunt` uses a plain `?`: a `missed` is passed on as `missed`. The [spec](spec.md#try-expression) lists the forms.
 
-An error from a module has a type of its own, available once you `nab` the module: `file.snoop` gives a `landing[string, FileError]`, and `peek` can tell `NotFound(path)` from `PermissionDenied(path)` and `Failed(path, message)`.
+An error from a Go function is a `string`: `os.read_file` gives a `landing[string, string]` whose `tumbled` holds Go's own message (see [Files, HTTP and JSON](#files-http-and-json) below).
 
 ### Mistakes are not errors: `beg` and `vow`
 
@@ -413,51 +413,30 @@ introduce(tyako)     # => Tyako is 5 years old
 
 ## 10. Standard Library
 
-### File I/O
+### Files, HTTP and JSON
+
+Meow has no package of its own for these: Go's are used, with `nab go`, in
+`pounce` code. A Go function that can fail gives a `landing[T, string]`, a
+`string` goes where Go wants bytes, and the bytes Go hands back are the `string`
+they spell.
 
 ```meow
-nab "file"
+nab go "os"
+nab go "strings"
+nab go "net/http"
 
-# Read entire file
-nyan content = file.snoop("data.txt")?
+# Read a file, and print its lines with a prefix
+nyan content = os.read_file("data.txt")?
 nya(content)
-
-# Read file line by line
-nyan lines = file.stalk("data.txt")?
+nyan lines = strings.split(trim(content), "\n")
 lines |=| lick(paw(line) { "=> " + line }) |=| nya
-```
 
-### HTTP Client
+# Write one (420 is 0644, the permission bits)
+os.write_file("out.txt", "Tama\n", 420)?
 
-```meow
-nab "http"
-
-# GET request
-http.pounce("https://httpbin.org/get") |=| nya
-
-# POST with JSON body
-http.toss("https://httpbin.org/post", {
-  "name": "Nyantyu",
-  "age": 3
-}) |=| nya
-
-# PUT
-http.knead("https://httpbin.org/put", {"name": "Tyako"}) |=| nya
-
-# DELETE
-http.swat("https://httpbin.org/delete") |=| nya
-```
-
-With custom headers:
-
-```meow
-nab "http"
-nyan response = http.pounce("https://api.example.com/data", {
-  "headers": {
-    "Authorization": "Bearer my_token"
-  }
-})
-nya(response)
+# An HTTP GET: a 404 is a response, not a failure
+nyan response = http.get("https://httpbin.org/get")?
+nya(response.status_code)
 ```
 
 See [Standard Library]({{< relref "/doc/stdlib" >}}) for the full API reference.
@@ -477,7 +456,7 @@ meow test_addition() {
 
 meow test_division() {
   expect(10 / 2, 5, "basic division")
-  nyan result = settle(to_int("ten"), -1)
+  nyan result = settle(chew_int("ten"), -1)
   expect(result, -1, "text that is not a number is missed")
 }
 ```

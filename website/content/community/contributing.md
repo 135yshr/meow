@@ -87,8 +87,6 @@ flowchart LR
         end
         subgraph runtime["runtime/"]
             meowrt["meowrt/ — Core runtime: Value, operators, builtins<br/>value.go, operators.go, builtins.go, list.go"]
-            file["file/ — File I/O (snoop, stalk)<br/>file.go"]
-            http["http/ — HTTP client (pounce, toss, knead, swat, prowl)<br/>http.go"]
             testing["testing/ — Test framework (judge, expect, refuse, run)<br/>testing.go"]
             coverage["coverage/ — Statement coverage tracking<br/>coverage.go"]
         end
@@ -157,8 +155,7 @@ flowchart LR
 2. **Register in codegen** — add entry to the `stdPackages` map in `pkg/codegen/codegen.go`:
    ```go
    var stdPackages = map[string]string{
-       "file":    "github.com/135yshr/meow/runtime/file",
-       "http":    "github.com/135yshr/meow/runtime/http",
+       "clock":   "github.com/135yshr/meow/runtime/clock",
        "testing": "github.com/135yshr/meow/runtime/testing",
        "mypackage": "github.com/135yshr/meow/runtime/mypackage",  // new
    }
@@ -224,7 +221,7 @@ func TestSomething(t *testing.T) {
 
 ### HTTP Tests
 
-Use `httptest.NewServer` for local testing (see `runtime/http/http_test.go`).
+Use `httptest.NewServer` for local testing.
 
 ### Panic Tests
 

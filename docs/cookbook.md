@@ -4,11 +4,14 @@ Task-based recipes for common programming patterns in Meow. Each recipe is a com
 
 ## 1. Read a File and Process Each Line
 
-```meow
-nab "file"
+Files are Go's: `os.read_file` gives a `landing[string, string]`, and the text of
+the file is a `string`.
 
-nyan lines = file.stalk("input.txt")?
-lines |=| lick(paw(line) {
+```meow
+nab go "os"
+
+nyan text = os.read_file("input.txt")?
+shred(trim(text), "\n") |=| lick(paw(line) {
   ">> " + line
 }) |=| nya
 ```
@@ -16,9 +19,9 @@ lines |=| lick(paw(line) {
 With filtering (skip empty lines):
 
 ```meow
-nab "file"
+nab go "os"
 
-file.stalk("input.txt")?
+shred(os.read_file("input.txt")?, "\n")
   |=| picky(paw(line) { len(line) > 0 })
   |=| lick(paw(line) { ">> " + line })
   |=| nya
@@ -26,49 +29,54 @@ file.stalk("input.txt")?
 
 ## 2. HTTP GET Request with Error Handling
 
-```meow
-nab "http"
+Go's `net/http` is reached with `nab go`. A request that could not be made is a
+`tumbled`; a 404 is a response, so read the status.
 
-nyan response = http.pounce("https://httpbin.org/get") ~> err {
-  nya("Request failed:", err)
-  "{}"
+```meow
+nab go "net/http"
+nab go "io"
+
+pounce meow get(url string) landing[string, string] {
+  nyan resp = http.get(url)?
+  nyan body = io.read_all(resp.body)?
+  nyan _ = resp.body.close()
+  landed(body)
 }
-nya(response)
+
+nya(settle(get("https://httpbin.org/get"), "{}"))
 ```
 
-With custom headers:
+With custom headers, build the request and send it with a client:
 
 ```meow
-nab "http"
+nab go "net/http"
 
-nyan response = http.pounce("https://api.example.com/data", {
-  "headers": {
-    "Authorization": "Bearer token123",
-    "Accept": "application/json"
-  }
-})
-nya(response)
+pounce meow get_with_token(url string) landing[int, string] {
+  nyan req = http.new_request("GET", url, ())?
+  req.header.set("Authorization", "Bearer token123")
+  nyan resp = http.default_client.do(req)?
+  landed(resp.status_code)
+}
 ```
 
 ## 3. POST JSON Data
 
+`encoding/json` writes a value as JSON text, and `http.post` sends it.
+
 ```meow
-nab "http"
+nab go "net/http"
+nab go "strings"
+nab go "encoding/json" tag j
 
-nyan data = {
-  "name": "Nyantyu",
-  "age": 3,
-  "color": "orange"
+pounce meow post(url string, data basket) landing[int, string] {
+  nyan body = j.marshal(data)?
+  nyan resp = http.post(url, "application/json", strings.new_reader(body))?
+  nyan _ = resp.body.close()
+  landed(resp.status_code)
 }
 
-nyan response = http.toss("https://httpbin.org/post", data) ~> err {
-  nya("POST failed:", err)
-  "{}"
-}
-nya(response)
+nya(post("https://httpbin.org/post", {"name": "Nyantyu", "age": 3, "color": "orange"}))
 ```
-
-Maps are automatically serialized to JSON with `Content-Type: application/json`.
 
 ## 4. Filter and Transform a List
 
@@ -200,9 +208,9 @@ meow add_one(x int) int { x + 1 }
 Read a file, process it, and display:
 
 ```meow
-nab "file"
+nab go "os"
 
-file.stalk("names.txt")?
+shred(os.read_file("names.txt")?, "\n")
   |=| picky(paw(name) { len(name) > 0 })
   |=| lick(paw(name) { "Hello, " + name + "!" })
   |=| nya
@@ -362,12 +370,16 @@ nya("Min:", find_min(numbers)) # => Min: 1
 Handle different error scenarios:
 
 ```meow
-nab "http"
+nab go "net/http"
+nab go "io"
 
 pounce meow fetch_data(url string) string {
-  http.pounce(url) ~> err {
-    nya("Failed to fetch " + url + ":", err)
-    "[]"
+  peek(http.get(url)) {
+    landed(resp) => settle(io.read_all(resp.body), "[]"),
+    tumbled(err) => {
+      nya("Failed to fetch " + url + ":", err)
+      "[]"
+    }
   }
 }
 
@@ -396,10 +408,13 @@ nya(result) # => default
 Chained recovery:
 
 ```meow
-nab "file"
+nab go "os"
 
 pounce meow get_config() string {
-  file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
+  peek(os.read_file("config.json")) {
+    landed(text) => text,
+    tumbled(err) => settle(os.read_file("config.default.json"), "{}")
+  }
 }
 ```
 

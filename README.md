@@ -75,8 +75,8 @@ Hello, Nyantyu!
 - **First-class functions** — Lambdas with `paw(x) { x * 2 }`, and a named function or method taken as a value: `lick([1, 2], double)`
 - **Structs & newtypes** — `kitty` (struct), `collar` (newtype), `breed` (alias)
 - **Interfaces & methods** — `pose` (interface), `groom` (method impl)
-- **Standard library** — `nab "file"`, `nab "http"`, `nab "env"`, `nab "clock"`, `nab "random"`
-- **Go libraries** — `nab go "net/url"` reaches any Go package by its import path, with no wrapper written for it
+- **Standard library** — `nab "env"`, `nab "clock"`, `nab "random"`
+- **Go libraries** — `nab go "net/url"` reaches any Go package by its import path, with no wrapper written for it; files, HTTP and JSON are Go's `os`, `net/http` and `encoding/json`
 - **List operations** — `lick` (map), `picky` (filter), `curl` (reduce)
 - **Pattern matching** — `peek` expression with ranges and wildcards
 - **Pipe operator** — Chain operations with `|=|`
@@ -319,7 +319,7 @@ nyan result = peek(score) {
 | `pose` | Interface definition | `pose Showable { meow show() string }` |
 | `groom` | Method implementation | `groom Cat { meow show() string { ... } }` |
 | `self` | Self reference in methods | `bring self.name` |
-| `nab` | Import stdlib package | `nab "file"` |
+| `nab` | Import stdlib package | `nab "clock"` |
 | `nab go` | Import a Go package by path | `nab go "net/url"` |
 | `flaunt` | Export *(planned)* | — |
 | `yarn` | True (boolean literal) | `nyan ok = yarn` |
@@ -409,8 +409,8 @@ Check the [`examples/`](examples/) directory:
 | [`pure_function.nyan`](examples/pure_function.nyan) | pure functions by default, `pounce` for side effects, checked at compile time |
 | [`contract.nyan`](examples/contract.nyan) | `beg` / `vow` contracts; try them with `contract_test.nyan`, prove them with `meow verify` |
 | [`prop_example_test.nyan`](examples/prop_example_test.nyan) | `prop_` property tests with `seed` examples |
-| [`file_io.nyan`](examples/file_io.nyan) | File I/O with `nab "file"` |
-| [`http_example.nyan`](examples/http_example.nyan) | HTTP client with `nab "http"` |
+| [`file_io.nyan`](examples/file_io.nyan) | File I/O with Go's `os`, through `nab go` |
+| [`healthcheck.nyan`](examples/healthcheck.nyan) | HTTP checks with Go's `net/http` |
 | [`go_import.nyan`](examples/go_import.nyan) | Calling Go packages directly with `nab go` |
 | [`aws_sts.nyan`](examples/aws_sts.nyan) | Calling the AWS SDK with `nab go`, no wrapper written for it |
 | [`aws_logs.nyan`](examples/aws_logs.nyan) | Paging CloudWatch Logs with `nab go` |
@@ -433,8 +433,6 @@ meow/
 │   └── leanexport/          # Pure functions and contracts → Lean 4 (meow export lean)
 ├── runtime/
 │   ├── meowrt/              # Core: Value, operators, builtins
-│   ├── file/                # File I/O (nab "file")
-│   ├── http/                # HTTP client (nab "http")
 │   └── testing/             # Test framework (nab "testing")
 ├── examples/                # Sample .nyan programs
 └── testdata/                # Golden file tests

@@ -324,7 +324,7 @@ fn describe(r Result[Int, ParseError]) String {
 }
 ```
 
-**What reads text and the outside world.** `parseInt` and `parseFloat` give an `Option`: text either spells a number or it does not, and there is no more to say about it. A call into a Go package whose last result is an `error` gives a `Result[T, String]` that holds `err.Error()`; a function that returns only an `error` gives a `Result[Unit, String]`, and a method that returns only an `error` gives `Ok(receiver)` when it does not fail. Whisker has no `file`, `http` or `json` modules of its own; the failure types those modules declare for Meow (`FileError`, `HttpError` and `JsonError`, written in PascalCase in both dialects) are described in the [Meow specification](../spec.md#failure-types-of-the-modules).
+**What reads text and the outside world.** `parseInt` and `parseFloat` give an `Option`: text either spells a number or it does not, and there is no more to say about it. A call into a Go package whose last result is an `error` gives a `Result[T, String]` that holds `err.Error()`; a function that returns only an `error` gives a `Result[Unit, String]`, and a method that returns only an `error` gives `Ok(receiver)` when it does not fail. Whisker has no `file`, `http` or `json` modules, and neither has Meow: files, HTTP and JSON are Go's, reached with `import go "os"`, `"net/http"` and `"encoding/json"` (see [Files, HTTP and JSON](stdlib.md#files-http-and-json)). A `String` goes where Go wants a `[]byte`, as its bytes, and a `[]byte` that Go hands back is the `String` it spells.
 
 **The `?` forms.** `?` takes the value out of a success and ends the function on a failure (see [Try](#try)). What it may be applied to depends on what the enclosing function returns:
 
@@ -516,7 +516,7 @@ add5 := add(5)
 print(add5(3))                  // 8
 
 print(lower())                  // error: lower requires 1 argument(s), got 0
-print(3.14159 |> round)         // error: round requires 2 argument(s), got 1
+print("a-b" |> replace)          // error: replace requires 3 argument(s), got 1
 ```
 
 A pipe's left side is one of the arguments counted.
@@ -1160,8 +1160,7 @@ What counts as an effect:
   `assertEq`, `assertNot` and `assertViolates`; every other builtin is pure,
   since a failure is a value;
 - every member of a Go package imported with `import go`;
-- every member of the standard packages that reach the world (`file`, `http`,
-  `clock`, `random`, `env` and testing); `json` is pure;
+- every member of the standard packages (`clock`, `random`, `env` and testing);
 - a call of a function, method or lambda whose type says it has effects.
 
 Where effects are allowed:
@@ -2061,7 +2060,6 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `parseInt(s)` `parseFloat(s)` | text to an `Option[Int]` or `Option[Float]` |
 | `toString(v)` | any value as it prints |
 | `toFloat(n)` `truncate(x)` | `Int` to `Float`, `Float` to `Int` |
-| `round(x, places)` | round to decimal places |
 | `assert(cond [, msg])` | test assertion |
 | `assertEq(got, want [, msg])` | test assertion |
 | `assertNot(cond [, msg])` | test assertion |
@@ -2157,7 +2155,7 @@ print(unwrapOr(twice(8, 0), -1)) // -1
 An error that nothing handles and that reaches the top of the program, through a `?` there, ends it, and is written to standard error prefixed with the position of the statement that was running, in the same `file:line:column` form the compiler's own errors use:
 
 ```text
-probe.wsk:12:3: error: NotFound("/no/such/file.txt")
+probe.wsk:12:3: error: open /no/such/file.txt: no such file or directory
 ```
 
 An `Err` of a `String` reports the text, an `Err` of a value of another type reports it as it is written, with its type's name and its fields, and a `None` reports that `?` met a `None` with no reason to give.
