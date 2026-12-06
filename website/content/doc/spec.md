@@ -844,6 +844,38 @@ peek(found) {
 }
 ```
 
+#### List Patterns
+
+A pattern in brackets takes a litter apart by its length and its elements:
+
+| Pattern | Matches |
+|---------|---------|
+| `[]` | the empty litter |
+| `[p1, p2]` | a litter of exactly two elements, each matching its pattern |
+| `[p1, ..rest]` | a litter of at least one element; `rest` is bound to the litter of the others |
+| `[a, b, ..rest]` | a litter of at least two, and so on for any number of fixed elements |
+| `[p1, .._]` | the same, when the rest is not wanted |
+
+An element pattern is any pattern: a literal, `_`, a name (which binds the element, as
+in a constructor pattern), a constructor, a range, or another list pattern. The rest
+goes last, and there is at most one; `[..rest, x]` and `[a, ..b, ..c]` are compile
+errors (`Hiss! the rest of a list pattern must come last: nothing can follow .., nya~`
+and `Hiss! a list pattern can have only one rest, nya~`). On a `litter[T]` the elements
+are bound as `T` and the rest as `litter[T]`; on a value of no known type the elements
+are of no known type and the length is tested when the program runs. A list pattern
+on a value known not to be a litter is an error. The rest shares the litter it was
+taken from, so taking it costs the same however long the litter is, and a self tail
+call in the arm of such a `peek` is still a loop:
+
+```meow
+meow total(xs litter[int], acc int) int {
+  peek(xs) {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+```
+
 A name bound by a pattern is visible in that arm's guard and body and nowhere
 else, and may be bound only once in one pattern. The case of the name is what
 separates `Some(x)`, which takes a value apart, from `limit(x)`, which calls a
@@ -874,7 +906,8 @@ out is a compile error that names it:
 |---------|------------|
 | a sum kitty | an arm for every variant (and every value of each field) |
 | `bool` | `yarn` and `hairball` together |
-| anything else: an `int`, `float`, `string`, litter, basket, kitty or collar, or a value whose type is not known | a `_` arm |
+| a litter | list patterns that between them take every length (`[]` with `[_, .._]`, or `[]`, `[x]` and `[x, y, .._]`), or a `_` arm |
+| anything else: an `int`, `float`, `string`, basket, kitty or collar, or a value whose type is not known | a `_` arm |
 
 ```meow
 peek(found) { Some(x) => x }            # Hiss! peek does not cover None
@@ -882,6 +915,7 @@ peek(found) { Some(x) sniff (x > 0) => x, None => 0 }
                                         # Hiss! peek does not cover Some(_)
 peek(n) { 0 => "zero", 1 => "one" }     # Hiss! peek does not cover every int; add a _ arm
 peek(flag) { yarn => 1 }                # Hiss! peek does not cover hairball
+peek(xs) { [] => 0, [x] => x }          # Hiss! peek does not cover [_, _, .._]; add an arm for it or a _ arm
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
@@ -889,7 +923,11 @@ literal or a range covers only the values it names — except that `yarn` and
 `hairball` together cover a `bool`. An arm of `_` covers everything. Every
 variant an arm names must belong to the same sum kitty, and a kitty or collar
 constructor in a `peek` over a sum is an error, since it can never match. A
-kitty or a collar taken apart is covered once its fields are (`Box(_)`).
+kitty or a collar taken apart is covered once its fields are (`Box(_)`). A litter
+is covered once every length is: the error names a shape that is missing, such as
+`[_]`, or `[_, _, .._]` for every litter of two or more. An arm of a list pattern
+that an earlier arm already covers is reported by `meow lint` as `unreachable-arm`
+too.
 
 An arm written after the arms that already cover everything can never be
 reached; `meow lint` reports it as `unreachable-arm`. An arm that has to

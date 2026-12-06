@@ -264,9 +264,25 @@ print(size(5), size(-3), size(42))   // small negative large
 
 Every `match` must cover what it is given, or it does not compile: a sum type
 needs an arm for every variant, a `Bool` needs `true` and `false`, and anything
-else (an `Int`, a `String`, a list, a value of no known type) needs a `_` arm.
-A guarded arm covers nothing for certain. `whisker lint` reports an arm written
+else (an `Int`, a `String`, a value of no known type) needs a `_` arm. A list
+needs list patterns that take every length between them, such as `[]` and
+`[_, .._]`. A guarded arm covers nothing for certain. `whisker lint` reports an arm written
 after the arms that already cover everything (`unreachable-arm`).
+
+A list is taken apart by its length and elements. `[]` is the empty list,
+`[a, b]` a list of exactly two, and `[a, ..rest]` a list of at least one whose
+other elements `rest` is bound to; `.._` ignores them. The rest goes last, and
+elements are any pattern:
+
+```whisker
+sum := fn(xs List[Int], acc Int) Int {
+  match xs {
+    [] => acc,
+    [x, ..rest] => sum(rest, acc + x)
+  }
+}
+print(sum([1, 2, 3], 0))   // 6
+```
 
 An arm's body is an expression, or a block worth its last expression. A `{`
 after `=>` opens a block, unless it starts a dict literal (`{}` or

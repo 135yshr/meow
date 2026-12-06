@@ -282,6 +282,7 @@ Patterns:
 - **Literal**: `0`, `"hello"`, `yarn`
 - **Range**: `1..10` (inclusive)
 - **Wildcard**: `_` (matches anything)
+- **List**: `[]`, `[a, b]`, `[a, ..rest]` (a litter taken apart by length; `rest` is the litter of the other elements)
 
 Every `peek` has to cover every value it is given, or it does not compile: a `peek` over an `int` or a `string` needs a wildcard `_` arm, a `bool` needs `yarn` and `hairball`, and a sum kitty needs an arm for each variant. An arm's body may also be a block, `{ ... }`, worth its last expression.
 

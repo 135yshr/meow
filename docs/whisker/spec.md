@@ -852,9 +852,10 @@ fn halve(a Int, b Int) Int | Error {
 ```ebnf
 MatchExpr = "match" Expr "{" { MatchArm } "}" .
 MatchArm  = Pattern [ "if" Expr ] "=>" ( Expr | Block ) [ "," ] .
-Pattern   = CtorPattern | LitPattern | RangePattern | "_" .
+Pattern   = CtorPattern | ListPattern | LitPattern | RangePattern | "_" .
 CtorPattern  = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
 SubPattern   = identifier | Pattern .   (* a lower-case identifier binds the field *)
+ListPattern  = "[" [ SubPattern { "," SubPattern } [ "," ] ] [ ".." ( identifier | "_" ) ] "]" .
 RangePattern = PrimaryExpr ".." PrimaryExpr .
 LitPattern   = PrimaryExpr .
 ```
@@ -948,6 +949,39 @@ print(describe(Some(Some(2))))   // nested 2
 print(describe(None))            // nothing
 ```
 
+#### List Patterns
+
+A pattern in brackets takes a list apart by its length and its elements:
+
+| Pattern | Matches |
+|---------|---------|
+| `[]` | the empty list |
+| `[p1, p2]` | a list of exactly two elements, each matching its pattern |
+| `[p1, ..rest]` | a list of at least one element; `rest` is bound to the list of the others |
+| `[a, b, ..rest]` | a list of at least two, and so on for any number of fixed elements |
+| `[p1, .._]` | the same, when the rest is not wanted |
+
+An element pattern is any pattern: a literal, `_`, a name (which binds the element, as
+in a constructor pattern), a constructor, a range, or another list pattern. The rest
+goes last, and there is at most one; `[..rest, x]` and `[a, ..b, ..c]` are compile
+errors (`error: the rest of a list pattern must come last: nothing can follow ..`
+and `error: a list pattern can have only one rest`). On a `List[T]` the elements
+are bound as `T` and the rest as `List[T]`; on a value of no known type the elements
+are of no known type and the length is tested when the program runs. A list pattern
+on a value known not to be a list is an error. The rest shares the list it was
+taken from, so taking it costs the same however long the list is, and a self tail
+call in the arm of such a `match` is still a loop:
+
+```whisker
+fn total(xs List[Int], acc Int) Int {
+  match xs {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+```
+
+
 A name bound by a pattern is visible in that arm's guard and body only, and may
 be bound once per pattern. The case of the name is what separates `Some(x)`,
 which takes a value apart, from `limit(x)`, which calls a function and compares
@@ -985,7 +1019,8 @@ value out is a compile error that names it:
 |---------|------------|
 | a sum type | an arm for every variant (and every value of each field) |
 | `Bool` | `true` and `false` together |
-| anything else: an `Int`, `Float`, `String`, list, dict, struct or new type, or a value whose type is not known | a `_` arm |
+| a list | list patterns that between them take every length (`[]` with `[_, .._]`, or `[]`, `[x]` and `[x, y, .._]`), or a `_` arm |
+| anything else: an `Int`, `Float`, `String`, dict, struct or new type, or a value whose type is not known | a `_` arm |
 
 ```whisker
 type Option struct {
@@ -1001,12 +1036,17 @@ c := fn(n Int) { match n { 0 => "zero", 1 => "one" } }
 // error: match does not cover every int; add a _ arm
 d := fn(flag Bool) { match flag { true => 1 } }
 // error: match does not cover false; add an arm for it or a _ arm
+e := fn(xs List[Int]) { match xs { [] => 0, [x] => x } }
+// error: match does not cover [_, _, .._]; add an arm for it or a _ arm
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
 literal or a range covers only the values it names; `true` and `false` together
 cover a `Bool`. An arm of `_` covers everything. A struct or a new type taken
-apart is covered once its fields are (`Box(_)`).
+apart is covered once its fields are (`Box(_)`). A list is covered once every
+length is; the error names a shape that is missing, such as `[_]`, or
+`[_, _, .._]` for every list of two or more. `whisker lint` reports a list arm
+that an earlier one already covers as `unreachable-arm`.
 
 An arm written after the arms that already cover everything is never reached;
 `whisker lint` reports it as `unreachable-arm`. An arm that has to answer "no

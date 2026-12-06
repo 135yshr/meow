@@ -781,6 +781,7 @@ Patterns can be:
 - **Range** — match an inclusive range (`1..10`)
 - **Wildcard** — match anything (`_`)
 - **Constructor** — take a variant, kitty or collar apart (`Some(x)`, `Rect(w, _)`); a lower-case name inside binds the field
+- **List** — take a litter apart by length and elements: `[]`, `[a, b]`, `[a, ..rest]` (at least one element; `rest` is the litter of the others), `[a, .._]` (the rest ignored). The rest goes last; the elements are any patterns
 
 A guard written with `sniff` after a pattern is tested once it matches:
 
@@ -794,8 +795,9 @@ nyan label = peek(found) {
 
 Every `peek` must cover what it is given, or it does not compile: a sum kitty
 needs an arm for every variant, a `bool` needs `yarn` and `hairball`, and anything
-else (an `int`, a `string`, a litter, a value of no known type) needs a `_` arm.
-A guarded arm covers nothing for certain. `meow lint` reports an arm written
+else (an `int`, a `string`, a value of no known type) needs a `_` arm. A litter
+needs list patterns that take every length between them, such as `[]` and
+`[_, .._]`. A guarded arm covers nothing for certain. `meow lint` reports an arm written
 after the arms that already cover everything (`unreachable-arm`).
 
 ```meow
