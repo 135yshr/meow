@@ -121,7 +121,8 @@ func (l *exportLoader) load(path string) (*gotypes.Package, error) {
 			}
 		}
 		info, ok := infos[path]
-		if !ok || info.Err != "" || info.Export == "" {
+		// unsafe has no export file: the importer knows it without one.
+		if !ok || info.Err != "" || (info.Export == "" && path != "unsafe") {
 			return nil, fmt.Errorf("cannot read the types of %s: %s", path, info.Err)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	gotypes "go/types"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -179,6 +180,15 @@ func TestGoPackagesReadsAPackageOnce(t *testing.T) {
 	}
 }
 
+// unsafe has no export file, and the importer knows it without one, so its
+// members resolve like any package's.
+func TestGoPackagesReadsUnsafe(t *testing.T) {
+	gp := newGoPackages(gopkg.NewSource(gopkg.GoList(""), "unsafe"), newTypesLoader(gopkg.GoList("")))
+	if _, err := gp.Member("unsafe", "pointer"); err != nil {
+		t.Errorf("unsafe.Pointer: %v", err)
+	}
+}
+
 // started Green: a package that cannot be read is Dynamic from the start.
 func TestGoPackagesUnreadablePackageIsUnavailable(t *testing.T) {
 	// Nothing to list: the names cannot be read.
@@ -240,7 +250,13 @@ func fakeProxy(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	return "file://" + root
+	// A file URL has a path with forward slashes that starts with one, so a
+	// Windows directory C:\x is file:///C:/x, not file://C:\x.
+	p := filepath.ToSlash(root)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 // moduleFiles is the text of the go.mod and go.sum of the module the tests run in.
