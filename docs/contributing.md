@@ -324,6 +324,18 @@ Example:
 - [ ] Documentation updated for new features
 - [ ] Commit messages use gitmoji prefix
 
+### Pull request size
+
+CodeRabbit skips a pull request that changes more than 100 files (free plan),
+and Codex may hit its usage limit on a long PR, so a large PR can end up with no
+automated review. Keep each PR at 100 files or fewer:
+
+- Split a language-wide change into PRs per related issue.
+- Put regenerated golden files (`go test ./compiler/ -update`) and bulk doc
+  updates in their own PR.
+- `.coderabbit.yaml` already excludes generated files (golden files, stringer
+  output, and the website copies of `docs/`), so review skips them.
+
 ## Release Process
 
 Releases are cut automatically. `.github/workflows/auto-release.yml` runs
