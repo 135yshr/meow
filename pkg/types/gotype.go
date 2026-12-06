@@ -39,15 +39,25 @@ type GoMembers interface {
 	Names() []string
 }
 
+// GoAssigner is what a GoType's Members may also answer: whether a value of the
+// type can be passed where dst is wanted, which for an interface is Go's own
+// rule of assignability. It is how the checker accepts a strings.Reader where
+// an io.Reader is wanted without knowing go/types.
+type GoAssigner interface {
+	AssignableTo(dst GoType) bool
+}
+
 // GoSelector is a field or a method of a GoType.
 type GoSelector struct {
 	// Kind is GoFieldMember or GoMethodMember.
 	Kind GoMemberKind
 	// Name is the member's name as Go spells it.
 	Name string
-	// Type is the type of a field. It is nil for a method: the types of
-	// signatures are not read yet.
+	// Type is the type of a field. It is nil for a method, which has Func.
 	Type Type
+	// Func is the signature of a method, receiver left out; nil for a field,
+	// and for a method that is not checked (a generic one).
+	Func *GoFunc
 }
 
 func (g GoType) pkgName() string {

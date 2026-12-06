@@ -55,9 +55,10 @@ func (g *goPackages) Member(path, written string) (types.GoMember, error) {
 		return types.GoMember{}, unavailable(fmt.Errorf("package %s has no %s in its types", path, pick))
 	}
 	m := types.GoMember{Path: path, Name: pick}
-	switch obj.(type) {
+	switch obj := obj.(type) {
 	case *gotypes.Func:
 		m.Kind = types.GoFuncMember
+		m.Func = convertSignature(obj.Type().(*gotypes.Signature))
 	case *gotypes.Const:
 		m.Kind = types.GoConstMember
 		m.Type = convertGoType(obj.Type())

@@ -29,9 +29,11 @@ type GoMember struct {
 	// Name is the member's name as Go spells it (RFC3339 for time.rfc3339).
 	Name string
 	// Type is the type of a variable or constant, and the GoType a type
-	// member declares. It is nil for a function: the types of signatures are
-	// not read yet.
+	// member declares. It is nil for a function: that has Func.
 	Type Type
+	// Func is the signature of a function. It is nil for anything else, and
+	// for a function that is not checked (a generic one).
+	Func *GoFunc
 }
 
 // GoPackages is what the checker can ask about the Go packages a program

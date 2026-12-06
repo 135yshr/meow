@@ -39,7 +39,7 @@ func (m goMembers) Lookup(name string) (types.GoSelector, bool) {
 			return types.GoSelector{Kind: types.GoFieldMember, Name: name, Type: convertGoType(obj.Type())}, true
 		}
 	case *gotypes.Func:
-		return types.GoSelector{Kind: types.GoMethodMember, Name: name}, true
+		return types.GoSelector{Kind: types.GoMethodMember, Name: name, Func: convertSignature(obj.Type().(*gotypes.Signature))}, true
 	}
 	return types.GoSelector{}, false
 }
@@ -85,4 +85,15 @@ func collectFields(t gotypes.Type, seen map[string]bool, visited map[*gotypes.Na
 			collectFields(f.Type(), seen, visited)
 		}
 	}
+}
+
+// AssignableTo implements types.GoAssigner by Go's own rule. A value or a
+// pointer to one of the type is what a program holds, so either may satisfy
+// dst.
+func (m goMembers) AssignableTo(dst types.GoType) bool {
+	d, ok := dst.Members.(goMembers)
+	if !ok {
+		return false
+	}
+	return gotypes.AssignableTo(m.named, d.named) || gotypes.AssignableTo(gotypes.NewPointer(m.named), d.named)
 }

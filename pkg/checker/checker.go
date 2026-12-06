@@ -142,6 +142,8 @@ type Checker struct {
 	// nil when the checker was given none, in which case whatever comes from Go
 	// is dynamic.
 	goPackages types.GoPackages
+	// goMembers remembers what goPackages answered, by path and name written.
+	goMembers map[string]goMemberResult
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -1640,6 +1642,10 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.BlockExpr:
 		return c.inferBranch(e.Stmts)
 	case *ast.MemberExpr:
+		if m, ok := c.goMember(e); ok && m.Type != nil && (m.Kind == types.GoVarMember || m.Kind == types.GoConstMember) {
+			c.inferValue(e.Object)
+			return m.Type
+		}
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
 		if ct, ok := objType.(types.CollarType); ok {
 			if e.Member == "value" {
@@ -1696,6 +1702,22 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		return types.BoolType{}
 	}
 	return types.AnyType{}
+}
+
+// nilFromGo reports whether a comparison is a Go value with () : a nil slice,
+// map or pointer comes back from Go as (), whatever type it has, so a list, a
+// basket or a Go value may be compared with it.
+func nilFromGo(a, b types.Type) bool {
+	nilable := func(t types.Type) bool {
+		switch t.(type) {
+		case types.ListType, types.MapType, types.GoType:
+			return true
+		}
+		return false
+	}
+	_, aUnit := a.(types.UnitType)
+	_, bUnit := b.(types.UnitType)
+	return (aUnit && nilable(b)) || (bUnit && nilable(a))
 }
 
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
@@ -1770,7 +1792,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		// Allow comparison between different collar types (runtime handles it)
 		_, leftIsCollar := uleft.(types.CollarType)
 		_, rightIsCollar := uright.(types.CollarType)
-		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright)
+		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright) || nilFromGo(uleft, uright)
 		if !canCompare {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s", left, right)
 		}
@@ -2066,6 +2088,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
 		objType := types.Unwrap(recv)
+		if gf, gname := c.goFuncOf(e); gf != nil {
+			return c.checkGoCall(e, gf, gname)
+		}
 		typeName := ""
 		switch tt := objType.(type) {
 		case types.KittyType:

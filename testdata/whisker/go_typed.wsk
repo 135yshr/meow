@@ -1,0 +1,62 @@
+// equivalent: testdata/go_typed.nyan
+// A call into a Go package is checked against the Go signature: how many
+// arguments, what each is, where _ may stand, and what comes back.
+import go "strings"
+import go "strconv"
+import go "net/url"
+import go "time"
+import go "encoding/json"
+import go "os"
+
+// One result is itself, so it is a number where a number is used.
+n := strings.count("cheese", "e") + 1
+print(n)
+
+// Several results are a tuple, taken apart where they arrive.
+(before, after, found) := strings.cut("key=value", "=")
+print(before, after, found)
+
+// A call that can fail gives a Result, handled like any other.
+print(unwrapOr(strconv.atoi("12"), 0) * 2)
+print(unwrapOr(strconv.atoi("twelve"), -1))
+print(match strconv.atoi("7") { Ok(v) => v + 1, Err(e) => 0 })
+
+// An Int goes where Go wants a Float; text goes where Go wants bytes.
+print(strconv.formatFloat(2, 102, 1, 64))
+print(strings.toUpper("bytes"))
+
+// A Go value keeps its type from one call to the next.
+home := url.parse("https://example.com:8080/a?x=1")?
+print(home.host)
+print(strings.hasPrefix(home.path, "/a"))
+
+// An out-parameter is written _; what Go writes there is what the call gives.
+decoded := json.unmarshal("{\"a\": 1}", _)?
+print(decoded)
+
+// A named number is a number.
+d := time.parseDuration("1500ms")?
+print(d / 1000000)
+
+// A nil that comes back from Go is (), whatever it was a nil of.
+print(strings.splitAfterN("a,b", ",", 0) == ())
+print(os.getpid() > 0)
+
+// Typed functions take what Go gives them as the types they declare.
+effect fn shout(s String) String {
+  strings.toUpper(s) + "!"
+}
+
+effect fn wholeMs(text String) Result[Int, String] {
+  d := time.parseDuration(text)?
+  Ok(d / 1000000 + strings.count(text, "m"))
+}
+
+effect fn countAll(words List[String]) Int {
+  fold(words, 0, fn(acc, w) { acc + strings.count(w, "a") })
+}
+
+print(shout("meow"))
+print(wholeMs("2s"))
+print(wholeMs("soon"))
+print(countAll(["banana", "cat"]))

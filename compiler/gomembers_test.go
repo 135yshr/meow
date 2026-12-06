@@ -114,7 +114,7 @@ func TestCompileToGoReadsTheRealStandardLibrary(t *testing.T) {
 		}
 	})
 	t.Run("meow acronyms with underscores", func(t *testing.T) {
-		src := "nab go \"encoding/json\" tag j\nnab go \"net/url\"\nnya(j.html_escape(\"x\"))\nnyan u = url.parse_request_uri(\"/a\")\n"
+		src := "nab go \"encoding/json\" tag j\nnab go \"net/url\"\nnya(j.html_escape(_, \"x\"))\nnyan u = url.parse_request_uri(\"/a\")\n"
 		out, err := compileToGo(t, dialect.Meow, src)
 		if err != nil {
 			t.Fatal(err)

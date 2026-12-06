@@ -1,0 +1,61 @@
+# A call into a Go package is checked against the Go signature: how many
+# arguments, what each is, where _ may stand, and what comes back.
+nab go "strings"
+nab go "strconv"
+nab go "net/url"
+nab go "time"
+nab go "encoding/json"
+nab go "os"
+
+# One result is itself, so it is a number where a number is used.
+nyan n = strings.count("cheese", "e") + 1
+nya(n)
+
+# Several results are a tuple, taken apart where they arrive.
+nyan (before, after, found) = strings.cut("key=value", "=")
+nya(before, after, found)
+
+# A call that can fail gives a landing, handled like any other.
+nya(settle(strconv.atoi("12"), 0) * 2)
+nya(settle(strconv.atoi("twelve"), -1))
+nya(peek(strconv.atoi("7")) { landed(v) => v + 1, tumbled(e) => 0 })
+
+# An int goes where Go wants a float; text goes where Go wants bytes.
+nya(strconv.format_float(2, 102, 1, 64))
+nya(strings.to_upper("bytes"))
+
+# A Go value keeps its type from one call to the next.
+nyan home = url.parse("https://example.com:8080/a?x=1")?
+nya(home.host)
+nya(strings.has_prefix(home.path, "/a"))
+
+# An out-parameter is written _; what Go writes there is what the call gives.
+nyan decoded = json.unmarshal("{\"a\": 1}", _)?
+nya(decoded)
+
+# A named number is a number.
+nyan d = time.parse_duration("1500ms")?
+nya(d / 1000000)
+
+# A nil that comes back from Go is (), whatever it was a nil of.
+nya(strings.split_after_n("a,b", ",", 0) == ())
+nya(os.getpid() > 0)
+
+# Typed functions take what Go gives them as the types they declare.
+pounce meow shout(s string) string {
+  strings.to_upper(s) + "!"
+}
+
+pounce meow whole_ms(text string) landing[int, string] {
+  nyan d = time.parse_duration(text)?
+  bring landed(d / 1000000 + strings.count(text, "m"))
+}
+
+pounce meow count_all(words litter[string]) int {
+  curl(words, 0, paw(acc, w) { acc + strings.count(w, "a") })
+}
+
+nya(shout("meow"))
+nya(whole_ms("2s"))
+nya(whole_ms("soon"))
+nya(count_all(["banana", "cat"]))

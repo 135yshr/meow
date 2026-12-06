@@ -65,4 +65,4 @@ nyan host = parsed.hostname
 nya(host())
 
 # A call that can fail from Go gives a landing like any other.
-nya(settle(u.parse("://nope"), "not a url"))
+nya(peek(u.parse("://nope")) { landed(p) => "parsed", tumbled(e) => "not a url" })

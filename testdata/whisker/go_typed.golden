@@ -1,0 +1,17 @@
+4
+key value true
+24
+-1
+8
+2.0
+BYTES
+example.com:8080
+true
+{a: 1}
+1500
+true
+true
+MEOW!
+Ok(2000)
+Err(time: invalid duration "soon")
+4
