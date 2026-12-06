@@ -78,7 +78,7 @@ func TestWhiskerHasExactlyFiveConversionsAndSpellsThemCamelCase(t *testing.T) {
 		}
 	}
 	for name, canonical := range map[string]string{
-		"toString": "to_string", "parseInt": "parse_int", "parseFloat": "parse_float", "truncate": "truncate",
+		"toString": "voice", "parseInt": "chew_int", "parseFloat": "chew_float", "truncate": "clip",
 	} {
 		arg := ast.Expr(&ast.StringLit{Value: "1"})
 		switch name {

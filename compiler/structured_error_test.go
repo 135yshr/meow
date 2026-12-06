@@ -26,8 +26,8 @@ kitty ParseFailed {
 // A program that fails with a value of its own type reads, handled or not, the
 // same on the compiled path and on the playground's interpreter (#237).
 func TestAStructuredErrorBehavesTheSameCompiledAndInterpreted(t *testing.T) {
-	pre := structuredErrorPrelude + `meow bad(e ParseError) Result[int, ParseError] { bring Err(e) }
-meow failed() Result[int, ParseFailed] { bring Err(ParseFailed(1, 2)) }
+	pre := structuredErrorPrelude + `meow bad(e ParseError) landing[int, ParseError] { bring tumbled(e) }
+meow failed() landing[int, ParseFailed] { bring tumbled(ParseFailed(1, 2)) }
 `
 	tests := []struct {
 		name    string
@@ -37,20 +37,20 @@ meow failed() Result[int, ParseFailed] { bring Err(ParseFailed(1, 2)) }
 	}{
 		{
 			"handled and taken apart",
-			"nya(peek(bad(BadDigit(\"x\"))) { Ok(_) => \"?\", Err(e) => peek(e) { BadDigit(c) => c, Empty => \"e\" } })\n",
+			"nya(peek(bad(BadDigit(\"x\"))) { landed(_) => \"?\", tumbled(e) => peek(e) { BadDigit(c) => c, Empty => \"e\" } })\n",
 			"x\n",
 			"",
 		},
 		{
 			"a struct, and its fields",
-			"nya(peek(failed()) { Ok(_) => 0, Err(ParseFailed(l, c)) => l * 10 + c, Err(_) => 0 })\n",
+			"nya(peek(failed()) { landed(_) => 0, tumbled(ParseFailed(l, c)) => l * 10 + c, tumbled(_) => 0 })\n",
 			"12\n",
 			"",
 		},
 		{
 			"printed",
 			"nya(bad(BadDigit(\"x\")))\n",
-			"Err(BadDigit(x))\n",
+			"tumbled(BadDigit(x))\n",
 			"",
 		},
 		{
@@ -97,7 +97,7 @@ func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 		},
 		{
 			"prog.nyan", dialect.Meow,
-			structuredErrorPrelude + "meow bad() Result[int, ParseError] { bring Err(BadDigit(\"x\")) }\nnya(\"start\")\nbad()?\n",
+			structuredErrorPrelude + "meow bad() landing[int, ParseError] { bring tumbled(BadDigit(\"x\")) }\nnya(\"start\")\nbad()?\n",
 			"prog.nyan:11:6: Hiss! BadDigit(\"x\")",
 		},
 	}

@@ -58,7 +58,7 @@ func TestListPatternShapes(t *testing.T) {
 }
 
 func TestListPatternElementsAreAnyPattern(t *testing.T) {
-	lp := listPatternOf(t, "[0, Some(x), 1..5, [y, ..z], n, _]")
+	lp := listPatternOf(t, "[0, caught(x), 1..5, [y, ..z], n, _]")
 	want := []string{"Literal", "Constructor", "Range", "List", "Bind", "Wildcard"}
 	for i, e := range lp.Elems {
 		var got string

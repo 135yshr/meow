@@ -2,9 +2,9 @@ package compiler_test
 
 import "testing"
 
-const noValuePrelude = `meow validate(x int) Result[unit, string] {
-  sniff (x < 0) { bring Err("negative") }
-  bring Ok(())
+const noValuePrelude = `meow validate(x int) landing[unit, string] {
+  sniff (x < 0) { bring tumbled("negative") }
+  bring landed(())
 }
 `
 
@@ -18,17 +18,17 @@ func TestANoValueCallBehavesTheSameCompiledAndInterpreted(t *testing.T) {
 	}{
 		{
 			"as a statement",
-			"meow f(x int) Result[int, string] {\n  validate(x)?\n  bring Ok(1)\n}\nnya(unwrap_or(f(1), 0))\nnya(unwrap_or(f(-1), 9))\n",
+			"meow f(x int) landing[int, string] {\n  validate(x)?\n  bring landed(1)\n}\nnya(settle(f(1), 0))\nnya(settle(f(-1), 9))\n",
 			"1\n9\n",
 		},
 		{
 			"returned from a function",
-			"meow g(x int) Result[unit, string] {\n  bring validate(x)\n}\nnya(peek(g(1)) { Ok(_) => \"ok\", Err(_) => \"bad\" })\nnya(peek(g(-1)) { Ok(_) => \"ok\", Err(_) => \"bad\" })\n",
+			"meow g(x int) landing[unit, string] {\n  bring validate(x)\n}\nnya(peek(g(1)) { landed(_) => \"ok\", tumbled(_) => \"bad\" })\nnya(peek(g(-1)) { landed(_) => \"ok\", tumbled(_) => \"bad\" })\n",
 			"ok\nbad\n",
 		},
 		{
 			"handled with an arm",
-			"pounce meow h(x int) string {\n  peek(validate(x)) { Ok(_) => (), Err(_) => nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
+			"pounce meow h(x int) string {\n  peek(validate(x)) { landed(_) => (), tumbled(_) => nya(\"bad\") }\n  bring \"done\"\n}\nnya(h(1))\nnya(h(-1))\n",
 			"done\nbad\ndone\n",
 		},
 	}

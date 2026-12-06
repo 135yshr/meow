@@ -12,7 +12,7 @@ import (
 func TestAFunctionThatMayFailIsSkippedNotFatal(t *testing.T) {
 	for name, src := range map[string]string{
 		"whisker": "fn parse(s String) Result[Int, String] {\n  if s == \"\" { return Err(\"empty\") }\n  return Ok(1)\n}\nfn add(a Int, b Int) Int { a + b }\n",
-		"meow":    "meow parse(s string) Result[int, string] {\n  sniff (s == \"\") { bring Err(\"empty\") }\n  bring Ok(1)\n}\nmeow add(a int, b int) int {\n  bring a + b\n}\n",
+		"meow":    "meow parse(s string) landing[int, string] {\n  sniff (s == \"\") { bring tumbled(\"empty\") }\n  bring landed(1)\n}\nmeow add(a int, b int) int {\n  bring a + b\n}\n",
 	} {
 		r := export(t, src, leanexport.Options{})
 		if !strings.Contains(r.Source, "def add") {

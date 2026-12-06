@@ -14,7 +14,7 @@ func TestFormatWritesQuestionAgainstItsOperand(t *testing.T) {
 	}{
 		"whisker spaced": {dialect.Whisker, "fn g() Result[Int, Error] {\n  n := parse(s) ?\n  return n ? * 2\n}\n", "fn g() Result[Int, Error] {\n  n := parse(s)?\n  return n? * 2\n}\n"},
 		"whisker bare":   {dialect.Whisker, "check( 5 )?\n", "check(5)?\n"},
-		"meow spaced":    {dialect.Meow, "meow g() Result[int, furball] {\n  nyan n = parse(s) ?\n  bring n ? * 2\n}\n", "meow g() Result[int, furball] {\n  nyan n = parse(s)?\n  bring n? * 2\n}\n"},
+		"meow spaced":    {dialect.Meow, "meow g() landing[int, furball] {\n  nyan n = parse(s) ?\n  bring n ? * 2\n}\n", "meow g() landing[int, furball] {\n  nyan n = parse(s)?\n  bring n? * 2\n}\n"},
 		"meow minus":     {dialect.Meow, "nyan a = f()? - 1\n", "nyan a = f()? - 1\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

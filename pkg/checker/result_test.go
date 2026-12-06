@@ -93,7 +93,7 @@ func TestAFunctionWithNoResultTypeGivesUnit(t *testing.T) {
 
 // get answers with an Option.
 func TestGetGivesAnOptionOfTheBasket(t *testing.T) {
-	info, errs := check(t, "nyan m = {\"a\": 1}\nnyan o = get(m, \"a\")\nnyan n int = unwrap_or(o, 0)\n")
+	info, errs := check(t, "nyan m = {\"a\": 1}\nnyan o = snag(m, \"a\")\nnyan n int = settle(o, 0)\n")
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}

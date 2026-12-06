@@ -38,22 +38,22 @@ func TestMutationRunsTheCheckerSoATryIsDesugared(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "guard.nyan")
 	test := filepath.Join(dir, "guard_test.nyan")
-	if err := os.WriteFile(src, []byte(`meow check(x int) Result[int, string] {
+	if err := os.WriteFile(src, []byte(`meow check(x int) landing[int, string] {
   sniff (x < 0) {
-    bring Err("negative")
+    bring tumbled("negative")
   }
-  bring Ok(7)
+  bring landed(7)
 }
-meow twice(x int) Result[int, string] {
+meow twice(x int) landing[int, string] {
   nyan v = check(x)?
-  bring Ok(v * 2)
+  bring landed(v * 2)
 }
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(test, []byte(`meow test_twice() {
-  expect(unwrap_or(twice(1), 0), 14)
-  expect(unwrap_or(twice(-5), 99), 99)
+  expect(settle(twice(1), 0), 14)
+  expect(settle(twice(-5), 99), 99)
 }
 `), 0o644); err != nil {
 		t.Fatal(err)
@@ -112,8 +112,8 @@ func TestMutationKillsMutantsInATypedFunction(t *testing.T) {
 // mutants that change it.
 func TestMutationKillsMutantsAroundAReturnedErr(t *testing.T) {
 	out := runMutation(t,
-		"meow check(x int) Result[int, string] {\n  sniff (x < 0) {\n    bring Err(\"neg\")\n  }\n  bring Ok(x + 1)\n}\n",
-		"meow test_check() {\n  expect(check(1), Ok(2))\n  expect(check(-5), Err(\"neg\"))\n  expect(check(0), Ok(1))\n}\n")
+		"meow check(x int) landing[int, string] {\n  sniff (x < 0) {\n    bring tumbled(\"neg\")\n  }\n  bring landed(x + 1)\n}\n",
+		"meow test_check() {\n  expect(check(1), landed(2))\n  expect(check(-5), tumbled(\"neg\"))\n  expect(check(0), landed(1))\n}\n")
 	if !strings.Contains(out, "Survived: 0") {
 		t.Errorf("want every mutant killed:\n%s", out)
 	}

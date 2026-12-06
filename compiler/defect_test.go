@@ -133,7 +133,7 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
 		{"whisker clause builtins", dialect.Whisker, "fn f(xs List) Int\n  requires len(filter(xs, fn(x) { x > 0 })) > 1\n{\n  return 1\n}\nprint(f([1]))\n",
 			"",
 			"prog.wsk:6:7: contract violated: f requires len(filter(xs, …)) > 1\n  xs = [1]"},
-		{"a boxed function", dialect.Meow, "meow first(xs litter) int\n  beg len(xs) > 0\n{\n  bring unwrap_or(head(xs), 0)\n}\nnya(first([]))\n",
+		{"a boxed function", dialect.Meow, "meow first(xs litter) int\n  beg len(xs) > 0\n{\n  bring settle(head(xs), 0)\n}\nnya(first([]))\n",
 			"",
 			"prog.nyan:6:5: Yowl! first's beg was ignored: len(xs) > 0, nya~\n  xs = []"},
 	}
@@ -163,7 +163,7 @@ func TestAnUnhandledErrorStillEndsWithStatus1(t *testing.T) {
 		src    string
 		status int
 	}{
-		{dialect.Meow, "meow f() Result[int, string] {\n  bring Err(\"nope\")\n}\nnya(f()?)\n", 1},
+		{dialect.Meow, "meow f() landing[int, string] {\n  bring tumbled(\"nope\")\n}\nnya(f()?)\n", 1},
 		{dialect.Whisker, "fn f() Result[Int, String] {\n  return Err(\"nope\")\n}\nprint(f()?)\n", 1},
 		{dialect.Meow, "nya(1 / 0)\n", 3},
 		{dialect.Whisker, "print(1 / 0)\n", 3},
@@ -182,7 +182,7 @@ func TestErrorsAreOrdinaryValues(t *testing.T) {
 		src  string
 		want string
 	}{
-		{dialect.Meow, "meow z() Result[int, string] {\n  bring Err(\"zero\")\n}\nnya(unwrap_or(z(), 7))\nnya(peek(z()) { Ok(v) => \"ok\", Err(e) => e })\n",
+		{dialect.Meow, "meow z() landing[int, string] {\n  bring tumbled(\"zero\")\n}\nnya(settle(z(), 7))\nnya(peek(z()) { landed(v) => \"ok\", tumbled(e) => e })\n",
 			"7\nzero\n"},
 		{dialect.Whisker, "fn z() Result[Int, String] {\n  return Err(\"zero\")\n}\nprint(unwrapOr(z(), 7))\n",
 			"7\n"},

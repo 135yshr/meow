@@ -98,14 +98,14 @@ var table = index(
 	unary("head", "meow.Head", meow.Head, Pure),
 	unary("tail", "meow.Tail", meow.Tail, Pure),
 	unary("to_int", "meow.ToInt", meow.ToInt, Pure),
-	unary("to_float", "meow.ToFloat", meow.ToFloat, Pure),
-	unary("to_string", "meow.ToString", meow.ToString, Pure),
-	// The three below are the rest of Whisker's five conversions (parseInt,
-	// parseFloat, toString, toFloat, truncate). meow has no spelling for them
-	// yet and leaves them out (see dialect.Meow).
-	unary("parse_int", "meow.ParseInt", meow.ParseInt, Pure),
-	unary("parse_float", "meow.ParseFloat", meow.ParseFloat, Pure),
-	unary("truncate", "meow.Truncate", meow.Truncate, Pure),
+	unary("fluff", "meow.ToFloat", meow.ToFloat, Pure),
+	unary("voice", "meow.ToString", meow.ToString, Pure),
+	// voice, fluff, chew_int, chew_float and clip are meow's spellings of
+	// Whisker's five conversions (toString, toFloat, parseInt, parseFloat,
+	// truncate).
+	unary("chew_int", "meow.ParseInt", meow.ParseInt, Pure),
+	unary("chew_float", "meow.ParseFloat", meow.ParseFloat, Pure),
+	unary("clip", "meow.Truncate", meow.Truncate, Pure),
 	unary("to_bytes", "meow.ToBytes", meow.ToBytes, Pure),
 	unary("to_runes", "meow.ToRunes", meow.ToRunes, Pure),
 	unary("upper", "meow.Upper", meow.Upper, Pure),
@@ -113,23 +113,23 @@ var table = index(
 	unary("trim", "meow.Trim", meow.Trim, Pure),
 	unary("sort", "meow.Sort", meow.Sort, Pure),
 	unary("reverse", "meow.Reverse", meow.Reverse, Pure),
-	// keys lists a basket's keys in sorted order, the one way to walk a basket.
-	unary("keys", "meow.Keys", meow.Keys, Pure),
+	// scent lists a basket's keys in sorted order, the one way to walk a basket.
+	unary("scent", "meow.Keys", meow.Keys, Pure),
 
 	binary("append", "meow.Append", meow.Append, Pure),
-	// find is head with a condition: Some of the first element the function
+	// stalk is head with a condition: Some of the first element the function
 	// answers true for, or None.
-	binary("find", "meow.Find", meow.Find, Pure),
-	// unwrap_or takes the value out of an Option, or of a Result, or the default
+	binary("stalk", "meow.Find", meow.Find, Pure),
+	// settle takes the value out of an Option, or of a Result, or the default
 	// for None and for Err.
-	// get reads a basket by key as an Option: Some(value), or None when the
+	// snag reads a basket by key as an Option: Some(value), or None when the
 	// key is absent. Indexing an absent key is a defect.
-	binary("get", "meow.Get", meow.Get, Pure),
-	binary("unwrap_or", "meow.UnwrapOr", meow.UnwrapOr, Pure),
-	binary("range", "meow.Range", meow.Range, Pure),
-	// each exists to run effects: a call of it is never dropped or reordered.
-	binary("each", "meow.Each", meow.Each, Impure),
-	binary("flat_map", "meow.FlatMap", meow.FlatMap, Pure),
+	binary("snag", "meow.Get", meow.Get, Pure),
+	binary("settle", "meow.UnwrapOr", meow.UnwrapOr, Pure),
+	binary("pace", "meow.Range", meow.Range, Pure),
+	// prowl exists to run effects: a call of it is never dropped or reordered.
+	binary("prowl", "meow.Each", meow.Each, Impure),
+	binary("knead", "meow.FlatMap", meow.FlatMap, Pure),
 	binary("lick", "meow.Lick", meow.Lick, Pure),
 	binary("picky", "meow.Picky", meow.Picky, Pure),
 	binary("whiff", "meow.Whiff", meow.Whiff, Pure),

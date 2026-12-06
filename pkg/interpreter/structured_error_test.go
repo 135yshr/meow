@@ -12,18 +12,18 @@ func TestAStructuredErrorIsTakenApartByConstructorPatterns(t *testing.T) {
   Empty
   BadDigit(ch: string)
 }
-meow bad(e ParseError) Result[int, ParseError] { bring Err(e) }
+meow bad(e ParseError) landing[int, ParseError] { bring tumbled(e) }
 meow why(e ParseError) string {
   bring peek(e) { BadDigit(c) => c, Empty => "empty" }
 }
-meow show(r Result[int, ParseError]) string {
-  bring peek(r) { Ok(n) => to_string(n), Err(e) => why(e) }
+meow show(r landing[int, ParseError]) string {
+  bring peek(r) { landed(n) => voice(n), tumbled(e) => why(e) }
 }
 `
 	for body, want := range map[string]string{
 		`nya(show(bad(BadDigit("x"))))`: "x",
 		`nya(show(bad(Empty)))`:         "empty",
-		`nya(show(Ok(3)))`:              "3",
+		`nya(show(landed(3)))`:          "3",
 	} {
 		if got := strings.TrimSpace(runMeow(t, prelude+body)); got != want {
 			t.Errorf("%q printed %q, want %q", body, got, want)

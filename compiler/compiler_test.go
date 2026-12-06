@@ -208,7 +208,7 @@ func TestScramStopsTheProgram(t *testing.T) {
 func TestHaulReadsTheCommandLine(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "nab \"env\"\neach(env.haul(), paw(a) { nya(a) })\n"
+	source := "nab \"env\"\nprowl(env.haul(), paw(a) { nya(a) })\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestRunReportsNoErrorWhenTheProgramSucceeds(t *testing.T) {
 func TestScramRefusedInsideATypedFunction(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "pounce meow f() int {\n  scram(300)\n  bring 7\n}\nnya(to_string(f()))\n"
+	source := "pounce meow f() int {\n  scram(300)\n  bring 7\n}\nnya(voice(f()))\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -328,14 +328,14 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 	}{
 		{
 			"a runtime failure at the top level",
-			"nya(\"starting\")\nnyan zero = 0\nnya(to_string(1 / zero))\n",
+			"nya(\"starting\")\nnyan zero = 0\nnya(voice(1 / zero))\n",
 			"prog.nyan:3:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) Result[float, string] {\n  sniff (b == 0) {\n    bring Err(\"cannot divide by zero\")\n  }\n  bring Ok(to_float(a) / to_float(b))\n}\nnya(to_string(ratio(1, 0)?))\n",
+			"meow ratio(a int, b int) landing[float, string] {\n  sniff (b == 0) {\n    bring tumbled(\"cannot divide by zero\")\n  }\n  bring landed(fluff(a) / fluff(b))\n}\nnya(voice(ratio(1, 0)?))\n",
 			"prog.nyan:7:1: Hiss! cannot divide by zero",
 		},
 	}
@@ -380,13 +380,13 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The call succeeds; the failure is in the next argument.
 			"after a call that succeeded",
-			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(1 / 0))\n",
+			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(voice(ok(1)), voice(1 / 0))\n",
 			"prog.nyan:6:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"pounce meow bad(s string) Result[float, furball] {\n  nya(\"converting\")\n  bring Ok(to_float(s)?)\n}\nnya(bad(\"nope\")?)\n",
+			"pounce meow bad(s string) landing[float, furball] {\n  nya(\"converting\")\n  bring landed(fluff(s)?)\n}\nnya(bad(\"nope\")?)\n",
 			"prog.nyan:5:1: Hiss! Cannot read \"nope\" as a Float, nya~",
 		},
 	}

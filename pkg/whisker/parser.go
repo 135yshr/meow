@@ -1232,7 +1232,7 @@ func (p *Parser) parseName() ast.Expr {
 		case "false":
 			return &ast.BoolLit{Token: tok, Value: false}
 		default:
-			p.errorf(tok.Pos, "%s", parser.RetiredNilMessage(tok.Literal, "None", "()"))
+			p.errorf(tok.Pos, "%s", parser.RetiredNilMessage(tok.Literal, "None", "()", "an Option"))
 			return &ast.UnitLit{Token: tok}
 		}
 	}

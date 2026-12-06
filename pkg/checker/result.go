@@ -172,7 +172,7 @@ func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
 	return nil, false
 }
 
-// convertedFrom is the type of to_int or to_float given args: text may not be a
+// convertedFrom is the type of to_int or fluff given args: text may not be a
 // number, so converting it gives a Result[number, error]; a number or a bool
 // always converts, so it gives the number. What is not known to be either is
 // left unknown.
@@ -206,7 +206,7 @@ func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.T
 	}
 }
 
-// parsedFrom is the type of parse_int or parse_float: they read text, and
+// parsedFrom is the type of chew_int or chew_float: they read text, and
 // text is the only thing they take. What they give is a Result of the number,
 // since text from outside the program may not be one.
 func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
@@ -221,13 +221,14 @@ func (c *Checker) parsedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type
 	return c.resultType(target, types.FurballType{})
 }
 
-// truncatedFrom is the type of truncate: a Float in, the Int nearest zero out.
+// truncatedFrom is the type of clip: a Float in, the Int nearest zero out.
 func (c *Checker) truncatedFrom(e *ast.CallExpr, args []ast.Expr) types.Type {
+	name := ast.ExprStringIn(e.Fn, c.dialect)
 	if len(args) == 1 {
 		switch t := types.Unwrap(c.typeOf(args[0])).(type) {
 		case types.FloatType, types.AnyType, nil:
 		default:
-			c.addError(args[0].Pos(), "truncate takes a Float, but this is %s", c.typeName(t))
+			c.addError(args[0].Pos(), "%s takes a Float, but this is %s", name, c.typeName(t))
 		}
 	}
 	return types.IntType{}
@@ -245,8 +246,8 @@ func (c *Checker) checkPredicate(e *ast.CallExpr) {
 		}
 		if _, isBool := types.Unwrap(ft.Return).(types.BoolType); !isBool {
 			name := "picky"
-			if c.builtinCallee(e) == "find" {
-				name = "find"
+			if c.builtinCallee(e) == "stalk" {
+				name = "stalk"
 			}
 			if id, ok := e.Fn.(*ast.Ident); ok {
 				name = id.Name
@@ -293,8 +294,8 @@ func (c *Checker) checkPipedArg(e *ast.PipeExpr, ft types.FuncType, leftType typ
 	}
 }
 
-// unwrapOrResult is the type of unwrap_or(x, default) when x is a Result[T, E]:
-// the T. unwrap_or takes an Option[T] or a Result[T, E] and gives the T (see
+// unwrapOrResult is the type of settle(x, default) when x is a Result[T, E]:
+// the T. settle takes an Option[T] or a Result[T, E] and gives the T (see
 // the generic signature, which is the Option's). What is neither is left to the
 // ordinary rule when it is not known, and refused when it is.
 func (c *Checker) unwrapOrResult(e *ast.CallExpr, args []ast.Expr) (types.Type, bool) {

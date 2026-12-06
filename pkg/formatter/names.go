@@ -135,10 +135,11 @@ func camelName(name string) string {
 // changes nothing else in it: no whitespace is reformatted and no comment
 // touched, which is what a caller that holds a source inside another text (an
 // example in a test, a code block in a document) needs. A dialect that has no
-// such migration gets its source back.
+// such migration gets its source back. For meow it is the move to the cat words
+// for the old builtin names and for Option, Result, Some, None, Ok and Err.
 func RewriteNames(d *dialect.Dialect, source, filename string) string {
 	if !d.ShortBinding {
-		return source
+		return rewriteMeow(d, source, filename)
 	}
 	var toks []token.Token
 	for tok := range lexer.NewWithDialect(source, filename, d).Tokens() {

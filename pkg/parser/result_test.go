@@ -22,11 +22,11 @@ func parseErrorText(src string) string {
 // A result type is the prelude's Result[T, E], an ordinary generic type: there
 // is nothing special to read.
 func TestResultIsAnOrdinaryGenericType(t *testing.T) {
-	prog := parse(t, `meow divide(a int, b int) Result[int, furball] {
-  Ok(a / b)
+	prog := parse(t, `meow divide(a int, b int) landing[int, furball] {
+  landed(a / b)
 }
-meow validate(x int) Result[unit, string] {
-  Ok(())
+meow validate(x int) landing[unit, string] {
+  landed(())
 }`)
 	for i, want := range []string{"Result", "Result"} {
 		rt, ok := prog.Stmts[i].(*ast.FuncStmt).ReturnType.(*ast.NamedType)
@@ -47,16 +47,16 @@ func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 		"field":         "kitty Box {\n  n: int | furball\n}\n",
 	} {
 		got := parseErrorText(src)
-		if !strings.Contains(got, "write Result[T, furball]") {
-			t.Errorf("%s: got %q, want a message that says to write Result[T, furball]", name, got)
+		if !strings.Contains(got, "write landing[T, furball]") {
+			t.Errorf("%s: got %q, want a message that says to write landing[T, furball]", name, got)
 		}
 	}
 }
 
 func TestAResultTypeOfFurballAloneIsRefused(t *testing.T) {
 	got := parseErrorText("meow check(x int) furball {\n  ()\n}\n")
-	if !strings.Contains(got, "Result[unit, furball]") {
-		t.Errorf("got %q, want a message that says to write Result[unit, furball]", got)
+	if !strings.Contains(got, "landing[unit, furball]") {
+		t.Errorf("got %q, want a message that says to write landing[unit, furball]", got)
 	}
 	// An error as the type of a parameter is a value of that type, not a result.
 	if got := parseErrorText("meow show(e furball) string {\n  \"x\"\n}\n"); got != "" {
@@ -67,8 +67,8 @@ func TestAResultTypeOfFurballAloneIsRefused(t *testing.T) {
 func TestCatchIsRefusedWithTheReplacement(t *testing.T) {
 	for _, src := range []string{"f() ~> 0\n", "f() ~> err { g(err) }\n"} {
 		got := parseErrorText(src)
-		if !strings.Contains(got, "unwrap_or") {
-			t.Errorf("%q: got %q, want a message naming unwrap_or", src, got)
+		if !strings.Contains(got, "settle") {
+			t.Errorf("%q: got %q, want a message naming settle", src, got)
 		}
 	}
 }

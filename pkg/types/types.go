@@ -326,7 +326,13 @@ func Spell(t Type, spell func(string) string) string {
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
 	case SumType:
-		return spellWithArgs(t.Name, t.Args, spell)
+		name := t.Name
+		if name == "Option" || name == "Result" {
+			// The predeclared sums are the dialect's own words (meow: hunt,
+			// landing); the spell function leaves a declared one as it is.
+			name = spell(name)
+		}
+		return spellWithArgs(name, t.Args, spell)
 	case KittyType:
 		return spellWithArgs(t.Name, t.Args, spell)
 	case FuncType:

@@ -201,7 +201,7 @@ func TestToIntReturnsInt(t *testing.T) {
 }
 
 func TestToStringReturnsString(t *testing.T) {
-	info, errs := check(t, `nyan x = to_string(42)`)
+	info, errs := check(t, `nyan x = voice(42)`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -497,7 +497,7 @@ func TestBreedAliasInRange(t *testing.T) {
 	_, errs := check(t, `
 breed Count = int
 nyan n Count = 5
-nyan xs = range(0, n)
+nyan xs = pace(0, n)
 nya(xs)
 `)
 	if len(errs) > 0 {
@@ -949,8 +949,8 @@ meow noisy(a int) int {
 // A failure is a value, so making one is pure.
 func TestPureFuncMakesAnErr(t *testing.T) {
 	_, errs := check(t, `
-meow boom(a int) Result[int, string] {
-  bring Err("bad")
+meow boom(a int) landing[int, string] {
+  bring tumbled("bad")
 }
 `)
 	if hasPurityError(errs) || len(errs) > 0 {
@@ -988,7 +988,7 @@ meow user(a int) int {
 func TestPureFuncCallsImportedPackage(t *testing.T) {
 	_, errs := check(t, `
 nab "http"
-meow grab(url string) Result[any, furball] {
+meow grab(url string) landing[any, furball] {
   bring http.pounce(url)
 }
 `)

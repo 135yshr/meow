@@ -4,6 +4,7 @@ package checker
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -238,10 +239,51 @@ func (c *Checker) canonicalizeBuiltins() {
 // term is the program's dialect's word for what meow calls word, for an error
 // message: Whisker's for bring is return.
 func (c *Checker) term(word string) string {
-	if c.dialect == nil {
+	d := c.dialect
+	if d == nil {
+		d = dialect.Meow
+	}
+	if sumWords[word] && !c.predeclared[word] {
+		// A type or variant the program declared itself keeps its own name.
 		return word
 	}
-	return c.dialect.Term(word)
+	return d.Term(word)
+}
+
+// sumWords are the names the shared AST gives the built-in sum types and their
+// constructors, each of which a dialect may write with a word of its own.
+var sumWords = map[string]bool{"Option": true, "Result": true, "Some": true, "None": true, "Ok": true, "Err": true}
+
+var sumWordRE = regexp.MustCompile(`\b(an? )?(Option|Result|Some|None|Ok|Err)\b`)
+
+// say writes the message text the checker wrote in the shared names — Result,
+// Ok, Err — in the dialect's own words, the way a type is spelled by typeName.
+// It is for the fixed text of a message, never for a name the program wrote.
+func (c *Checker) say(msg string) string {
+	d := c.dialect
+	if d == nil {
+		d = dialect.Meow
+	}
+	if d.Term("Result") == "Result" {
+		return msg
+	}
+	return sumWordRE.ReplaceAllStringFunc(msg, func(m string) string {
+		parts := sumWordRE.FindStringSubmatch(m)
+		word := c.term(parts[2])
+		if parts[1] == "" {
+			return word
+		}
+		// "an Err" is "a tumbled": the article follows the new word.
+		return article(word) + " " + word
+	})
+}
+
+// article is "an" before a vowel and "a" before anything else.
+func article(word string) string {
+	if word != "" && strings.ContainsRune("aeiouAEIOU", rune(word[0])) {
+		return "an"
+	}
+	return "a"
 }
 
 // typeName names a type the way the program's dialect writes it: Whisker's
@@ -425,14 +467,21 @@ func (c *Checker) bound(name string) bool {
 }
 
 // spelledHint points a name the dialect spells differently at its spelling:
-// a meow builtin written in another dialect, such as to_string in Whisker,
+// a meow builtin written in another dialect, such as toString in Whisker,
 // which writes string(v). Empty for any other name.
 func (c *Checker) spelledHint(name string) string {
 	if hint := c.removedHint(name); hint != "" {
-		return hint
+		return c.say(hint)
 	}
 	if c.dialect == nil {
 		return ""
+	}
+	if now, ok := renamedBuiltins[name]; ok {
+		// A name meow used to spell the builtin with: Whisker's own spelling
+		// of it is what to write.
+		if spelled, ok := c.dialect.BuiltinName(now); ok && spelled != name {
+			return "; use " + spelled
+		}
 	}
 	if !builtins.Known(name) {
 		return ""
@@ -459,6 +508,11 @@ func (c *Checker) removedHint(name string) string {
 			return hint
 		}
 	}
+	if !whisker {
+		if now, ok := renamedBuiltins[name]; ok {
+			return fmt.Sprintf("; %s is gone: it is now %s", name, now)
+		}
+	}
 	errWord := c.term("hiss")
 	switch {
 	case whisker && name == "int":
@@ -480,6 +534,24 @@ func (c *Checker) removedHint(name string) string {
 		return fmt.Sprintf("; %s is gone: a call that may fail gives a Result, so take it apart with ? or %s on Ok and Err", name, c.term("peek"))
 	}
 	return ""
+}
+
+// renamedBuiltins maps the name meow gave a builtin before it had a cat word to
+// that word. A program that defines a name of its own is unaffected: the hint
+// is for the name that is nothing now.
+var renamedBuiltins = map[string]string{
+	"range":       "pace",
+	"each":        "prowl",
+	"flat_map":    "knead",
+	"keys":        "scent",
+	"get":         "snag",
+	"find":        "stalk",
+	"unwrap_or":   "settle",
+	"parse_int":   "chew_int",
+	"parse_float": "chew_float",
+	"to_string":   "voice",
+	"to_float":    "fluff",
+	"truncate":    "clip",
 }
 
 // removedTypeHint is removedNumericHint for a type name, in Whisker.
@@ -553,15 +625,18 @@ func BuiltinNames() []string {
 }
 
 func (c *Checker) addError(pos token.Position, format string, args ...any) {
-	if c.dialect != nil {
-		// A type is named the way the program's dialect writes it.
-		for i, a := range args {
-			if t, ok := a.(types.Type); ok {
-				args[i] = c.typeName(t)
-			}
+	// A type is named the way the program's dialect writes it.
+	for i, a := range args {
+		switch a := a.(type) {
+		case types.Type:
+			args[i] = c.typeName(a)
+		case string:
+			// A pattern or a name the checker wrote, such as Some(_), is said in
+			// the dialect's words like the rest of the message.
+			args[i] = c.say(a)
 		}
 	}
-	msg := fmt.Sprintf(format, args...)
+	msg := fmt.Sprintf(c.say(format), args...)
 	// A signature is resolved once to record it and again to check its body, so
 	// the same mistake in it would be reported twice.
 	for _, e := range c.errors {
@@ -1757,7 +1832,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		c.finishGenericCall(e, gc)
 	}
 	args := c.callArgs(e)
-	if builtin == "picky" || builtin == "find" {
+	if builtin == "picky" || builtin == "stalk" {
 		c.checkPredicate(e)
 	}
 
@@ -1772,7 +1847,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", ident.Name))
 			}
 			c.noteCallbackEffects(e, c.canon(ident.Name), ident.Name)
-			if c.canon(ident.Name) == "unwrap_or" && len(args) == 2 {
+			if c.canon(ident.Name) == "settle" && len(args) == 2 {
 				if t, ok := c.unwrapOrResult(e, args); ok {
 					return t
 				}
@@ -1783,15 +1858,15 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			switch c.canon(ident.Name) {
 			case "to_int":
 				return c.convertedFrom(e, args, types.IntType{})
-			case "to_float":
+			case "fluff":
 				return c.convertedFrom(e, args, types.FloatType{})
-			case "parse_int":
+			case "chew_int":
 				return c.parsedFrom(e, args, types.IntType{})
-			case "parse_float":
+			case "chew_float":
 				return c.parsedFrom(e, args, types.FloatType{})
-			case "truncate":
+			case "clip":
 				return c.truncatedFrom(e, args)
-			case "to_string":
+			case "voice":
 				return types.StringType{}
 			case "to_bytes":
 				return types.ListType{Elem: types.IntType{}}
@@ -1811,7 +1886,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.StringType{}
 			case "sort", "reverse":
 				return types.ListType{Elem: types.AnyType{}}
-			case "keys":
+			case "scent":
 				return types.ListType{Elem: types.StringType{}}
 			// round answers with the same kind of number it was handed, so that
 			// round(42, 2) still prints as 42 rather than 42.0. That leaves it
@@ -1832,13 +1907,13 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			// These build a litter out of a litter, so say what they actually
 			// return. The element type is left open because none of them
 			// promises to preserve it — lick maps to whatever its lambda returns.
-			case "tail", "append", "lick", "picky", "flat_map":
+			case "tail", "append", "lick", "picky", "knead":
 				return types.ListType{Elem: types.AnyType{}}
 			// range counts: a half-open run of integers.
-			case "range":
+			case "pace":
 				return types.ListType{Elem: types.IntType{}}
 			// each runs a function for what it does, and has nothing to give back.
-			case "each":
+			case "prowl":
 				return types.UnitType{}
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":

@@ -44,11 +44,11 @@ func TestFormatGenericsMeow(t *testing.T) {
 
 breed Pred[T] = paw(T) bool
 
-meow f[A, B](o Option[A], g paw(A) B) litter[Option[B]] { [] }
+meow f[A, B](o hunt[A], g paw(A) B) litter[hunt[B]] { [] }
 
 meow m[T ordered](a T, b T) basket[int] { {} }
 
-groom Option[T] {
+groom hunt[T] {
   meow get(d T) T { d }
 }
 `
@@ -56,11 +56,11 @@ groom Option[T] {
 
 breed Pred[T]=paw(T) bool
 
-meow f[A,B](o Option[A],g paw(A) B) litter [Option[B]] { [] }
+meow f[A,B](o hunt[A],g paw(A) B) litter [hunt[B]] { [] }
 
 meow m[T  ordered](a T,b T) basket [int] { {} }
 
-groom Option[T] {
+groom hunt[T] {
   meow get(d T) T { d }
 }
 `

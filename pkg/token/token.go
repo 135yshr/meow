@@ -99,6 +99,17 @@ const (
 	TYPE_MAP    // map type (meow: basket)
 	TYPE_UNIT   // unit: the type of what has no value
 
+	// The built-in sum types and their constructors. Only meow reserves a word
+	// for each (hunt, landing, caught, missed, landed, tumbled); Whisker writes
+	// Option, Result, Some, None, Ok and Err as ordinary names. The parser
+	// reads each as the name the sum has in the shared AST.
+	TYPE_OPTION // Option[T] (meow: hunt)
+	TYPE_RESULT // Result[T, E] (meow: landing)
+	SOME        // Some(x) (meow: caught)
+	NONE        // None (meow: missed)
+	OK          // Ok(v) (meow: landed)
+	ERR         // Err(e) (meow: tumbled)
+
 	// Function modifiers
 	// EFFECT marks a function, method, lambda or function type as one that may
 	// have side effects (meow: pounce). Whisker reads `effect` as a contextual

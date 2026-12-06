@@ -68,16 +68,9 @@ func TestWhiskerTranspilesToTheSameGoAsMeow(t *testing.T) {
 }
 
 // sameWords makes the Go of the two dialects comparable where they differ only
-// in how a name is spelled: Whisker's camelCase against meow's snake_case, and
-// the conversions meow spells to_int and Whisker parseInt. Case and
+// in how a name is spelled: Whisker's camelCase against meow's snake_case. Case and
 // underscores are dropped, so firstEven and first_even are the same word.
 func sameWords(goCode string) string {
-	for from, to := range map[string]string{
-		"meow.ParseInt(": "meow.ToInt(", "meow.ParseFloat(": "meow.ToFloat(",
-		`"parse_int"`: `"to_int"`, `"parse_float"`: `"to_float"`,
-	} {
-		goCode = strings.ReplaceAll(goCode, from, to)
-	}
 	return strings.ToLower(strings.ReplaceAll(goCode, "_", ""))
 }
 

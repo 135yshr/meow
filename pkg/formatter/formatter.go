@@ -58,7 +58,7 @@ func formatSource(d *dialect.Dialect, source, filename string, style bool) strin
 		source = Format(slices.Values(dropped), cfg)
 		toks = lex(source)
 	}
-	formatted := Format(slices.Values(migrateNames(d, migrateResults(d, toks))), cfg)
+	formatted := Format(slices.Values(migrateNames(d, migrateSums(d, migrateResults(d, toks)))), cfg)
 	if !style {
 		return formatted
 	}
@@ -445,7 +445,7 @@ func isExpressionEnd(t token.TokenType) bool {
 	switch t {
 	case token.IDENT, token.INT, token.FLOAT, token.STRING,
 		token.RPAREN, token.RBRACKET, token.RBRACE, token.QUESTION,
-		token.TRUE, token.FALSE:
+		token.TRUE, token.FALSE, token.NONE:
 		return true
 	}
 	return false
@@ -605,7 +605,8 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// After litter or basket it opens the type argument, `litter[int]`, which
 	// is as tight as the one after a name.
 	if cur == token.LBRACKET {
-		return !isExpressionEnd(prev) && prev != token.TYPE_LIST && prev != token.TYPE_MAP
+		return !isExpressionEnd(prev) && prev != token.TYPE_LIST && prev != token.TYPE_MAP &&
+			prev != token.TYPE_OPTION && prev != token.TYPE_RESULT
 	}
 	// NOT operator: no space after
 	if prev == token.NOT {

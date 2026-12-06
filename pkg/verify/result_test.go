@@ -21,13 +21,13 @@ fn double(x Int) Int
   return x + x
 }
 `,
-		"meow": `meow parse(s string) Result[int, string] {
-  sniff (s == "") { bring Err("empty") }
-  bring Ok(1)
+		"meow": `meow parse(s string) landing[int, string] {
+  sniff (s == "") { bring tumbled("empty") }
+  bring landed(1)
 }
-meow check(x int) Result[unit, string] {
-  sniff (x < 0) { bring Err("negative") }
-  bring Ok(())
+meow check(x int) landing[unit, string] {
+  sniff (x < 0) { bring tumbled("negative") }
+  bring landed(())
 }
 meow double(x int) int
   beg x > 0

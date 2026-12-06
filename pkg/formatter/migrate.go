@@ -194,6 +194,7 @@ func migrateStyle(d *dialect.Dialect, source, filename string, toks []token.Toke
 	}
 	m.survey(prog)
 	renameReduce(m)
+	renameCatBuiltins(m)
 	dropReturns(m, prog)
 	return m.apply()
 }

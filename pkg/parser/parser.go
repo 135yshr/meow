@@ -35,6 +35,36 @@ type Parser struct {
 	// `x ~> name` there opens the function's body, so it is a default value.
 	// Brackets inside the clause clear it.
 	inContract bool
+	// spelledOld holds the uses of Option, Result, Some, None, Ok and Err as
+	// plain names, which meow no longer reads as the built-in ones (it writes
+	// hunt, landing, caught, missed, landed and tumbled). Unless the program
+	// declares a name of its own, each is an error that names the word to write.
+	spelledOld []token.Token
+	// lastRead is the type of the token read from the stream before the one
+	// being read.
+	lastRead token.TokenType
+}
+
+// predeclaredName is the name the shared AST gives each of the reserved words
+// for the built-in sum types and their constructors.
+var predeclaredName = map[token.TokenType]string{
+	token.TYPE_OPTION: "Option",
+	token.TYPE_RESULT: "Result",
+	token.SOME:        "Some",
+	token.NONE:        "None",
+	token.OK:          "Ok",
+	token.ERR:         "Err",
+}
+
+// catWord is the word meow writes for a name the AST gives a built-in sum type
+// or constructor.
+var catWord = map[string]string{
+	"Option": "hunt",
+	"Result": "landing",
+	"Some":   "caught",
+	"None":   "missed",
+	"Ok":     "landed",
+	"Err":    "tumbled",
 }
 
 // New creates a parser from an iter.Seq of tokens.
@@ -61,6 +91,21 @@ func (p *Parser) advance() token.Token {
 // read takes the next token from the stream, or EOF at its end.
 func (p *Parser) read() token.Token {
 	if tok, ok := p.next(); ok {
+		// hunt, caught and the rest are the one Option, Some, ... that
+		// every dialect shares: from here on they are those names.
+		if name, ok := predeclaredName[tok.Type]; ok {
+			tok.Type = token.IDENT
+			// A member is read as it is written: env.hunt is a function of
+			// the env package, not the Option.
+			if p.lastRead != token.DOT {
+				tok.Literal = name
+			}
+		} else if tok.Type == token.IDENT && p.lastRead != token.DOT {
+			if _, old := catWord[tok.Literal]; old {
+				p.spelledOld = append(p.spelledOld, tok)
+			}
+		}
+		p.lastRead = tok.Type
 		return tok
 	}
 	return token.Token{Type: token.EOF}
@@ -107,10 +152,42 @@ func (p *Parser) Parse() (*ast.Program, []*ParseError) {
 		}
 		p.skipNewlines()
 	}
+	p.refuseOldSumNames(prog)
 	if len(p.errs) > 0 {
 		return nil, p.errs
 	}
 	return prog, nil
+}
+
+// refuseOldSumNames refuses Option, Result, Some, None, Ok and Err written as
+// the built-in ones, and names the cat word for each. A program that declares
+// a type or variant of the name has its own, and keeps it.
+func (p *Parser) refuseOldSumNames(prog *ast.Program) {
+	if len(p.spelledOld) == 0 {
+		return
+	}
+	declared := map[string]bool{}
+	for _, stmt := range prog.Stmts {
+		switch s := stmt.(type) {
+		case *ast.KittyStmt:
+			declared[s.Name] = true
+			for _, v := range s.Variants {
+				declared[v.Name] = true
+			}
+		case *ast.BreedStmt:
+			declared[s.Name] = true
+		case *ast.CollarStmt:
+			declared[s.Name] = true
+		case *ast.TrickStmt:
+			declared[s.Name] = true
+		}
+	}
+	for _, tok := range p.spelledOld {
+		if declared[tok.Literal] {
+			continue
+		}
+		p.errs = append(p.errs, newError(tok.Pos, "%s is gone: write %s", tok.Literal, catWord[tok.Literal]))
+	}
 }
 
 func (p *Parser) parseStmt() ast.Stmt {
@@ -369,7 +446,7 @@ func (p *Parser) refuseUnion() {
 		return
 	}
 	bar := p.advance()
-	p.errs = append(p.errs, newError(bar.Pos, "T | furball is gone: write Result[T, furball] (or Result[unit, furball])"))
+	p.errs = append(p.errs, newError(bar.Pos, "T | furball is gone: write landing[T, furball] (or landing[unit, furball])"))
 	for {
 		p.parseTypeExpr()
 		if p.cur.Type != token.BAR {
@@ -387,7 +464,7 @@ func (p *Parser) parseResultTypeExpr() ast.TypeExpr {
 	value := p.parseTypeExpr()
 	if p.cur.Type != token.BAR {
 		if bt, ok := value.(*ast.BasicType); ok && bt.Name == "furball" {
-			p.errs = append(p.errs, newError(bt.Token.Pos, "a result type of furball alone is gone: write Result[unit, furball]"))
+			p.errs = append(p.errs, newError(bt.Token.Pos, "a result type of furball alone is gone: write landing[unit, furball]"))
 		}
 		return value
 	}
@@ -913,7 +990,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.RETIRED:
 		// catnap stays reserved so that it is told what replaced it.
 		tok := p.advance()
-		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredNilMessage(tok.Literal, "None", "()")))
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredNilMessage(tok.Literal, "missed", "()", "a hunt")))
 		return &ast.UnitLit{Token: tok}
 	case token.IDENT:
 		return p.parseIdent()
@@ -981,7 +1058,7 @@ func (p *Parser) parseInfix(left ast.Expr, prec int) ast.Expr {
 	if tok.Type == token.TILDEARROW {
 		// ~> is gone. What follows it is read, so that the rest of the program
 		// is still checked.
-		p.errs = append(p.errs, newError(tok.Pos, "~> is gone: use unwrap_or(x, fallback), or peek on Ok/Err"))
+		p.errs = append(p.errs, newError(tok.Pos, "~> is gone: use settle(x, fallback), or peek on landed/tumbled"))
 		if p.cur.Type == token.IDENT && p.peek.Type == token.LBRACE {
 			p.advance()
 			p.parseBlock()

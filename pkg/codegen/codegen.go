@@ -53,6 +53,9 @@ type Generator struct {
 	// variantSum names the sum kitty each variant constructor belongs to.
 	// The variants themselves are in kittyDefs, as the kitties they build.
 	variantSum map[string]string
+	// ownSums holds the sums the program declared with the name of a
+	// predeclared one, Option or Result.
+	ownSums map[string]bool
 	// goImports holds the imports written as `nab go "path"`, by the name the
 	// program calls them: name → Go import path. They are kept apart from
 	// Meow's own imports and emitted under their own prefix, so a Go package
@@ -1457,26 +1460,26 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "to_string", "to_int", "to_float", "parse_int", "parse_float", "truncate", "to_bytes", "to_runes", "len",
-		"head", "tail", "append", "lick", "picky", "curl", "range", "each", "flat_map", "find", "get", "unwrap_or",
+	case "voice", "to_int", "fluff", "chew_int", "chew_float", "clip", "to_bytes", "to_runes", "len",
+		"head", "tail", "append", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
 		"whiff", "track", "shred", "tangle", "nibble",
-		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "keys", "round":
+		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent", "round":
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
-			"to_string": types.StringType{},
-			"to_int":    types.IntType{},
-			"to_float":  types.FloatType{},
-			"truncate":  types.IntType{},
-			"len":       types.IntType{},
-			"whiff":     types.BoolType{},
-			"track":     types.IntType{},
-			"tangle":    types.StringType{},
-			"nibble":    types.StringType{},
-			"upper":     types.StringType{},
-			"lower":     types.StringType{},
-			"trim":      types.StringType{},
-			"replace":   types.StringType{},
-			"pad":       types.StringType{},
+			"voice":   types.StringType{},
+			"to_int":  types.IntType{},
+			"fluff":   types.FloatType{},
+			"clip":    types.IntType{},
+			"len":     types.IntType{},
+			"whiff":   types.BoolType{},
+			"track":   types.IntType{},
+			"tangle":  types.StringType{},
+			"nibble":  types.StringType{},
+			"upper":   types.StringType{},
+			"lower":   types.StringType{},
+			"trim":    types.StringType{},
+			"replace": types.StringType{},
+			"pad":     types.StringType{},
 			// round is deliberately absent: it hands back the kind of number it
 			// was given, so there is no one type to unbox it to.
 		}
@@ -1741,9 +1744,11 @@ func (g *Generator) collectKittyDefs(prog *ast.Program) {
 	g.kittyDefs = make(map[string]*ast.KittyStmt)
 	g.collarDefs = make(map[string]*ast.CollarStmt)
 	g.variantSum = make(map[string]string)
+	g.ownSums = make(map[string]bool)
 	for _, stmt := range prog.Stmts {
 		if ks, ok := stmt.(*ast.KittyStmt); ok {
 			if ks.IsSum() {
+				g.ownSums[ks.Name] = !ks.Prelude
 				// A sum kitty has no constructor of its own; each variant is one.
 				for _, v := range ks.VariantStmts() {
 					g.kittyDefs[v.Name] = v
@@ -2238,12 +2243,16 @@ func (g *Generator) genConstruct(ks *ast.KittyStmt, argStr string) string {
 		fieldNames[i] = fmt.Sprintf("%q", f.Name)
 	}
 	if sum, ok := g.variantSum[ks.Name]; ok {
-		if argStr == "" {
-			return fmt.Sprintf("meow.NewVariant(%q, %q, []string{%s})",
-				sum, ks.Name, strings.Join(fieldNames, ", "))
+		ctor := "meow.NewVariant"
+		if g.ownSums[sum] && (sum == "Option" || sum == "Result") {
+			ctor = "meow.NewOwnVariant"
 		}
-		return fmt.Sprintf("meow.NewVariant(%q, %q, []string{%s}, %s)",
-			sum, ks.Name, strings.Join(fieldNames, ", "), argStr)
+		if argStr == "" {
+			return fmt.Sprintf("%s(%q, %q, []string{%s})",
+				ctor, sum, ks.Name, strings.Join(fieldNames, ", "))
+		}
+		return fmt.Sprintf("%s(%q, %q, []string{%s}, %s)",
+			ctor, sum, ks.Name, strings.Join(fieldNames, ", "), argStr)
 	}
 	return fmt.Sprintf("meow.NewKitty(%q, []string{%s}, %s)",
 		ks.Name, strings.Join(fieldNames, ", "), argStr)

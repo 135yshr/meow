@@ -24,7 +24,7 @@ func sortedKeys(m *Map) []string {
 func Keys(v Value) Value {
 	m, ok := v.(*Map)
 	if !ok {
-		return defectF("Hiss! %s requires a Basket, got %s, nya~", Word("keys"), v.Type())
+		return defectF("Hiss! %s requires a Basket, got %s, nya~", Word("scent"), v.Type())
 	}
 	keys := sortedKeys(m)
 	out := make([]Value, len(keys))
@@ -109,20 +109,20 @@ func Picky(lst, fn Value) Value {
 // FlatMap maps a function that answers a list over a list and joins the
 // answers, in order.
 func FlatMap(lst, fn Value) Value {
-	l, fb := requireList("flat_map", lst)
+	l, fb := requireList("knead", lst)
 	if fb != nil {
 		return fb
 	}
-	f, fb := requireFunc("flat_map", fn)
+	f, fb := requireFunc("knead", fn)
 	if fb != nil {
 		return fb
 	}
 	result := make([]Value, 0, l.Len())
 	for v := range l.Iter() {
-		r := callWithArity("flat_map", f, v)
+		r := callWithArity("knead", f, v)
 		rl, ok := r.(*List)
 		if !ok {
-			return Defect("Hiss! %s needs the function to answer a List, got %s, nya~", Word("flat_map"), r.Type())
+			return Defect("Hiss! %s needs the function to answer a List, got %s, nya~", Word("knead"), r.Type())
 		}
 		for x := range rl.Iter() {
 			result = append(result, x)
@@ -134,16 +134,16 @@ func FlatMap(lst, fn Value) Value {
 // Each calls a function on every element of a list, in order, for what the
 // function does. It gives back nil.
 func Each(lst, fn Value) Value {
-	l, fb := requireList("each", lst)
+	l, fb := requireList("prowl", lst)
 	if fb != nil {
 		return fb
 	}
-	f, fb := requireFunc("each", fn)
+	f, fb := requireFunc("prowl", fn)
 	if fb != nil {
 		return fb
 	}
 	for v := range l.Iter() {
-		callWithArity("each", f, v)
+		callWithArity("prowl", f, v)
 	}
 	return NewUnit()
 }
@@ -153,11 +153,11 @@ func Each(lst, fn Value) Value {
 func Range(start, end Value) Value {
 	s, ok := start.(*Int)
 	if !ok {
-		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("range"), start.Type())
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("pace"), start.Type())
 	}
 	e, ok := end.(*Int)
 	if !ok {
-		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("range"), end.Type())
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("pace"), end.Type())
 	}
 	if e.Val <= s.Val {
 		return NewList()
@@ -214,18 +214,18 @@ func Head(lst Value) Value {
 // Find returns the first element of a list the function answers true for, as
 // an Option: Some(element), or None when there is none.
 func Find(lst, fn Value) Value {
-	l, fb := requireList("find", lst)
+	l, fb := requireList("stalk", lst)
 	if fb != nil {
 		return fb
 	}
-	f, fb := requireFunc("find", fn)
+	f, fb := requireFunc("stalk", fn)
 	if fb != nil {
 		return fb
 	}
 	for v := range l.Iter() {
-		r := callWithArity("find", f, v)
+		r := callWithArity("stalk", f, v)
 		if rf, ok := r.(*Furball); ok {
-			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("find"), rf.Msg())
+			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("stalk"), rf.Msg())
 		}
 		if Cond(r) {
 			return Some(v)

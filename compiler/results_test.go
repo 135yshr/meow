@@ -15,20 +15,20 @@ func TestAResultIsAValueHandledWhereItIsUsed(t *testing.T) {
 		src    string
 		stdout string
 	}{
-		{dialect.Meow, `meow half(n int) Result[int, string] {
-  sniff (n % 2 == 1) { bring Err("odd") }
-  bring Ok(n / 2)
+		{dialect.Meow, `meow half(n int) landing[int, string] {
+  sniff (n % 2 == 1) { bring tumbled("odd") }
+  bring landed(n / 2)
 }
 nyan r = half(3)
 nyan xs = [half(2), half(3), half(4)]
-nya(unwrap_or(r, -1))
-nya(unwrap_or(xs[0], -1), unwrap_or(xs[1], -1), unwrap_or(xs[2], -1))
+nya(settle(r, -1))
+nya(settle(xs[0], -1), settle(xs[1], -1), settle(xs[2], -1))
 nya(len(xs))
 nya(lick([2, 3, 4], half))
-nyan show = paw(x) { nya(unwrap_or(x, 0)) }
+nyan show = paw(x) { nya(settle(x, 0)) }
 show(half(5))
 show(half(6))
-`, "-1\n1 -1 2\n3\n[Ok(1), Err(odd), Ok(2)]\n0\n3\n"},
+`, "-1\n1 -1 2\n3\n[landed(1), tumbled(odd), landed(2)]\n0\n3\n"},
 		{dialect.Whisker, `fn half(n Int) Result[Int, String] {
   if n % 2 == 1 { return Err("odd") }
   return Ok(n / 2)
@@ -62,20 +62,20 @@ func TestATryInTheMiddleOfAStatementKeepsTheOrderOfEvaluation(t *testing.T) {
 		src    string
 		stdout string
 	}{
-		{dialect.Meow, `pounce meow ok(n int) Result[int, string] {
+		{dialect.Meow, `pounce meow ok(n int) landing[int, string] {
   nya("ok")
-  sniff (n < 0) { bring Err("neg") }
-  bring Ok(n)
+  sniff (n < 0) { bring tumbled("neg") }
+  bring landed(n)
 }
 pounce meow say(s string) string {
   nya(s)
   bring s
 }
-pounce meow g(n int) Result[string, string] {
-  bring Ok(say("first") + to_string(ok(n)?) + say("last"))
+pounce meow g(n int) landing[string, string] {
+  bring landed(say("first") + voice(ok(n)?) + say("last"))
 }
-nya(unwrap_or(g(1), "failed"))
-nya(unwrap_or(g(-1), "failed"))
+nya(settle(g(1), "failed"))
+nya(settle(g(-1), "failed"))
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
 		{dialect.Whisker, `effect fn ok(n Int) Result[Int, String] {
   print("ok")
@@ -106,9 +106,9 @@ print(unwrapOr(g(-1), "failed"))
 // A `?` among a method call's arguments runs after the receiver is worked out
 // and before the call, and an Err in it ends the caller with that Err.
 func TestATryInAMethodCallsArgumentsKeepsOrder(t *testing.T) {
-	src := `meow f(n int) Result[int, string] {
-  sniff (n < 0) { bring Err("neg") }
-  bring Ok(n)
+	src := `meow f(n int) landing[int, string] {
+  sniff (n < 0) { bring tumbled("neg") }
+  bring landed(n)
 }
 kitty Box { v: int }
 groom Box { meow plus(k int) int { bring self.v + k } }
@@ -116,11 +116,11 @@ pounce meow mk() Box {
   nya("mk")
   bring Box(1)
 }
-pounce meow t(n int) Result[int, string] {
-  bring Ok(mk().plus(f(n)?))
+pounce meow t(n int) landing[int, string] {
+  bring landed(mk().plus(f(n)?))
 }
-nya(unwrap_or(t(2), -1))
-nya(unwrap_or(t(-2), -1))
+nya(settle(t(2), -1))
+nya(settle(t(-2), -1))
 `
 	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 		got := run(t, dialect.Meow, src)
@@ -153,22 +153,22 @@ func TestIndexMisuseIsADefect(t *testing.T) {
 
 // A fully typed function that binds a Result keeps it until it is read.
 func TestATypedFunctionKeepsABoundResultUntilItIsHandled(t *testing.T) {
-	src := `meow f(n int) Result[int, string] {
-  sniff (n < 0) { bring Err("neg") }
-  bring Ok(n)
+	src := `meow f(n int) landing[int, string] {
+  sniff (n < 0) { bring tumbled("neg") }
+  bring landed(n)
 }
 meow g(n int) int {
   nyan r = f(n)
-  bring unwrap_or(r, -1)
+  bring settle(r, -1)
 }
-meow h(n int) Result[int, string] {
+meow h(n int) landing[int, string] {
   nyan r = f(n)
-  bring Ok(r? + 1)
+  bring landed(r? + 1)
 }
 nya(g(2))
 nya(g(-2))
-nya(unwrap_or(h(2), 0))
-nya(unwrap_or(h(-2), 0))
+nya(settle(h(2), 0))
+nya(settle(h(-2), 0))
 `
 	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 		got := run(t, dialect.Meow, src)

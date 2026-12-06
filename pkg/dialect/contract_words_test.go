@@ -22,7 +22,16 @@ func TestContractWords(t *testing.T) {
 			t.Errorf("whisker word for %q = %q, want %q", word, got, want)
 		}
 	}
-	if got := dialect.Meow.RuntimeWords(); got != nil {
-		t.Errorf("meow renames nothing, got %v", got)
+	// meow renames no builtin and no contract word; it only says the built-in
+	// sum types and their constructors with its own words.
+	wantMeow := map[string]string{"Option": "hunt", "Result": "landing", "Some": "caught", "None": "missed", "Ok": "landed", "Err": "tumbled"}
+	got := dialect.Meow.RuntimeWords()
+	if len(got) != len(wantMeow) {
+		t.Errorf("meow's runtime words are %v, want %v", got, wantMeow)
+	}
+	for word, want := range wantMeow {
+		if got[word] != want {
+			t.Errorf("meow word for %q = %q, want %q", word, got[word], want)
+		}
 	}
 }

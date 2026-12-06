@@ -77,7 +77,7 @@ func TestComposeIsAcceptedAndTyped(t *testing.T) {
 	if got := wskErrs(t, ok); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
-	mok := "meow inc(x int) int { x + 1 }\nmeow show(x int) string { to_string(x) }\nnyan h = inc >> show\nnya(h(1) + \"!\")\n"
+	mok := "meow inc(x int) int { x + 1 }\nmeow show(x int) string { voice(x) }\nnyan h = inc >> show\nnya(h(1) + \"!\")\n"
 	if got := meowErrs(t, mok); got != "" {
 		t.Errorf("meow: errors %q, want none", got)
 	}

@@ -257,7 +257,7 @@ func TestPeekArmOfUnitIsNotAnyType(t *testing.T) {
 	if _, errs := check(t, src); len(errs) == 0 {
 		t.Error("an int arm and a unit arm are refused")
 	}
-	if _, errs := check(t, "nyan x = peek(9) { 1 => Some(5), _ => None }\nnya(x)"); len(errs) > 0 {
+	if _, errs := check(t, "nyan x = peek(9) { 1 => caught(5), _ => missed }\nnya(x)"); len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
 	if _, errs := check(t, "nyan z = peek(9) { 1 => 5, _ => \"s\" }"); len(errs) == 0 {

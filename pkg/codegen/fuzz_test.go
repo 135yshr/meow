@@ -144,7 +144,7 @@ func TestAPackageUsedOnlyByAFuzzBodyIsImportedWhereTheBodyIs(t *testing.T) {
 
 meow fuzz_reads(name string) {
   seed("nope")
-  nyan text = unwrap_or(file.snoop(name), "fallback")
+  nyan text = settle(file.snoop(name), "fallback")
   judge(len(text) >= 0)
 }
 `)

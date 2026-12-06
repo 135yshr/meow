@@ -14,9 +14,9 @@ func TestPeekAnsweringNoneAgreesAcrossBackends(t *testing.T) {
 		failure string
 	}{
 		{
-			"bound to a variable it is None",
-			"nyan x = peek(9) { 1 => Some(5), _ => None }\nnya(x)\n",
-			"None\n",
+			"bound to a variable it is missed",
+			"nyan x = peek(9) { 1 => caught(5), _ => missed }\nnya(x)\n",
+			"missed\n",
 			"",
 		},
 		{

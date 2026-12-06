@@ -197,7 +197,7 @@ func TestLintCleanCode(t *testing.T) {
   }
 }
 
-each(range(0, 10), paw(i int) { nya(fib(i)) })`)
+prowl(pace(0, 10), paw(i int) { nya(fib(i)) })`)
 	if len(diags) != 0 {
 		for _, d := range diags {
 			t.Log(d)

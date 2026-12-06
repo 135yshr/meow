@@ -132,15 +132,15 @@ meow prop_example(x int) {
 
 func TestPropHandledErrIsNotAFailure(t *testing.T) {
 	out, failed := runProps(t, `
-meow refuse_zero(x int) Result[int, string] {
+meow refuse_zero(x int) landing[int, string] {
   sniff (x == 0) {
-    bring Err("zero")
+    bring tumbled("zero")
   }
-  bring Ok(x)
+  bring landed(x)
 }
 
 meow prop_recovered(x int) {
-  nyan r = unwrap_or(refuse_zero(0), 0)
+  nyan r = settle(refuse_zero(0), 0)
   judge(r == 0)
 }
 `)

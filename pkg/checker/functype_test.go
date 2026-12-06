@@ -84,7 +84,7 @@ nya(use(age))`)
 }
 
 func TestPipedValueIsTheFirstArgument(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
 nyan a = "x" |=| tag(2)
 nyan f paw(string, int) string = tag
 nyan b = "y" |=| f(3)
@@ -99,7 +99,7 @@ nyan d = 1 |=| Counter(10).plus(2)`)
 }
 
 func TestPipedValueIsChecked(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
 nya(1 |=| tag(2))`)
 	if len(errs) == 0 || !strings.Contains(errs[0].Message, "Argument 1: expected string but got int") {
 		t.Fatalf("expected the piped int to be checked against string, got %v", errs)

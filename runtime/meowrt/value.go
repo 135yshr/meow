@@ -257,6 +257,10 @@ type Kitty struct {
 	// Sum names the sum kitty this value is a variant of, and is empty for a
 	// struct kitty or a collar. TypeName is then the variant's own name.
 	Sum string
+	// Own is set on a variant of an Option or a Result the program declared
+	// itself: it reads as its own names, not as the predeclared one's in the
+	// dialect's words.
+	Own bool
 }
 
 // isCollar reports whether k is a collar: a one-field wrapper whose field is
@@ -291,6 +295,17 @@ func NewVariant(sum, variant string, fieldNames []string, args ...Value) Value {
 	return v
 }
 
+// NewOwnVariant is NewVariant for a variant of a sum the program declared with
+// the name of a predeclared one (its own Option or Result), which is shown by
+// the names the program gave it.
+func NewOwnVariant(sum, variant string, fieldNames []string, args ...Value) Value {
+	v := NewVariant(sum, variant, fieldNames, args...)
+	if k, ok := v.(*Kitty); ok {
+		k.Own = true
+	}
+	return v
+}
+
 // UpdateKitty is the non-destructive update { base | name: value, ... }: a copy
 // of base with the named fields replaced. base is left as it was. A field the
 // value does not have is a defect, as is a base that is not a kitty. A failure
@@ -313,7 +328,7 @@ func UpdateKitty(base Value, names []string, vals ...Value) Value {
 		}
 		fields[name] = vals[i]
 	}
-	return &Kitty{TypeName: k.TypeName, FieldNames: k.FieldNames, Fields: fields, Sum: k.Sum}
+	return &Kitty{TypeName: k.TypeName, FieldNames: k.FieldNames, Fields: fields, Sum: k.Sum, Own: k.Own}
 }
 
 // Compose is `first >> second`: a function of one argument that gives
@@ -342,15 +357,21 @@ func (k *Kitty) Type() string   { return k.TypeName }
 func (k *Kitty) IsTruthy() bool { return true }
 func (k *Kitty) String() string {
 	if k.Sum != "" {
-		// A variant reads the way it is written: Some(3), None.
+		// A variant reads the way it is written: Some(3), None, and in meow
+		// caught(3), missed. The predeclared ones are spelled in the program's
+		// dialect.
+		name := k.TypeName
+		if (k.Sum == "Option" || k.Sum == "Result") && !k.Own {
+			name = Word(name)
+		}
 		if len(k.FieldNames) == 0 {
-			return k.TypeName
+			return name
 		}
 		parts := make([]string, len(k.FieldNames))
-		for i, name := range k.FieldNames {
-			parts[i] = k.Fields[name].String()
+		for i, field := range k.FieldNames {
+			parts[i] = k.Fields[field].String()
 		}
-		return k.TypeName + "(" + strings.Join(parts, ", ") + ")"
+		return name + "(" + strings.Join(parts, ", ") + ")"
 	}
 	parts := make([]string, len(k.FieldNames))
 	for i, name := range k.FieldNames {

@@ -25,7 +25,7 @@ func TestGenericFunction(t *testing.T) {
 }
 
 func TestGenericTypeExpressions(t *testing.T) {
-	prog := parse(t, "meow f(xs litter[Option[int]], d basket[string], f paw(litter[int]) Option[int]) litter[int] { xs }")
+	prog := parse(t, "meow f(xs litter[hunt[int]], d basket[string], f paw(litter[int]) hunt[int]) litter[int] { xs }")
 	fn := prog.Stmts[0].(*ast.FuncStmt)
 	xs := fn.Params[0].TypeAnn.(*ast.BasicType)
 	if xs.Name != "litter" || len(xs.Args) != 1 {

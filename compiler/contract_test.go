@@ -36,7 +36,7 @@ meow first(xs litter) int
   beg len(xs) < 3
   vow prey > 0
 {
-  bring unwrap_or(head(xs), 0)
+  bring settle(head(xs), 0)
 }
 
 meow fact(n int) int

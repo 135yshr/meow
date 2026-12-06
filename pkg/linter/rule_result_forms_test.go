@@ -5,19 +5,19 @@ import "testing"
 // The result forms (`?`, Ok, Err, match on a Result) raise no shadowing
 // diagnostic, and a binding named err shadows nothing: err is not a builtin.
 func TestTheResultFormsRaiseNoFalsePositivesInMeow(t *testing.T) {
-	diags := lint(t, `meow parse(s string) Result[int, string] {
-  sniff (s == "") { bring Err("empty") }
-  bring Ok(1)
+	diags := lint(t, `meow parse(s string) landing[int, string] {
+  sniff (s == "") { bring tumbled("empty") }
+  bring landed(1)
 }
-meow twice(s string) Result[int, string] {
+meow twice(s string) landing[int, string] {
   nyan n = parse(s)?
-  bring Ok(n * 2)
+  bring landed(n * 2)
 }
 meow safe(s string) int {
-  bring unwrap_or(parse(s), 0)
+  bring settle(parse(s), 0)
 }
 meow handled(s string) int {
-  bring peek(parse(s)) { Ok(n) => n, Err(err) => 0 }
+  bring peek(parse(s)) { landed(n) => n, tumbled(err) => 0 }
 }
 nya(safe("1"), handled("2"))
 `)

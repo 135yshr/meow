@@ -75,7 +75,7 @@ nya(outer(5))`},
 nya(outer(3))`},
 		{"lambda parameter", `nyan double = paw(n int) { n * 2 }
 nya(double(5))`},
-		{"each parameter", `each(["a"], paw(w) { nya(w) })`},
+		{"each parameter", `prowl(["a"], paw(w) { nya(w) })`},
 		{"imported package", `nab "clock"
 nya(clock.now() > 0)`},
 		// A function may be written above a binding it reads and still be called

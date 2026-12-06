@@ -11,8 +11,8 @@ func TestListPatternsMatchByLengthAndElements(t *testing.T) {
     [] => "empty",
     [0] => "zero",
     [x] => "one",
-    [1, y] => "one then " + to_string(y),
-    [a, b, ..r] => "many " + to_string(len(r))
+    [1, y] => "one then " + voice(y),
+    [a, b, ..r] => "many " + voice(len(r))
   }
 }
 `
@@ -47,8 +47,8 @@ func TestListPatternsNest(t *testing.T) {
 	got := runMeow(t, `kitty Option { Some(value), None }
 meow f(xs litter[Option]) string {
   bring peek(xs) {
-    [Some(a), Some(b)] => "two " + to_string(a + b),
-    [Some(a), ..r] => "some " + to_string(a),
+    [Some(a), Some(b)] => "two " + voice(a + b),
+    [Some(a), ..r] => "some " + voice(a),
     [None, ..r] => "none first",
     [] => "empty"
   }
@@ -107,7 +107,7 @@ func TestATailCallInAListPatternArmRunsAsALoop(t *testing.T) {
 	got, err := runMeowErr(t, `meow total(xs litter[int], acc int) int {
   peek(xs) { [] => acc, [x, ..rest] => total(rest, acc + x) }
 }
-nya(total(range(0, 1000000), 0))
+nya(total(pace(0, 1000000), 0))
 `)
 	if err != nil || got != "499999500000\n" {
 		t.Errorf("got %q, %v", got, err)

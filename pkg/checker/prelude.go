@@ -46,7 +46,7 @@ func (c *Checker) resultOf(t types.Type) (value, errType types.Type, ok bool) {
 // they give.
 func (c *Checker) builtinResult(builtin string, ret types.Type) types.Type {
 	switch builtin {
-	case "head", "find", "get":
+	case "head", "stalk", "snag":
 		if _, ok := c.info.SumTypes[prelude.Option]; !ok {
 			return types.AnyType{}
 		}

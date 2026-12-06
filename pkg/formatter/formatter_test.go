@@ -130,7 +130,7 @@ func TestFormatIdempotent(t *testing.T) {
   bring fib(n - 1) + fib(n - 2)
 }
 
-each(range(0, 10), paw(i) { nya(fib(i)) })
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })
 `
 	first := format(t, input)
 	second := format(t, first)

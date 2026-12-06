@@ -64,7 +64,7 @@ func TestKeys(t *testing.T) {
 		t.Errorf("keys = %s", got)
 	}
 	if l, ok := Keys(NewMap(nil)).(*List); !ok || l.Len() != 0 {
-		t.Errorf("keys of an empty basket = %v, want an empty list", l)
+		t.Errorf("scent of an empty basket = %v, want an empty list", l)
 	}
 	if _, ok := defectAsFurball(func() Value { return Keys(NewInt(1)) }).(*Furball); !ok {
 		t.Error("keys(1) should be a defect")

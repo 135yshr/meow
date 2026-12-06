@@ -18,6 +18,13 @@ func TestMeowReservesItsCatWordsUnderNeutralTokens(t *testing.T) {
 		"trill":  token.RETIRED,
 		"pounce": token.EFFECT,
 		"int":    token.TYPE_INT,
+		// The built-in sum types and their constructors.
+		"hunt":    token.TYPE_OPTION,
+		"landing": token.TYPE_RESULT,
+		"caught":  token.SOME,
+		"missed":  token.NONE,
+		"landed":  token.OK,
+		"tumbled": token.ERR,
 	} {
 		if got := dialect.Meow.Lookup(word); got != want {
 			t.Errorf("Lookup(%q) = %v, want %v", word, got, want)
@@ -33,9 +40,9 @@ func TestMeowDoesNotReserveOtherDialectsWords(t *testing.T) {
 	}
 }
 
-func TestMeowHasThirtyNineKeywords(t *testing.T) {
-	if got := len(dialect.Meow.Keywords()); got != 39 {
-		t.Errorf("meow reserves %d words, want 39", got)
+func TestMeowHasFortyFiveKeywords(t *testing.T) {
+	if got := len(dialect.Meow.Keywords()); got != 45 {
+		t.Errorf("meow reserves %d words, want 45", got)
 	}
 }
 
@@ -106,9 +113,10 @@ func TestWhiskerReservesElevenWords(t *testing.T) {
 func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 	for name, canonical := range map[string]string{
 		"print": "nya", "map": "lick", "filter": "picky",
-		"fold": "curl", "len": "len", "assertEq": "expect", "unwrapOr": "unwrap_or",
-		"flatMap": "flat_map", "indexOf": "track", "parseInt": "parse_int", "parseFloat": "parse_float",
-		"toString": "to_string", "toFloat": "to_float", "truncate": "truncate",
+		"fold": "curl", "len": "len", "assertEq": "expect", "unwrapOr": "settle",
+		"flatMap": "knead", "indexOf": "track", "parseInt": "chew_int", "parseFloat": "chew_float",
+		"toString": "voice", "toFloat": "fluff", "truncate": "clip",
+		"range": "pace", "each": "prowl", "keys": "scent", "get": "snag", "find": "stalk",
 	} {
 		got, ok := dialect.Whisker.Builtin(name)
 		if !ok || got != canonical {

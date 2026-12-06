@@ -44,7 +44,7 @@ nya(len)`), "shadows-builtin")
 // noticing: `round`, `len` and `sort` are ordinary names for an argument.
 func TestAParameterOverABuiltinIsReported(t *testing.T) {
 	diags := only(lint(t, `meow summary(round int, xs litter) string {
-  bring to_string(round)
+  bring voice(round)
 }
 nya(summary(1, [1, 2]))`), "shadows-builtin")
 	if len(diags) != 1 {

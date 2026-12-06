@@ -36,7 +36,7 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 		},
 		{
 			"a lambda called inside a typed function",
-			"meow f() float {\n  nyan h = paw() { bring 1 / 0 }\n  bring h()\n}\nnya(to_string(f()))\n",
+			"meow f() float {\n  nyan h = paw() { bring 1 / 0 }\n  bring h()\n}\nnya(voice(f()))\n",
 			"",
 			"prog.nyan:2:20: Hiss! Division by zero, nya~",
 		},

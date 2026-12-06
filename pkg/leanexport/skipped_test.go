@@ -58,7 +58,7 @@ meow id(x int) int { bring x }
 func TestSkippedComeInTheOrderOfTheFile(t *testing.T) {
 	r := export(t, `pounce meow first(x int) int { bring x }
 meow loopy(n int) int {
-  nyan t = to_string(n)
+  nyan t = voice(n)
   bring n
 }
 kitty Cat { name: string }

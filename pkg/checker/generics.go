@@ -409,18 +409,18 @@ var genericBuiltins = func() map[string]types.FuncType {
 		return types.FuncType{TypeParams: []types.TypeVar{a, b}, Params: ps, Return: ret}
 	}
 	return map[string]types.FuncType{
-		"lick":      sig(listB, listA, fn(b, a)),
-		"picky":     sig(listA, listA, fn(types.BoolType{}, a)),
-		"curl":      sig(b, listA, b, fn(b, b, a)),
-		"flat_map":  sig(listB, listA, fn(listB, a)),
-		"head":      sig(opt, listA),
-		"find":      sig(opt, listA, fn(types.BoolType{}, a)),
-		"get":       sig(opt, types.MapType{Val: a}, types.StringType{}),
-		"unwrap_or": sig(a, opt, a),
-		"tail":      sig(listA, listA),
-		"append":    sig(listA, listA, a),
-		"reverse":   sig(listA, listA),
-		"sort":      sig(listA, listA),
+		"lick":    sig(listB, listA, fn(b, a)),
+		"picky":   sig(listA, listA, fn(types.BoolType{}, a)),
+		"curl":    sig(b, listA, b, fn(b, b, a)),
+		"knead":   sig(listB, listA, fn(listB, a)),
+		"head":    sig(opt, listA),
+		"stalk":   sig(opt, listA, fn(types.BoolType{}, a)),
+		"snag":    sig(opt, types.MapType{Val: a}, types.StringType{}),
+		"settle":  sig(a, opt, a),
+		"tail":    sig(listA, listA),
+		"append":  sig(listA, listA, a),
+		"reverse": sig(listA, listA),
+		"sort":    sig(listA, listA),
 	}
 }()
 
