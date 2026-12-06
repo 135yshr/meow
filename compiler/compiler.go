@@ -223,7 +223,8 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
+	err = c.finishBuildDir(site, buildFile{"main.go", goCode})
+	if err != nil {
 		return err
 	}
 
