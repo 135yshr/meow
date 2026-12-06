@@ -1068,7 +1068,7 @@ body adds one fixed input to the corpus that `meow test -fuzz` runs the
 function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
 are passed to the function's parameters in order. In a `fuzz_` function each
-must be a literal: an int, float, string or bool, optionally with a leading `-`
+must be a literal: an int, uint (`7u`), float, string or bool, optionally with a leading `-`
 on a number; any other expression, such as `seed(1 + 2)`, is read as `0`. In a
 `prop_` function an argument may be any expression (`seed([1, 2, 3])`), worked
 out before the generated inputs are tried, and so before the body runs: it may

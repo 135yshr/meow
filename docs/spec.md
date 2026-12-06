@@ -1669,7 +1669,7 @@ Some things are held where they would otherwise be read wrongly:
   (`fnv.new64a().sum64() % 1024u`). A smaller Go integer is read as an `Int`, and an `Int`
   given to a narrower unsigned parameter (`uint8` … `uint32`) is range-checked: one that does not fit is a defect.
   A `uint` and an `int` are kept apart even here, which is better than a number that has quietly turned negative.
-  A Go constant past the largest `Int`, such as `math.MaxUint64`, is still refused (`does not fit in an Int`).
+  An untyped Go integer constant past the largest `Int` that still fits 64 unsigned bits, such as `math.MaxUint64`, is a `UInt` (`math.max_uint64 % 1024u`); one that fits neither is refused (`does not fit in an Int`).
 - A record with no field to read and methods to call — a `decimal.Decimal`, a
   `netip.Addr` — is held, and shows as what it says of itself. Read, it would
   have been an empty basket, equal to every other.
@@ -2228,7 +2228,7 @@ nya(settle(run_checks(-1), 0)) # => 0
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
-- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints); a `uint` parameter is refused, and so is one of a fuzz function. The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect.
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `uint`, `float`, `bool`, `string` or `litter` (a list of ints). The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect; the generated uints cover the whole range 0 to 2^64-1 and include `0u`, `1u`, `2^63`, the largest `int` and one past it, and the largest `uint`. A `fuzz_` function takes the same types except `litter`.
 - The property passes for an input when its body returns without a failed `judge`/`expect`/`refuse` or an error that `?` passes up to it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
