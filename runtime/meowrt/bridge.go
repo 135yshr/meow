@@ -795,12 +795,12 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		if s, isText := v.(*String); isText && t.Elem().Kind() == reflect.Uint8 {
 			return reflect.ValueOf([]byte(s.Val)).Convert(t), nil
 		}
-		l, ok := v.(*List)
+		items, ok := elemsOf(v)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
-		out := reflect.MakeSlice(t, len(l.Items), len(l.Items))
-		for i, item := range l.Items {
+		out := reflect.MakeSlice(t, len(items), len(items))
+		for i, item := range items {
 			gv, err := toGo(item, t.Elem())
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("element %d: %w", i+1, err)
@@ -809,15 +809,19 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return out, nil
 	case reflect.Array:
-		l, ok := v.(*List)
+		items, ok := elemsOf(v)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
-		if len(l.Items) != t.Len() {
-			return reflect.Value{}, fmt.Errorf("cannot read a list of %d as a %s", len(l.Items), t)
+		if len(items) != t.Len() {
+			noun := "list"
+			if _, isTuple := v.(*Tuple); isTuple {
+				noun = "tuple"
+			}
+			return reflect.Value{}, fmt.Errorf("cannot read a %s of %d as a %s", noun, len(items), t)
 		}
 		out := reflect.New(t).Elem()
-		for i, item := range l.Items {
+		for i, item := range items {
 			gv, err := toGo(item, t.Elem())
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("element %d: %w", i+1, err)
@@ -882,8 +886,9 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 // toAny reads a Meow value as the plain Go value behind it, which is what a
 // call taking an empty interface is asking for.
 //
-// A list becomes a []any and a basket a map[string]any, which is the shape
-// something like json.Marshal reads.
+// A list or a tuple becomes a []any, each element read the same way (so a tuple
+// inside a list is a slice too), and a basket a map[string]any, which is the
+// shape something like json.Marshal reads.
 func toAny(v Value) (any, error) {
 	// What was read out of Go is handed on as the Go value it was, not as the
 	// plain shape it was read into: a key read out of a certificate is still a
@@ -914,15 +919,9 @@ func toAny(v Value) (any, error) {
 	case *UnitValue:
 		return nil, nil
 	case *List:
-		out := make([]any, len(n.Items))
-		for i, item := range n.Items {
-			each, err := toAny(item)
-			if err != nil {
-				return nil, fmt.Errorf("element %d: %w", i+1, err)
-			}
-			out[i] = each
-		}
-		return out, nil
+		return anySlice(n.Items)
+	case *Tuple:
+		return anySlice(n.Elems)
 	case *Map:
 		out := make(map[string]any, len(n.Items))
 		for k, item := range n.Items {
@@ -935,6 +934,32 @@ func toAny(v Value) (any, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("cannot read a %s as a plain value", v.Type())
+}
+
+// elemsOf gives the elements of a list or a tuple, the two things that go where
+// Go wants a slice or an array.
+func elemsOf(v Value) ([]Value, bool) {
+	switch n := v.(type) {
+	case *List:
+		return n.Items, true
+	case *Tuple:
+		return n.Elems, true
+	}
+	return nil, false
+}
+
+// anySlice reads the elements of a list or a tuple as a []any, each through
+// toAny.
+func anySlice(items []Value) ([]any, error) {
+	out := make([]any, len(items))
+	for i, item := range items {
+		each, err := toAny(item)
+		if err != nil {
+			return nil, fmt.Errorf("element %d: %w", i+1, err)
+		}
+		out[i] = each
+	}
+	return out, nil
 }
 
 // fromOrigin gives back the Go value a Meow one was read out of, as the type

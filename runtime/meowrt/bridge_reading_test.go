@@ -2,6 +2,7 @@ package meowrt_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/url"
@@ -318,5 +319,148 @@ func TestAMethodIsNotHiddenByAFieldThatDiffersInCase(t *testing.T) {
 	}
 	if got := meowrt.GetMember(made, "reason"); got.String() != "fine" {
 		t.Errorf("v.reason gave %s, want the field", got)
+	}
+}
+
+// A tuple goes into a call taking anything as a slice of its elements, the way
+// a list does.
+func TestATupleGoesIntoAnyAsASlice(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("a"))
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	if got.String() != "[1 a]" {
+		t.Errorf("got %q, want [1 a]", got.String())
+	}
+}
+
+// json.Marshal reads a tuple as the array it is, as it reads a list.
+func TestATupleMarshalsAsAJSONArray(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("a"))
+	got := meowrt.CallGo("marshal", func(v any) string { b, _ := json.Marshal(v); return string(b) }, pair)
+	if got.String() != `[1,"a"]` {
+		t.Errorf("got %q, want [1,\"a\"]", got.String())
+	}
+}
+
+// Tuples inside tuples and inside lists are read the same way, all the way down.
+func TestNestedTuplesGoIntoAnyAllTheWayDown(t *testing.T) {
+	inner := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewTuple(meowrt.NewInt(2), meowrt.NewString("b")))
+	list := meowrt.NewList(meowrt.NewInt(3), meowrt.NewTuple(meowrt.NewInt(4), meowrt.NewInt(5)))
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, meowrt.NewTuple(inner, list))
+	if got.String() != "[[1 [2 b]] [3 [4 5]]]" {
+		t.Errorf("got %q, want [[1 [2 b]] [3 [4 5]]]", got.String())
+	}
+}
+
+// Nothing in a tuple goes in as nil, as it does in a list.
+func TestNothingInATupleGoesIntoAnyAsNil(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewUnit())
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	if got.String() != "[1 <nil>]" {
+		t.Errorf("got %q, want [1 <nil>]", got.String())
+	}
+}
+
+// An element that cannot be read says which one it was, counting from 1.
+func TestATupleElementThatCannotBeReadIsNamed(t *testing.T) {
+	fn := meowrt.NewFunc("f", func(args ...meowrt.Value) meowrt.Value { return meowrt.NewUnit() })
+	pair := meowrt.NewTuple(meowrt.NewInt(1), fn)
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	})
+	f, ok := got.(*meowrt.Furball)
+	if !ok || !strings.Contains(f.Message, "element 2:") {
+		t.Errorf("got %s, want a defect containing \"element 2:\"", got)
+	}
+}
+
+// A tuple goes where Go wants a slice, as a list does.
+func TestATupleGoesIntoASliceParam(t *testing.T) {
+	got := meowrt.CallGo("sum", func(xs []int) string { return fmt.Sprint(xs) },
+		meowrt.NewTuple(meowrt.NewInt(3), meowrt.NewInt(4)))
+	if got.String() != "[3 4]" {
+		t.Errorf("got %q, want [3 4]", got.String())
+	}
+}
+
+// A tuple goes where Go wants an array, and its elements take the element type.
+func TestATupleGoesIntoAnArrayParam(t *testing.T) {
+	got := meowrt.CallGo("show", func(a [2]float64) string { return fmt.Sprint(a) },
+		meowrt.NewTuple(meowrt.NewInt(3), meowrt.NewFloat(4.5)))
+	if got.String() != "[3 4.5]" {
+		t.Errorf("got %q, want [3 4.5]", got.String())
+	}
+}
+
+// A tuple of bytes goes where Go wants a []byte.
+func TestATupleOfBytesGoesIntoAByteSlice(t *testing.T) {
+	got := meowrt.CallGo("text", func(b []byte) string { return string(b) },
+		meowrt.NewTuple(meowrt.NewInt(104), meowrt.NewInt(105)))
+	if got.String() != "hi" {
+		t.Errorf("got %q, want hi", got.String())
+	}
+}
+
+// A tuple of the wrong length for an array is a defect that says both lengths.
+func TestATupleOfTheWrongLengthForAnArrayIsADefect(t *testing.T) {
+	ok := meowrt.CallGo("two", func(a [2]int) int { return a[0] + a[1] },
+		meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	if ok.String() != "3" {
+		t.Errorf("[2]int from (1, 2) gave %s, want 3", ok)
+	}
+	short := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("three", func(a [3]int) int { return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	})
+	if f, isDefect := short.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "cannot read a tuple of 2 as a [3]int") {
+		t.Errorf("got %s, want the defect for a tuple of 2 as a [3]int", short)
+	}
+	long := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("two", func(a [2]int) int { return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2), meowrt.NewInt(3)))
+	})
+	if f, isDefect := long.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "cannot read a tuple of 3 as a [2]int") {
+		t.Errorf("got %s, want the defect for a tuple of 3 as a [2]int", long)
+	}
+}
+
+// An element that does not fit the element type is named by its place, for a
+// slice and for an array alike.
+func TestATupleElementOfTheWrongTypeIsNamedForSliceAndArray(t *testing.T) {
+	bad := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("x"))
+	for name, fn := range map[string]func(){
+		"slice": func() { meowrt.CallGo("s", func(xs []int) int { return 0 }, bad) },
+		"array": func() { meowrt.CallGo("a", func(a [2]int) int { return 0 }, bad) },
+	} {
+		got := defectOf(t, func() meowrt.Value { fn(); return meowrt.NewUnit() })
+		if f, isDefect := got.(*meowrt.Furball); !isDefect || !strings.Contains(f.Message, "element 2:") {
+			t.Errorf("%s: got %s, want a defect containing \"element 2:\"", name, got)
+		}
+	}
+}
+
+// A struct is not read from a tuple: its fields are named, and a tuple has none.
+// This is a regression guard, so it starts Green.
+func TestATupleIsNotReadAsAStruct(t *testing.T) {
+	type pt struct{ X, Y int }
+	called := false
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("pt", func(p pt) int { called = true; return p.X },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewString("x")))
+	})
+	if _, isDefect := got.(*meowrt.Furball); !isDefect || called {
+		t.Errorf("got %s (called=%v), want a defect and the body not run", got, called)
+	}
+}
+
+// A map is not read from a tuple either. This is a regression guard, so it
+// starts Green.
+func TestATupleIsNotReadAsAMap(t *testing.T) {
+	called := false
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("m", func(m map[string]int) int { called = true; return 0 },
+			meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewInt(2)))
+	})
+	if _, isDefect := got.(*meowrt.Furball); !isDefect || called {
+		t.Errorf("got %s (called=%v), want a defect and the body not run", got, called)
 	}
 }

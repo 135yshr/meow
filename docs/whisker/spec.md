@@ -1713,9 +1713,10 @@ levels down. A pointer to a plain number or text is read as that value, and
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read
 out of Go arrives as the Go value it was, and what the program wrote itself
-arrives as a plain one, a list as a slice and a dict as a map. A list of ints
-read from a Go `[]byte`, arrives as a `[]byte`; any other list
-of ints arrives as a slice of `int64`. A function that takes a context is
+arrives as a plain one, a list or a tuple as a slice and a dict as a map. A
+tuple can also be passed where Go wants a slice or an array, its elements
+converted to the element type. A list of ints read from a Go `[]byte`, arrives
+as a `[]byte`; any other list of ints arrives as a slice of `int64`. A function that takes a context is
 given one that lasts thirty seconds from the call.
 
 ```whisker
