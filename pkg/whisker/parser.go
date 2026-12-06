@@ -410,6 +410,9 @@ func typeString(t ast.TypeExpr) string {
 		// As written: Whisker's Int, where the tree says int.
 		return t.Token.Literal + typeArgString(t.Args)
 	case *ast.NamedType:
+		if t.Pkg != "" {
+			return t.Pkg + "." + t.Name + typeArgString(t.Args)
+		}
 		return t.Name + typeArgString(t.Args)
 	case *ast.FuncTypeExpr:
 		params := make([]string, len(t.Params))
@@ -1036,9 +1039,32 @@ func (p *Parser) parseType() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: p.parseTypeArgs()}
 	}
 	nt := &ast.NamedType{Token: tok, Name: tok.Literal}
+	if p.cur.Type == token.DOT && p.peek().Type == token.IDENT {
+		// A type a Go package declares, url.URL. It is never one of the
+		// built-in or surface names, whatever its last word is.
+		nt.Pkg, nt.Name = p.parseTypeQualifier(tok)
+		nt.Args = p.parseTypeArgs()
+		return nt
+	}
 	p.noteSurface(&nt.Name)
 	nt.Args = p.parseTypeArgs()
 	return nt
+}
+
+// parseTypeQualifier reads the `.Name` parts that follow the first word of a
+// type name. It returns what stands before the last dot, joined by dots, and
+// the last word.
+func (p *Parser) parseTypeQualifier(first token.Token) (pkg, name string) {
+	name = first.Literal
+	for p.cur.Type == token.DOT && p.peek().Type == token.IDENT {
+		p.advance() // .
+		if pkg != "" {
+			pkg += "."
+		}
+		pkg += name
+		name = p.advance().Literal
+	}
+	return pkg, name
 }
 
 // parseTupleType reads a tuple type, (Int, String): two or more types in
