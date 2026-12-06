@@ -119,6 +119,17 @@ func TestMutationKillsMutantsAroundAReturnedErr(t *testing.T) {
 	}
 }
 
+// A peek a function returns is generated as statements, each arm returning on
+// its own; replacing what is returned has to reach it all the same.
+func TestMutationReplacesAReturnedPeek(t *testing.T) {
+	out := runMutation(t,
+		"meow sign(x int) int {\n  peek(x) {\n    0 => 0,\n    _ => 1\n  }\n}\nmeow count(xs litter[int]) int {\n  peek(xs) {\n    [] => 0,\n    [_, ..rest] => 1 + count(rest)\n  }\n}\nmeow last(xs litter[int], d int) int {\n  peek(xs) {\n    [] => d,\n    [x, ..rest] => last(rest, x)\n  }\n}\n",
+		"meow test_sign() {\n  expect(sign(0), 0)\n  expect(sign(5), 1)\n  expect(count([4, 4, 4]), 3)\n  expect(last([1, 2, 3], 9), 3)\n  expect(last([], 9), 9)\n}\n")
+	if strings.Contains(out, "replace return with nil") || !strings.Contains(out, "Survived: 0") {
+		t.Errorf("want every mutant killed, the returned peeks included:\n%s", out)
+	}
+}
+
 // A program that does not check is not mutated: the checker's errors come back.
 func TestMutationReportsWhatTheCheckerRefuses(t *testing.T) {
 	dir := t.TempDir()

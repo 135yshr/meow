@@ -813,7 +813,7 @@ func (g *Generator) hasTailCalls(fn *ast.FuncStmt) bool {
 			switch s := stmt.(type) {
 			case *ast.ReturnStmt:
 				found = found || g.typeInfo.TailCalls[s]
-				if m := tailMatchOf(s); m != nil {
+				if m := g.tailMatchOf(s); m != nil {
 					for _, arm := range m.Arms {
 						visit(arm.Tail)
 					}
@@ -1036,7 +1036,7 @@ func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	if g.isTailCall(s) {
 		return g.genTailCall(s, g.genTypedExpr)
 	}
-	if m := tailMatchOf(s); m != nil {
+	if m := g.tailMatchOf(s); m != nil {
 		return g.genTailMatch(m, true)
 	}
 	if s.Value == nil {
@@ -1718,7 +1718,7 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		if g.isTailCall(s) {
 			return g.genTailCall(s, g.genExpr)
 		}
-		if m := tailMatchOf(s); m != nil {
+		if m := g.tailMatchOf(s); m != nil {
 			return g.genTailMatch(m, false)
 		}
 		if s.Value != nil {
