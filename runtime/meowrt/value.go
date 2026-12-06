@@ -413,6 +413,8 @@ func ToJSON(v Value) string {
 		return string(b)
 	case *Int:
 		return fmt.Sprintf("%d", val.Val)
+	case *UInt:
+		return strconv.FormatUint(val.Val, 10)
 	case *Float:
 		return fmt.Sprintf("%g", val.Val)
 	case *Bool:

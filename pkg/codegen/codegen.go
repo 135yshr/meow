@@ -1188,12 +1188,27 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 		// valid Meow answered with "cannot use meow.GetMember(...) as string".
 		// #153 let a member and a call follow any operand, which made
 		// `make().name` one more way to reach it.
+		//
+		// A Go named type that is read as a number (time.Duration as an int)
+		// is that number here too: the bridge handed it over boxed.
 		boxed := g.genExprBoxed(expr)
-		if isNativeType(t) {
-			return unboxToNative(boxed, t)
+		if n := numberOf(t); n != nil {
+			return unboxToNative(boxed, n)
 		}
 		return boxed
 	}
+}
+
+// numberOf is t when it is a native type, the native type a Go named type is
+// read as, and nil for anything else.
+func numberOf(t types.Type) types.Type {
+	if g, ok := types.Unwrap(t).(types.GoType); ok && g.Repr != nil {
+		t = types.Peel(g.Repr)
+	}
+	if isNativeType(t) {
+		return t
+	}
+	return nil
 }
 
 // genExprBoxed generates an expression in untyped (meow.Value) mode. Native Go

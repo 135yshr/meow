@@ -1714,8 +1714,9 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 			return types.AnyType{}
 		}
 		if _, ok := types.Peel(operand).(types.UIntType); ok {
-			// An unsigned value has no negative: 0u - x says what is meant.
-			c.addError(e.Token.Pos, "Cannot negate %s; an unsigned integer has no negative, write 0u - x", operand)
+			// An unsigned value has no negative, and 0u - x is an overflow
+			// defect for any x above zero, so no spelling is offered.
+			c.addError(e.Token.Pos, "Cannot negate %s; an unsigned integer has no negative, so use a signed integer", operand)
 			return types.AnyType{}
 		}
 		if types.IsNumeric(types.Peel(operand)) {

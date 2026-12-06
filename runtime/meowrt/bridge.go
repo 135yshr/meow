@@ -532,6 +532,8 @@ func keep(v Value, from any) {
 	switch n := v.(type) {
 	case *Int:
 		n.from = from
+	case *UInt:
+		n.from = from
 	case *Float:
 		n.from = from
 	case *String:
@@ -913,6 +915,8 @@ func toAny(v Value) (any, error) {
 	case *String:
 		return n.Val, nil
 	case *Int:
+		return n.Val, nil
+	case *UInt:
 		return n.Val, nil
 	case *Float:
 		return n.Val, nil
