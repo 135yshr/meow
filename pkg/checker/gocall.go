@@ -70,8 +70,12 @@ func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string) typ
 	args := c.callArgs(e)
 	var outAt []int
 	for i, a := range args {
-		if isOutParam(a) {
-			outAt = append(outAt, i)
+		if !isOutParam(a) {
+			continue
+		}
+		outAt = append(outAt, i)
+		if p, ok := f.ParamAt(i); ok && p.Out == nil {
+			c.addError(a.Pos(), "%s argument %d: _ marks where a Go function writes its result, so the parameter has to be a pointer or any; this one is %s", name, i+1, p.Go)
 		}
 	}
 	value, fails := f.Outcome(outAt...)
