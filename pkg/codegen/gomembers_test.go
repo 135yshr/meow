@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/codegen"
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/gopkg"
@@ -71,4 +70,76 @@ func TestWhiskerValueMemberIsLookedUpInThePackage(t *testing.T) {
 	}
 }
 
-var _ ast.Node // keep the import used while the file grows
+func TestWhiskerCallAndAliasAreLookedUpByPath(t *testing.T) {
+	src := "import go \"encoding/json\"\nimport go j2 \"encoding/json\"\n\nfn a(s String) String { json.htmlEscape(s) }\nfn b(s String) String { j2.htmlEscape(s) }\n"
+	source := newFakeGoSource()
+	out, err := generateWhiskerWith(t, src, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "go_json.HTMLEscape"); n != 1 {
+		t.Errorf("want one go_json.HTMLEscape, got %d:\n%s", n, out)
+	}
+	if n := strings.Count(out, "go_j2.HTMLEscape"); n != 1 {
+		t.Errorf("want one go_j2.HTMLEscape, got %d:\n%s", n, out)
+	}
+	if source.reads["encoding/json"] != 1 {
+		t.Errorf("read encoding/json %d times, want once", source.reads["encoding/json"])
+	}
+}
+
+func TestMeowSpellingsAreLookedUpToo(t *testing.T) {
+	src := "nab go \"time\"\nnab go \"encoding/json\" tag j\nnyan layout = time.rfc3339\nnya(j.html_escape(\"x\"))\n"
+	out, err := generateMeowWith(t, src, newFakeGoSource())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"go_time.RFC3339", "go_j.HTMLEscape"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s:\n%s", want, out)
+		}
+	}
+}
+
+// A name written with a capital is Go's own, and is not looked up.
+func TestCapitalisedMemberPassesThroughWithoutARead(t *testing.T) {
+	source := newFakeGoSource()
+	out, err := generateMeowWith(t, "nab go \"time\"\nnyan layout = time.RFC3339\n", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "go_time.RFC3339") {
+		t.Errorf("want go_time.RFC3339:\n%s", out)
+	}
+	if len(source.reads) != 0 {
+		t.Errorf("read %v, want nothing", source.reads)
+	}
+}
+
+// Spellings that already worked must keep their meaning.
+func TestOldSpellingsKeepTheirMeaning(t *testing.T) {
+	src := "nab go \"time\"\nnab go \"strings\"\nnyan a = time.rFC3339\nnya(strings.to_upper(\"a\"))\nnya(strings.toUpper(\"a\"))\n"
+	out, err := generateMeowWith(t, src, newFakeGoSource())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "go_time.RFC3339") {
+		t.Errorf("want go_time.RFC3339:\n%s", out)
+	}
+	if n := strings.Count(out, "go_strings.ToUpper"); n != 2 {
+		t.Errorf("want two go_strings.ToUpper, got %d:\n%s", n, out)
+	}
+}
+
+func TestWithoutASourceMembersAreSpelledByRule(t *testing.T) {
+	src := "nab go \"strings\"\nnya(strings.to_upper(\"a\"))\nnyan x = strings.rFC3339\n"
+	out, err := generateMeowWith(t, src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"go_strings.ToUpper", "go_strings.RFC3339"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s:\n%s", want, out)
+		}
+	}
+}
