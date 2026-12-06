@@ -1776,6 +1776,12 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
+		// A builtin that is a value is named, not called: taste_int is the
+		// decoder itself.
+		if read, isDecoder := decoderConstants[c.canon(ident.Name)]; isDecoder && c.reachesBuiltin(ident.Name) {
+			c.addError(e.Token.Pos, "%s is a decoder, not a function, and cannot be called; write %s without parentheses", ident.Name, ident.Name)
+			return types.DecoderType{Elem: read}
+		}
 		c.noteCallResolution(ident)
 		c.checkBuiltinArity(ident, len(e.Args)+c.pipedArgs(e))
 
