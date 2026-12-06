@@ -1052,6 +1052,9 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		case "float":
 			c.noTypeArgs(t)
 			return types.FloatType{}
+		case "uint":
+			c.noTypeArgs(t)
+			return types.UIntType{}
 		case "string":
 			c.noTypeArgs(t)
 			return types.StringType{}
@@ -1518,6 +1521,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return types.IntType{}
+	case *ast.UIntLit:
+		return types.UIntType{}
 	case *ast.FloatLit:
 		return types.FloatType{}
 	case *ast.StringLit:
@@ -1686,6 +1691,11 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		if types.IsAny(operand) {
 			return types.AnyType{}
 		}
+		if _, ok := types.Peel(operand).(types.UIntType); ok {
+			// An unsigned value has no negative: 0u - x says what is meant.
+			c.addError(e.Token.Pos, "Cannot negate %s; an unsigned integer has no negative, write 0u - x", operand)
+			return types.AnyType{}
+		}
 		if types.IsNumeric(types.Peel(operand)) {
 			return operand
 		}
@@ -1764,7 +1774,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	case token.PLUS:
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
-			case types.IntType, types.FloatType, types.StringType:
+			case types.IntType, types.UIntType, types.FloatType, types.StringType:
 				return left
 			}
 		}
@@ -1781,7 +1791,8 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 	case token.PERCENT:
 		if uleft.Equals(uright) {
-			if _, ok := uleft.(types.IntType); ok {
+			switch uleft.(type) {
+			case types.IntType, types.UIntType:
 				return left
 			}
 		}
