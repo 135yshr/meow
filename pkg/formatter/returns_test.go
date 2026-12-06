@@ -259,6 +259,8 @@ func TestFormatDropsTheReturnsOfALambda(t *testing.T) {
 			"nyan f = paw(x) {\n  sniff (x > 1) {\n    bring\n  }\n  x + 1\n}\n", ""},
 		"an early exit whose rest is not a literal": {dialect.Whisker,
 			"g := fn(x) {\n  if x > 1 {\n    return 10\n  }\n  x\n}\n", ""},
+		"a rest that ends in an if without an else": {dialect.Whisker,
+			"a := map([0, 1, 2], effect fn(x) {\n  if x > 1 {\n    return 10\n  }\n  if x == 0 {\n    print(\"zero\")\n  }\n})\n", ""},
 		"returns of ints and floats": {dialect.Whisker,
 			"g := fn(x) {\n  if x > 1 {\n    return 1\n  }\n  return 2.5\n}\n", ""},
 		"returns that are not literals": {dialect.Whisker,

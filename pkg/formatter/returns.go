@@ -557,7 +557,9 @@ func (u *unreturn) ifTail(s *ast.IfStmt, md mode) (edits, bool) {
 		if md.unit {
 			return u.block(s.Body, u.ifEnd(s), md)
 		}
-		return e, !u.hasReturnIn(s.Body)
+		// A strict lambda needs every path to end in one of its returns, and
+		// the path that skips this if ends in none.
+		return e, !md.strict && !u.hasReturnIn(s.Body)
 	}
 	be, ok := u.block(s.Body, u.ifEnd(s), md)
 	if !ok {
