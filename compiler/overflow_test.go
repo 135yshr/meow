@@ -12,30 +12,30 @@ import (
 // The compiled program and the interpreter say the same, in a function the
 // checker has typed (native int64 arithmetic) and one it has not (boxed).
 func TestIntOverflowIsADefectWithStatus3(t *testing.T) {
-	const max = "9223372036854775807"
-	const min = "(-9223372036854775807 - 1)"
+	const maxInt = "9223372036854775807"
+	const minInt = "(-9223372036854775807 - 1)"
 	tests := []struct {
 		name string
 		d    *dialect.Dialect
 		src  string
 	}{
-		{"typed add", dialect.Whisker, "fn f(a Int, b Int) Int { return a + b }\nprint(f(" + max + ", 1))\n"},
-		{"untyped add", dialect.Whisker, "f := fn(a, b) { a + b }\nprint(f(" + max + ", 1))\n"},
-		{"top-level add", dialect.Whisker, "print(" + max + " + 1)\n"},
-		{"typed sub", dialect.Whisker, "fn f(a Int, b Int) Int { return a - b }\nprint(f(" + min + ", 1))\n"},
-		{"untyped sub", dialect.Whisker, "f := fn(a, b) { a - b }\nprint(f(" + min + ", 1))\n"},
-		{"typed mul", dialect.Whisker, "fn f(a Int, b Int) Int { return a * b }\nprint(f(" + max + ", 2))\n"},
-		{"untyped mul", dialect.Whisker, "f := fn(a, b) { a * b }\nprint(f(" + max + ", 2))\n"},
-		{"typed div", dialect.Whisker, "fn f(a Int, b Int) Int { return a / b }\nprint(f(" + min + ", -1))\n"},
-		{"untyped div", dialect.Whisker, "f := fn(a, b) { a / b }\nprint(f(" + min + ", -1))\n"},
-		{"typed div by a literal", dialect.Whisker, "fn f(a Int) Int { return a / -1 }\nprint(f(" + min + "))\n"},
-		{"typed mod", dialect.Whisker, "fn f(a Int, b Int) Int { return a % b }\nprint(f(" + min + ", -1))\n"},
-		{"untyped mod", dialect.Whisker, "f := fn(a, b) { a % b }\nprint(f(" + min + ", -1))\n"},
-		{"typed negation", dialect.Whisker, "fn f(a Int) Int { return -a }\nprint(f(" + min + "))\n"},
-		{"untyped negation", dialect.Whisker, "f := fn(a) { -a }\nprint(f(" + min + "))\n"},
-		{"meow typed add", dialect.Meow, "meow f(a int, b int) int { bring a + b }\nnya(f(" + max + ", 1))\n"},
-		{"meow untyped add", dialect.Meow, "nyan f = paw(a, b) { a + b }\nnya(f(" + max + ", 1))\n"},
-		{"meow top-level mul", dialect.Meow, "nya(" + max + " * 2)\n"},
+		{"typed add", dialect.Whisker, "fn f(a Int, b Int) Int { return a + b }\nprint(f(" + maxInt + ", 1))\n"},
+		{"untyped add", dialect.Whisker, "f := fn(a, b) { a + b }\nprint(f(" + maxInt + ", 1))\n"},
+		{"top-level add", dialect.Whisker, "print(" + maxInt + " + 1)\n"},
+		{"typed sub", dialect.Whisker, "fn f(a Int, b Int) Int { return a - b }\nprint(f(" + minInt + ", 1))\n"},
+		{"untyped sub", dialect.Whisker, "f := fn(a, b) { a - b }\nprint(f(" + minInt + ", 1))\n"},
+		{"typed mul", dialect.Whisker, "fn f(a Int, b Int) Int { return a * b }\nprint(f(" + maxInt + ", 2))\n"},
+		{"untyped mul", dialect.Whisker, "f := fn(a, b) { a * b }\nprint(f(" + maxInt + ", 2))\n"},
+		{"typed div", dialect.Whisker, "fn f(a Int, b Int) Int { return a / b }\nprint(f(" + minInt + ", -1))\n"},
+		{"untyped div", dialect.Whisker, "f := fn(a, b) { a / b }\nprint(f(" + minInt + ", -1))\n"},
+		{"typed div by a literal", dialect.Whisker, "fn f(a Int) Int { return a / -1 }\nprint(f(" + minInt + "))\n"},
+		{"typed mod", dialect.Whisker, "fn f(a Int, b Int) Int { return a % b }\nprint(f(" + minInt + ", -1))\n"},
+		{"untyped mod", dialect.Whisker, "f := fn(a, b) { a % b }\nprint(f(" + minInt + ", -1))\n"},
+		{"typed negation", dialect.Whisker, "fn f(a Int) Int { return -a }\nprint(f(" + minInt + "))\n"},
+		{"untyped negation", dialect.Whisker, "f := fn(a) { -a }\nprint(f(" + minInt + "))\n"},
+		{"meow typed add", dialect.Meow, "meow f(a int, b int) int { bring a + b }\nnya(f(" + maxInt + ", 1))\n"},
+		{"meow untyped add", dialect.Meow, "nyan f = paw(a, b) { a + b }\nnya(f(" + maxInt + ", 1))\n"},
+		{"meow top-level mul", dialect.Meow, "nya(" + maxInt + " * 2)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

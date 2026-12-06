@@ -63,7 +63,7 @@ func migrateNames(d *dialect.Dialect, toks []token.Token) []token.Token {
 		}
 		lit := t.Literal
 		member := i > 0 && toks[i-1].Type == token.DOT
-		var next token.TokenType = token.EOF
+		next := token.EOF
 		if i+1 < len(toks) {
 			next = toks[i+1].Type
 		}

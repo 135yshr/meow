@@ -53,7 +53,8 @@ func TestEraseRemovesEveryVariable(t *testing.T) {
 func TestTypeVarIsOpaque(t *testing.T) {
 	a := TypeVar{Name: "A", ID: 1}
 	b := TypeVar{Name: "A", ID: 2}
-	if !a.Equals(a) || a.Equals(b) || a.Equals(IntType{}) || (IntType{}).Equals(a) {
+	same := TypeVar{Name: "A", ID: 1}
+	if !a.Equals(same) || a.Equals(b) || a.Equals(IntType{}) || (IntType{}).Equals(a) {
 		t.Error("a type variable equals only itself")
 	}
 }

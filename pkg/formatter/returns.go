@@ -223,7 +223,7 @@ func (u *unreturn) body(stmts []ast.Stmt, top bool, end int) (edits, bool) {
 		if !ok {
 			return e, false
 		}
-		close, ok := u.closingBrace(ifs)
+		closeAt, ok := u.closingBrace(ifs)
 		if !ok {
 			return e, false
 		}
@@ -231,10 +231,10 @@ func (u *unreturn) body(stmts []ast.Stmt, top bool, end int) (edits, bool) {
 		if !ok1 {
 			return e, false
 		}
-		at := u.m.toks[close].Pos
+		at := u.m.toks[closeAt].Pos
 		e.add(be)
 		e.add(re)
-		e.after = append(e.after, edit{close, []token.Token{
+		e.after = append(e.after, edit{closeAt, []token.Token{
 			{Type: token.ELSE, Literal: elseWord, Pos: at},
 			{Type: token.LBRACE, Literal: "{", Pos: at},
 		}})
@@ -315,8 +315,8 @@ func (u *unreturn) tail(s ast.Stmt) (edits, bool) {
 	var e edits
 	switch s := s.(type) {
 	case *ast.ReturnStmt:
-		i, real := u.returnToken(s)
-		if !real {
+		i, written := u.returnToken(s)
+		if !written {
 			// The parser's own: the body already ends in a value. A match
 			// it holds has arms to read.
 			if m, ok := s.Value.(*ast.MatchExpr); ok {

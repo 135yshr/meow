@@ -68,16 +68,6 @@ const (
 	tryOption
 )
 
-func (c *Checker) tryKindOf(t types.Type) tryKind {
-	if _, _, ok := c.resultOf(t); ok {
-		return tryResult
-	}
-	if _, ok := c.optionOf(t); ok {
-		return tryOption
-	}
-	return tryUnknown
-}
-
 // tryRules holds a `?` to its rules. What it is applied to is a Result[T, E]
 // or an Option[T]. Where it passes the failure on, the function around it
 // returns a Result[U, E2] or an Option[U], and the pair has a meaning:
@@ -360,20 +350,6 @@ func (c *Checker) builtinCallee(e *ast.CallExpr) string {
 	}
 	if c.reachesBuiltin(id.Name) {
 		return c.canon(id.Name)
-	}
-	return ""
-}
-
-// builtinOfPipeStage names the builtin a stage of a pipe reaches: a bare name,
-// or a call.
-func (c *Checker) builtinOfPipeStage(right ast.Expr) string {
-	switch r := right.(type) {
-	case *ast.Ident:
-		if c.reachesBuiltin(r.Name) {
-			return c.canon(r.Name)
-		}
-	case *ast.CallExpr:
-		return c.builtinCallee(r)
 	}
 	return ""
 }

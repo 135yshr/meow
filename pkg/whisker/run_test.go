@@ -138,14 +138,15 @@ func TestABuiltinsMeowNameDoesNotTakeOverItsWhiskerName(t *testing.T) {
 // with a result type and a body of one expression returns that expression,
 // as a lambda does. One expression, not one line: a pipe may span lines.
 func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
-	for src, want := range map[string]string{
-		"fn double(x Int) Int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
-		"fn total(xs List) Int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
-		"fn sq(x Int) Int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
-		"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
-		"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\n()\n",
-		"fn early(n Int) Int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n":                              "0 5\n",
+	for _, tc := range []struct{ src, want string }{
+		{"fn double(x Int) Int { x * 2 }\nprint(double(4))\n", "8\n"},
+		{"fn total(xs List) Int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n", "4\n"},
+		{"fn sq(x Int) Int { x * x }\nprint(sq(5))\n", "25\n"},
+		{"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n", "neg\n"},
+		{"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n", "once\n()\n"},
+		{"fn early(n Int) Int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n", "0 5\n"},
 	} {
+		src, want := tc.src, tc.want
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)
 		}

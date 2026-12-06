@@ -7,8 +7,8 @@ import (
 )
 
 // NoReturnRule warns on every `bring` (Whisker: `return`), which is
-// deprecated: a body is an expression, and the value a function gives is its
-// last expression. An early exit is an if/else or a match that gives each
+// no longer wanted: a body is an expression, and the value a function gives is
+// its last expression. An early exit is an if/else or a match that gives each
 // path its own value. `meow fmt` and `whisker fmt` rewrite the ones that can
 // be removed mechanically.
 //

@@ -139,7 +139,7 @@ func (r *rewriter) lambda(n *ast.LambdaExpr) {
 		return
 	}
 	for _, s := range n.Block {
-		if slot := headerSlot(s); slot != nil && hasTry(*slot) {
+		if sl, ok := headerSlot(s); ok && hasTry(sl.get()) {
 			// The block's value is its last expression: written as the
 			// return it stands for, so that the rest of the block can be
 			// bound over.
@@ -159,26 +159,26 @@ func (r *rewriter) body(stmts []ast.Stmt, walked bool) []ast.Stmt {
 		if i > 0 || !walked {
 			r.tailStmt(s, last)
 		}
-		slot := headerSlot(s)
-		if slot == nil {
+		sl, ok := headerSlot(s)
+		if !ok {
 			continue
 		}
-		try, spills := findTry(slot)
-		if try == nil {
+		try, spills, found := findTry(sl)
+		if !found {
 			continue
 		}
-		t := (*try).(*ast.TryExpr)
+		t := try.get().(*ast.TryExpr)
 		pos := t.Token.Pos
 		use := func(name string) *ast.Ident { return &ast.Ident{Token: ident(pos, name), Name: name} }
 		var out []ast.Stmt
 		out = append(out, stmts[:i]...)
 		for _, sp := range spills {
 			name := r.fresh("spill")
-			out = append(out, &ast.VarStmt{Token: t.Token, Name: name, Value: *sp})
-			*sp = use(name)
+			out = append(out, &ast.VarStmt{Token: t.Token, Name: name, Value: sp.get()})
+			sp.set(use(name))
 		}
 		v, x := r.fresh("try_v"), r.fresh("try_e")
-		*try = use(v)
+		try.set(use(v))
 		rest := r.body(append([]ast.Stmt{s}, stmts[i+1:]...), true)
 		errRet := &ast.ReturnStmt{
 			Token:     t.Token,
@@ -382,22 +382,29 @@ func (r *rewriter) exit(t *ast.TryExpr) *ast.MatchExpr {
 	}
 }
 
+// slot is a place in the tree that holds an expression, so that the
+// expression can be replaced where it stands.
+type slot struct{ p *ast.Expr }
+
+func (s slot) get() ast.Expr  { return *s.p }
+func (s slot) set(e ast.Expr) { *s.p = e }
+
 // headerSlot is where a statement holds the expression it works out before
-// anything in its body runs, or nil.
-func headerSlot(s ast.Stmt) *ast.Expr {
+// anything in its body runs, and whether it holds one.
+func headerSlot(s ast.Stmt) (slot, bool) {
 	switch s := s.(type) {
 	case *ast.VarStmt:
-		return &s.Value
+		return slot{&s.Value}, true
 	case *ast.DestructStmt:
-		return &s.Value
+		return slot{&s.Value}, true
 	case *ast.ReturnStmt:
-		return &s.Value
+		return slot{&s.Value}, true
 	case *ast.ExprStmt:
-		return &s.Expr
+		return slot{&s.Expr}, true
 	case *ast.IfStmt:
-		return &s.Condition
+		return slot{&s.Condition}, true
 	}
-	return nil
+	return slot{}, false
 }
 
 // hasTry reports whether e holds a `?` that is still to be rewritten, of its
@@ -406,40 +413,39 @@ func hasTry(e ast.Expr) bool {
 	if e == nil {
 		return false
 	}
-	slot := e
-	t, _ := findTry(&slot)
-	return t != nil
+	_, _, found := findTry(slot{&e})
+	return found
 }
 
 // findTry answers the slot that holds the first `?` the program evaluates in
-// *slot, an innermost one before the one around it, and the slots of the
+// sl, an innermost one before the one around it, and the slots of the
 // operands evaluated before it that do something and so have to be worked out
-// first. It is nil when there is none.
-func findTry(slot *ast.Expr) (try *ast.Expr, spills []*ast.Expr) {
-	if *slot == nil {
-		return nil, nil
+// first. found is false when there is none.
+func findTry(sl slot) (try slot, spills []slot, found bool) {
+	if sl.get() == nil {
+		return slot{}, nil, false
 	}
-	if t, ok := (*slot).(*ast.TryExpr); ok {
-		if try, spills := findTry(&t.X); try != nil {
-			return try, spills
+	if t, ok := sl.get().(*ast.TryExpr); ok {
+		if try, spills, found := findTry(slot{&t.X}); found {
+			return try, spills, true
 		}
-		return slot, nil
+		return sl, nil, true
 	}
-	children := evalOrder(*slot)
+	children := evalOrder(sl.get())
 	for i, c := range children {
-		try, inner := findTry(c)
-		if try == nil {
+		try, inner, found := findTry(c)
+		if !found {
 			continue
 		}
-		var before []*ast.Expr
+		var before []slot
 		for _, earlier := range children[:i] {
-			if !stable(*earlier) {
+			if !stable(earlier.get()) {
 				before = append(before, earlier)
 			}
 		}
-		return try, append(before, inner...)
+		return try, append(before, inner...), true
 	}
-	return nil, nil
+	return slot{}, nil, false
 }
 
 // stable reports whether evaluating e later gives what evaluating it now
@@ -456,60 +462,60 @@ func stable(e ast.Expr) bool {
 // they run. The parts that may not run (the right of && and ||, the arms of a
 // match, the branches of an if) are left out, and so is a lambda's body, which
 // runs when it is called.
-func evalOrder(e ast.Expr) []*ast.Expr {
+func evalOrder(e ast.Expr) []slot {
 	switch n := e.(type) {
 	case *ast.UnaryExpr:
-		return []*ast.Expr{&n.Right}
+		return []slot{{&n.Right}}
 	case *ast.BinaryExpr:
 		if n.Op == token.AND || n.Op == token.OR {
-			return []*ast.Expr{&n.Left}
+			return []slot{{&n.Left}}
 		}
-		return []*ast.Expr{&n.Left, &n.Right}
+		return []slot{{&n.Left}, {&n.Right}}
 	case *ast.CallExpr:
-		var out []*ast.Expr
+		var out []slot
 		// A method call runs its receiver, then its arguments; the method is
 		// not an expression of its own.
 		if m, ok := n.Fn.(*ast.MemberExpr); ok {
-			out = append(out, &m.Object)
+			out = append(out, slot{&m.Object})
 		} else {
-			out = append(out, &n.Fn)
+			out = append(out, slot{&n.Fn})
 		}
 		for i := range n.Args {
-			out = append(out, &n.Args[i])
+			out = append(out, slot{&n.Args[i]})
 		}
 		return out
 	case *ast.ListLit:
-		var out []*ast.Expr
+		var out []slot
 		for i := range n.Items {
-			out = append(out, &n.Items[i])
+			out = append(out, slot{&n.Items[i]})
 		}
 		return out
 	case *ast.TupleLit:
-		var out []*ast.Expr
+		var out []slot
 		for i := range n.Elems {
-			out = append(out, &n.Elems[i])
+			out = append(out, slot{&n.Elems[i]})
 		}
 		return out
 	case *ast.IndexExpr:
-		return []*ast.Expr{&n.Left, &n.Index}
+		return []slot{{&n.Left}, {&n.Index}}
 	case *ast.PipeExpr:
-		return []*ast.Expr{&n.Left, &n.Right}
+		return []slot{{&n.Left}, {&n.Right}}
 	case *ast.MatchExpr:
-		return []*ast.Expr{&n.Subject}
+		return []slot{{&n.Subject}}
 	case *ast.IfStmt:
-		return []*ast.Expr{&n.Condition}
+		return []slot{{&n.Condition}}
 	case *ast.MemberExpr:
-		return []*ast.Expr{&n.Object}
+		return []slot{{&n.Object}}
 	case *ast.UpdateExpr:
-		out := []*ast.Expr{&n.Base}
+		out := []slot{{&n.Base}}
 		for i := range n.Fields {
-			out = append(out, &n.Fields[i].Value)
+			out = append(out, slot{&n.Fields[i].Value})
 		}
 		return out
 	case *ast.MapLit:
-		var out []*ast.Expr
+		var out []slot
 		for i := range n.Keys {
-			out = append(out, &n.Keys[i], &n.Vals[i])
+			out = append(out, slot{&n.Keys[i]}, slot{&n.Vals[i]})
 		}
 		return out
 	}

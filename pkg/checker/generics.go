@@ -394,7 +394,7 @@ func (c *Checker) typeVarOperand(e *ast.BinaryExpr, left, right types.Type) (typ
 		if !v.Comparable() {
 			c.addError(e.Token.Pos, "cannot use %s on %s: a type parameter allows no operators unless it is constrained; write %s",
 				op, v.Name, c.constrainHint(v, "comparable"))
-		} else if !(lok && rok && lv.ID == rv.ID) && !types.IsAny(types.Unwrap(left)) && !types.IsAny(types.Unwrap(right)) {
+		} else if (!lok || !rok || lv.ID != rv.ID) && !types.IsAny(types.Unwrap(left)) && !types.IsAny(types.Unwrap(right)) {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s", c.typeName(left), c.typeName(right))
 		}
 		return types.BoolType{}, true
@@ -402,7 +402,7 @@ func (c *Checker) typeVarOperand(e *ast.BinaryExpr, left, right types.Type) (typ
 		if !v.Ordered() {
 			c.addError(e.Token.Pos, "cannot use %s on %s: a type parameter allows no operators unless it is constrained; write %s",
 				op, v.Name, c.constrainHint(v, "ordered"))
-		} else if !(lok && rok && lv.ID == rv.ID) && !types.IsAny(types.Unwrap(left)) && !types.IsAny(types.Unwrap(right)) {
+		} else if (!lok || !rok || lv.ID != rv.ID) && !types.IsAny(types.Unwrap(left)) && !types.IsAny(types.Unwrap(right)) {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s", c.typeName(left), c.typeName(right))
 		}
 		return types.BoolType{}, true

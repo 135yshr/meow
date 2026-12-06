@@ -14,17 +14,6 @@ import (
 // nothing about them is special: `?` is sugar for a match (see pkg/desugar),
 // and Ok and Err are constructors like Some and None.
 
-// resultType is the type Result[value, errType]. The predeclared Result is
-// always there to name, whatever sum types the program declares.
-func (c *Checker) resultType(value, errType types.Type) types.Type {
-	st, ok := c.info.SumTypes[prelude.Result]
-	if !ok {
-		return types.AnyType{}
-	}
-	st.Args = []types.Type{value, errType}
-	return st
-}
-
 // optionType is the type Option[value].
 func (c *Checker) optionType(value types.Type) types.Type {
 	st, ok := c.info.SumTypes[prelude.Option]

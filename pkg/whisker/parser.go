@@ -574,10 +574,10 @@ func (p *Parser) atMethodDecl() bool { return p.atMethodDeclAt(0) }
 // atMethodDeclAt is atMethodDecl for an fn that is off tokens ahead, as it is
 // after the `effect` marker.
 func (p *Parser) atMethodDeclAt(off int) bool {
-	if !(p.peekAt(off).Type == token.FUNC &&
-		p.peekAt(off+1).Type == token.LPAREN &&
-		p.peekAt(off+2).Type == token.IDENT &&
-		p.peekAt(off+3).Type == token.IDENT) {
+	if p.peekAt(off).Type != token.FUNC ||
+		p.peekAt(off+1).Type != token.LPAREN ||
+		p.peekAt(off+2).Type != token.IDENT ||
+		p.peekAt(off+3).Type != token.IDENT {
 		return false
 	}
 	i := off + 4

@@ -77,12 +77,13 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 		switch s := s.(type) {
 		case *ast.FuncStmt:
 			e.funcs[s.Name] = s
-			if len(s.TypeParams) > 0 {
+			switch {
+			case len(s.TypeParams) > 0:
 				declared = append(declared, Skipped{s.Name, reasonGeneric})
-			} else if !s.Effect {
+			case !s.Effect:
 				order = append(order, s)
 				declared = append(declared, Skipped{Func: s.Name})
-			} else {
+			default:
 				declared = append(declared, Skipped{s.Name, reasonNotPure})
 			}
 		}
