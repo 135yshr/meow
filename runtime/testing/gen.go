@@ -99,9 +99,10 @@ func IntGen() Gen {
 }
 
 // UIntGen generates unsigned ints over the full range 0 to 2^64-1. Edges: 0,
-// 1, the largest, 2^63, one past the largest Int, and the largest Int.
+// 1, the largest and one below it, one past the largest Int (2^63), and the
+// largest Int.
 func UIntGen() Gen {
-	edges := []uint64{0, 1, math.MaxUint64, 1 << 63, math.MaxInt64 + 1, math.MaxInt64}
+	edges := []uint64{0, 1, math.MaxUint64, math.MaxUint64 - 1, math.MaxInt64 + 1, math.MaxInt64}
 	return Gen{
 		Name: "uint",
 		Generate: func(r *rand.Rand, i int) meowrt.Value {

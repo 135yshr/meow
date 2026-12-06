@@ -22,8 +22,9 @@ func TestGenForUInt(t *testing.T) {
 	}
 }
 
-// The edge phase meets 0, 1, 2^63, one past the largest Int, and the largest
-// UInt; the rest of a run covers the full range.
+// The edge phase meets 0, 1, the largest UInt and one below it, one past the
+// largest Int (2^63), and the largest Int; the rest of a run covers the full
+// range.
 func TestUIntGenMeetsEdgesAndFullRange(t *testing.T) {
 	seen := map[uint64]bool{}
 	big := false
@@ -34,7 +35,7 @@ func TestUIntGenMeetsEdgesAndFullRange(t *testing.T) {
 			big = true
 		}
 	}
-	for _, edge := range []uint64{0, 1, math.MaxUint64, 1 << 63, math.MaxInt64 + 1, math.MaxInt64} {
+	for _, edge := range []uint64{0, 1, math.MaxUint64, math.MaxUint64 - 1, math.MaxInt64 + 1, math.MaxInt64} {
 		if !seen[edge] {
 			t.Errorf("no input was %d", edge)
 		}

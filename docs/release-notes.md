@@ -106,7 +106,7 @@ existing programs.**
   hypothesis `x < 2 ^ 64` for each `UInt` argument, and for each `UInt` inside a
   tuple or list argument. A property test (`prop_`) and a fuzz test (`fuzz_`)
   take a `UInt` parameter: the generator draws from the whole range, with `0`,
-  `1`, `2^63`, the largest `Int`, one past it and the largest `UInt` as edge
+  `1`, the largest `Int`, one past it (`2^63`), the largest `UInt` and one below it as edge
   values, and a failing input is shrunk toward `0u`; a seed may be `5u`. An
   untyped Go integer constant past the largest `Int` that fits 64 unsigned bits,
   `math.MaxUint64` among them (meow: `math.max_uint64`, Whisker:
