@@ -1,6 +1,6 @@
 // Package leanexport writes the pure functions of a program as Lean 4.
 //
-// Only what has a plain meaning in Lean is translated: ints (as Int64), bools,
+// Only what has a plain meaning in Lean is translated: ints (as Int64), uints (as Nat), bools,
 // floats and strings, lists (as List) and tuples (as products), arithmetic and
 // comparison, `if`, `peek` (a list or a tuple taken apart included), `let`, a
 // tuple binding and early `return`, and calls of other pure functions. The
@@ -13,7 +13,9 @@
 // is that it is well-typed, and where Meow and Lean differ the file says so.
 // One difference it does not say yet: Lean's Int64 wraps around, where an
 // overflow of Meow's int is a defect, so a theorem speaks of the inputs for
-// which nothing overflows.
+// which nothing overflows. A uint is a Nat, not Lean's UInt64, which wraps
+// around as well: a theorem about one assumes it is below 2^64, and Nat's
+// subtraction stops at 0 where Meow's is a defect.
 package leanexport
 
 import (
@@ -245,6 +247,11 @@ func leanType(t types.Type) (lean, reason string) {
 	switch tt := types.Unwrap(t).(type) {
 	case types.IntType:
 		return "Int64", ""
+	case types.UIntType:
+		// Not Lean's UInt64, which wraps around where an overflow of Meow's
+		// uint is a defect: a Nat, with each parameter bounded by 2^64 in a
+		// theorem.
+		return "Nat", ""
 	case types.BoolType:
 		return "Bool", ""
 	case types.FloatType:
@@ -570,6 +577,8 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 	switch e := e.(type) {
 	case *ast.IntLit:
 		return strconv.FormatInt(e.Value, 10), "", nil
+	case *ast.UIntLit:
+		return strconv.FormatUint(e.Value, 10), "", nil
 	case *ast.FloatLit:
 		s := strconv.FormatFloat(e.Value, 'f', -1, 64)
 		if !strings.Contains(s, ".") {
@@ -1015,6 +1024,19 @@ func (e *exporter) theorems(fn *ast.FuncStmt, bodies map[string]*body, taken map
 		return n
 	}
 	var hyps strings.Builder
+	// A uint is a Nat here, which has no top: the theorem is about the values
+	// a uint can hold, so each uint parameter is below 2^64.
+	for _, p := range b.params {
+		if p.typ != "Nat" {
+			continue
+		}
+		n := name(p.name) + "_lt"
+		for local[n] || taken[n] {
+			n += "_"
+		}
+		local[n] = true
+		fmt.Fprintf(&hyps, " (%s : %s < 2 ^ 64)", n, name(p.name))
+	}
 	for i, r := range fn.Requires {
 		s, why := clause(r, "")
 		if why != "" {
