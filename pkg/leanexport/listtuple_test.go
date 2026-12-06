@@ -107,8 +107,8 @@ func TestATupleBindingIsAPatternLet(t *testing.T) {
 		"whisker": "fn pair(p (Int, Int)) Int {\n  (a, _) := p\n  (_, b) := p\n  a + b\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			src := exportOne(t, src, leanexport.Options{})
-			wantDef(t, src, "def pair (p : Int64 × Int64) : Int64 :=\n  let (a, _) := p\n  let (_, b) := p\n  a + b\n")
+			out := exportOne(t, src, leanexport.Options{})
+			wantDef(t, out, "def pair (p : Int64 × Int64) : Int64 :=\n  let (a, _) := p\n  let (_, b) := p\n  a + b\n")
 		})
 	}
 }
@@ -138,8 +138,8 @@ func TestAGuardFallsThroughToTheArmsAfterIt(t *testing.T) {
 		"whisker": "fn lead(xs List[Int]) Int {\n  match xs {\n    [x, .._] if x > 0 => x,\n    [x, .._] => 0 - x,\n    [] => 0\n  }\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			src := exportOne(t, src, leanexport.Options{})
-			wantDef(t, src, "def lead (xs : List Int64) : Int64 :=\n"+
+			out := exportOne(t, src, leanexport.Options{})
+			wantDef(t, out, "def lead (xs : List Int64) : Int64 :=\n"+
 				"  match xs with\n"+
 				"  | x :: _ => if x > 0 then x else (match xs with\n"+
 				"    | x :: _ => 0 - x\n"+

@@ -161,7 +161,7 @@ type structuredArm struct {
 //
 // A parameter or a local is matched by name, so that recursion on what the
 // pattern takes off it is structural and Lean sees it end.
-func (t *fnTranslator) structuredMatch(e *ast.MatchExpr, parent int) (string, string, *unsupported) {
+func (t *fnTranslator) structuredMatch(e *ast.MatchExpr, parent int) (term, typ string, bad *unsupported) {
 	subjType := t.e.info.ExprTypes[e.Subject]
 	subj, _, err := t.expr(e.Subject, 0)
 	if err != nil {
@@ -178,24 +178,24 @@ func (t *fnTranslator) structuredMatch(e *ast.MatchExpr, parent int) (string, st
 	}
 
 	arms := make([]structuredArm, len(e.Arms))
-	var typ string
 	for i, a := range e.Arms {
-		pat, binds, err := t.leanPattern(a.Pattern, subjType, false)
-		if err != nil {
-			return "", "", err
+		pat, binds, perr := t.leanPattern(a.Pattern, subjType, false)
+		if perr != nil {
+			return "", "", perr
 		}
 		restore := t.bind(binds)
 		var guard string
+		var aerr *unsupported
 		if a.Guard != nil {
-			guard, _, err = t.expr(a.Guard, 0)
+			guard, _, aerr = t.expr(a.Guard, 0)
 		}
 		var body, bt string
-		if err == nil {
-			body, bt, err = t.expr(a.Body, 1)
+		if aerr == nil {
+			body, bt, aerr = t.expr(a.Body, 1)
 		}
 		restore()
-		if err != nil {
-			return "", "", err
+		if aerr != nil {
+			return "", "", aerr
 		}
 		if typ == "" {
 			typ = bt
@@ -334,18 +334,17 @@ func shapeOf(p ast.Pattern) shape {
 	return wild
 }
 
-// family answers every constructor of the type a constructor builds, with how
-// many fields each has, and nil when no list of constructors covers the type.
-func family(ctor string) map[string]int {
+// family answers every constructor of the type the shape's constructor
+// builds, with how many fields each has, and nil when no list of constructors
+// covers the type.
+func family(s shape) map[string]int {
 	switch {
-	case ctor == "nil" || ctor == "cons":
+	case s.ctor == "nil" || s.ctor == "cons":
 		return map[string]int{"nil": 0, "cons": 2}
-	case ctor == "true" || ctor == "false":
+	case s.ctor == "true" || s.ctor == "false":
 		return map[string]int{"true": 0, "false": 0}
-	case strings.HasPrefix(ctor, "tuple "):
-		var n int
-		fmt.Sscanf(ctor, "tuple %d", &n)
-		return map[string]int{ctor: n}
+	case strings.HasPrefix(s.ctor, "tuple "):
+		return map[string]int{s.ctor: len(s.args)}
 	}
 	return nil
 }
@@ -364,7 +363,7 @@ func useful(rows [][]shape, q []shape) bool {
 	for _, r := range rows {
 		if !r[0].wild {
 			named[r[0].ctor] = true
-			fam = family(r[0].ctor)
+			fam = family(r[0])
 		}
 	}
 	if fam != nil && len(named) == len(fam) {
