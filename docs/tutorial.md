@@ -77,7 +77,7 @@ nya(name, "is", age, "years old")
 
 ## 3. Functions
 
-Define functions with `meow` and return values with `bring`:
+Define functions with `meow`. A function is an expression: its value is the last expression of its body, so there is nothing to `return`:
 
 ```meow
 meow greet(name string) string {
@@ -106,7 +106,48 @@ meow multiply(a, b int) int {
 }
 ```
 
-Functions that don't `bring` a value return `()` (unit) implicitly.
+A function whose body ends in something that gives no value returns `()` (unit).
+
+### Pure by default
+
+A function can only compute: it cannot print, read the clock or call a Go package that does. To do one of those, mark it `pounce`, and only another `pounce` function (or the top level of the program) may call it:
+
+```meow
+pounce meow shout(name string) {
+  nya(name + "!")
+}
+
+shout("Nyantyu") # => Nyantyu!
+```
+
+The checker enforces this, and it is what lets Meow run a pure function on generated inputs in a test (see [Testing](#13-testing)) or prove a contract about it.
+
+### Discarding a value
+
+A value nobody uses is a mistake the compiler reports: in a body, every expression but the last has to be unit. To drop a value on purpose, bind it to `_`:
+
+```meow
+meow double(n int) int {
+  n * 2
+}
+
+nyan _ = double(4)   # computed, and deliberately thrown away
+```
+
+### Composing functions
+
+`>>` and `<<` join two functions into one. `f >> g` runs `f` first, then `g`; `f << g` runs `g` first:
+
+```meow
+meow inc(x int) int { x + 1 }
+meow dbl(x int) int { x * 2 }
+
+nyan inc_then_dbl = inc >> dbl
+nyan dbl_then_inc = inc << dbl
+
+nya(inc_then_dbl(3), dbl_then_inc(3)) # => 8 7
+nya(lick([1, 2, 3], inc >> dbl))      # => [4, 6, 8]
+```
 
 ## 4. Control Flow
 
@@ -132,7 +173,7 @@ nya(check_age(10)) # => senior
 
 ### Iteration
 
-Meow has no loops. `prowl` calls a function on each element of a list, and `pace` makes a list of integers from a start up to, but not including, an end:
+Meow has no loops and nothing can be reassigned: a binding keeps its value. `prowl` calls a function on each element of a list, and `pace` makes a list of integers from a start up to, but not including, an end:
 
 ```meow
 prowl(pace(0, 5), paw(i) { nya(i) })
@@ -142,6 +183,16 @@ prowl(pace(0, 5), paw(i) { nya(i) })
 ```meow
 prowl(pace(1, 6), paw(i) { nya(i) })
 # Output: 1, 2, 3, 4, 5
+```
+
+To compute something over a range, fold it with `curl` (see below), or have a function call itself. A function whose last act is to call itself runs as a loop, in constant stack space, however many times it goes round:
+
+```meow
+meow count(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
+}
+
+nya(count(1000000, 0)) # => 1000000
 ```
 
 **FizzBuzz example:**
@@ -284,6 +335,36 @@ Patterns:
 - **Wildcard**: `_` (matches anything)
 - **List**: `[]`, `[a, b]`, `[a, ..rest]` (a litter taken apart by length; `rest` is the litter of the other elements)
 
+A tuple is taken apart by a tuple pattern, and the patterns inside it can be any of the above, including constructors and lists:
+
+```meow
+meow classify(p (int, int)) string {
+  peek(p) {
+    (0, 0) => "origin",
+    (0, _) => "on the y axis",
+    (_, 0) => "on the x axis",
+    (a, b) sniff (a == b) => "diagonal",
+    (_, _) => "elsewhere"
+  }
+}
+
+nya(classify((0, 5))) # => on the y axis
+nya(classify((3, 3))) # => diagonal
+```
+
+A list is taken apart the same way, and a function that calls itself from an arm runs as a loop:
+
+```meow
+meow total(xs litter[int], acc int) int {
+  peek(xs) {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+
+nya(total(pace(0, 101), 0)) # => 5050
+```
+
 Every `peek` has to cover every value it is given, or it does not compile: a `peek` over an `int` or a `string` needs a wildcard `_` arm, a `bool` needs `yarn` and `hairball`, and a sum kitty needs an arm for each variant. An arm's body may also be a block, `{ ... }`, worth its last expression.
 
 ## 8. Error Handling
@@ -302,7 +383,7 @@ meow divide(a int, b int) landing[int, string] {
 }
 ```
 
-There is no built-in error type. Writing `furball`, or `int | furball`, is a compile error that tells you what to write instead.
+There is no built-in error type, and no way to throw one: `landing` is the only way a function fails. Writing `furball`, or `int | furball`, is a compile error that tells you what to write instead.
 
 ### A failure is a value
 
@@ -356,6 +437,22 @@ meow read(s string) landing[int, ParseError] {
 
 An error from a Go function is a `string`: `os.read_file` gives a `landing[string, string]` whose `tumbled` holds Go's own message (see [Files, HTTP and JSON](#files-http-and-json) below).
 
+### Several results at once: tuples and `sift`
+
+`?` stops at the first failure. When every failure should be reported, look at the results together. A `peek` over a tuple of results has an arm for each combination, and `sift` splits a whole litter of results into its values and its errors:
+
+```meow
+meow check_age(n int) landing[int, string] {
+  sniff (n < 0) { tumbled("negative age") } scratch { landed(n) }
+}
+
+nyan (ages, problems) = sift(lick([30, -1, 41, -5], check_age))
+nya(ages)      # => [30, 41]
+nya(problems)  # => [negative age, negative age]
+```
+
+A tuple is written `(a, b)`, compares by value, and is taken apart by a binding such as `nyan (q, r) = divmod(17, 5)` or by a `peek`.
+
 ### Mistakes are not errors: `beg` and `vow`
 
 A function can also state what it needs (`beg`) and what it promises (`vow`). A call that breaks one is not an error to handle but a mistake in the program, so nothing catches it: the program stops with a report, in a `Yowl!` rather than a `Hiss!`, and ends with exit status 3.
@@ -364,9 +461,7 @@ A function can also state what it needs (`beg`) and what it promises (`vow`). A 
 meow clamp(x int, lo int, hi int) int
   beg lo <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo } scratch sniff (x > hi) { hi } scratch { x }
 }
 
 nya(clamp(15, 0, 10))   # => 10
@@ -394,6 +489,14 @@ nyan tyako = Cat("Tyako", 5)
 nya(nyantyu)         # => Cat{name: Nyantyu, age: 3}
 nya(nyantyu.name)    # => Nyantyu
 nya(nyantyu.age)     # => 3
+```
+
+A kitty is immutable. To change a field, make a copy with the field replaced; the original stays as it was:
+
+```meow
+nyan older = { nyantyu | age: nyantyu.age + 1 }
+nya(older.age)     # => 4
+nya(nyantyu.age)   # => 3
 ```
 
 Use kitty types in functions:
