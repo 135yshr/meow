@@ -3,6 +3,7 @@ package compiler
 import (
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -10,11 +11,6 @@ import (
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/token"
 )
-
-// maxFieldRewritePasses bounds the passes of RewriteGoFieldIndexes. A chain
-// `a["x"]["y"]` takes one pass for each link, since the checker knows the type
-// of the outer index only once the inner one reads as a field.
-const maxFieldRewritePasses = 8
 
 // RewriteGoFieldIndexes writes `v["host"]` as `v.host` wherever v is a value of
 // a Go struct type, which is what the checker asks for (see
@@ -48,7 +44,10 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 	if err != nil {
 		return source
 	}
-	for range maxFieldRewritePasses {
+	// A chain `a["x"]["y"]` takes one pass for each link, since the checker
+	// knows the type of the outer index only once the inner one reads as a
+	// field. Each pass removes at least one `[`, so that many passes are enough.
+	for range strings.Count(source, "[") {
 		info, _ := c.newChecker(env.pkgs).Check(prog)
 		if info == nil || len(info.GoFieldIndexes) == 0 {
 			return source
@@ -57,10 +56,12 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 		if !ok {
 			return source
 		}
-		source = next
-		if prog, err = c.parse(source, filename); err != nil {
+		p, perr := c.parse(next, filename)
+		if perr != nil {
+			// The last source that read as a program, not a damaged one.
 			return source
 		}
+		source, prog = next, p
 	}
 	return source
 }

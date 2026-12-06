@@ -80,6 +80,16 @@ func TestFmtWithoutToolchainRewritesNothing(t *testing.T) {
 	}
 }
 
+// A chain with more links than any fixed number of passes is rewritten whole
+// in one run, so a second run changes nothing.
+func TestFmtRewritesLongChainInOneRun(t *testing.T) {
+	src := "nab go \"net/http\"\nnyan r = http.new_request(\"GET\", \"http://h/\", nil)?\nnya(r[\"response\"][\"request\"][\"response\"][\"request\"][\"response\"][\"request\"][\"response\"][\"request\"][\"url\"][\"host\"])\n"
+	want := "nab go \"net/http\"\nnyan r = http.new_request(\"GET\", \"http://h/\", nil)?\nnya(r.response.request.response.request.response.request.response.request.url.host)\n"
+	if got := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // A program with no Go import does not start the Go toolchain.
 func TestFmtWithoutGoImportsDoesNotNeedGo(t *testing.T) {
 	t.Setenv("PATH", "")
