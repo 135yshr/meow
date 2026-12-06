@@ -73,6 +73,11 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if strings.Contains(string(src), "\nimport go ") {
 				t.Skip("calls Go, which the playground cannot")
 			}
+			// More turns than the interpreter's step limit allows: it is
+			// checked against the compiled program only.
+			if strings.HasSuffix(file, "_deep.wsk") {
+				t.Skip("runs more turns than the interpreter allows")
+			}
 			first, _, _ := strings.Cut(string(src), "\n")
 			ref, ok := strings.CutPrefix(first, "// equivalent: ")
 			if !ok {
