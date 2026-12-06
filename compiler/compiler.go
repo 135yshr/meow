@@ -223,7 +223,7 @@ func (c *Compiler) Build(nyanPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	if err = c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
+	if err := c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
 		return err
 	}
 
@@ -407,7 +407,7 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	if err = c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
+	if err := c.finishBuildDir(site, buildFile{"main.go", goCode}); err != nil {
 		return err
 	}
 
@@ -505,7 +505,7 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 		return fmt.Errorf("Hiss! No %s functions found in %s, nya~", c.Dialect().Prefixes.Fuzz, nyanPath)
 	}
 
-	if err = c.finishBuildDir(site, buildFile{"main.go", helpers}, buildFile{"main_test.go", fuzzTests}); err != nil {
+	if err := c.finishBuildDir(site, buildFile{"main.go", helpers}, buildFile{"main_test.go", fuzzTests}); err != nil {
 		return err
 	}
 
@@ -666,7 +666,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 
 	// Build the mutated binary
-	if err = c.finishBuildDir(site, buildFile{"main.go", string(formatted)}); err != nil {
+	if err := c.finishBuildDir(site, buildFile{"main.go", string(formatted)}); err != nil {
 		return err
 	}
 
