@@ -37,10 +37,10 @@ func TestTheScalarDecodersAreDecodersOfTheirType(t *testing.T) {
 
 func TestTheDecoderBuildersGiveDecodersOfWhatTheyRead(t *testing.T) {
 	for src, want := range map[string]string{
-		"x Int := field(\"age\", asInt)\n":              "assigned Decoder[Int]",
-		"x Int := asList(asInt)\n":                      "assigned Decoder[List[Int]]",
-		"x Int := asDict(asString)\n":                   "assigned Decoder[Dict[String]]",
-		"x Int := optionalField(\"email\", asString)\n": "assigned Decoder[Option[String]]",
+		"x Int := field(\"age\", asInt)\n":                "assigned Decoder[Int]",
+		"x Int := asList(asInt)\n":                        "assigned Decoder[List[Int]]",
+		"x Int := asDict(asString)\n":                     "assigned Decoder[Dict[String]]",
+		"x Int := optionalField(\"email\", asString)\n":   "assigned Decoder[Option[String]]",
 		"x Int := asList(field(\"a\", asList(asBool)))\n": "assigned Decoder[List[List[Bool]]]",
 	} {
 		wantError(t, dialect.Whisker, src, want)
@@ -94,10 +94,10 @@ func TestDecodeMapNTakesAFunctionAndNDecoders(t *testing.T) {
 
 func TestAndThenSucceedFailAndOneOfGiveDecoders(t *testing.T) {
 	for src, want := range map[string]string{
-		"x Int := decodeSucceed(3)\n":                                  "assigned Decoder[Int]",
-		"x Int := decodeSucceed(\"s\")\n":                               "assigned Decoder[String]",
-		"x Int := decodeFail(\"no\")\n":                                "assigned Decoder[Dynamic]",
-		"x Int := decodeOneOf([asInt, asInt])\n":                       "assigned Decoder[Int]",
+		"x Int := decodeSucceed(3)\n":                                     "assigned Decoder[Int]",
+		"x Int := decodeSucceed(\"s\")\n":                                 "assigned Decoder[String]",
+		"x Int := decodeFail(\"no\")\n":                                   "assigned Decoder[Dynamic]",
+		"x Int := decodeOneOf([asInt, asInt])\n":                          "assigned Decoder[Int]",
 		"x Int := decodeAndThen(fn(n) { decodeSucceed(\"s\") }, asInt)\n": "assigned Decoder[String]",
 	} {
 		wantError(t, dialect.Whisker, src, want)
