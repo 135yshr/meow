@@ -1389,14 +1389,18 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope. Each function is reported as:
+`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope.
+
+A tuple is its elements, one solver symbol each, so tuple values, tuple bindings (`nyan (a, b) = p`) and tuple patterns are translated, and a counterexample shows a tuple parameter whole: `p = (0, yarn)` is written `p = (0, true)`. A `litter` of integers, bools or litters of them is a list datatype, built from an empty list and a constructor that puts an element in front: a list pattern tests which built it and names what it takes off, a list literal is built from them, and two lists compare with `==` and `!=`. A counterexample shows a list as `xs = [3, 0]`. A `peek` that takes a list or a tuple apart covers every value, as the checker made sure, and needs no `_` arm. A function may call itself on the rest a list pattern took at least one element off one of its parameters (`[x, ..rest] => larger(x, max0(rest))`), passed in that parameter's place: the call is replaced by the function's own contract, as a call of another function is, which is a proof by induction on the length of the list. Any other recursion is out of scope, and so is a litter of tuples.
+
+Each function is reported as:
 
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a litter or a basket | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0 |
 
 A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
 
@@ -1692,6 +1696,12 @@ argument of a Go call, a function of a package taken in with `nab go` or a membe
 of a Go value; anywhere else it is a compile error: `_ marks a Go out-parameter,
 so it only goes in a call to a Go function`. A Go call is an effect, so it is
 made in `pounce` code, as any other is.
+
+A function field of a record or sum type the program declares is not a Go
+function, so `_` is refused in a call of one as well, and the error names the
+field and its record: `h.run(_)` where `run` is a field of `Handler` is a compile
+error. The checker settles this from the receiver's type where it knows it; a
+receiver whose type it does not know keeps the run-time check.
 
 ### Kitty Statement
 

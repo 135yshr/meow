@@ -9,11 +9,16 @@ import (
 
 // tailMatchOf answers the match a return statement hands back when each of its
 // arms returns on its own, or nil for any other return.
-func tailMatchOf(s *ast.ReturnStmt) *ast.MatchExpr {
-	if m, ok := s.Value.(*ast.MatchExpr); ok && m.Tail {
-		return m
+//
+// A match a mutant replaces is not one: it is generated as the value the
+// mutation schema chooses, so that the mutant is switched on. Its arms are then
+// ordinary calls rather than jumps, which only the mutation build sees.
+func (g *Generator) tailMatchOf(s *ast.ReturnStmt) *ast.MatchExpr {
+	m, ok := s.Value.(*ast.MatchExpr)
+	if !ok || !m.Tail || len(g.mutations[m]) > 0 {
+		return nil
 	}
-	return nil
+	return m
 }
 
 // genTailMatch writes a match that a function returns as statements rather than

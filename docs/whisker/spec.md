@@ -1476,12 +1476,27 @@ whose proof relies on the contract of a callee that is not itself proved is
 reported as `unknown`, and so is a counterexample that depends on what a
 callee promises rather than on what it does.
 
+A tuple is its elements, one solver symbol each, so tuple values, tuple
+bindings (`(a, b) := p`) and tuple patterns are translated, and a
+counterexample shows a tuple parameter whole, as `p = (0, true)`. A `List` of
+integers, bools or lists of them is a list datatype, built from an empty list
+and a constructor that puts an element in front: a list pattern tests which
+built it and names what it takes off, a list literal is built from them, and
+two lists compare with `==` and `!=`. A counterexample shows a list as
+`xs = [3, 0]`. A `match` that takes a list or a tuple apart covers every value,
+as the checker made sure, and needs no `_` arm. A function may call itself on
+the rest a list pattern took at least one element off one of its parameters
+(`[x, ..rest] => larger(x, max0(rest))`), passed in that parameter's place: the
+call is replaced by the function's own contract, as a call of another function
+is, which is a proof by induction on the length of the list. Any other
+recursion is out of scope, and so is a list of tuples.
+
 | Report | Meaning | Exit status |
 |--------|---------|-------------|
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does; the clause it breaks follows | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per obligation) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion, a float, a string, a list or a dict | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0 |
 
 Without the `requires` clause, the `abs` above is disproved:
 
@@ -1757,6 +1772,12 @@ argument of a Go call, a function of a package taken in with `import go` or a
 member of a Go value; anywhere else it is a compile error: `_ marks a Go
 out-parameter, so it only goes in a call to a Go function`. A Go call is an
 effect, so it is made in `effect` code, as any other is.
+
+A function field of a record or sum type the program declares is not a Go
+function, so `_` is refused in a call of one as well, and the error names the
+field and its record: `h.run(_)` where `run` is a field of `Handler` is a compile
+error. The checker settles this from the receiver's type where it knows it; a
+receiver whose type it does not know keeps the run-time check.
 
 ### Type Declarations
 

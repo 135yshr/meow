@@ -607,6 +607,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	gen.SetTypeInfo(typeInfo)
 	gen.SetGoPackages(goSrc.src)
 	gen.SetMutations(schema)
+	gen.SetListMutations(mutation.BuildListSchema(mutants))
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {
 		return err

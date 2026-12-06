@@ -1,3 +1,10 @@
+# [v0.44.0](https://github.com/135yshr/meow/compare/v0.43.1...v0.44.0) (2026-12-06)
+
+## ✨ New Features
+- [`33e052b`](https://github.com/135yshr/meow/commit/33e052b)  feat: mutate tuples and list patterns in meow test -mutate (#298) (Issues: [`#298`](https://github.com/135yshr/meow/issues/298) [`#276`](https://github.com/135yshr/meow/issues/276) [`#276`](https://github.com/135yshr/meow/issues/276))
+- [`ecb8906`](https://github.com/135yshr/meow/commit/ecb8906)  feat: write lists, tuples and list patterns in meow export lean (#303) (Issues: [`#303`](https://github.com/135yshr/meow/issues/303) [`#275`](https://github.com/135yshr/meow/issues/275) [`#298`](https://github.com/135yshr/meow/issues/298) [`#298`](https://github.com/135yshr/meow/issues/298) [`#275`](https://github.com/135yshr/meow/issues/275))
+- [`c94f357`](https://github.com/135yshr/meow/commit/c94f357)  feat: verify lists, tuples and recursion on the rest of a list (#305) (Issues: [`#305`](https://github.com/135yshr/meow/issues/305) [`#269`](https://github.com/135yshr/meow/issues/269) [`#298`](https://github.com/135yshr/meow/issues/298) [`#298`](https://github.com/135yshr/meow/issues/298) [`#303`](https://github.com/135yshr/meow/issues/303) [`#269`](https://github.com/135yshr/meow/issues/269))
+
 # [v0.43.1](https://github.com/135yshr/meow/compare/v0.43.0...v0.43.1) (2026-12-06)
 
 ## 🐛 Bug Fixes
