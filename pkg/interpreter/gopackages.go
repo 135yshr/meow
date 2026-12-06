@@ -93,25 +93,25 @@ func (interp *Interpreter) goMember(wrote string, members map[string]reflect.Val
 // that is a name, otherwise the one name that is the same but for case and
 // underscores. It says what is wrong, ready to follow the package's name, when
 // it cannot find one name.
-func lookupGoMember(members map[string]reflect.Value, member string) (reflect.Value, string) {
+func lookupGoMember(members map[string]reflect.Value, member string) (found reflect.Value, problem string) {
 	if v, ok := members[goName(member)]; ok {
 		return v, ""
 	}
 	flat := strings.ReplaceAll(member, "_", "")
-	var found []string
+	var names []string
 	for name := range members {
 		if strings.EqualFold(name, flat) {
-			found = append(found, name)
+			names = append(names, name)
 		}
 	}
-	switch len(found) {
+	switch len(names) {
 	case 0:
 		return reflect.Value{}, " has no " + member
 	case 1:
-		return members[found[0]], ""
+		return members[names[0]], ""
 	}
-	sort.Strings(found)
-	return reflect.Value{}, "." + member + " could mean " + strings.Join(found, " or ")
+	sort.Strings(names)
+	return reflect.Value{}, "." + member + " could mean " + strings.Join(names, " or ")
 }
 
 // goName spells a name the way Go writes it: new_from_config becomes
