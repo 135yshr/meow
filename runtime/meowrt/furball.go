@@ -5,14 +5,6 @@ import (
 	"os"
 )
 
-// NewFurball constructs a Furball value with the "Hiss! ... nya~" wrapping.
-// If the message already starts with "Hiss!", it is left as-is to allow
-// nested wrapping without redundancy.
-func NewFurball(format string, args ...any) *Furball {
-	msg := fmt.Sprintf(format, args...)
-	return &Furball{Message: msg}
-}
-
 // AsFurball returns the value as *Furball, along with true, when it is an error
 // value.
 func AsFurball(v Value) (*Furball, bool) {

@@ -211,7 +211,7 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 
 const (
 	noteRecursion = "-- Some functions are recursive. Lean must be shown that they terminate: supply the termination proof on the Lean side."
-	noteDivision  = "-- Lean's fixed-width division returns 0 when it divides by zero, where Meow raises a Furball. A proof here does not cover a zero divisor."
+	noteDivision  = "-- Lean's fixed-width division returns 0 when it divides by zero, where Meow ends the program with a defect. A proof here does not cover a zero divisor."
 )
 
 func contains(xs []string, x string) bool {

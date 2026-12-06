@@ -67,7 +67,7 @@ func TestReturningGoesBackToTheCaller(t *testing.T) {
 func TestReturningAFailureStaysWhereItFailed(t *testing.T) {
 	atPosition(t, "prog.nyan:3:3")
 
-	failure := NewFurball("Hiss! boom, nya~")
+	failure := &Furball{Message: "Hiss! boom, nya~"}
 	if got := Returning[Value]("prog.nyan:5:1", failure); got != failure {
 		t.Errorf("got %v, want the Furball handed back unchanged", got)
 	}

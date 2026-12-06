@@ -160,10 +160,13 @@ func (f *Func) Call(args ...Value) Value {
 	return f.Fn(args...)
 }
 
-// Furball is an error value: what comes from Go and from meow's own packages as
-// the error of a Result[T, error], and what a runtime helper reports a failure
-// with. A program cannot make one. It is a value like any other: it fails
-// nothing by being held.
+// Furball is the runtime's internal failure value: what a helper such as
+// TryAsInt answers with when an argument has the wrong type, and what the test
+// harness hands back for a failed assertion. It is not a type of the language:
+// a program cannot make one, and an error from Go reaches a program as the Err
+// of a Result, not as a Furball. A Furball that meets a builtin, a call or a
+// condition is a defect. The interpreter and the runtime packages (env,
+// testing) still check for it.
 type Furball struct {
 	Message string
 }

@@ -127,19 +127,11 @@ func Equal(a, b Value) Value {
 		}
 	case *List:
 		if b, ok := b.(*List); ok {
-			eq, err := listEqual(a, b)
-			if err != nil {
-				return err
-			}
-			return NewBool(eq)
+			return NewBool(listEqual(a, b))
 		}
 	case *Tuple:
 		if b, ok := b.(*Tuple); ok {
-			eq, err := tupleEqual(a, b)
-			if err != nil {
-				return err
-			}
-			return NewBool(eq)
+			return NewBool(tupleEqual(a, b))
 		}
 	case *Furball:
 		// Only a handled Furball reaches here: it is an ordinary value.
@@ -148,59 +140,50 @@ func Equal(a, b Value) Value {
 		}
 	case *Kitty:
 		if b, ok := b.(*Kitty); ok {
-			eq, err := kittyEqual(a, b)
-			if err != nil {
-				return err
-			}
-			return NewBool(eq)
+			return NewBool(kittyEqual(a, b))
 		}
 	}
 	return Defect("Hiss! Cannot compare %s and %s, nya~", a.Type(), b.Type())
 }
 
-func listEqual(a, b *List) (bool, *Furball) {
+func listEqual(a, b *List) bool {
 	if len(a.Items) != len(b.Items) {
-		return false, nil
+		return false
 	}
 	for i := range a.Items {
 		r := Equal(a.Items[i], b.Items[i])
-		if f, ok := r.(*Furball); ok {
-			return false, f
-		}
 		if !r.(*Bool).Val {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
-func kittyEqual(a, b *Kitty) (bool, *Furball) {
+func kittyEqual(a, b *Kitty) bool {
 	if a.TypeName != b.TypeName {
 		// Two variants of one sum kitty are simply unequal: telling them apart
 		// is the question being asked.
 		if a.Sum != "" && a.Sum == b.Sum {
-			return false, nil
+			return false
 		}
 		// Two different collars are simply unequal; two different kitties (or a
 		// kitty and a collar) are not comparable at all.
 		if a.isCollar() && b.isCollar() {
-			return false, nil
+			return false
 		}
-		return false, defectF("Hiss! Cannot compare %s and %s, nya~", a.TypeName, b.TypeName)
+		Defect("Hiss! Cannot compare %s and %s, nya~", a.TypeName, b.TypeName)
+		return false
 	}
 	if len(a.FieldNames) != len(b.FieldNames) {
-		return false, nil
+		return false
 	}
 	for _, name := range a.FieldNames {
 		r := Equal(a.Fields[name], b.Fields[name])
-		if f, ok := r.(*Furball); ok {
-			return false, f
-		}
 		if !r.(*Bool).Val {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 // NotEqual checks inequality between same-type operands only.

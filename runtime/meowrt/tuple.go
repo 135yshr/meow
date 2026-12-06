@@ -28,20 +28,17 @@ func (t *Tuple) String() string {
 	return "(" + strings.Join(parts, ", ") + ")"
 }
 
-func tupleEqual(a, b *Tuple) (bool, *Furball) {
+func tupleEqual(a, b *Tuple) bool {
 	if len(a.Elems) != len(b.Elems) {
-		return false, nil
+		return false
 	}
 	for i := range a.Elems {
 		r := Equal(a.Elems[i], b.Elems[i])
-		if f, ok := r.(*Furball); ok {
-			return false, f
-		}
 		if !r.(*Bool).Val {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 // MatchTuple reports whether v is a tuple of n elements. It is the test a
@@ -75,10 +72,7 @@ func TupleOf(v Value, n int) Value {
 // a whole list of results; `?` stops at the first failure and a match on a
 // tuple looks at a fixed number of them.
 func Sift(lst Value) Value {
-	l, fb := requireList("sift", lst)
-	if fb != nil {
-		return fb
-	}
+	l := requireList("sift", lst)
 	oks := make([]Value, 0, l.Len())
 	errs := make([]Value, 0)
 	for _, v := range l.Items {

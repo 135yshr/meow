@@ -4,28 +4,22 @@ import "strings"
 
 // requireString returns the value as a Go string, or a defect if it is not a
 // String. A failure is not a String: it has to be handled before it is used.
-func requireString(name, what string, v Value) (string, *Furball) {
+func requireString(name, what string, v Value) string {
 	s, ok := v.(*String)
 	if !ok {
 		typeName := "Unit"
 		if v != nil {
 			typeName = v.Type()
 		}
-		return "", defectF("Hiss! %s requires a String %s, got %s, nya~", Word(name), what, typeName)
+		Defect("Hiss! %s requires a String %s, got %s, nya~", Word(name), what, typeName)
 	}
-	return s.Val, nil
+	return s.Val
 }
 
 // Whiff reports whether s contains sub, as a Bool.
 func Whiff(s, sub Value) Value {
-	str, f := requireString("whiff", "haystack", s)
-	if f != nil {
-		return f
-	}
-	needle, f := requireString("whiff", "needle", sub)
-	if f != nil {
-		return f
-	}
+	str := requireString("whiff", "haystack", s)
+	needle := requireString("whiff", "needle", sub)
 	return NewBool(strings.Contains(str, needle))
 }
 
@@ -35,14 +29,8 @@ func Whiff(s, sub Value) Value {
 // The position counts characters, not bytes, so that it can be handed straight
 // to Nibble — the two would otherwise disagree on multi-byte text.
 func Track(s, sub Value) Value {
-	str, f := requireString("track", "haystack", s)
-	if f != nil {
-		return f
-	}
-	needle, f := requireString("track", "needle", sub)
-	if f != nil {
-		return f
-	}
+	str := requireString("track", "haystack", s)
+	needle := requireString("track", "needle", sub)
 	before, _, ok := strings.Cut(str, needle)
 	if !ok {
 		return NewInt(-1)
@@ -53,14 +41,8 @@ func Track(s, sub Value) Value {
 // Shred splits s around each occurrence of sep, returning a List of the pieces.
 // An empty separator splits s into its individual characters.
 func Shred(s, sep Value) Value {
-	str, f := requireString("shred", "value", s)
-	if f != nil {
-		return f
-	}
-	separator, f := requireString("shred", "separator", sep)
-	if f != nil {
-		return f
-	}
+	str := requireString("shred", "value", s)
+	separator := requireString("shred", "separator", sep)
 	parts := strings.Split(str, separator)
 	elems := make([]Value, len(parts))
 	for i, p := range parts {
@@ -72,20 +54,11 @@ func Shred(s, sep Value) Value {
 // Tangle concatenates the elements of a List into a single string, separated by
 // sep. It is the inverse of Shred.
 func Tangle(list, sep Value) Value {
-	l, f := requireList("tangle", list)
-	if f != nil {
-		return f
-	}
-	separator, fb := requireString("tangle", "separator", sep)
-	if fb != nil {
-		return fb
-	}
+	l := requireList("tangle", list)
+	separator := requireString("tangle", "separator", sep)
 	parts := make([]string, 0, l.Len())
 	for v := range l.Iter() {
-		s, fb := requireString("tangle", "element", v)
-		if fb != nil {
-			return fb
-		}
+		s := requireString("tangle", "element", v)
 		parts = append(parts, s)
 	}
 	return NewString(strings.Join(parts, separator))
@@ -96,10 +69,7 @@ func Tangle(list, sep Value) Value {
 // way it reads. A negative index counts back from the end; the range is
 // clamped to the bounds of s, and an inverted range yields "".
 func Nibble(s, start, end Value) Value {
-	str, f := requireString("nibble", "value", s)
-	if f != nil {
-		return f
-	}
+	str := requireString("nibble", "value", s)
 	from, fb := TryAsInt(start)
 	if fb != nil {
 		return fb

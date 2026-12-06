@@ -119,7 +119,7 @@ func (g *Generator) hoistNestedFuncs(body []ast.Stmt) string {
 			continue
 		}
 		g.nestedFuncs[fn.Name] = true
-		// It starts as the Furball a caller would deserve, so that calling one
+		// It starts as an unbound placeholder, so that calling one
 		// before its declaration has run says so — the interpreter answers
 		// "undefined function" there, where a nil meow.Value would be a bare Go
 		// nil dereference. _ = name because Go rejects a variable that is only
@@ -537,9 +537,9 @@ func (g *Generator) emitTest() string {
 		b.WriteString("\n\n")
 	}
 
-	// Test-mode main wraps top-level work and emits Furball errors before
-	// running the test functions. RunMain handles both Furball returns
-	// and internal panics so failures land as clean stderr messages.
+	// Test-mode main wraps top-level work before running the test functions.
+	// RunMain turns a failed assertion, a top-level Err and internal panics
+	// into clean stderr messages.
 	b.WriteString("func main() {\n")
 	if len(g.topLevel) > 0 {
 		b.WriteString("\tmeow.RunMain(func() meow.Value {\n")
@@ -673,7 +673,7 @@ func (g *Generator) genGlobalDecls() string {
 	for _, name := range g.globalVars {
 		// Reaching one from a function that runs before the binding does is a
 		// real mistake, and a bare declaration would make it a nil dereference
-		// with nothing to read. Starting it as the same Furball the playground
+		// with nothing to read. Starting it as the same placeholder the playground
 		// interpreter answers keeps the two backends saying the same thing.
 		//
 		// It says the binding is not there yet rather than that the name is
@@ -722,10 +722,9 @@ func (g *Generator) emit() string {
 		b.WriteString("\n\n")
 	}
 
-	// Wrap top-level statements in an inner function so the short-circuit
-	// `return __f` pattern (injected by genStmtInner for Furball propagation)
-	// is well-typed. main() then prints any surfaced Furball to stderr and
-	// exits, replacing the old panic-based termination.
+	// Wrap top-level statements in an inner function so that RunMain can run
+	// them and turn whatever ends the program early (a failed assertion, a
+	// top-level Err, a panic) into a message on stderr and an exit status.
 	if len(g.topLevel) > 0 && g.needsMeowImport() {
 		b.WriteString("func __meow_main() meow.Value {\n")
 		for _, line := range g.topLevel {
@@ -1595,7 +1594,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 }
 
 // isNativeType reports whether t maps to a native Go type (int64, float64, string, bool).
-// ListType, FurballType, and AnyType are NOT native types; they use meow.Value.
+// ListType and AnyType are NOT native types; they use meow.Value.
 func isNativeType(t types.Type) bool {
 	switch t.(type) {
 	case types.IntType, types.FloatType, types.StringType, types.BoolType:
@@ -1701,12 +1700,11 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		if s.Name == "_" {
 			return g.genDiscard(s)
 		}
-		// Bind, then short-circuit if the value is a Furball — the untyped
-		// path's error-propagation point.
+		// Bind the value to its name.
 		//
 		// A top-level binding is declared at package level instead, so that
-		// functions can read it; only the assignment stays here, keeping both
-		// the source order of the program and this Furball check.
+		// functions can read it; only the assignment stays here, keeping
+		// the source order of the program.
 		code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 		if s == g.hoistedVar {
 			code = fmt.Sprintf("%s = %s", goIdent(s.Name), g.genExpr(s.Value))

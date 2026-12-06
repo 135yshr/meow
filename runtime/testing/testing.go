@@ -56,9 +56,8 @@ func Reset(w io.Writer, exit func(int)) {
 	}
 }
 
-// Judge asserts that a condition is truthy. On failure it returns a Furball
-// whose propagation through the enclosing test function signals the failure
-// to Run/Catwalk. Returns NewUnit on success.
+// Judge asserts that a condition is truthy. On failure it panics with an
+// AssertionFailure, which Run/Catwalk meet. Returns NewUnit on success.
 func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("judge")+" expects at least 1 argument, nya~")
@@ -98,7 +97,7 @@ func Expect(args ...meowrt.Value) meowrt.Value {
 // violation is not an error, so nothing in a program can catch one, and a test
 // of a contract needs to see it happen; this sees it, once, and hands it back.
 //
-// Like the other assertions it fails by returning a Furball, which ends the test
+// Like the other assertions it fails with an AssertionFailure, which ends the test
 // that called it: when fn returns, so the contract held; and when fn fails with
 // an error, since an error is not what was being asked for.
 func Betray(fn meowrt.Value) (result meowrt.Value) {
@@ -169,8 +168,8 @@ func Refuse(args ...meowrt.Value) meowrt.Value {
 }
 
 // Run executes a named test function, recording the result.
-// A returned *Furball (from a failed assertion that propagated via short-circuit)
-// or any panic is treated as a failure.
+// A failed assertion (an AssertionFailure panic) or any other panic is treated
+// as a failure.
 func Run(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 2 {
 		return meowrt.Defect("%s", "Hiss! run expects 2 arguments (name, fn), nya~")
@@ -219,8 +218,8 @@ func Run(args ...meowrt.Value) meowrt.Value {
 }
 
 // Catwalk executes a named function, captures stdout, and compares it with
-// the expected output. A Furball return (from a failed assertion) or a panic
-// inside the function counts as a failure.
+// the expected output. A failed assertion or a panic inside the function counts
+// as a failure.
 func Catwalk(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 3 {
 		return meowrt.Defect("%s", "Hiss! catwalk expects 3 arguments (name, fn, expected), nya~")

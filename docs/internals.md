@@ -342,7 +342,7 @@ meow reserves a word for each (`hunt`, `landing`, `caught`, `missed`, `landed`, 
 
 ### Defects
 
-A failure that is the program's own mistake is not an `Err`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why nothing can take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
+A failure that is the program's own mistake is not an `Err`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing that handles an `Err` looks at one, which is why nothing can take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
 
 ### Scope Stack
 
@@ -492,7 +492,7 @@ Generates:
 meow.NewKitty("Cat", []string{"name", "age"}, meow.NewString("Nyantyu"), meow.NewInt(3))
 ```
 
-Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, or a member of a value held from Go — whichever the receiver turns out to be. A `Furball` receiver is returned unchanged, so a failure earlier in a chain is the answer to the whole chain.
+Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, or a member of a value held from Go — whichever the receiver turns out to be.
 
 ### Test Mode
 
@@ -516,7 +516,7 @@ A function may carry `beg` and `vow` clauses between its signature and its body 
 
 ### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
 
-`genContractedFunc` moves the body into `__meow_body_<name>`, and the function itself checks every `beg` on the way in, calls the body, binds the result to `__result`, and checks every `vow` on the way out. A violation is a defect, not an error, so it is not a Furball: the check calls `meowrt.Violated`, which panics with a `*meowrt.Violation` (kind `beg` or `vow`, the function, the clause, the names the clause mentions with their values, and the position). The panic is the same in boxed and native-typed functions, and in the interpreter. Everything that recovers a panic passes it on: `Gag` (so `~>`, `catch`, `gag` and `try` cannot catch it) and the reflection bridge of `nab go`. What stops at it is `RunMain`, which writes `Violation.Report()` to standard error and ends with status 3 (`meowrt.ExitContract`; 2 is the Go runtime's own status for an unrecovered panic, so it is left alone); `testing.Run`, `Catwalk` and `callProp`, which fail the test or the property with the report and go on; `testing.Betray`, which returns the report as a kitty; and `Interpreter.RunSafe`, which answers a `*ViolationError` and sets `ExitCode` to 3. A fuzz target meets it in a deferred `recover` the generator writes, and fails the case.
+`genContractedFunc` moves the body into `__meow_body_<name>`, and the function itself checks every `beg` on the way in, calls the body, binds the result to `__result`, and checks every `vow` on the way out. A violation is a defect, not an error, so it is not a Furball: the check calls `meowrt.Violated`, which panics with a `*meowrt.Violation` (kind `beg` or `vow`, the function, the clause, the names the clause mentions with their values, and the position). The panic is the same in boxed and native-typed functions, and in the interpreter. Everything that recovers a panic passes it on, so nothing in a program can catch it: the reflection bridge of `nab go`. What stops at it is `RunMain`, which writes `Violation.Report()` to standard error and ends with status 3 (`meowrt.ExitContract`; 2 is the Go runtime's own status for an unrecovered panic, so it is left alone); `testing.Run`, `Catwalk` and `callProp`, which fail the test or the property with the report and go on; `testing.Betray`, which returns the report as a kitty; and `Interpreter.RunSafe`, which answers a `*ViolationError` and sets `ExitCode` to 3. A fuzz target meets it in a deferred `recover` the generator writes, and fails the case.
 
 A `beg` reports the call that broke it, so the caller says where it is: a call by name of a function that has a `beg` wraps its last argument in `meow.Site(pos, arg)`, which runs after every argument is worked out and just before the function is entered, and the function reads it first of all with `meow.TakeSite` (the interpreter calls `meow.NoteSite` in `evalCall`). A pipe into a named function is marked the same way, at the name after the pipe. A call with no such mark, one made by value or a method call, reports `meow.Where()`, the statement it was made from. A `vow` reports `FuncStmt.Pos()`. The clause is `ast.ExprStringIn(e, resultWord)` with the dialect's word for the returned value (`prey` or `result`), and the values are those of the names `ast.ClauseNames` finds in it that are parameters, plus the returned value for a `vow`. The text is in the runtime's voice: the dialect's `Yowl!` term says `contract violated:` in Whisker, and meow's own words are the default.
 
@@ -688,7 +688,7 @@ The interpreter reuses `runtime/meowrt` extensively:
 |----------|-----------------|
 | Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewUnit`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
-| Builtins | `Hiss`, `Recover`, `RecoverWith`, `AsFurball`, `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
+| Builtins | `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
 | Matching | `MatchValue`, `MatchRange` |
 

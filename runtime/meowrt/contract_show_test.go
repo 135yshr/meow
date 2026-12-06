@@ -26,7 +26,7 @@ func TestAReportShowsEachValueOnOneLine(t *testing.T) {
 		"a quote":           {NewList(NewString(`say "hi"`)), `["say \"hi\""]`},
 		"multi-byte":        {NewList(NewString("日本語\n")), `["日本語\n"]`},
 		"a separator":       {NewString("a\u2028b"), "\"a\\u2028b\""},
-		"a furball":         {NewFurball("Hiss! a\nb"), `Hiss! a\nb`},
+		"a furball":         {&Furball{Message: "Hiss! a\nb"}, `Hiss! a\nb`},
 		"an ordinary value": {NewInt(7), `7`},
 	} {
 		t.Run(name, func(t *testing.T) {

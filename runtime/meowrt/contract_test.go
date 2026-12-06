@@ -151,7 +151,7 @@ func TestRunMainEndsWithStatus3OnAViolation(t *testing.T) {
 func TestRunMainKeepsStatus1ForAnUnhandledError(t *testing.T) {
 	got := withFakeExit(t)
 	captureStderr(t, func() {
-		RunMain(func() Value { return TryEnd(NewFurball("Hiss! boom, nya~")) })
+		RunMain(func() Value { return TryEnd(&Furball{Message: "Hiss! boom, nya~"}) })
 	})
 	if *got != 1 {
 		t.Errorf("exit status %d, want 1", *got)
