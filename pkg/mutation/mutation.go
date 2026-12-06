@@ -17,7 +17,7 @@ const (
 	LogicalSwap                       // &&↔||
 	NegationRemoval                   // -x→x, !x→x
 	BoolFlip                          // yarn↔hairball
-	IntBoundary                       // 0→1, nonzero→0
+	IntBoundary                       // 0→1, nonzero→0 (an Int or a UInt literal)
 	StringEmpty                       // ""→"mutant", non-empty→""
 	ConditionNegate                   // if(c)→if(!c)
 	ReturnNil                         // bring x→bring catnap

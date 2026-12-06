@@ -57,6 +57,12 @@ func BuildSchema(prog *ast.Program, mutants []Mutant) map[ast.Expr][]MutationEnt
 						schema[il] = append(schema[il], entry)
 					}
 				}
+				if ul, ok := expr.(*ast.UIntLit); ok {
+					if ul.Pos() == m.Pos {
+						entry.Expr = &ast.UIntLit{Token: ul.Token, Value: ul.Value}
+						schema[ul] = append(schema[ul], entry)
+					}
+				}
 			})
 
 		case StringEmpty:
