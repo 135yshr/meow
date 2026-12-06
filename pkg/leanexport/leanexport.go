@@ -240,6 +240,7 @@ type body struct {
 type param struct {
 	name string
 	typ  string
+	src  types.Type // the type as the checker has it, which says where a uint is
 }
 
 // leanType writes a type as Lean's: a list is a List, a tuple a product.
@@ -377,7 +378,7 @@ func (e *exporter) translate(fn *ast.FuncStmt) (b *body, why string) {
 		if reason != "" {
 			return nil, fmt.Sprintf("parameter %s: %s", p.Name, reason)
 		}
-		t.b.params = append(t.b.params, param{p.Name, lt})
+		t.b.params = append(t.b.params, param{p.Name, lt, ft.Params[i]})
 		t.vars[p.Name] = lt
 	}
 	ret, why := leanType(ft.Return)
@@ -894,6 +895,40 @@ func boundNames(stmts []ast.Stmt, into map[string]bool) {
 	}
 }
 
+// uintBound is the statement that every uint inside the value v of type t is
+// below 2^64, or "" when t holds none. A tuple is bounded part by part (a
+// tuple of Lean is a pair nested to the right, so the parts are v.1, v.2.1 and
+// so on), and a litter by `∀ e ∈ v`, where fresh names the bound variable.
+// depth keeps the variables of litters inside litters apart.
+func uintBound(t types.Type, v string, fresh func() string, depth int) string {
+	switch tt := types.Unwrap(t).(type) {
+	case types.UIntType:
+		return v + " < 2 ^ 64"
+	case types.TupleType:
+		var parts []string
+		for i, el := range tt.Elems {
+			// The last part is the whole rest of the pair, and the others its first.
+			path := v + strings.Repeat(".2", i)
+			if i < len(tt.Elems)-1 {
+				path += ".1"
+			}
+			if b := uintBound(el, path, fresh, depth); b != "" {
+				if strings.Contains(b, "∀") && len(tt.Elems) > 1 {
+					b = "(" + b + ")"
+				}
+				parts = append(parts, b)
+			}
+		}
+		return strings.Join(parts, " ∧ ")
+	case types.ListType:
+		x := fresh() + strings.Repeat("'", depth)
+		if b := uintBound(tt.Elem, x, fresh, depth+1); b != "" {
+			return fmt.Sprintf("∀ %s ∈ %s, %s", x, v, b)
+		}
+	}
+	return ""
+}
+
 // isLeanLiteral reports whether a pattern's value is a literal Lean can match.
 func isLeanLiteral(e ast.Expr) bool {
 	switch e := e.(type) {
@@ -1025,17 +1060,25 @@ func (e *exporter) theorems(fn *ast.FuncStmt, bodies map[string]*body, taken map
 	}
 	var hyps strings.Builder
 	// A uint is a Nat here, which has no top: the theorem is about the values
-	// a uint can hold, so each uint parameter is below 2^64.
+	// a uint can hold, so each uint, wherever it sits in a parameter (in a
+	// tuple, in a litter), is below 2^64.
 	for _, p := range b.params {
-		if p.typ != "Nat" {
+		bound := uintBound(p.src, name(p.name), func() string {
+			n := "e"
+			for local[n] || taken[n] || n == p.name {
+				n += "_"
+			}
+			return n
+		}, 0)
+		if bound == "" {
 			continue
 		}
-		n := name(p.name) + "_lt"
+		n := p.name + "_lt"
 		for local[n] || taken[n] {
 			n += "_"
 		}
 		local[n] = true
-		fmt.Fprintf(&hyps, " (%s : %s < 2 ^ 64)", n, name(p.name))
+		fmt.Fprintf(&hyps, " (%s : %s)", name(n), bound)
 	}
 	for i, r := range fn.Requires {
 		s, why := clause(r, "")
