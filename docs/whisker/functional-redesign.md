@@ -399,3 +399,78 @@ P1〜P8 を実装済み。各項目は実装を確認したうえで書いてい
 - **相互再帰の TCO はない**（自己末尾呼び出しのみ）。§2.9 で予定した `non-tail-recursion` lint も未実装。
 - **`return` はまだ削除していない**: 非推奨（lint 警告 + `fmt` 書き換え）の段階で、削除は後のリリース。`fmt` が書き換えない形（式の途中や束縛内の return、契約付き関数など）は手で直す。
 - **未使用値のエラーなし**: 最後でない式文の値を捨てても（`x + 1` だけの行など）エラーにならない。
+
+---
+
+## 最初の実装後の決定事項（Decisions after the first implementation）
+
+P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 と「実装状況」は当時の提案と記録であり、書き換えていない。食い違う箇所（`T | error`、`catch`、`err`、`?` は `T | error` のみ、未使用値のエラーなし、サイズ付き整数の扱いなど）は、この節が優先する。仕様の正は `docs/spec.md`（meow）と `docs/whisker/spec.md`（Whisker）である。
+
+### 削除したもの
+
+- **ループと再代入**: `for`/`break`/`continue`（meow は `purr`/`bolt`/`slink`）と再代入。反復は再帰と高階関数（`map` `filter` `fold` `each` `range`、meow は `lick` `picky` `curl` `prowl` `pace`）に一本化した。
+- **サイズ付き整数**: `int8` … `uint64`、`byte`、`rune`、`float32`。`Int` は 64bit 符号付きの 1 つだけで、オーバーフローは defect（終了コード 3）。
+- **組み込みのエラー型と関連する形**: `T | error`（meow は `T | furball`）、`catch`（meow は `~>`）、`err` / `hiss`、組み込みの `Error` / `furball` 型。
+- **メソッドとインターフェース**: `groom` / `pose`（Whisker は `fn (x T) m()` と `interface`）。振る舞いは値を第一引数に取る普通の関数で書く。閉じた場合分けは直和型、振る舞いを呼び出し側が選ぶ場合は関数引数にする。
+- **標準モジュール `file` / `http` / `json`**: ファイル・HTTP・JSON は Go の `os`・`net/http`・`encoding/json` を `import go`（meow は `nab go`）で使う。
+- **変換関数**: `int()` / `float()` / `string()` と `to_int` / `to_bytes` / `to_runes` / `round`。変換は 5 つだけ（Whisker: `parseInt` `parseFloat` `toString` `toFloat` `truncate`）。それ以上の変換は effect コードから Go のパッケージで行う。
+- **`return` / `bring` は非推奨**（削除ではない）。lint ルール `no-return` が警告し、`fmt` が機械的に外せる範囲を書き換える。
+
+### 式と効果
+
+- すべてが式で、関数は最後の式を返す。`if`/`else`・`match`・ブロックも値を持つ。
+- 関数は既定で純粋。副作用は `effect fn`（meow は `pounce meow`）で明示する。
+- `match` / `peek` は網羅的でなければならない。条件は `Bool` だけ。
+- 使われない非 unit 値はコンパイルエラー。意図して捨てるときは `_ := …`（meow は `nyan _ = …`）と書く。
+
+### エラー
+
+- 失敗の仕組みは `Result` だけ。Whisker は `Result` / `Ok` / `Err` と `Option` / `Some` / `None`、meow は `landing` / `landed` / `tumbled` と `hunt` / `caught` / `missed`。
+- 失敗の型は、自分で宣言した直和型、`String`、または `Option`（理由が要らないとき）。
+- `?` の形は 4 つ: `r?`、`r ? f`（エラーを `f` で写して渡す）、`o ? f`（`Option` を `Err` にする）、`o?`（`Option` を返す関数の中）。`?` は任意の `Result[T, E]` に使える（`E` は関数の宣言したエラー型に代入できること）。
+- `parseInt` / `parseFloat`（meow は `chew_int` / `chew_float`）は `Option` を返す。`error` を最後の結果に持つ Go の呼び出しは `Result[T, String]` を返す。
+- Go の出力引数は呼び出しの `_` で表す（例: `json.unmarshal(text, _)`）。ブリッジが対象を作り、結果として返す。
+
+### データとパターン
+
+- レコード更新 `{u | f: v}`。合成 `>>` / `<<`。ジェネリクス。自己末尾呼び出しはループとして動く。
+- リストパターン `[]` `[x, ..rest]`。タプル `(a, b)` とタプルパターン・分解束縛。
+- `sift`（Whisker は `partition`）: `Result` のリストを値のリストとエラーのリストに分ける。
+- 契約 `requires` / `ensures` / `result`（meow は `beg` / `vow` / `prey`）は変更なし。
+
+### 名前
+
+- meow の組み込み関数は猫語の小文字（`pace` `prowl` `knead` `scent` `snag` `stalk` `settle` `chew_int` `chew_float` `voice` `fluff` `clip` `sift` `lick` `picky` `curl` …）。組み込みの直和型とコンストラクタはキーワード（`hunt` `landing` `caught` `missed` `landed` `tumbled`）。
+- Whisker の組み込み関数は camelCase（`map` `filter` `fold` `flatMap` `unwrapOr` `parseInt` `toString` …）、組み込み型は PascalCase（`Int` `Float` `Bool` `String` `List[T]` `Dict[V]` `Unit` `Option[T]` `Result[T, E]`）。ユーザー定義の関数・束縛・引数・フィールドは camelCase、テスト関数は `testXxx` `propXxx` `fuzzXxx` `exampleXxx`。Go のメンバーは先頭を小文字にして書く（`strings.toUpper`）。
+- `fmt` が移行を自動で行う: `whisker fmt` は旧名を新名に（snake_case → camelCase、`int` → `Int`、`string(v)` → `toString(v)`、`reduce` → `fold`）、`meow fmt` は `Option` `Result` `Some` `None` `Ok` `Err` と旧い組み込み名を猫語に書き換える。どちらも `pure` / `trill` を取り除き、機械的に外せる `return` / `bring` を外す。
+
+### 実装状況
+
+| 項目 | 状況 |
+|---|---|
+| ループ・再代入の削除 | 実装済み |
+| サイズ付き整数の削除 | 実装済み |
+| `T \| error` / `catch` / `err` / `hiss` / 組み込みエラー型の削除 | 実装済み |
+| メソッドとインターフェースの削除 | 実装済み |
+| `file` / `http` / `json` モジュールの削除 | 実装済み |
+| 変換関数（`int()` `float()` `string()` `to_int` `to_bytes` `to_runes` `round`）の削除 | 実装済み |
+| すべてが式・既定で純粋・`effect fn` / `pounce` | 実装済み |
+| `match` / `peek` の網羅性検査 | 実装済み |
+| 未使用値のコンパイルエラーと `_` による破棄 | 実装済み |
+| `Result` / `Option` が唯一の失敗の仕組み | 実装済み |
+| `?` の 4 つの形（`r?` `r ? f` `o ? f` `o?`） | 実装済み |
+| `parseInt` / `parseFloat` が `Option` を返す・Go の `error` が `Result[T, String]` | 実装済み |
+| Go の出力引数 `_` | 実装済み |
+| レコード更新・合成 `>>` / `<<`・ジェネリクス | 実装済み |
+| 自己末尾呼び出しのループ化 | 実装済み |
+| リストパターン・タプルとタプルパターン・`sift`（`partition`） | 実装済み |
+| 契約（`requires` / `ensures` / `result`）の維持 | 実装済み |
+| 命名規則（meow の猫語、Whisker の camelCase / PascalCase） | 実装済み |
+| `fmt` による自動移行 | 実装済み |
+| `return` / `bring` の非推奨（`no-return` lint と `fmt` の書き換え） | 実装済み |
+
+### 先送りしたもの
+
+- **`verify` / `export lean` / `mutation` はリストパターンとタプルを扱わない**: これらを含む関数は、`verify` と `export lean` では `skipped` と報告され、`mutation` は変異の対象にしない。
+- **Elm 風の JSON デコーダは未定**: JSON は Go の `encoding/json` を `_` の出力引数で読む（`json.unmarshal(text, _)`）。デコーダを組み合わせて書く方式を言語に入れるかは決めていない。
+- **`return` / `bring` の削除は後のリリースで行う予定**: 今は非推奨で、lint の警告と `fmt` の書き換えがある。`fmt` が書き換えない形（式の途中や束縛内の `return`、契約付き関数など）は手で直す。
