@@ -144,6 +144,71 @@ func TestWithoutASourceMembersAreSpelledByRule(t *testing.T) {
 	}
 }
 
+// Every place a member can be written is found, and a package is read once
+// however many members the program takes from it.
+func TestEveryPlaceAMemberIsWrittenIsResolved(t *testing.T) {
+	source := newFakeGoSource()
+	source.names["time"] = []string{"ANSIC", "RFC822", "RFC850", "RFC1123", "UTC", "RFC1036", "RFC3339"}
+	src := `nab go "time"
+meow call_it() {
+  bring time.rfc822("x")
+}
+nyan value = time.rfc850
+nyan lam = paw(s) { time.rfc1123(s) }
+meow arm(n) {
+  bring peek(n) { 1 => time.ansic("a"), _ => "b" }
+}
+meow outer() {
+  meow inner() {
+    bring time.utc("z")
+  }
+  bring inner()
+}
+nyan piped = "x" |=| time.rfc1036
+nyan again = time.rfc822("y")
+nya(time.rfc822("w"))
+`
+	out, err := generateMeowWith(t, src, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"go_time.RFC822", "go_time.RFC850", "go_time.RFC1123", "go_time.ANSIC", "go_time.UTC", "go_time.RFC1036"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s:\n%s", want, out)
+		}
+	}
+	if source.reads["time"] != 1 {
+		t.Errorf("read time %d times, want once", source.reads["time"])
+	}
+}
+
+// A selector on something that is not a package is a method or a field, found
+// at run time; and an import nothing selects from is not read.
+func TestValueMembersAndUnusedImportsDoNotReadAPackage(t *testing.T) {
+	source := newFakeGoSource()
+	src := `nab go "time"
+nab go "encoding/json"
+nyan t = time.now()
+meow f(x) {
+  bring x.request_uri
+}
+nya(t.format("x"))
+`
+	out, err := generateMeowWith(t, src, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"request_uri"`) {
+		t.Errorf("value member was changed:\n%s", out)
+	}
+	if got := source.reads["encoding/json"]; got != 0 {
+		t.Errorf("read encoding/json %d times, want 0", got)
+	}
+	if got := source.reads["time"]; got != 1 {
+		t.Errorf("read time %d times, want 1 (for time.now)", got)
+	}
+}
+
 func TestAnAmbiguousMemberListsTheCandidates(t *testing.T) {
 	t.Run("meow", func(t *testing.T) {
 		_, err := generateMeowWith(t, "nab go \"example.com/amb\" tag amb\nnyan x = amb.foo\n", newFakeGoSource())
