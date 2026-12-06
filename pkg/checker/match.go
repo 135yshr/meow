@@ -198,14 +198,10 @@ func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Typ
 
 // checkConstructorFits reports a constructor pattern matched against a value
 // whose type is known and is not one that constructor builds — Some(_) where
-// an int is matched, Point(_) where a Cat is. A pose is left alone: whether a
-// kitty satisfies one is a question about its methods.
+// an int is matched, Point(_) where a Cat is.
 func (c *Checker) checkConstructorFits(name string, pos token.Position, want types.Type) {
 	w := c.completeType(types.Unwrap(want))
 	if w == nil || types.IsAny(w) {
-		return
-	}
-	if _, isPose := w.(types.TrickType); isPose {
 		return
 	}
 	var built types.Type
@@ -224,15 +220,10 @@ func (c *Checker) checkConstructorFits(name string, pos token.Position, want typ
 	}
 }
 
-// inferSumMember answers a field or method read off a value known only as a
+// inferSumMember answers a field read off a value known only as a
 // sum kitty. A field that some variant lacks cannot be read safely, so only a
 // field every variant carries is one; peek is how the others are reached.
 func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type {
-	if methods, ok := c.info.LearnImpls[st.Name]; ok {
-		if ft, ok := methods[e.Member]; ok {
-			return inMethodOf(st, ft)
-		}
-	}
 	var fieldType types.Type
 	for _, v := range st.Variants {
 		found := false
@@ -254,7 +245,7 @@ func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type
 		}
 	}
 	if fieldType == nil {
-		c.addError(e.Token.Pos, "%s has no field or method %s", st.Name, e.Member)
+		c.addError(e.Token.Pos, "%s has no field %s", st.Name, e.Member)
 		return types.AnyType{}
 	}
 	return fieldType

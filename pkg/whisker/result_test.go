@@ -44,7 +44,6 @@ fn validate(x Int) Result[Unit, String] {
 func TestTheOldResultTypeIsRefusedWithTheReplacement(t *testing.T) {
 	for name, src := range map[string]string{
 		"function":      "fn f() Int | Error {\n  return 1\n}\n",
-		"method":        "type Box struct { n Int }\nfn (b Box) get() Int | Error { return b.n }\n",
 		"function type": "f fn(String) Int | Error := parse\n",
 		"binding":       "x Int | Error := 1\n",
 		"parameter":     "fn f(x Int | Error) Int {\n  return 1\n}\n",

@@ -183,8 +183,6 @@ func (p *Parser) refuseOldSumNames(prog *ast.Program) {
 			declared[s.Name] = true
 		case *ast.CollarStmt:
 			declared[s.Name] = true
-		case *ast.TrickStmt:
-			declared[s.Name] = true
 		}
 	}
 	for _, tok := range p.spelledOld {
@@ -225,10 +223,6 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseBreedStmt()
 	case token.NEWTYPE:
 		return p.parseCollarStmt()
-	case token.INTERFACE:
-		return p.parseTrickStmt()
-	case token.IMPL:
-		return p.parseLearnStmt()
 	default:
 		return p.parseExprStmtOrAssign()
 	}
@@ -706,7 +700,14 @@ func (p *Parser) parseRetiredStmt() ast.Stmt {
 		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredPureMessage(tok.Literal, "pounce")))
 		return p.parseStmt()
 	}
-	p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, each")))
+	switch tok.Literal {
+	case "groom":
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMethodMessage("meow area(s Shape) float", dialect.Meow.Pipe)))
+	case "pose":
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredInterfaceMessage("paw(T) R")))
+	default:
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredMessage(tok.Literal, "lick, picky, curl, each")))
+	}
 	depth := 0
 	for p.cur.Type != token.EOF {
 		switch p.cur.Type {
@@ -870,69 +871,6 @@ func (p *Parser) parseCollarStmt() *ast.CollarStmt {
 	return &ast.CollarStmt{Token: tok, Name: name.Literal, Wrapped: wrapped}
 }
 
-func (p *Parser) parseTrickStmt() *ast.TrickStmt {
-	tok := p.advance() // consume pose
-	name := p.expect(token.IDENT)
-	p.skipNewlines()
-	p.expect(token.LBRACE)
-	p.skipNewlines()
-	var methods []ast.TrickMethod
-	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		effect := p.cur.Type == token.EFFECT
-		if effect {
-			p.advance() // consume pounce
-		}
-		p.expect(token.FUNC)
-		methodName := p.expect(token.IDENT)
-		p.expect(token.LPAREN)
-		params := p.parseTypedParamList()
-		p.expect(token.RPAREN)
-		var returnType ast.TypeExpr
-		if p.isTypeToken() {
-			returnType = p.parseResultTypeExpr()
-		}
-		methods = append(methods, ast.TrickMethod{
-			Name:       methodName.Literal,
-			Params:     params,
-			ReturnType: returnType,
-			Effect:     effect,
-		})
-		p.skipNewlines()
-	}
-	p.expect(token.RBRACE)
-	return &ast.TrickStmt{Token: tok, Name: name.Literal, Methods: methods}
-}
-
-func (p *Parser) parseLearnStmt() *ast.LearnStmt {
-	tok := p.advance() // consume groom
-	typeName := p.expect(token.IDENT)
-	typeParams := p.parseTypeParams()
-	p.skipNewlines()
-	p.expect(token.LBRACE)
-	p.skipNewlines()
-	var methods []ast.FuncStmt
-	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		effect := p.cur.Type == token.EFFECT
-		if effect {
-			p.advance() // consume pounce
-		}
-		fn := p.parseFuncStmt()
-		fn.Effect = effect
-		if len(fn.TypeParams) > 0 {
-			p.errs = append(p.errs, newError(fn.TypeParams[0].Pos, "a method cannot declare type parameters of its own; it sees those of %s, or write a function", typeName.Literal))
-		}
-		methods = append(methods, *fn)
-		p.skipNewlines()
-	}
-	p.expect(token.RBRACE)
-	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, TypeParams: typeParams, Methods: methods}
-}
-
-func (p *Parser) parseSelfExpr() ast.Expr {
-	tok := p.advance() // consume self
-	return &ast.SelfExpr{Token: tok}
-}
-
 // parseMember reads `.name` after an operand. What follows it — a call, a
 // subscript, another member — is parsePostfix's to read, not this one's.
 func (p *Parser) parseMember(object ast.Expr) ast.Expr {
@@ -1087,8 +1025,6 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return &ast.UnitLit{Token: tok}
 	case token.IDENT:
 		return p.parseIdent()
-	case token.SELF:
-		return p.parseSelfExpr()
 	case token.RESULT:
 		tok := p.advance()
 		if !p.inEnsures {
@@ -1298,7 +1234,7 @@ func (p *Parser) parseLambda(effect bool) ast.Expr {
 	params := p.parseTypedParamList()
 	p.expect(token.RPAREN)
 	if p.curIs(token.REQUIRES, token.ENSURES) {
-		p.errs = append(p.errs, newError(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", tokenName(p.cur.Type)))
+		p.errs = append(p.errs, newError(p.cur.Pos, "a contract (%s) can only be written on a named function, not on a lambda", tokenName(p.cur.Type)))
 		p.parseContracts() // read past the clauses so one mistake is one error
 	}
 

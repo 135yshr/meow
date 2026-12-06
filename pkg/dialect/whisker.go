@@ -16,7 +16,6 @@ var Whisker = newDialect(&Dialect{
 	BlockOpen:   "/*",
 	BlockClose:  "*/",
 	Pipe:        "|>",
-	ErrorMethod: "message",
 	// A binding is `x := 1`; `let` is reserved only to point at it (#242).
 	ShortBinding: true,
 	// A test function is testXxx: the prefix is followed by a capital.
@@ -72,8 +71,6 @@ var Whisker = newDialect(&Dialect{
 		"pounce":  "effect",
 		"kitty":   "struct",
 		"collar":  "new type",
-		"pose":    "interface",
-		"groom":   "method",
 		"litter":  "List",
 		"basket":  "Dict",
 		// The built-in types are PascalCase.

@@ -39,10 +39,6 @@ type Dialect struct {
 	// that began a binding is then reserved and refused, so that the error can
 	// point at `:=`.
 	ShortBinding bool
-	// ErrorMethod is the name of the method that gives an error value its text:
-	// a type that has it, returning a string, may be returned from a function
-	// that may fail as the failure itself (`return Empty`), and is shown by it.
-	ErrorMethod string
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
@@ -70,7 +66,7 @@ type Dialect struct {
 	// tokenNames overrides how a token type is named in an error message.
 	tokenNames map[token.TokenType]string
 	// terms maps a word the checker's messages use — meow's: a keyword such
-	// as bring, a type name such as basket, a construct such as groom — to
+	// as bring, a type name such as basket, a construct such as kitty — to
 	// the dialect's own word for it. A word missing here is the dialect's
 	// word too.
 	terms map[string]string
@@ -243,10 +239,6 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		}
 	}
 	maps.Copy(m, d.terms)
-	// What an error value's text method is called, where it is not mew.
-	if d.ErrorMethod != "" && d.ErrorMethod != "mew" {
-		m["mew"] = d.ErrorMethod
-	}
 	if len(m) == 0 {
 		return nil
 	}

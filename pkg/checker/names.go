@@ -40,11 +40,6 @@ func (c *Checker) checkWhiskerNames(prog *ast.Program) {
 			for _, v := range n.Variants {
 				c.checkFieldNames(v.Token.Pos, v.Fields)
 			}
-		case *ast.TrickStmt:
-			for _, m := range n.Methods {
-				c.checkValueName(n.Token.Pos, m.Name, "method")
-				c.checkParamNames(m.Params)
-			}
 		case *ast.MemberExpr:
 			c.checkMemberName(n.Token.Pos, n.Member)
 		case *ast.UpdateExpr:

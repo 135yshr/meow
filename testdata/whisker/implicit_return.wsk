@@ -12,8 +12,8 @@ type User struct {
   name String
 }
 
-fn (u User) greet() String { "Hi, " + u.name }
+fn greet(u User) String { "Hi, " + u.name }
 
 print(double(4))
 print(total([1, -2, 3]))
-print(User("Hoge").greet())
+print(User("Hoge") |> greet)

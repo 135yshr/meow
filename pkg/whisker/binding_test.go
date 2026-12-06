@@ -52,15 +52,6 @@ func TestTheRetiredBindingsPointAtColonEquals(t *testing.T) {
 	}
 }
 
-// A method's receiver is bound like a parameter: assigning to it is not
-// called a missing binding (#242).
-func TestAssigningToAReceiverIsNotAMissingBinding(t *testing.T) {
-	src := "type Box struct {\n  n Int\n}\nfn (b Box) get() Int {\n  b = 3\n  return 1\n}\n"
-	if _, errs := whisker.Parse(src, "p.wsk"); len(errs) > 0 {
-		t.Errorf("parse: %v", errs)
-	}
-}
-
 func TestTheBindingHintsAreReadable(t *testing.T) {
 	for src, bad := range map[string]string{
 		"let x\n":   "x  :=",

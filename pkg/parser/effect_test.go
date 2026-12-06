@@ -19,25 +19,6 @@ func TestPounceMarksAFunction(t *testing.T) {
 	}
 }
 
-func TestPounceMarksAMethodAndAPoseMethod(t *testing.T) {
-	prog := parse(t, `pose Logger {
-  pounce meow log(msg string)
-  meow name() string
-}
-groom Cat {
-  pounce meow show() { nya(self.n) }
-  meow get() int { bring self.n }
-}`)
-	pose := prog.Stmts[0].(*ast.TrickStmt)
-	if !pose.Methods[0].Effect || pose.Methods[1].Effect {
-		t.Errorf("pose methods: %+v", pose.Methods)
-	}
-	learn := prog.Stmts[1].(*ast.LearnStmt)
-	if !learn.Methods[0].Effect || learn.Methods[1].Effect {
-		t.Errorf("methods: show %v, get %v", learn.Methods[0].Effect, learn.Methods[1].Effect)
-	}
-}
-
 func TestPounceMarksALambdaAndAFunctionType(t *testing.T) {
 	prog := parse(t, `nyan f pounce paw(int) int = pounce paw(x int) { x }
 nyan g paw(int) int = paw(x int) { x }

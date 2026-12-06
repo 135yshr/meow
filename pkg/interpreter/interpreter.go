@@ -198,7 +198,6 @@ func (interp *Interpreter) ExitCode() int {
 // scram raises: a program asking to end is not a failure, so the run stops
 // where it asked to and keeps whatever it printed on the way.
 func (interp *Interpreter) Run(prog *ast.Program) {
-	meowrt.ClearMethods()
 	interp.stepCount = 0
 	interp.exitCode = 0
 	// The playground runs one program after another in the same process, so a
@@ -234,8 +233,6 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			interp.collarDefs[s.Name] = s
 		case *ast.FuncStmt:
 			interp.registerFunc(s, interp.globals)
-		case *ast.LearnStmt:
-			interp.registerLearnMethods(s)
 		case *ast.VarStmt:
 			if s.Name != "_" {
 				interp.topLevelBindings[s.Name] = true
@@ -244,7 +241,7 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			for _, b := range ast.PatternBindings(s.Pattern) {
 				interp.topLevelBindings[b.Name] = true
 			}
-		case *ast.BreedStmt, *ast.TrickStmt:
+		case *ast.BreedStmt:
 			// type-level declarations, nothing to do at runtime
 		}
 	}
@@ -253,7 +250,7 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.CollarStmt, *ast.FuncStmt,
-			*ast.LearnStmt, *ast.BreedStmt, *ast.TrickStmt:
+			*ast.BreedStmt:
 			continue
 		}
 		interp.execStmt(stmt, interp.globals)
@@ -602,66 +599,6 @@ func nativeSig(ft types.FuncType) bool {
 	return true
 }
 
-func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
-	for i := range ls.Methods {
-		m := &ls.Methods[i]
-		typeName := ls.TypeName
-		method := m
-		meowrt.RegisterMethod(typeName, method.Name, func(args ...meowrt.Value) meowrt.Value {
-			site := meowrt.TakeSite()
-			child := interp.globals.Child()
-			if len(args) > 0 {
-				child.Define("self", args[0])
-			}
-			for j, p := range method.Params {
-				if j+1 < len(args) {
-					child.Define(p.Name, args[j+1])
-				} else {
-					child.Define(p.Name, meowrt.NewUnit())
-				}
-			}
-
-			interp.checkRequires(method, child, site)
-			var result meowrt.Value
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						if sig, ok := r.(returnSignal); ok {
-							result = sig.Value
-						} else {
-							panic(r)
-						}
-					}
-				}()
-				interp.execBlock(method.Body, child)
-			}()
-
-			if result == nil {
-				result = meowrt.NewUnit()
-			}
-			if len(method.Ensures) == 0 {
-				return result
-			}
-			env := interp.globals.Child()
-			if len(args) > 0 {
-				env.Define("self", args[0])
-			}
-			for j, p := range method.Params {
-				if j+1 < len(args) {
-					env.Define(p.Name, args[j+1])
-				}
-			}
-			env.Define(resultName, result)
-			for _, e := range method.Ensures {
-				interp.holds(e, env, func() {
-					interp.violated(meowrt.KindVow, method, e, method.Pos().String(), env)
-				})
-			}
-			return result
-		})
-	}
-}
-
 // --- Expression Evaluation ---
 
 func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Value {
@@ -701,8 +638,6 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 			}
 		}
 		return env.Get(e.Name)
-	case *ast.SelfExpr:
-		return env.Get("self")
 	case *ast.ResultExpr:
 		return env.Get(resultName)
 	case *ast.UnaryExpr:
@@ -953,11 +888,7 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		args[i] = interp.evalExpr(a, env)
 	}
 
-	// Method dispatch via registry
 	if k, ok := obj.(*meowrt.Kitty); ok {
-		if meowrt.HasMethod(k, member.Member) {
-			return meowrt.DispatchMethod(obj, member.Member, args...)
-		}
 		// Kitty field that is a function
 		field := k.GetField(member.Member)
 		if fn, ok := field.(*meowrt.Func); ok {
@@ -1110,16 +1041,6 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 		args = append(args, left)
 		for _, a := range call.Args {
 			args = append(args, interp.evalExpr(a, env))
-		}
-
-		// Handle member call
-		if member, ok := call.Fn.(*ast.MemberExpr); ok {
-			obj := interp.evalExpr(member.Object, env)
-			if k, ok := obj.(*meowrt.Kitty); ok {
-				if meowrt.HasMethod(k, member.Member) {
-					return meowrt.DispatchMethod(obj, member.Member, args...)
-				}
-			}
 		}
 
 		// Handle ident call

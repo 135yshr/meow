@@ -134,11 +134,6 @@ func (w *outerWalker) stmt(stmt ast.Stmt) {
 		w.expr(n.Value)
 	case *ast.ExprStmt:
 		w.expr(n.Expr)
-	case *ast.LearnStmt:
-		for i := range n.Methods {
-			m := &n.Methods[i]
-			w.function(m.Params, func() { w.stmts(m.Body) })
-		}
 	}
 }
 

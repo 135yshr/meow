@@ -50,3 +50,18 @@ func RetiredMessage(word, builtins string) string {
 	}
 	return fmt.Sprintf("%s loops were removed; iterate with %s or recursion", word, builtins)
 }
+
+// RetiredMethodMessage is what a dialect's parser says of a method, which no
+// longer exists: every function is a plain function. example is a function
+// declaration in the dialect's own spelling, whose first parameter is the
+// value, and pipe the dialect's pipe operator.
+func RetiredMethodMessage(example, pipe string) string {
+	return fmt.Sprintf("methods are gone: write a function that takes the value as its first argument, e.g. %s, and call it as area(s) or s %s area", example, pipe)
+}
+
+// RetiredInterfaceMessage is what a dialect's parser says of an interface,
+// which no longer exists. fnType is how the dialect writes a function type
+// that takes a T and gives an R.
+func RetiredInterfaceMessage(fnType string) string {
+	return fmt.Sprintf("interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type %s)", fnType)
+}

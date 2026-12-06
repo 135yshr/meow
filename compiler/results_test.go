@@ -103,21 +103,21 @@ print(unwrapOr(g(-1), "failed"))
 	}
 }
 
-// A `?` among a method call's arguments runs after the receiver is worked out
-// and before the call, and an Err in it ends the caller with that Err.
-func TestATryInAMethodCallsArgumentsKeepsOrder(t *testing.T) {
+// A `?` among a call's arguments runs after the arguments before it are
+// worked out and before the call, and an Err in it ends the caller with that Err.
+func TestATryInACallsArgumentsKeepsOrder(t *testing.T) {
 	src := `meow f(n int) landing[int, string] {
   sniff (n < 0) { bring tumbled("neg") }
   bring landed(n)
 }
 kitty Box { v: int }
-groom Box { meow plus(k int) int { bring self.v + k } }
+meow plus(b Box, k int) int { bring b.v + k }
 pounce meow mk() Box {
   nya("mk")
   bring Box(1)
 }
 pounce meow t(n int) landing[int, string] {
-  bring landed(mk().plus(f(n)?))
+  bring landed(plus(mk(), f(n)?))
 }
 nya(settle(t(2), -1))
 nya(settle(t(-2), -1))

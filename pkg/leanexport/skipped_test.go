@@ -38,39 +38,18 @@ pounce meow impure(x int) int {
 	}
 }
 
-func TestAMethodIsSkippedWithItsType(t *testing.T) {
-	r := export(t, `kitty Cat { name: string }
-groom Cat {
-  meow show() string { bring self.name }
-  meow loud() string { bring self.name }
-}
-meow id(x int) int { bring x }
-`, leanexport.Options{})
-	want := []string{"Cat.show (a method)", "Cat.loud (a method)"}
-	if got := lines(r); !slices.Equal(got, want) {
-		t.Errorf("skipped %q, want %q", got, want)
-	}
-	if !slices.Equal(r.Exported, []string{"id"}) {
-		t.Errorf("exported %v", r.Exported)
-	}
-}
-
 func TestSkippedComeInTheOrderOfTheFile(t *testing.T) {
 	r := export(t, `pounce meow first(x int) int { bring x }
 meow loopy(n int) int {
   nyan t = voice(n)
   bring n
 }
-kitty Cat { name: string }
-groom Cat {
-  meow show() string { bring self.name }
-}
 meow ok(x int) int { bring x }
 pounce meow last(x int) int { bring x }
 `, leanexport.Options{})
 	got := lines(r)
-	if len(got) != 4 || got[0] != "first (has side effects)" || !strings.HasPrefix(got[1], "loopy (") ||
-		got[2] != "Cat.show (a method)" || got[3] != "last (has side effects)" {
+	if len(got) != 3 || got[0] != "first (has side effects)" || !strings.HasPrefix(got[1], "loopy (") ||
+		got[2] != "last (has side effects)" {
 		t.Errorf("skipped %q", got)
 	}
 	if !slices.Equal(r.Exported, []string{"ok"}) {
@@ -79,15 +58,13 @@ pounce meow last(x int) int { bring x }
 }
 
 func TestWhiskerSaysTheSameWords(t *testing.T) {
-	r := export(t, `type Cat struct { name String }
-fn (c Cat) show() String { return c.name }
-effect fn impure(x Int) Int {
+	r := export(t, `effect fn impure(x Int) Int {
   print(x)
   return x
 }
 fn id(x Int) Int { return x }
 `, leanexport.Options{})
-	want := []string{"Cat.show (a method)", "impure (has side effects)"}
+	want := []string{"impure (has side effects)"}
 	if got := lines(r); !slices.Equal(got, want) {
 		t.Errorf("skipped %q, want %q", got, want)
 	}

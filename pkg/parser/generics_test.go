@@ -53,10 +53,7 @@ kitty Option[T] {
   Some(value: T)
   None
 }
-breed Pred[T] = paw(T) bool
-groom Option[T] {
-  meow get(d T) T { d }
-}`)
+breed Pred[T] = paw(T) bool`)
 	if k := prog.Stmts[0].(*ast.KittyStmt); len(k.TypeParams) != 2 || len(k.Fields) != 2 {
 		t.Errorf("Pair = %+v", k)
 	}
@@ -65,16 +62,6 @@ groom Option[T] {
 	}
 	if b := prog.Stmts[2].(*ast.BreedStmt); len(b.TypeParams) != 1 || b.TypeParams[0].Name != "T" {
 		t.Errorf("Pred = %+v", b)
-	}
-	if l := prog.Stmts[3].(*ast.LearnStmt); len(l.TypeParams) != 1 || l.TypeParams[0].Name != "T" {
-		t.Errorf("groom = %+v", l)
-	}
-}
-
-func TestMethodsTakeNoTypeParameters(t *testing.T) {
-	_, errs := parseSource("kitty Box[T] { v: T }\ngroom Box[T] {\n  meow get[U]() T { 1 }\n}")
-	if len(errs) == 0 {
-		t.Fatal("expected an error")
 	}
 }
 

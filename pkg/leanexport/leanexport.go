@@ -36,7 +36,6 @@ type Skipped struct {
 // Reasons a definition is left out that do not depend on how it is written.
 const (
 	reasonNotPure = "has side effects"
-	reasonMethod  = "a method"
 	reasonGeneric = "is generic"
 )
 
@@ -47,7 +46,7 @@ type Result struct {
 	// Exported are the functions written out, in the order of the file.
 	Exported []string
 	// Skipped are what was left out, and why: the functions that are not pure
-	// and the methods (which never are), and the pure functions that cannot be
+	// and the pure functions that cannot be
 	// written, all in the order of the file; then, after those, the contracts
 	// that cannot be stated.
 	Skipped []Skipped
@@ -85,10 +84,6 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 				declared = append(declared, Skipped{Func: s.Name})
 			} else {
 				declared = append(declared, Skipped{s.Name, reasonNotPure})
-			}
-		case *ast.LearnStmt:
-			for i := range s.Methods {
-				declared = append(declared, Skipped{s.TypeName + "." + s.Methods[i].Name, reasonMethod})
 			}
 		}
 	}

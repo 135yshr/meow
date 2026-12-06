@@ -160,28 +160,6 @@ nyan b Pred[int] = paw(n) { n > 1 }
 	}
 }
 
-func TestMethodsOfGenericTypesSeeTheParameters(t *testing.T) {
-	info, errs := check(t, `kitty Box[T] { v: T }
-groom Box[T] {
-  meow get() T { self.v }
-  meow with(x T) Box[T] { Box(x) }
-}
-nyan b = Box(3)
-nyan n = b.get()
-nyan c = b.with(9)
-nyan s Box[string] = Box("s")
-nyan t = s.get()
-`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected: %v", errs)
-	}
-	for name, w := range map[string]string{"n": "int", "c": "Box[int]", "t": "string"} {
-		if got := info.VarTypes[name].String(); got != w {
-			t.Errorf("%s: got %s, want %s", name, got, w)
-		}
-	}
-}
-
 func TestErasedTypesReachTheBackEnds(t *testing.T) {
 	info, errs := check(t, optionDecls+`nyan x = id(1)`)
 	if len(errs) > 0 {

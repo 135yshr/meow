@@ -58,15 +58,14 @@ nya(twice(5, 1))`, "expected paw(int) int but got int"},
 	}
 }
 
-func TestFunctionFieldsAndPoses(t *testing.T) {
+func TestFunctionFieldsAndFunctionParameters(t *testing.T) {
 	_, errs := check(t, `kitty Handler { run: paw(string) string }
 nyan h = Handler(paw(s string) { upper(s) })
 nyan out string = h.run("x")
-pose Mapper { meow map_all(f paw(int) int) litter }
 kitty Nums { items: litter }
-groom Nums { meow map_all(f paw(int) int) litter { bring lick(self.items, f) } }
-meow use(m Mapper) litter { bring m.map_all(paw(x) { x }) }
-nya(use(Nums([1])))`)
+meow map_all(n Nums, f paw(int) int) litter { bring lick(n.items, f) }
+meow use(m paw(paw(int) int) litter) litter { bring m(paw(x) { x }) }
+nya(use(paw(f paw(int) int) { map_all(Nums([1]), f) }))`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -91,8 +90,8 @@ nyan b = "y" |=| f(3)
 kitty Labeler { make: paw(string, int) string }
 nyan c = "z" |=| Labeler(tag).make(4)
 kitty Counter { start: int }
-groom Counter { meow plus(a int, b int) int { bring self.start + a + b } }
-nyan d = 1 |=| Counter(10).plus(2)`)
+meow plus(c Counter, a int, b int) int { bring c.start + a + b }
+nyan d = Counter(10) |=| plus(1, 2)`)
 	if len(errs) > 0 {
 		t.Fatalf("a piped value is the call's first argument: %v", errs)
 	}

@@ -384,7 +384,7 @@ func (c *Checker) checkPipedArg(e *ast.PipeExpr, ft types.FuncType, leftType typ
 	p := ft.Params[0]
 	argType := leftType
 	if argType != nil && !types.IsAny(argType) && !types.IsAny(p) && !c.assignable(p, argType) {
-		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s", c.typeName(p), c.typeName(argType), c.poseNote(p, argType))
+		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s", c.typeName(p), c.typeName(argType), c.fitNote(p, argType))
 	}
 }
 

@@ -16,7 +16,6 @@ const (
 	posClampMeow = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  bring x\n}\n"
 	posZeroMeow  = "meow zero() int\n  beg 1 > 2\n{\n  bring 1\n}\n"
 	posOneMeow   = "meow pos(x int) int\n  beg x > 0\n{\n  bring x\n}\n"
-	posCtrMeow   = "kitty Counter { n: int }\ngroom Counter {\n  meow take(k int) int\n    beg k <= self.n\n  {\n    bring self.n - k\n  }\n}\nnyan c = Counter(3)\n"
 
 	posClampWsk = "fn clamp(x Int, lo Int, hi Int) Int\n  requires lo <= hi\n{\n  return x\n}\n"
 	posZeroWsk  = "fn zero() Int\n  requires 1 > 2\n{\n  return 1\n}\n"
@@ -36,7 +35,6 @@ func TestACallsPositionIsTheSameInBothBackends(t *testing.T) {
 		{"meow pipe into a name", dialect.Meow, posOneMeow + "nya(1 + (0 - 1 |=| pos))\n", "6:20"},
 		{"meow partial application", dialect.Meow, posClampMeow + "nya(\"x\", lick([2], clamp(1, 5)))\n", "6:1"},
 		{"meow a function value", dialect.Meow, posClampMeow + "nyan g = clamp\nnya(\"x\", g(1, 5, 2))\n", "7:1"},
-		{"meow a method", dialect.Meow, posCtrMeow + "nya(\"x\", c.take(5))\n", "10:1"},
 		{"whisker direct call", dialect.Whisker, posClampWsk + "print(\"x\", clamp(1, 5, 2))\n", "6:12"},
 		{"whisker zero arguments", dialect.Whisker, posZeroWsk + "print(\"x\", zero())\n", "6:12"},
 		{"whisker pipe into a call", dialect.Whisker, posClampWsk + "print(1 |> clamp(5, 2))\n", "6:12"},

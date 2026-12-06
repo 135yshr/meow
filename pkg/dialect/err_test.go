@@ -18,14 +18,3 @@ func TestErrAndHissAreLeftToTheProgram(t *testing.T) {
 		t.Error("fail reaches a builtin in Whisker, want it left to the program")
 	}
 }
-
-// The method that gives an error its text is part of the dialect: meow's mew,
-// Whisker's message.
-func TestErrorMethodNames(t *testing.T) {
-	if dialect.Meow.ErrorMethod != "mew" {
-		t.Errorf("meow ErrorMethod = %q, want mew", dialect.Meow.ErrorMethod)
-	}
-	if dialect.Whisker.ErrorMethod != "message" {
-		t.Errorf("Whisker ErrorMethod = %q, want message", dialect.Whisker.ErrorMethod)
-	}
-}

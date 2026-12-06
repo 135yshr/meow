@@ -128,7 +128,6 @@ func TestPatternErrors(t *testing.T) {
 		{"guard not bool", `nya(peek(Some(1)) { Some(x) sniff (5) => 1, _ => 0 })`, "Guard must be bool"},
 		{"field type", "kitty Num { N(v: int) }\n" + `nya(N("s"))`, "Field v of N expects int but got string"},
 		{"variant as type", `meow f(o Some) int { bring 1 }`, "Some is a variant of Option, not a type"},
-		{"groom a variant", `groom Some { meow f() int { bring 1 } }`, "groom target Some is a variant of Option"},
 		{"field not in every variant", `meow f(o Option) int { bring o.value }`, "None lacks it"},
 		{"duplicate variant", "kitty Other { Some(x) }\n" + `nya(1)`, "Type Some is already declared"},
 	}

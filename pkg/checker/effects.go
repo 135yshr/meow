@@ -71,17 +71,10 @@ func (c *Checker) isEffectName(name string) bool {
 	return false
 }
 
-// declEffect reports whether a declared function or method has effects: it is
+// declEffect reports whether a declared function has effects: it is
 // marked so, or it is a test.
 func (c *Checker) declEffect(fn *ast.FuncStmt) bool {
 	return fn.Effect || c.isEffectName(fn.Name)
-}
-
-// methodSignature is the function type a method declaration makes.
-func (c *Checker) methodSignature(m *ast.FuncStmt) types.FuncType {
-	ft := c.signatureOf(m.Params, m.ReturnType)
-	ft.Effect = c.declEffect(m)
-	return ft
 }
 
 // noteEffect says that the code being checked does what, which has effects.

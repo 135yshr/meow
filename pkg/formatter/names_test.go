@@ -17,9 +17,9 @@ func TestFormatLeavesNamesThatLookLikeClauses(t *testing.T) {
 			"fn f(requires Bool)\n  requires requires\n{\n  return\n}\n",
 		},
 		{
-			"a method called ensures",
-			"fn (t T) ensures() Int requires t.n > 0 {\nreturn 1\n}\n",
-			"fn (t T) ensures() Int\n  requires t.n > 0\n{\n  return 1\n}\n",
+			"a function called ensures",
+			"fn ensures(t T) Int requires t.n > 0 {\nreturn 1\n}\n",
+			"fn ensures(t T) Int\n  requires t.n > 0\n{\n  return 1\n}\n",
 		},
 	}
 	for _, tc := range cases {

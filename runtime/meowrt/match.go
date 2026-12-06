@@ -3,7 +3,6 @@ package meowrt
 import (
 	"strconv"
 	"strings"
-	"sync/atomic"
 )
 
 // MatchRange checks if a value is within an integer range [low, high].
@@ -73,32 +72,8 @@ func ListRest(v Value, n int) Value {
 	return &List{Items: l.Items[n:len(l.Items):len(l.Items)]}
 }
 
-// formatting is how many structuredMessage calls are running at once. The
-// program's own mew() runs inside one, and may fail with an error that is shown
-// by that same mew(): without a bound that ends in Go's stack overflow, which
-// nothing can report.
-var formatting atomic.Int64
-
-const maxFormatting = 64
-
 // structuredMessage is the message of an error that carries v.
 func structuredMessage(v Value) string {
-	if formatting.Add(1) > maxFormatting {
-		formatting.Add(-1)
-		Defect("Hiss! an error's own mew() keeps raising errors shown by itself, nya~")
-	}
-	defer formatting.Add(-1)
-	// A type that says how its values read as an error (mew() in meow,
-	// message() in whisker) is shown by what that says, as an error whose text
-	// the type chose; any other is shown as it is written.
-	if k, ok := v.(*Kitty); ok {
-		method := Word("mew")
-		if HasMethod(k, method) {
-			if s, ok := DispatchMethod(k, method).(*String); ok {
-				return "Hiss! " + s.Val
-			}
-		}
-	}
 	return "Hiss! " + showValue(v)
 }
 

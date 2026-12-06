@@ -27,30 +27,6 @@ func TestEffectMarksAFunction(t *testing.T) {
 	}
 }
 
-func TestEffectMarksAMethodAndAnInterfaceMethod(t *testing.T) {
-	prog := parseWsk(t, `type Logger interface {
-  effect log(msg String)
-  name() String
-  effect(x Int)
-}
-type Cat struct { n Int }
-effect fn (c Cat) show() { print(c.n) }
-fn (c Cat) get() Int { return c.n }
-`)
-	iface := prog.Stmts[0].(*ast.TrickStmt)
-	if !iface.Methods[0].Effect || iface.Methods[1].Effect {
-		t.Errorf("interface methods: %+v", iface.Methods)
-	}
-	// `effect(x int)` is a method named effect, not a marker.
-	if iface.Methods[2].Name != "effect" || iface.Methods[2].Effect {
-		t.Errorf("a method called effect: %+v", iface.Methods[2])
-	}
-	learn := prog.Stmts[2].(*ast.LearnStmt)
-	if len(learn.Methods) != 2 || !learn.Methods[0].Effect || learn.Methods[1].Effect {
-		t.Errorf("methods: %+v", learn.Methods)
-	}
-}
-
 func TestEffectMarksALambdaAndAFunctionType(t *testing.T) {
 	prog := parseWsk(t, "f effect fn(Int) Int := effect fn(x Int) { x }\ng fn(Int) Int := fn(x Int) { x }\neffect fn(x Int) { print(x) }(1)\n")
 	f := prog.Stmts[0].(*ast.VarStmt)

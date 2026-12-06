@@ -235,8 +235,8 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
 	case *Kitty:
 		// Reading a member and calling one are the same question asked twice,
-		// so they are answered in one place: a field holding a function, or a
-		// method groomed on, is called the same way either way.
+		// so they are answered in one place: a field holding a function is
+		// called the same way either way.
 		return Call(GetMember(v, name), args...)
 	}
 	// What was read out of Go is still the Go value it was read out of, so what
@@ -1070,8 +1070,8 @@ func snakeBefore(name string) string {
 
 // GetMember reads a member of a value without calling it.
 //
-// A field of a Meow object is what it holds. A member that is a method — one
-// groomed onto a kitty, or one belonging to something from Go — is that method
+// A field of a Meow object is what it holds. A member that is a method of something
+// from Go is that method
 // bound to what it was reached through, which is a function in its own right.
 // It can be piped into, handed to lick, or kept for later like any other.
 //
@@ -1086,11 +1086,6 @@ func GetMember(recv Value, name string) Value {
 	if k, isKitty := recv.(*Kitty); isKitty {
 		if held, has := k.Fields[name]; has {
 			return held
-		}
-		if HasMethod(k, name) {
-			return NewFunc(name, func(args ...Value) Value {
-				return DispatchMethod(recv, name, args...)
-			})
 		}
 		return k.GetField(name)
 	}

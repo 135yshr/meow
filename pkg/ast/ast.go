@@ -857,56 +857,6 @@ func (n *CollarStmt) Pos() token.Position { return n.Token.Pos }
 func (n *CollarStmt) nodeTag()            {}
 func (n *CollarStmt) stmtTag()            {}
 
-// TrickMethod represents a single method signature in a pose definition.
-type TrickMethod struct {
-	Name       string
-	Params     []Param
-	ReturnType TypeExpr
-	// Effect is true when the signature was written with the effect marker.
-	Effect bool
-}
-
-// TrickStmt represents a pose (interface) definition.
-type TrickStmt struct {
-	// Token is the pose keyword token.
-	Token token.Token
-	// Name is the pose name.
-	Name string
-	// Methods is the list of method signatures.
-	Methods []TrickMethod
-}
-
-func (n *TrickStmt) Pos() token.Position { return n.Token.Pos }
-func (n *TrickStmt) nodeTag()            {}
-func (n *TrickStmt) stmtTag()            {}
-
-// LearnStmt represents a method implementation block for a type.
-type LearnStmt struct {
-	// Token is the groom keyword token.
-	Token token.Token
-	// TypeName is the target type name (kitty/collar).
-	TypeName string
-	// TypeParams name, in this block, the parameters of a generic target type:
-	// `groom Option[T]` calls the first parameter T for its methods.
-	TypeParams []TypeParam
-	// Methods is the list of method definitions.
-	Methods []FuncStmt
-}
-
-func (n *LearnStmt) Pos() token.Position { return n.Token.Pos }
-func (n *LearnStmt) nodeTag()            {}
-func (n *LearnStmt) stmtTag()            {}
-
-// SelfExpr represents a self reference expression.
-type SelfExpr struct {
-	// Token is the self keyword token.
-	Token token.Token
-}
-
-func (n *SelfExpr) Pos() token.Position { return n.Token.Pos }
-func (n *SelfExpr) nodeTag()            {}
-func (n *SelfExpr) exprTag()            {}
-
 // ResultExpr is the value a function returns, written in one of its ensures
 // clauses (meow: prey, whisker: result). It is a node of its own, and not an
 // Ident named result, so that a binding the program calls result is never

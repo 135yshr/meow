@@ -6,14 +6,12 @@
 // interpreter need not know which dialect a program was written in. Two
 // programs that mean the same thing in the two dialects parse to the same AST.
 //
-// Three things are settled here that meow settles in its lexer:
+// Two things are settled here that meow settles in its lexer:
 //
 //   - true, false and nil are predeclared rather than reserved. Where nothing
 //     the program bound has taken one over, it is the literal.
 //   - A type name (int, string, list, ...) is predeclared too, and is read as
 //     the type it names where a type is expected.
-//   - A method names its receiver. Inside the method that name is the value
-//     the method was called on, which the shared AST calls self.
 package whisker
 
 import (
@@ -43,11 +41,9 @@ type Parser struct {
 	errs []*parser.ParseError
 
 	// scopes holds, innermost last, the names bound in each enclosing scope.
-	// Only two questions are asked of it: whether a predeclared constant has
-	// been taken over, and whether a receiver's name has.
+	// Only one question is asked of it: whether a predeclared constant has
+	// been taken over.
 	scopes []map[string]bool
-	// receiver is the method whose body is being read, if any.
-	receiver *receiver
 	// declaredTypes are the names the program declares types under.
 	declaredTypes map[string]bool
 	// inEnsures is set while an ensures clause is read: `result` there is the
@@ -63,12 +59,6 @@ type Parser struct {
 	// brace after `x catch name` there opens the body (#238). Brackets inside
 	// the header clear it.
 	inHeader bool
-}
-
-type receiver struct {
-	name string
-	// depth is the index of the method's own scope in scopes.
-	depth int
 }
 
 // New creates a parser over a token stream.
@@ -201,12 +191,6 @@ func (p *Parser) boundFrom(name string, depth int) bool {
 	return false
 }
 
-// isReceiver reports whether a name, read here, is the receiver of the method
-// being read: it is, unless something inside the method bound it again.
-func (p *Parser) isReceiver(name string) bool {
-	return p.receiver != nil && name == p.receiver.name && !p.boundFrom(name, p.receiver.depth)
-}
-
 // --- program and statements ---
 
 // Parse parses the token stream into a Program.
@@ -224,18 +208,11 @@ func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
 	return prog, nil
 }
 
-// appendStmt adds a statement, folding a method into the method set just
-// before it when both are for the same type — the shape meow writes as one
-// groom block.
+// appendStmt adds a statement, unless it was dropped: a statement the parser
+// refused is read and left out, so that its one error is the only one.
 func appendStmt(stmts []ast.Stmt, stmt ast.Stmt) []ast.Stmt {
 	if stmt == nil {
 		return stmts
-	}
-	if learn, ok := stmt.(*ast.LearnStmt); ok && len(stmts) > 0 {
-		if prev, ok := stmts[len(stmts)-1].(*ast.LearnStmt); ok && prev.TypeName == learn.TypeName {
-			prev.Methods = append(prev.Methods, learn.Methods...)
-			return stmts
-		}
 	}
 	return append(stmts, stmt)
 }
@@ -391,7 +368,7 @@ func (p *Parser) finishBinding(nameTok token.Token, typeAnn ast.TypeExpr) ast.St
 // is refused here with `:=`.
 func (p *Parser) parseAssign(nameTok token.Token) ast.Stmt {
 	p.advance() // =
-	if !p.boundFrom(nameTok.Literal, 0) && !p.isReceiver(nameTok.Literal) {
+	if !p.boundFrom(nameTok.Literal, 0) {
 		p.errorf(nameTok.Pos, "%s = ... is not a binding; write %s := ... (with a type, write %s <type> := ...)", nameTok.Literal, nameTok.Literal, nameTok.Literal)
 	}
 	value := p.parseExpr(precNone)
@@ -476,11 +453,7 @@ func (p *Parser) parseEffectStmt() ast.Stmt {
 	switch {
 	case p.atMethodDeclAt(1):
 		p.advance() // effect
-		stmt := p.parseMethodDecl()
-		if learn, ok := stmt.(*ast.LearnStmt); ok && len(learn.Methods) > 0 {
-			learn.Methods[0].Effect = true
-		}
-		return stmt
+		return p.parseMethodDecl()
 	case p.peekAt(2).Type == token.IDENT:
 		p.advance() // effect
 		fn := p.parseFuncStmt()
@@ -628,45 +601,32 @@ func (p *Parser) atMethodDeclAt(off int) bool {
 	return p.peekAt(i).Type == token.RPAREN && p.peekAt(i+1).Type == token.IDENT
 }
 
-// parseMethodDecl reads `fn (r T) name(params) result { body }` as a method
-// set of one, which appendStmt joins to the one before it.
+// parseMethodDecl refuses `fn (r T) name(params) result { body }`: methods are
+// gone. The declaration is read as the function it should have been, with the
+// receiver as its first parameter, so that the one error is the only one, and
+// is left out.
 func (p *Parser) parseMethodDecl() ast.Stmt {
 	tok := p.advance() // fn
+	p.errorf(tok.Pos, "%s", parser.RetiredMethodMessage("fn area(s Shape) Float", dialect.Whisker.Pipe))
 	p.expect(token.LPAREN)
 	recvName := p.expect(token.IDENT)
-	typeName := p.expect(token.IDENT)
-	var recvParams []ast.TypeParam
+	p.expect(token.IDENT)
 	if p.cur.Type == token.LBRACKET {
-		for _, a := range p.parseTypeArgs() {
-			if n, ok := a.(*ast.NamedType); ok && len(n.Args) == 0 {
-				recvParams = append(recvParams, ast.TypeParam{Name: n.Name, Pos: n.Token.Pos})
-			} else {
-				p.errorf(a.Pos(), "the receiver of a method on a generic type names its type parameters: write %s[T]", typeName.Literal)
-			}
-		}
+		p.parseTypeArgs()
 	}
 	p.expect(token.RPAREN)
-	methodName := p.expect(token.IDENT)
+	p.expect(token.IDENT)
 	if p.cur.Type == token.LBRACKET {
-		p.errorf(p.cur.Pos, "a method cannot declare type parameters of its own; it sees those of %s, or write a function", typeName.Literal)
 		p.parseTypeParams()
 	}
-
-	prev := p.receiver
 	p.pushScope()
-	// The method's own scope holds its parameters; anything bound there or
-	// further in under the receiver's name takes the name over.
-	p.receiver = &receiver{name: recvName.Literal, depth: len(p.scopes) - 1}
-	params := p.parseParamList()
+	p.bind(recvName.Literal)
+	p.parseParamList()
 	ret := p.parseResultType()
-	requires, ensures := p.parseContracts()
-	body := ast.ImplicitReturn(ret, p.parseBlock())
+	p.parseContracts()
+	ast.ImplicitReturn(ret, p.parseBlock())
 	p.popScope()
-	p.receiver = prev
-
-	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body,
-		Requires: requires, Ensures: ensures}
-	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, TypeParams: recvParams, Methods: []ast.FuncStmt{fn}}
+	return nil
 }
 
 // parseParamList reads `(a int, b, c string)` and binds each name in the
@@ -916,7 +876,9 @@ func (p *Parser) parseTypeDecl() ast.Stmt {
 		return stmt
 	case p.curWord("interface") && p.peekPastNewlines(1) == token.LBRACE:
 		p.advance()
-		return p.parseInterfaceBody(tok, nameTok.Literal)
+		p.errorf(tok.Pos, "%s", parser.RetiredInterfaceMessage("fn(T) R"))
+		p.skipBraces()
+		return nil
 	default:
 		wrapped := p.parseType()
 		p.consumeTerminator()
@@ -1001,34 +963,19 @@ func (p *Parser) parseVariants() []ast.KittyVariant {
 	return variants
 }
 
-// parseInterfaceBody reads the method signatures of an interface:
-// `name(params) result`, one to a line.
-func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
+// skipBraces reads a braced body and drops it, so that the error the parser
+// has given for the construct it belongs to is the only one.
+func (p *Parser) skipBraces() {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
-	p.skipNewlines()
-	var methods []ast.TrickMethod
-	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		// effect marks a method that may have side effects. It is a word like
-		// any other unless a name follows it: `effect(x int)` is a method
-		// called effect.
-		effect := p.curWord("effect") && p.peek().Type == token.IDENT
-		if effect {
-			p.advance()
+	for depth := 1; depth > 0 && p.cur.Type != token.EOF; p.advance() {
+		switch p.cur.Type {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			depth--
 		}
-		methodName := p.expect(token.IDENT)
-		p.pushScope()
-		params := p.parseParamList()
-		p.popScope()
-		var ret ast.TypeExpr
-		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
-			ret = p.parseResultUnion()
-		}
-		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret, Effect: effect})
-		p.skipNewlines()
 	}
-	p.expect(token.RBRACE)
-	return &ast.TrickStmt{Token: tok, Name: typeName, Methods: methods}
 }
 
 // --- types ---
@@ -1143,8 +1090,6 @@ func (p *Parser) resolveSurface(prog *ast.Program) {
 		case *ast.BreedStmt:
 			declared[s.Name] = true
 		case *ast.CollarStmt:
-			declared[s.Name] = true
-		case *ast.TrickStmt:
 			declared[s.Name] = true
 		}
 	}
@@ -1377,17 +1322,11 @@ func (p *Parser) parsePrefix() ast.Expr {
 	return &ast.UnitLit{Token: tok}
 }
 
-// parseName reads a name: a predeclared constant, the receiver of the method
-// being read, or an identifier.
+// parseName reads a name: a predeclared constant, or an identifier.
 func (p *Parser) parseName() ast.Expr {
 	tok := p.advance()
 	if p.inEnsures && tok.Literal == "result" {
 		return &ast.ResultExpr{Token: tok}
-	}
-	// The receiver is a name the method bound, so it comes before the
-	// predeclared constants: a receiver called true is the receiver.
-	if p.isReceiver(tok.Literal) {
-		return &ast.SelfExpr{Token: tok}
 	}
 	if constants[tok.Literal] && !p.boundFrom(tok.Literal, 0) {
 		switch tok.Literal {
@@ -1425,7 +1364,7 @@ func (p *Parser) parseLambda() ast.Expr {
 	defer p.popScope()
 	params := p.parseParamList()
 	if p.isContractWord() {
-		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", p.cur.Literal)
+		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function, not on a lambda", p.cur.Literal)
 		p.parseContracts() // read past the clauses so one mistake is one error
 	}
 	stmts := ast.ValueBlock(p.parseBlock())

@@ -62,15 +62,3 @@ func TestMatchConstructor(t *testing.T) {
 		t.Error("a field past the last one is a Furball")
 	}
 }
-
-func TestMethodGroomedOntoASumReachesEachVariant(t *testing.T) {
-	defer ClearMethods()
-	RegisterMethod(SumOption, "tag", func(args ...Value) Value { return NewString(args[0].(*Kitty).TypeName) })
-	none := NewVariant(SumOption, VariantNone, nil)
-	if !HasMethod(none.(*Kitty), "tag") {
-		t.Fatal("None should have the method groomed onto Option")
-	}
-	if got := DispatchMethod(none, "tag"); got.String() != "__None" {
-		t.Errorf("got %v", got)
-	}
-}

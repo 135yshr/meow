@@ -11,6 +11,7 @@ import (
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/parser"
 	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
@@ -24,9 +25,7 @@ type TypeInfo struct {
 	KittyTypes  map[string]types.KittyType
 	AliasTypes  map[string]types.AliasType
 	CollarTypes map[string]types.CollarType
-	TrickTypes  map[string]types.TrickType
-	LearnImpls  map[string]map[string]types.FuncType // typeName → methodName → FuncType
-	ImportNames map[string]string                    // effective name → package path
+	ImportNames map[string]string // effective name → package path
 	// FuncRefs holds the identifier occurrences that name a top-level function
 	// rather than something written inside a body that took the name over.
 	//
@@ -78,8 +77,6 @@ func NewTypeInfo() *TypeInfo {
 		VariantRefs:    make(map[*ast.Ident]bool),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
-		TrickTypes:     make(map[string]types.TrickType),
-		LearnImpls:     make(map[string]map[string]types.FuncType),
 		ImportNames:    make(map[string]string),
 		FuncRefs:       make(map[*ast.Ident]bool),
 		BuiltinRefs:    make(map[*ast.Ident]bool),
@@ -115,10 +112,6 @@ type Checker struct {
 	// clause itself has nowhere to go, while one in a lambda or a function the
 	// clause declares returns from that function.
 	contractFn *fnContext
-	// learnSigs holds the method signatures each groom block gives a type,
-	// gathered before any body is checked so that a pose can be tested
-	// structurally wherever it is used.
-	learnSigs map[string]map[string]types.FuncType
 	// topLevelNames are the bindings written at the top level of the program.
 	// They are nameable from a function written above them, because the binding
 	// still runs before the call does.
@@ -734,8 +727,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			typeName, typePos = s.Name, s.Token.Pos
 		case *ast.KittyStmt:
 			typeName, typePos = s.Name, s.Token.Pos
-		case *ast.TrickStmt:
-			typeName, typePos = s.Name, s.Token.Pos
 		}
 		if typeName != "" {
 			if ks, ok := stmt.(*ast.KittyStmt); !ok || !ks.Prelude {
@@ -779,9 +770,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 				c.info.KittyTypes[ks.Name] = types.KittyType{Name: ks.Name, Params: tvars}
 			}
 		}
-		if ts, ok := stmt.(*ast.TrickStmt); ok {
-			c.info.TrickTypes[ts.Name] = types.TrickType{Name: ts.Name}
-		}
 	}
 
 	// Check for collisions between import names and top-level definitions
@@ -802,9 +790,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			defName = s.Name
 			pos = s.Token.Pos
 		case *ast.CollarStmt:
-			defName = s.Name
-			pos = s.Token.Pos
-		case *ast.TrickStmt:
 			defName = s.Name
 			pos = s.Token.Pos
 		}
@@ -863,24 +848,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			kt.Fields = fields
 			c.info.KittyTypes[ks.Name] = kt
 		}
-		if ts, ok := stmt.(*ast.TrickStmt); ok {
-			methods := make([]types.TrickMethodSig, len(ts.Methods))
-			for i, m := range ts.Methods {
-				paramTypes := make([]types.Type, len(m.Params))
-				for j, p := range m.Params {
-					paramTypes[j] = c.resolveTypeExpr(p.TypeAnn)
-				}
-				methods[i] = types.TrickMethodSig{
-					Name:       m.Name,
-					ParamTypes: paramTypes,
-					ReturnType: c.resolveDeclared(m.ReturnType),
-					Effect:     m.Effect,
-				}
-			}
-			tt := c.info.TrickTypes[ts.Name]
-			tt.Methods = methods
-			c.info.TrickTypes[ts.Name] = tt
-		}
 	}
 
 	// Fixup: refresh stale alias/collar references from forward declarations.
@@ -914,23 +881,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// that names a breed would otherwise capture the placeholder it had in the
 	// first pass, before its underlying type was resolved, and the alias would
 	// stop being interchangeable with the type it stands for.
-	c.learnSigs = map[string]map[string]types.FuncType{}
-	for _, stmt := range prog.Stmts {
-		ls, ok := stmt.(*ast.LearnStmt)
-		if !ok {
-			continue
-		}
-		if c.learnSigs[ls.TypeName] == nil {
-			c.learnSigs[ls.TypeName] = map[string]types.FuncType{}
-		}
-		leave := c.withTypeVars(c.groomVars(ls))
-		for i := range ls.Methods {
-			m := &ls.Methods[i]
-			c.learnSigs[ls.TypeName][m.Name] = c.methodSignature(m)
-		}
-		leave()
-	}
-
 	declaredFuncs := map[string]bool{}
 	for _, stmt := range prog.Stmts {
 		fn, ok := stmt.(*ast.FuncStmt)
@@ -1098,10 +1048,6 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			kt.Args = c.argsFor(t.Name, t.Token.Pos, len(kt.Params), c.resolveTypeArgs(t.Args))
 			return kt
 		}
-		if tt, ok := c.info.TrickTypes[t.Name]; ok {
-			c.argsFor(t.Name, t.Token.Pos, 0, c.resolveTypeArgs(t.Args))
-			return tt
-		}
 		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
 		return types.AnyType{}
 	case *ast.FuncTypeExpr:
@@ -1176,10 +1122,6 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 		// already registered in first pass
 	case *ast.CollarStmt:
 		// already registered in first pass
-	case *ast.TrickStmt:
-		// already registered in first/second pass
-	case *ast.LearnStmt:
-		c.checkLearnStmt(s)
 	}
 }
 
@@ -1220,116 +1162,6 @@ func title(name string) string {
 	return strings.ToUpper(name[:1]) + name[1:]
 }
 
-func (c *Checker) checkLearnStmt(s *ast.LearnStmt) {
-	// Verify the target type exists
-	_, isKitty := c.info.KittyTypes[s.TypeName]
-	_, isCollar := c.info.CollarTypes[s.TypeName]
-	_, isSum := c.info.SumTypes[s.TypeName]
-	if sum, isVariant := c.info.VariantSum[s.TypeName]; isVariant {
-		if c.dialect != nil {
-			c.addError(s.Token.Pos, "method receiver %s is a variant of %s; declare the method on %s instead", s.TypeName, sum, sum)
-		} else {
-			c.addError(s.Token.Pos, "groom target %s is a variant of %s; groom %s instead", s.TypeName, sum, sum)
-		}
-		return
-	}
-	if !isKitty && !isCollar && !isSum {
-		if c.dialect != nil {
-			c.addError(s.Token.Pos, "method receiver %s is not a known struct or new type", s.TypeName)
-		} else {
-			c.addError(s.Token.Pos, "groom target %s is not a known kitty or collar type", s.TypeName)
-		}
-		return
-	}
-
-	// The methods of a generic type see its type parameters, under the names
-	// the block gives them.
-	defer c.withTypeVars(c.groomVars(s))()
-
-	if c.info.LearnImpls[s.TypeName] == nil {
-		c.info.LearnImpls[s.TypeName] = make(map[string]types.FuncType)
-	}
-
-	// A groom written inside a function was not seen by the pass over the top
-	// level, so a pose needs its signatures from here on, visible exactly as
-	// far as LearnImpls is.
-	if c.learnSigs[s.TypeName] == nil {
-		c.learnSigs[s.TypeName] = map[string]types.FuncType{}
-	}
-	for i := range s.Methods {
-		m := &s.Methods[i]
-		c.learnSigs[s.TypeName][m.Name] = c.methodSignature(m)
-	}
-
-	for i := range s.Methods {
-		m := &s.Methods[i]
-
-		// Mirror function-level signature checks
-		for _, p := range m.Params {
-			if p.TypeAnn == nil {
-				c.addError(m.Token.Pos, "Parameter %q of method %s must have a type annotation", p.Name, m.Name)
-			}
-		}
-		if m.ReturnType == nil && hasReturnStmt(m.Body) {
-			c.addError(m.Token.Pos, "Method %s has %s statements but no return type annotation", m.Name, c.term("bring"))
-		}
-		methodReturnType := c.resolveDeclared(m.ReturnType)
-		if !types.IsAny(methodReturnType) && !isUnit(methodReturnType) && !blockAlwaysReturns(m.Body) {
-			c.reportMissingReturn(m.Token.Pos, "Method", m.Name, methodReturnType, m.Body)
-		}
-
-		// Check for duplicate method names
-		if _, exists := c.info.LearnImpls[s.TypeName][m.Name]; exists {
-			c.addError(m.Token.Pos, "duplicate method %s for type %s", m.Name, s.TypeName)
-			continue
-		}
-
-		// Type check the method body with self in scope
-		prevReturnType := c.currentReturnType
-		c.currentReturnType = methodReturnType
-		leaveFn := c.enterFunc(m.Name, m.ReturnType != nil, methodReturnType)
-		c.fn.kind, c.fn.pure = "method", !c.declEffect(m)
-
-		c.pushScope()
-		// Register self as the target type
-		switch {
-		case isSum:
-			st := c.info.SumTypes[s.TypeName]
-			st.Args = asArgs(st.Params)
-			c.define("self", st)
-		case isKitty:
-			kt := c.info.KittyTypes[s.TypeName]
-			kt.Args = asArgs(kt.Params)
-			c.define("self", kt)
-		default:
-			c.define("self", c.info.CollarTypes[s.TypeName])
-		}
-		for _, p := range m.Params {
-			pt := c.resolveTypeExpr(p.TypeAnn)
-			c.define(p.Name, pt)
-		}
-		c.checkContracts(m)
-		for _, stmt := range m.Body {
-			c.checkStmt(stmt)
-		}
-		c.popScope()
-		c.currentReturnType = prevReturnType
-		leaveFn()
-
-		// Register the method signature
-		paramTypes := make([]types.Type, len(m.Params))
-		for j, p := range m.Params {
-			paramTypes[j] = c.resolveTypeExpr(p.TypeAnn)
-		}
-		ft := types.FuncType{
-			Params: paramTypes,
-			Return: methodReturnType,
-			Effect: c.declEffect(m),
-		}
-		c.info.LearnImpls[s.TypeName][m.Name] = ft
-	}
-}
-
 func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 	valType := c.inferExpr(s.Value)
 	declType := c.resolveTypeExpr(s.TypeAnn)
@@ -1358,7 +1190,7 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 
 	if !types.IsAny(declType) && !types.IsAny(valType) {
 		if !c.assignable(declType, valType) {
-			c.addError(s.Token.Pos, "Variable %s declared as %s but assigned %s%s", s.Name, declType, valType, c.poseNote(declType, valType))
+			c.addError(s.Token.Pos, "Variable %s declared as %s but assigned %s%s", s.Name, declType, valType, c.fitNote(declType, valType))
 		}
 	}
 
@@ -1548,7 +1380,7 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 	valType := c.inferExpr(s.Value)
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
-			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.poseNote(c.currentReturnType, valType))
+			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.fitNote(c.currentReturnType, valType))
 		}
 	}
 }
@@ -1703,14 +1535,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			if e.Member == "value" {
 				return ct.Underlying
 			}
-			// A method read rather than called is that method, bound to what it
-			// was reached through, so it has the method's own type.
-			if methods, ok := c.info.LearnImpls[ct.Name]; ok {
-				if ft, ok := methods[e.Member]; ok {
-					return ft
-				}
-			}
-			c.addError(e.Token.Pos, "%s has no field or method %s", ct.Name, e.Member)
+			c.addError(e.Token.Pos, "%s has no field %s", ct.Name, e.Member)
 			return types.AnyType{}
 		}
 		if st, ok := objType.(types.SumType); ok {
@@ -1722,14 +1547,7 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 					return f.Type
 				}
 			}
-			// A method read rather than called is that method, bound to what it
-			// was reached through, so it has the method's own type.
-			if methods, ok := c.info.LearnImpls[kt.Name]; ok {
-				if ft, ok := methods[e.Member]; ok {
-					return inMethodOf(objType, ft)
-				}
-			}
-			c.addError(e.Token.Pos, "%s has no field or method %s", kt.Name, e.Member)
+			c.addError(e.Token.Pos, "%s has no field %s", kt.Name, e.Member)
 		}
 		return types.AnyType{}
 	case *ast.ResultExpr:
@@ -1739,14 +1557,6 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			return c.lookup(resultScopeName)
 		}
 		c.addError(e.Token.Pos, "%s cannot be used in the %s clause of a function that returns no value", c.term("prey"), c.term("vow"))
-		return types.AnyType{}
-	case *ast.SelfExpr:
-		for _, scope := range slices.Backward(c.scopes) {
-			if t, ok := scope["self"]; ok {
-				return t
-			}
-		}
-		c.addError(e.Token.Pos, "self can only be used inside groom methods")
 		return types.AnyType{}
 	default:
 		return types.AnyType{}
@@ -2012,7 +1822,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					argType := c.typeOf(a)
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
 						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s%s",
-							kt.Fields[i].Name, ident.Name, ft, argType, c.poseNote(ft, argType))
+							kt.Fields[i].Name, ident.Name, ft, argType, c.fitNote(ft, argType))
 					}
 				}
 			}
@@ -2057,7 +1867,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		}
 	}
 
-	// Handle member call (e.g. c.show())
+	// Handle member call (e.g. c.name(), a field holding a function, or a Go value's method)
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		if name, ok := c.effectfulMember(member); ok {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
@@ -2071,55 +1881,32 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			typeName = tt.Name
 		case types.CollarType:
 			typeName = tt.Name
-		case types.TrickType:
-			// A value known only as a pose has the methods the pose declares.
-			full := c.info.TrickTypes[tt.Name]
-			for _, m := range full.Methods {
-				if m.Name != e.Fn.(*ast.MemberExpr).Member {
-					continue
-				}
-				if len(args) != len(m.ParamTypes) {
-					c.addError(e.Token.Pos, "Method %s.%s expects %d arguments but got %d",
-						tt.Name, m.Name, len(m.ParamTypes), len(args))
-				} else {
-					for i, arg := range args {
-						argType := c.typeOf(arg)
-						if argType != nil && !types.IsAny(argType) && !types.IsAny(m.ParamTypes[i]) && !c.assignable(m.ParamTypes[i], argType) {
-							c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
-								i+1, tt.Name, m.Name, m.ParamTypes[i], argType, c.poseNote(m.ParamTypes[i], argType))
-						}
-					}
-				}
-				return c.callResult(e, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Effect: m.Effect}, tt.Name+"."+m.Name)
-			}
-			c.addError(e.Token.Pos, "%s has no method %s", tt.Name, e.Fn.(*ast.MemberExpr).Member)
-			return types.AnyType{}
 		}
 		if typeName != "" {
-			methods := c.info.LearnImpls[typeName]
-			ft, ok := methods[member.Member]
-			ft = inMethodOf(objType, ft)
-			if !ok {
-				// A field holding a function is called the way a method is —
-				// on a sum too, when every variant carries it.
-				if st, isSum := c.completeType(objType).(types.SumType); isSum {
-					// Every variant's field has to hold a function. Where they
-					// disagree, inferSumMember answers the field as unknown,
-					// which must not let a variant holding an int through.
-					for _, v := range st.Variants {
-						for _, f := range v.Fields {
-							if f.Name != member.Member {
-								continue
-							}
-							switch types.Unwrap(f.Type).(type) {
-							case types.FuncType, types.AnyType:
-							default:
-								c.addError(e.Token.Pos, "%s.%s is %s in %s, not a function, and cannot be called",
-									typeName, member.Member, f.Type, v.Name)
-								return types.AnyType{}
-							}
+			// A field holding a function is called with a dot, on a sum too,
+			// when every variant carries it. Anything else a user type is
+			// called with is a method, and there are none.
+			if st, isSum := c.completeType(objType).(types.SumType); isSum {
+				carried := false
+				// Every variant's field has to hold a function. Where they
+				// disagree, inferSumMember answers the field as unknown,
+				// which must not let a variant holding an int through.
+				for _, v := range st.Variants {
+					for _, f := range v.Fields {
+						if f.Name != member.Member {
+							continue
+						}
+						carried = true
+						switch types.Unwrap(f.Type).(type) {
+						case types.FuncType, types.AnyType:
+						default:
+							c.addError(e.Token.Pos, "%s.%s is %s in %s, not a function, and cannot be called",
+								typeName, member.Member, f.Type, v.Name)
+							return types.AnyType{}
 						}
 					}
+				}
+				if carried {
 					ft := c.inferSumMember(member, st)
 					switch callee := types.Unwrap(ft).(type) {
 					case types.FuncType:
@@ -2132,37 +1919,24 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, ft)
 					return types.AnyType{}
 				}
-				if kt, isKitty := c.completeType(objType).(types.KittyType); isKitty {
-					for _, f := range kt.Fields {
-						if f.Name != member.Member {
-							continue
-						}
-						switch ft := types.Unwrap(f.Type).(type) {
-						case types.FuncType:
-							return c.checkFuncCall(e, ft, typeName+"."+member.Member)
-						case types.AnyType:
-							return types.AnyType{}
-						}
-						c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, f.Type)
+			}
+			if kt, isKitty := c.completeType(objType).(types.KittyType); isKitty {
+				for _, f := range kt.Fields {
+					if f.Name != member.Member {
+						continue
+					}
+					switch ft := types.Unwrap(f.Type).(type) {
+					case types.FuncType:
+						return c.checkFuncCall(e, ft, typeName+"."+member.Member)
+					case types.AnyType:
 						return types.AnyType{}
 					}
-				}
-				c.addError(e.Token.Pos, "%s has no method %s", typeName, member.Member)
-				return types.AnyType{}
-			}
-			if len(args) != len(ft.Params) {
-				c.addError(e.Token.Pos, "Method %s.%s expects %d arguments but got %d",
-					typeName, member.Member, len(ft.Params), len(args))
-				return ft.Return
-			}
-			for i, arg := range args {
-				argType := c.typeOf(arg)
-				if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
-					c.addError(e.Token.Pos, "Argument %d for %s.%s: expected %s but got %s%s",
-						i+1, typeName, member.Member, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
+					c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, f.Type)
+					return types.AnyType{}
 				}
 			}
-			return c.callResult(e, ft, typeName+"."+member.Member)
+			c.addError(e.Token.Pos, "%s", c.methodsGone())
+			return types.AnyType{}
 		}
 		return types.AnyType{}
 	}
@@ -2195,7 +1969,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 	for i, arg := range args {
 		argType := c.typeOf(arg)
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
-			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.poseNote(ft.Params[i], argType))
+			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.fitNote(ft.Params[i], argType))
 		}
 	}
 	if len(args) < len(ft.Params) {
@@ -2284,95 +2058,36 @@ func (c *Checker) inferList(e *ast.ListLit) types.Type {
 }
 
 // assignable reports whether a value of type src may be used where dst is
-// wanted. It is Equals, except that a pose is satisfied structurally: a kitty
-// or collar with every method the pose requires, with matching signatures, is
-// accepted wherever the pose is.
+// wanted. It is Equals, except that a function with effects does not fit a
+// function type that has none.
 func (c *Checker) assignable(dst, src types.Type) bool {
 	if dst.Equals(src) {
 		df, dok := types.Unwrap(dst).(types.FuncType)
 		sf, sok := types.Unwrap(src).(types.FuncType)
 		return !dok || !sok || types.EffectFits(df, sf)
 	}
-	trick, ok := types.Unwrap(dst).(types.TrickType)
-	if !ok {
-		return false
-	}
-	return c.missingForPose(trick, src) == ""
+	return false
 }
 
-// missingForPose answers what stops src from satisfying the pose, or "" if it
-// does (or cannot be told apart from something that does).
-func (c *Checker) missingForPose(trick types.TrickType, src types.Type) string {
-	src = types.Unwrap(src)
-	if types.IsAny(src) {
-		return ""
-	}
-	var have map[string]types.FuncType
-	var name string
-	switch st := src.(type) {
-	case types.KittyType:
-		name, have = st.Name, c.learnSigs[st.Name]
-	case types.SumType:
-		name, have = st.Name, c.learnSigs[st.Name]
-	case types.CollarType:
-		name, have = st.Name, c.learnSigs[st.Name]
-	case types.TrickType:
-		// A pose satisfies another when it declares everything the other does.
-		name, have = st.Name, map[string]types.FuncType{}
-		for _, m := range c.info.TrickTypes[st.Name].Methods {
-			have[m.Name] = types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Effect: m.Effect}
-		}
-	default:
-		return fmt.Sprintf("%s has no methods", src)
-	}
-	full := c.info.TrickTypes[trick.Name]
-	for _, m := range full.Methods {
-		ft, ok := have[m.Name]
-		if !ok {
-			return fmt.Sprintf("%s does not satisfy %s: missing method %s", name, trick.Name, m.Name)
-		}
-		if len(ft.Params) != len(m.ParamTypes) {
-			return fmt.Sprintf("%s does not satisfy %s: method %s takes %d arguments, not %d",
-				name, trick.Name, m.Name, len(ft.Params), len(m.ParamTypes))
-		}
-		for i := range ft.Params {
-			if !types.IsAny(ft.Params[i]) && !types.IsAny(m.ParamTypes[i]) && !ft.Params[i].Equals(m.ParamTypes[i]) {
-				return fmt.Sprintf("%s does not satisfy %s: method %s takes %s as argument %d, not %s",
-					name, trick.Name, m.Name, ft.Params[i], i+1, m.ParamTypes[i])
-			}
-		}
-		if !types.IsAny(ft.Return) && !types.IsAny(m.ReturnType) && !ft.Return.Equals(m.ReturnType) {
-			return fmt.Sprintf("%s does not satisfy %s: method %s returns %s, not %s",
-				name, trick.Name, m.Name, ft.Return, m.ReturnType)
-		}
-		want := types.FuncType{Params: m.ParamTypes, Return: m.ReturnType, Effect: m.Effect}
-		if !types.EffectFits(want, ft) {
-			return fmt.Sprintf("%s does not satisfy %s: method %s has side effects, which %s does not allow; declare it as %s in %s",
-				name, trick.Name, m.Name, trick.Name, c.effectWord()+" "+c.methodSig(m.Name, types.FuncType{Params: m.ParamTypes, Return: m.ReturnType}), trick.Name)
-		}
-	}
-	return ""
-}
-
-// methodSig writes a method's signature as a trick declares it.
-func (c *Checker) methodSig(name string, ft types.FuncType) string {
-	return name + strings.TrimPrefix(c.typeName(ft), c.term("paw"))
-}
-
-// poseNote explains, for an error message, why a type does not satisfy a pose
-// or a function type.
-func (c *Checker) poseNote(dst, src types.Type) string {
+// fitNote explains, for an error message, why a function does not fit a
+// function type: the effects it has.
+func (c *Checker) fitNote(dst, src types.Type) string {
 	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
 		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.EffectFits(df, sf) {
 			return c.effectNote(df, sf)
 		}
 	}
-	if trick, ok := types.Unwrap(dst).(types.TrickType); ok {
-		if why := c.missingForPose(trick, src); why != "" {
-			return " (" + why + ")"
-		}
-	}
 	return ""
+}
+
+// methodsGone is the error for a call of a method on a value of a type the
+// program declares: there are none, and a function that takes the value as
+// its first argument does the same.
+func (c *Checker) methodsGone() string {
+	if d := c.dialectOrMeow(); d.ShortBinding {
+		return parser.RetiredMethodMessage("fn area(s Shape) Float", d.Pipe)
+	}
+	return parser.RetiredMethodMessage("meow area(s Shape) float", dialect.Meow.Pipe)
 }
 
 // markTailCalls records the statements of fn's body that call fn itself in
@@ -2445,7 +2160,7 @@ type fnContext struct {
 	lambda bool
 	// decl is the declaration of a named function.
 	decl *ast.FuncStmt
-	// kind is "function" or "method", for messages about effects.
+	// kind is "function" or "lambda", for messages about effects.
 	kind string
 	// pure is set, under strict effects, for a function or method that may not
 	// call anything with effects: one not marked as having them, and not a

@@ -80,35 +80,6 @@ func (c *Checker) lookupTypeVar(name string) (types.TypeVar, bool) {
 	return types.TypeVar{}, false
 }
 
-// groomVars gives the parameters of a generic type the names a groom block
-// (or a method's receiver) calls them by. The variables are the declaration's
-// own: the block says what to call them in its methods.
-func (c *Checker) groomVars(s *ast.LearnStmt) []types.TypeVar {
-	var params []types.TypeVar
-	if st, ok := c.info.SumTypes[s.TypeName]; ok {
-		params = st.Params
-	} else if kt, ok := c.info.KittyTypes[s.TypeName]; ok {
-		params = kt.Params
-	}
-	if len(s.TypeParams) == 0 {
-		return nil
-	}
-	if len(s.TypeParams) != len(params) {
-		if len(params) == 0 {
-			c.addError(s.Token.Pos, "%s is not a generic type, so it has no type parameters to name", s.TypeName)
-		} else {
-			c.addError(s.Token.Pos, "%s has %d type parameter(s) but %d are named", s.TypeName, len(params), len(s.TypeParams))
-		}
-		return nil
-	}
-	out := make([]types.TypeVar, len(params))
-	for i, p := range params {
-		p.Name = s.TypeParams[i].Name
-		out[i] = p
-	}
-	return out
-}
-
 // asArgs is a list of type variables as types.
 func asArgs(vars []types.TypeVar) []types.Type {
 	out := make([]types.Type, len(vars))
@@ -226,30 +197,6 @@ func (c *Checker) variantFields(kt types.KittyType, want types.Type) []types.Kit
 		kt.Args = w.Args
 	}
 	return instantiateKitty(kt).Fields
-}
-
-// inMethodOf instantiates the signature of a method of a generic type for the
-// receiver it is called on: the parameters of the type become its arguments.
-func inMethodOf(recv types.Type, ft types.FuncType) types.FuncType {
-	var params []types.TypeVar
-	var args []types.Type
-	switch r := types.Unwrap(recv).(type) {
-	case types.SumType:
-		params, args = r.Params, r.Args
-	case types.KittyType:
-		params, args = r.Params, r.Args
-	}
-	if len(params) == 0 {
-		return ft
-	}
-	m := bindParams(params, args)
-	ps := make([]types.Type, len(ft.Params))
-	for i, p := range ft.Params {
-		ps[i] = types.Instantiate(p, params, m)
-	}
-	ft.Params = ps
-	ft.Return = types.Instantiate(ft.Return, params, m)
-	return ft
 }
 
 // --- calls ---

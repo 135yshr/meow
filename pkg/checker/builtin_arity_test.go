@@ -130,23 +130,19 @@ pounce meow inAnEffect() int {
   nya(trim())
   bring 1
 }
-kitty Cat { name: string }
-groom Cat {
-  meow inAMethod() litter { bring reverse() }
-}
 nyan inAnArm = peek(1) {
   1 => sort(),
   _ => []
 }`
 	_, errs := check(t, src)
-	if len(errs) != 6 {
-		t.Fatalf("expected one error for each of the six calls, got %d: %v", len(errs), errs)
+	if len(errs) != 5 {
+		t.Fatalf("expected one error for each of the five calls, got %d: %v", len(errs), errs)
 	}
 	seen := make(map[string]int)
 	for _, e := range errs {
 		seen[e.Message]++
 	}
-	for _, name := range []string{"lower", "len", "upper", "trim", "reverse", "sort"} {
+	for _, name := range []string{"lower", "len", "upper", "trim", "sort"} {
 		want := name + " requires 1 argument(s), got 0"
 		if seen[want] != 1 {
 			t.Errorf("%q reported %d times, want once (all: %v)", want, seen[want], errs)

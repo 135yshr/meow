@@ -44,7 +44,7 @@ func tupleSpaces(toks []token.Token) map[int]bool {
 		closeOf[o] = c
 	}
 	// header reports whether the parenthesis at o opens the parameters of a
-	// function, a lambda, a method or a function type.
+	// function, a lambda or a function type.
 	header := func(o int) bool {
 		q := sig(o)
 		if q < 0 {
@@ -71,13 +71,6 @@ func tupleSpaces(toks []token.Token) map[int]bool {
 			}
 			if toks[r].Type == token.FUNC {
 				return true
-			}
-			// A method: fn (recv T) name(...).
-			if toks[r].Type == token.RPAREN {
-				if ro, ok := open[r]; ok {
-					s := sig(ro)
-					return s >= 0 && toks[s].Type == token.FUNC
-				}
 			}
 		}
 		return false

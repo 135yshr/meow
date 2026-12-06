@@ -43,8 +43,6 @@ type Generator struct {
 	currentReturnType types.Type // return type of the function currently being generated
 	kittyDefs         map[string]*ast.KittyStmt
 	collarDefs        map[string]*ast.CollarStmt
-	learnDefs         []*ast.LearnStmt
-	inLearnMethod     bool              // true when generating a learn method body
 	aliasToPackage    map[string]string // alias → real package name
 	packageToAlias    map[string]string // real package name → alias
 	// tailFn is the top-level function being generated when its body calls
@@ -353,14 +351,7 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
-		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
-			continue
-		}
-		if ls, ok := stmt.(*ast.LearnStmt); ok {
-			g.learnDefs = append(g.learnDefs, ls)
-			for i := range ls.Methods {
-				g.funcs = append(g.funcs, g.genLearnMethod(ls.TypeName, &ls.Methods[i]))
-			}
+		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
@@ -435,14 +426,7 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
-		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
-			continue
-		}
-		if ls, ok := stmt.(*ast.LearnStmt); ok {
-			g.learnDefs = append(g.learnDefs, ls)
-			for i := range ls.Methods {
-				g.funcs = append(g.funcs, g.genLearnMethod(ls.TypeName, &ls.Methods[i]))
-			}
+		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
@@ -547,11 +531,6 @@ func (g *Generator) emitTest() string {
 	}
 
 	b.WriteString(g.genGlobalDecls())
-
-	if initCode := g.genLearnInit(); initCode != "" {
-		b.WriteString(initCode)
-		b.WriteString("\n")
-	}
 
 	for _, fn := range g.funcs {
 		b.WriteString(fn)
@@ -737,11 +716,6 @@ func (g *Generator) emit() string {
 	}
 
 	b.WriteString(g.genGlobalDecls())
-
-	if initCode := g.genLearnInit(); initCode != "" {
-		b.WriteString(initCode)
-		b.WriteString("\n")
-	}
 
 	for _, fn := range g.funcs {
 		b.WriteString(fn)
@@ -1436,7 +1410,7 @@ func nonZeroLiteral(e ast.Expr) bool {
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
-	// Handle method calls on learn types: unbox dispatch result if typed
+	// A member call is boxed: unbox the result if the type is known
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		call := g.genMemberCall(member, e.Args)
 		if t := g.getExprType(e); t != nil && !types.IsAny(t) && isNativeType(t) {
@@ -1790,7 +1764,7 @@ func (g *Generator) collectKittyDefs(prog *ast.Program) {
 
 func (g *Generator) genStmtOrError(stmt ast.Stmt) (string, error) {
 	switch stmt.(type) {
-	case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt, *ast.LearnStmt:
+	case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 		return "", nil
 	}
 	if s, ok := stmt.(*ast.FetchStmt); ok {
@@ -1929,18 +1903,9 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genIfValue(e)
 	case *ast.BlockExpr:
 		return "func() meow.Value {\n" + g.genValueBlock(e.Stmts, false) + "}()"
-	case *ast.SelfExpr:
-		return "self"
 	case *ast.ResultExpr:
 		return g.resultRef()
 	case *ast.MemberExpr:
-		// Check if this is a self.field access in a learn method
-		if _, isSelf := e.Object.(*ast.SelfExpr); isSelf {
-			if e.Member == "value" {
-				return "meow.GetMember(self, \"value\")"
-			}
-			return fmt.Sprintf("meow.GetMember(self, %q)", e.Member)
-		}
 		obj, ok := e.Object.(*ast.Ident)
 		if ok {
 			if goPkg, ok := g.resolveGoImport(obj.Name); ok {
@@ -2186,22 +2151,6 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 	}
 	argStr := strings.Join(args, ", ")
 
-	// Check if this is a method call on an object that has learn impls
-	if g.typeInfo != nil {
-		objCode := g.genExpr(member.Object)
-		typeName := g.resolveTypeName(member.Object)
-		if typeName != "" {
-			if methods, ok := g.typeInfo.LearnImpls[typeName]; ok {
-				if _, hasMethod := methods[member.Member]; hasMethod {
-					if argStr != "" {
-						return fmt.Sprintf("meow.DispatchMethod(%s, %q, %s)", objCode, member.Member, argStr)
-					}
-					return fmt.Sprintf("meow.DispatchMethod(%s, %q)", objCode, member.Member)
-				}
-			}
-		}
-	}
-
 	obj, ok := member.Object.(*ast.Ident)
 	if !ok {
 		return g.genCallMember(fmt.Sprintf("(%s)", g.genExpr(member.Object)), member.Member, argStr)
@@ -2238,27 +2187,6 @@ func (g *Generator) genCallMember(objCode, member, argStr string) string {
 		return fmt.Sprintf("meow.CallMember(%s, %q)", objCode, member)
 	}
 	return fmt.Sprintf("meow.CallMember(%s, %q, %s)", objCode, member, argStr)
-}
-
-// resolveTypeName tries to determine the type name for a given expression.
-func (g *Generator) resolveTypeName(expr ast.Expr) string {
-	if g.typeInfo == nil {
-		return ""
-	}
-	t := g.typeInfo.ExprTypes[expr]
-	if t == nil {
-		return ""
-	}
-	t = types.Unwrap(t)
-	switch tt := t.(type) {
-	case types.KittyType:
-		return tt.Name
-	case types.SumType:
-		return tt.Name
-	case types.CollarType:
-		return tt.Name
-	}
-	return ""
 }
 
 // genConstruct builds a kitty, or a variant of a sum kitty, from arguments
@@ -2574,67 +2502,6 @@ func (g *Generator) genMutatedExpr(original ast.Expr, entries []mutation.Mutatio
 
 	// Restore this entry
 	g.mutations[original] = entries
-	return b.String()
-}
-
-func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
-	names := make([]string, 0, len(fn.Params)+1)
-	names = append(names, "self")
-	for _, p := range fn.Params {
-		names = append(names, p.Name)
-	}
-	defer g.enterBoxedScope(names...)()
-
-	var b strings.Builder
-	methodFuncName := fmt.Sprintf("meow_method_%s_%s", typeName, fn.Name)
-
-	fmt.Fprintf(&b, "func %s(args ...meow.Value) meow.Value {\n", methodFuncName)
-	b.WriteString(g.callerPrologue())
-	// Arity guard: self + params
-	fmt.Fprintf(&b, "\tif len(args) < %d {\n", 1+len(fn.Params))
-	b.WriteString("\t\treturn meow.NewUnit()\n")
-	b.WriteString("\t}\n")
-	// Extract self from first argument
-	b.WriteString("\tself := args[0]\n")
-	b.WriteString("\t_ = self\n")
-	// Extract additional params
-	for i, p := range fn.Params {
-		fmt.Fprintf(&b, "\t%s := args[%d]\n", goIdent(p.Name), i+1)
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(p.Name))
-	}
-
-	prevInLearn := g.inLearnMethod
-	g.inLearnMethod = true
-	var body strings.Builder
-	for _, stmt := range fn.Body {
-		body.WriteString("\t")
-		body.WriteString(g.genStmt(stmt))
-		body.WriteString("\n")
-	}
-	g.inLearnMethod = prevInLearn
-
-	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewUnit()\n")
-	}
-	b.WriteString(g.wrapBoxedBody(fn, body.String()))
-	b.WriteString("}")
-	return b.String()
-}
-
-func (g *Generator) genLearnInit() string {
-	if len(g.learnDefs) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("func init() {\n")
-	for _, ls := range g.learnDefs {
-		for i := range ls.Methods {
-			m := &ls.Methods[i]
-			fmt.Fprintf(&b, "\tmeow.RegisterMethod(%q, %q, meow_method_%s_%s)\n",
-				ls.TypeName, m.Name, ls.TypeName, m.Name)
-		}
-	}
-	b.WriteString("}\n")
 	return b.String()
 }
 

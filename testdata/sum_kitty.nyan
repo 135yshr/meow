@@ -68,14 +68,12 @@ nya(peek(Celsius(21)) { Celsius(t) sniff (t > 30) => "hot", Celsius(t) => "fine 
 nyan seven = 7
 nya(peek(seven) { 1..10 sniff (seven > 8) => "high", 1..10 => "low", _ => "out" })
 
-# A method groomed onto a sum kitty belongs to every variant.
-groom Option {
-  meow or_else(d int) int {
-    peek(self) { Some(v) => v, None => d }
-  }
+# A function over a sum kitty takes it apart with peek.
+meow or_else(o Option, d int) int {
+  peek(o) { Some(v) => v, None => d }
 }
-nya(None.or_else(7))
-nya(Some(9).or_else(7))
+nya(None |=| or_else(7))
+nya(Some(9) |=| or_else(7))
 
 # Inside a function typed with native types, a variant is still built where it
 # is written, and what a pattern binds is unboxed where a native type is wanted.

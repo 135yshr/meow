@@ -56,29 +56,27 @@ nyan result = xs |=| picky(paw(x int) { x > 2 }) |=| lick(paw(x int) { x * 10 })
 nya("Piped:", result)`
     },
     {
-        name: "Kitty & Groom",
+        name: "Kitty & Functions",
         code: `kitty Nyantyu {
     name: string
     age: int
 }
 
-groom Nyantyu {
-    meow greet() string {
-        "Meow! I am " + self.name
-    }
+meow greet(c Nyantyu) string {
+    "Meow! I am " + c.name
+}
 
-    meow is_kitten() bool {
-        self.age < 2
-    }
+meow is_kitten(c Nyantyu) bool {
+    c.age < 2
 }
 
 nyan tama = Nyantyu("Tama", 3)
 nyan chibi = Nyantyu("Chibi", 1)
 
-nya(tama.greet())
-nya(chibi.greet())
-nya("Tama is kitten:", tama.is_kitten())
-nya("Chibi is kitten:", chibi.is_kitten())`
+nya(greet(tama))
+nya(tama |=| greet)
+nya("Tama is kitten:", is_kitten(tama))
+nya("Chibi is kitten:", chibi |=| is_kitten)`
     },
     {
         name: "Pattern Matching",

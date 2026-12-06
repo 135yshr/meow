@@ -16,8 +16,6 @@ fn id[T](x T) T { x }
 fn mapOption[A, B](o Option[A], f fn(A) B) List[Option[B]] { [] }
 
 fn maxOf[T ordered](a T, b T) Dict[Int] { {} }
-
-fn (o Option[T]) get(d T) T { d }
 `
 	messy := `type Pair[A,B] struct { first A, second B }
 
@@ -28,8 +26,6 @@ fn  id[T](x T)T { x }
 fn mapOption[A,B](o Option[A],f fn(A)B) List[Option[B]] { [] }
 
 fn maxOf[T  ordered](a T,b T) Dict[Int] { {} }
-
-fn (o Option[T]) get(d T) T { d }
 `
 	if got := plainIn(dialect.Whisker, messy, "t.wsk"); got != in {
 		t.Errorf("got:\n%s\nwant:\n%s", got, in)
@@ -47,10 +43,6 @@ breed Pred[T] = paw(T) bool
 meow f[A, B](o hunt[A], g paw(A) B) litter[hunt[B]] { [] }
 
 meow m[T ordered](a T, b T) basket[int] { {} }
-
-groom hunt[T] {
-  meow get(d T) T { d }
-}
 `
 	messy := `kitty Pair[A,B] { first: A, second: B }
 
@@ -59,10 +51,6 @@ breed Pred[T]=paw(T) bool
 meow f[A,B](o hunt[A],g paw(A) B) litter [hunt[B]] { [] }
 
 meow m[T  ordered](a T,b T) basket [int] { {} }
-
-groom hunt[T] {
-  meow get(d T) T { d }
-}
 `
 	if got := plain(messy, "t.nyan"); got != in {
 		t.Errorf("got:\n%s\nwant:\n%s", got, in)

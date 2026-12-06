@@ -64,7 +64,7 @@ func migrateSums(d *dialect.Dialect, toks []token.Token) []token.Token {
 }
 
 // declaredNames are the type and variant names a program declares with kitty,
-// breed, collar or pose, read from tokens alone.
+// breed or collar, read from tokens alone.
 func declaredNames(toks []token.Token) map[string]bool {
 	declared := map[string]bool{}
 	next := func(from int) int {
@@ -77,7 +77,7 @@ func declaredNames(toks []token.Token) map[string]bool {
 	}
 	for i, t := range toks {
 		switch t.Type {
-		case token.STRUCT, token.ALIAS, token.NEWTYPE, token.INTERFACE:
+		case token.STRUCT, token.ALIAS, token.NEWTYPE:
 		default:
 			continue
 		}
@@ -143,7 +143,7 @@ func renameBuiltins(toks []token.Token, bound func(string) bool) map[int]string 
 		if t.Type != token.IDENT || !ok || bound(t.Literal) {
 			continue
 		}
-		// A member (`x.get`) and a function or method being declared (`meow get(`)
+		// A member (`x.get`) and a function being declared (`meow get(`)
 		// are not the builtin.
 		if i > 0 && (toks[i-1].Type == token.DOT || toks[i-1].Type == token.FUNC) {
 			continue

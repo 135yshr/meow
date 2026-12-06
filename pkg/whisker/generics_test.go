@@ -34,7 +34,6 @@ func TestGenericTypeDeclarations(t *testing.T) {
 }
 type Pair[A, B] struct { first A, second B }
 type Pred[T] = fn(T) Bool
-fn (o Option[T]) or(d T) T { d }
 `)
 	if k := prog.Stmts[0].(*ast.KittyStmt); len(k.TypeParams) != 1 || !k.IsSum() {
 		t.Errorf("Option = %+v", k)
@@ -44,9 +43,6 @@ fn (o Option[T]) or(d T) T { d }
 	}
 	if b := prog.Stmts[2].(*ast.BreedStmt); len(b.TypeParams) != 1 {
 		t.Errorf("Pred = %+v", b)
-	}
-	if l := prog.Stmts[3].(*ast.LearnStmt); len(l.TypeParams) != 1 || l.TypeParams[0].Name != "T" || l.TypeName != "Option" {
-		t.Errorf("method = %+v", l)
 	}
 }
 
@@ -66,9 +62,8 @@ func TestNestedTypeArguments(t *testing.T) {
 	}
 }
 
-func TestMethodsTakeNoTypeParameters(t *testing.T) {
+func TestFunctionsTakeOnlyKnownTypeParameters(t *testing.T) {
 	for _, src := range []string{
-		"type B[T] struct { v T }\nfn (b B[T]) get[U]() T { b.v }\n",
 		"fn f[T numeric](x T) T { x }\n",
 		"fn f[](x Int) Int { x }\n",
 	} {

@@ -32,12 +32,6 @@ func TestFormatContractClauses(t *testing.T) {
 			"fn g(x Int)\n  requires -x < 0\n{\n  print(x)\n}\n",
 		},
 		{
-			"whisker, method",
-			dialect.Whisker,
-			"fn (t T) get() Int requires t.n > 0 {\nreturn t.n\n}\n",
-			"fn (t T) get() Int\n  requires t.n > 0\n{\n  return t.n\n}\n",
-		},
-		{
 			"meow",
 			dialect.Meow,
 			"meow abs(x int) int beg x > 0\nvow prey >= 0 {\nbring x\n}\n",

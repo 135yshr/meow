@@ -436,47 +436,6 @@ nya(id.value)
 	}
 }
 
-func TestGroom(t *testing.T) {
-	got := runMeow(t, `
-kitty Nyantyu {
-    name: string
-    age: int
-}
-
-groom Nyantyu {
-    meow greet() string {
-        bring "I am " + self.name
-    }
-}
-
-nyan c = Nyantyu("Nyantyu", 3)
-nya(c.greet())
-`)
-	if strings.TrimSpace(got) != "I am Nyantyu" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestGroomWithParams(t *testing.T) {
-	got := runMeow(t, `
-kitty Counter {
-    val: int
-}
-
-groom Counter {
-    meow add(n int) int {
-        bring self.val + n
-    }
-}
-
-nyan c = Counter(10)
-nya(c.add(5))
-`)
-	if strings.TrimSpace(got) != "15" {
-		t.Errorf("got %q", got)
-	}
-}
-
 func TestHissError(t *testing.T) {
 	errMsg := runMeowError(t, `hiss("something went wrong")?`)
 	if !strings.Contains(errMsg, "Hiss!") {
@@ -1168,28 +1127,6 @@ func TestTheStepLimitSaysWhereItGaveUp(t *testing.T) {
 	}
 }
 
-// A member read rather than called is the method bound to what it was reached
-// through, which is a function like any other. The playground evaluates the
-// same programs the CLI compiles, so it answers this the same way.
-func TestAGroomedMethodIsAValueOfItsOwn(t *testing.T) {
-	got := runMeow(t, `
-kitty Cat { name: string, age: int }
-groom Cat {
-  meow older(by int) string { bring self.name + " turns " + voice(self.age + by) }
-}
-nyan tell = paw(c) { bring c.older }
-nyan older = tell(Cat("nyan", 3))
-nya(older(1))
-nya(lick([1, 2], older))
-`)
-	want := "nyan turns 4\n[nyan turns 4, nyan turns 5]\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-// Reading a member that is neither a field nor a method says so, rather than
-// coming apart.
 func TestReadingAMemberThatIsNotThere(t *testing.T) {
 	got := runMeowError(t, `
 kitty Cat { name: string }
@@ -1201,29 +1138,6 @@ nya(pick(Cat("nyan")))
 	}
 }
 
-// The playground checks types too, so a method read where the type is known
-// has to be allowed there as much as in the compiler.
-func TestAGroomedMethodIsAValueWhenTheTypeIsKnown(t *testing.T) {
-	got := runMeow(t, `
-kitty Cat { name: string, age: int }
-groom Cat {
-  meow older(by int) string { bring self.name + " turns " + voice(self.age + by) }
-}
-nyan c = Cat("nyan", 3)
-nyan older = c.older
-nya(older(1))
-nya(2 |=| c.older)
-nya(lick([1, 2], c.older))
-`)
-	want := "nyan turns 4\nnyan turns 5\n[nyan turns 4, nyan turns 5]\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-// A function named rather than called is the function itself. The playground
-// evaluates the same programs the CLI compiles, so it answers this the same
-// way.
 func TestAFunctionNamedRatherThanCalledIsAValue(t *testing.T) {
 	got := runMeow(t, `
 meow double(n int) int { bring n * 2 }
@@ -1771,9 +1685,8 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"peek_patterns",
 		"breed_signatures",
 		"typed_div_zero",
-		"pose_types",
 		"ident_collisions",
-		// Function types: paw(int) int on parameters, returns, fields and poses.
+		// Function types: paw(int) int on parameters, returns and fields.
 		"func_types",
 		// A self tail call runs past the depth limit without growing it.
 		"tail_calls",

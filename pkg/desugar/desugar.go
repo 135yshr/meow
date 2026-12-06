@@ -247,10 +247,6 @@ func (r *rewriter) stmt(s ast.Stmt) {
 		r.block(s.ElseBody)
 	case *ast.ExprStmt:
 		s.Expr = r.expr(s.Expr)
-	case *ast.LearnStmt:
-		for i := range s.Methods {
-			r.function(&s.Methods[i])
-		}
 	}
 }
 
@@ -450,7 +446,7 @@ func findTry(slot *ast.Expr) (try *ast.Expr, spills []*ast.Expr) {
 // would: a name or a literal does nothing, and a function value is not run.
 func stable(e ast.Expr) bool {
 	switch e.(type) {
-	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr, *ast.SelfExpr:
+	case *ast.Ident, *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit, *ast.UnitLit, *ast.LambdaExpr:
 		return true
 	}
 	return false

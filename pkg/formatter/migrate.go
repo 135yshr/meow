@@ -50,8 +50,7 @@ func pos(p token.Position) token.Position {
 
 // funcInfo is what a program says of a function it declares at its top level.
 type funcInfo struct {
-	// count is how many times a function of the name is declared, methods
-	// aside.
+	// count is how many times a function of the name is declared.
 	count int
 }
 
@@ -82,37 +81,31 @@ func (m *migration) survey(prog *ast.Program) {
 	m.inserts = map[int][]token.Token{}
 	m.replaces = map[int][]token.Token{}
 	m.after = map[int][]token.Token{}
-	var visit func(n ast.Node, method bool)
+	var visit func(n ast.Node)
 	visitAll := func(stmts []ast.Stmt) {
 		for _, s := range stmts {
-			visit(s, false)
+			visit(s)
 		}
 	}
-	visit = func(n ast.Node, method bool) {
+	visit = func(n ast.Node) {
 		switch n := n.(type) {
 		case nil:
 		case *ast.FuncStmt:
-			if !method {
-				info := m.funcs[n.Name]
-				info.count++
-				m.funcs[n.Name] = info
-			}
+			info := m.funcs[n.Name]
+			info.count++
+			m.funcs[n.Name] = info
 			for _, p := range n.Params {
 				m.bound[p.Name] = true
 			}
 			visitAll(n.Body)
 		case *ast.VarStmt:
 			m.bound[n.Name] = true
-			visit(n.Value, false)
+			visit(n.Value)
 		case *ast.DestructStmt:
 			for _, b := range ast.PatternBindings(n.Pattern) {
 				m.bound[b.Name] = true
 			}
-			visit(n.Value, false)
-		case *ast.LearnStmt:
-			for i := range n.Methods {
-				visit(&n.Methods[i], true)
-			}
+			visit(n.Value)
 		case *ast.KittyStmt:
 			m.bound[n.Name] = true
 			for _, v := range n.Variants {
@@ -121,8 +114,6 @@ func (m *migration) survey(prog *ast.Program) {
 		case *ast.BreedStmt:
 			m.bound[n.Name] = true
 		case *ast.CollarStmt:
-			m.bound[n.Name] = true
-		case *ast.TrickStmt:
 			m.bound[n.Name] = true
 		case *ast.FetchStmt:
 			if n.Alias != "" {
@@ -137,11 +128,11 @@ func (m *migration) survey(prog *ast.Program) {
 			m.bound[n.Name] = true
 		default:
 			for _, c := range children(n) {
-				visit(c, false)
+				visit(c)
 			}
 		}
 	}
-	visit(prog, false)
+	visit(prog)
 }
 
 func lastSlash(s string) int {

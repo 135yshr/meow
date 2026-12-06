@@ -81,9 +81,6 @@ func ClauseNames(e Expr) []string {
 			case *ResultExpr:
 				add("result")
 				return
-			case *SelfExpr:
-				add("self")
-				return
 			}
 			visit(v.Elem())
 		case reflect.Struct:
@@ -149,8 +146,6 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 		return x.d.SpellSum(e.Name)
 	case *ResultExpr:
 		return x.res
-	case *SelfExpr:
-		return "self"
 	case *UnaryExpr:
 		op := "-"
 		if e.Op == token.NOT {

@@ -970,7 +970,7 @@ func modulePath(content string) string {
 }
 
 // dropRepeatedTypeDecls removes from a test file the type declarations
-// (kitty, breed, collar, pose) that its companion already made exactly as
+// (kitty, breed, collar) that its companion already made exactly as
 // written. A test file often restates the types it exercises; a declaration
 // that differs is kept, so the checker reports the clash.
 func dropRepeatedTypeDecls(earlier, stmts []ast.Stmt) []ast.Stmt {
@@ -999,8 +999,6 @@ func typeDeclShape(st ast.Stmt) (name, shape string, ok bool) {
 	case *ast.BreedStmt:
 		name = d.Name
 	case *ast.CollarStmt:
-		name = d.Name
-	case *ast.TrickStmt:
 		name = d.Name
 	default:
 		return "", "", false

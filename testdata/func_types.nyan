@@ -51,20 +51,16 @@ kitty Handler { name: string, run: paw(string) string }
 nyan h = Handler("shout", paw(s string) { upper(s) })
 nya(h.name + ": " + h.run("meow"))
 
-# A pose can ask for a method that takes a function.
-pose Mapper {
-  meow map_all(f paw(int) int) litter
-}
+# Where another language asks for an interface, a function takes the function
+# itself.
 kitty Nums { items: litter }
-groom Nums {
-  meow map_all(f paw(int) int) litter {
-    lick(self.items, f)
-  }
+meow map_all(n Nums, f paw(int) int) litter {
+  lick(n.items, f)
 }
-meow use_mapper(m Mapper) litter {
-  m.map_all(double)
+meow use_mapper(m paw(paw(int) int) litter) litter {
+  m(double)
 }
-nya(use_mapper(Nums([1, 2, 3])))
+nya(use_mapper(paw(f paw(int) int) { map_all(Nums([1, 2, 3]), f) }))
 
 # A named return type may end a kitty field, and a breed is the type it names
 # inside a function type.
@@ -79,7 +75,7 @@ meow read_code(f paw(Reply) int) int { f(Reply(404)) }
 nya(read_code(status_code))
 
 # A pipe hands its value to the call as the first argument, and the call is
-# checked with it: a meow, a function value, a field and a method alike.
+# checked with it: a meow, a function value and a field alike.
 meow tag(s string, n int) string { s + voice(n) }
 nya("x" |=| tag(2))
 nyan tagged paw(string, int) string = tag
@@ -88,10 +84,8 @@ kitty Labeler { make: paw(string, int) string }
 nyan labeler = Labeler(tag)
 nya("z" |=| labeler.make(4))
 kitty Counter { start: int }
-groom Counter {
-  meow plus(a int, b int) int { self.start + a + b }
-}
-nya(1 |=| Counter(10).plus(2))
+meow plus(c Counter, a int, b int) int { c.start + a + b }
+nya(Counter(10) |=| plus(1, 2))
 
 # A function field every variant of a sum carries can be called on the sum.
 kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }

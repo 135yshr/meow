@@ -54,10 +54,6 @@ func funcs(t *testing.T, d *dialect.Dialect, src string) []*ast.FuncStmt {
 		switch s := s.(type) {
 		case *ast.FuncStmt:
 			out = append(out, s)
-		case *ast.LearnStmt:
-			for i := range s.Methods {
-				out = append(out, &s.Methods[i])
-			}
 		}
 	}
 	return out
@@ -139,20 +135,6 @@ func TestContractOnOneLineIsTheSameAsOnSeveral(t *testing.T) {
 	}
 }
 
-func TestContractsOnMethods(t *testing.T) {
-	w := funcs(t, dialect.Whisker, "type T struct { n Int }\nfn (t T) get() Int\n  requires t.n > 0\n  ensures result > 0\n{\n  return t.n\n}\n")
-	m := funcs(t, dialect.Meow, "kitty T { n: int }\ngroom T {\n  meow get() int\n    beg self.n > 0\n    vow prey > 0\n  {\n    bring self.n\n  }\n}\n")
-	if len(w) != 1 || len(m) != 1 {
-		t.Fatalf("methods: whisker %d, meow %d", len(w), len(m))
-	}
-	if len(w[0].Requires) != 1 || len(w[0].Ensures) != 1 || len(m[0].Requires) != 1 || len(m[0].Ensures) != 1 {
-		t.Errorf("a method keeps its clauses like a function: %+v %+v", w[0], m[0])
-	}
-	if a, b := shape(reflect.ValueOf(w[0].Ensures)), shape(reflect.ValueOf(m[0].Ensures)); a != b {
-		t.Errorf("ensures differ:\n%s\n%s", a, b)
-	}
-}
-
 func TestRequiresAndEnsuresAreNamesInWhisker(t *testing.T) {
 	prog, errs := parse(dialect.Whisker, "requires := 1\nensures := 2\nprint(requires + ensures)\n")
 	if len(errs) > 0 {
@@ -202,7 +184,7 @@ func TestContractOnALambdaIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, errs := parse(tc.d, tc.src)
-			if len(errs) != 1 || !strings.Contains(errs[0].Message, "only be written on a named function or a method") {
+			if len(errs) != 1 || !strings.Contains(errs[0].Message, "only be written on a named function") {
 				t.Errorf("errors = %v", errs)
 			}
 		})

@@ -123,14 +123,6 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 		s.checkExpr(n.Value)
 	case *ast.ExprStmt:
 		s.checkExpr(n.Expr)
-	case *ast.LearnStmt:
-		// A groomed method is a function of its own: its name belongs to the
-		// type rather than to the scope, but its parameters are bindings like
-		// any others.
-		for i := range n.Methods {
-			s.checkParams(n.Methods[i].Params)
-			s.checkBlock(n.Methods[i].Body)
-		}
 	}
 }
 

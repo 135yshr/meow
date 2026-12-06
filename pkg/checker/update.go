@@ -53,7 +53,7 @@ func (c *Checker) inferUpdate(e *ast.UpdateExpr) types.Type {
 		}
 		if valType != nil && !types.IsAny(valType) && want != nil && !types.IsAny(types.Unwrap(want)) && !c.assignable(want, valType) {
 			c.addError(f.Pos, "Field %s of %s expects %s but got %s%s",
-				f.Name, kt.Name, c.typeName(want), c.typeName(valType), c.poseNote(want, valType))
+				f.Name, kt.Name, c.typeName(want), c.typeName(valType), c.fitNote(want, valType))
 		}
 	}
 	if known {

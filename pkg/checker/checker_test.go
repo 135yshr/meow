@@ -571,247 +571,59 @@ nyan v = w.value
 	}
 }
 
-func TestLearnUnknownType(t *testing.T) {
-	_, errs := check(t, `
-groom Unknown {
-    meow show() string {
-        bring "hello"
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for groom on unknown type, got none")
-	}
-}
-
-func TestLearnDuplicateMethod(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-    meow show() string {
-        bring self.name
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for duplicate method, got none")
-	}
-}
-
-func TestTrickSatisfaction(t *testing.T) {
-	// Cat has show() string, so it structurally satisfies Showable
-	info, errs := check(t, `
-pose Showable {
-    meow show() string
-}
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-}
-`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	// Verify pose type was registered
-	if _, ok := info.TrickTypes["Showable"]; !ok {
-		t.Error("expected Showable pose to be registered")
-	}
-	// Verify groom method was registered
-	if methods, ok := info.LearnImpls["Cat"]; !ok {
-		t.Error("expected Cat groom impls to be registered")
-	} else if _, ok := methods["show"]; !ok {
-		t.Error("expected show method in Cat groom impls")
-	}
-}
-
-func TestLearnMemberExprType(t *testing.T) {
-	info, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.show()
-`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if _, ok := info.VarTypes["s"].(types.StringType); !ok {
-		t.Errorf("expected string for s, got %v", info.VarTypes["s"])
-	}
-}
-
-func TestSelfOutsideLearn(t *testing.T) {
-	_, errs := check(t, `
-nyan x = self.name
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for self outside groom, got none")
-	}
-	found := false
-	for _, e := range errs {
-		if contains(e.Message, "self can only be used inside groom methods") {
-			found = true
+// A call written like a method on a value of a type the program declares is
+// the error that names the function to write, whatever the type is.
+func TestACallOnADeclaredTypeIsMethodsGone(t *testing.T) {
+	for name, src := range map[string]string{
+		"kitty":     "kitty Cat { name: string }\nnyan c = Cat(\"x\")\nnyan s = c.nonexistent()\n",
+		"collar":    "collar Label = string\nnyan l = Label(\"x\")\nnyan s = l.display()\n",
+		"sum":       "kitty Shape { Circle(r: float), Dot }\nnyan d = Dot\nnyan s = d.area()\n",
+		"in a fn":   "kitty Cat { name: string }\nmeow f(c Cat) string { c.shout() }\n",
+		"on a pipe": "kitty Cat { name: string }\nnyan c = Cat(\"x\")\nnyan s = 1 |=| c.add()\n",
+	} {
+		_, errs := check(t, src)
+		found := false
+		for _, e := range errs {
+			if contains(e.Message, "methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: want the methods-are-gone error, got %v", name, errs)
 		}
 	}
-	if !found {
-		t.Errorf("expected 'self can only be used inside groom methods' error, got: %v", errs)
-	}
 }
 
-// A method read rather than called is that method, bound to what it was
-// reached through, and so has the method's own type. Writing one without
-// calling it used to be an error, which made a method the one thing in the
-// language that could not be piped into or handed to lick.
-func TestAMethodReadRatherThanCalledHasTheMethodsType(t *testing.T) {
-	info, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow older(by int) string {
-        bring self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan f = c.older
+// A field holding a function is still called with a dot: it is a field, not a
+// method.
+func TestAFieldHoldingAFunctionIsStillCalled(t *testing.T) {
+	_, errs := check(t, `
+kitty Handler { run: paw(int) int }
+nyan h = Handler(paw(x int) { x + 1 })
+nyan r = h.run(2)
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
-	ft, ok := info.VarTypes["f"].(types.FuncType)
-	if !ok {
-		t.Fatalf("expected a function for f, got %v", info.VarTypes["f"])
-	}
-	if len(ft.Params) != 1 {
-		t.Errorf("takes %d arguments, want the one the method takes", len(ft.Params))
-	}
-	if _, isString := ft.Return.(types.StringType); !isString {
-		t.Errorf("gives back %v, want what the method gives back", ft.Return)
-	}
 }
 
-// A member that is neither a field nor a method is still an error, and still
-// says so where it is written.
-func TestAMemberThatIsNeitherFieldNorMethod(t *testing.T) {
+// A member that is not a field is an error, and says so where it is written.
+func TestAMemberThatIsNotAFieldIsRefused(t *testing.T) {
 	_, errs := check(t, `
 kitty Cat {
     name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
 }
 nyan c = Cat("Nyantyu")
 nyan f = c.purr
 `)
-	if len(errs) == 0 {
-		t.Fatal("expected an error for a member that is not there, got none")
-	}
 	found := false
 	for _, e := range errs {
-		if contains(e.Message, "has no field or method purr") {
+		if contains(e.Message, "Cat has no field purr") {
 			found = true
 		}
 	}
 	if !found {
 		t.Errorf("expected it to name the member, got: %v", errs)
-	}
-}
-
-func TestLearnMethodMissingParamType(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow greet(msg) string {
-        bring msg
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for missing param type in groom method, got none")
-	}
-}
-
-func TestLearnMethodMissingReturnType(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() {
-        bring self.name
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for missing return type in groom method with bring, got none")
-	}
-}
-
-func TestLearnMethodNotAllPathsReturn(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string,
-    age: int
-}
-groom Cat {
-    meow describe() string {
-        sniff (self.age < 1) {
-            bring "kitten"
-        }
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for not returning on all paths in groom method, got none")
-	}
-}
-
-func TestLearnMethodCallArityMismatch(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow greet(prefix string) string {
-        bring prefix + self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.greet("Hi", "extra")
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for method arity mismatch, got none")
-	}
-}
-
-func TestLearnMethodCallUnknownMethod(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.nonexistent()
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for unknown method call, got none")
 	}
 }
 
@@ -997,27 +809,6 @@ meow grab(url string) landing[any, string] {
 	}
 }
 
-func TestPureFuncCallsGroomMethod(t *testing.T) {
-	// A method marked pounce has effects, so a pure function may not call it.
-	_, errs := check(t, `
-kitty Cat {
-  name: string
-}
-groom Cat {
-  pounce meow noisy() int {
-    nya(self.name)
-    bring 1
-  }
-}
-meow f(c Cat) int {
-  bring c.noisy()
-}
-`)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected an effect error for a function calling an effect method, got: %v", errs)
-	}
-}
-
 func TestPureFuncDefinesImpureNestedFunc(t *testing.T) {
 	// A function nested inside a body is judged on its own.
 	_, errs := check(t, `
@@ -1031,27 +822,6 @@ meow f(x int) int {
 `)
 	if !hasPurityError(errs) {
 		t.Fatalf("expected an effect error for a nested function that prints, got: %v", errs)
-	}
-}
-
-func TestPureFuncDefinesImpureNestedGroom(t *testing.T) {
-	// A groom block nested in a body is judged method by method.
-	_, errs := check(t, `
-kitty Cat {
-  name: string
-}
-meow f(x int) int {
-  groom Cat {
-    meow noisy() int {
-      nya(x)
-      bring 1
-    }
-  }
-  bring x
-}
-`)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected an effect error for a nested method that prints, got: %v", errs)
 	}
 }
 

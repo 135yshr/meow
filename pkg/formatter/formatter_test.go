@@ -469,24 +469,6 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 	}
 }
 
-// TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver: `fn (u User) show()`
-// declares a method, and is written with a space after fn; a lambda's
-// parameters, `fn(x)`, sit tight against it.
-func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
-	input := "type U struct { n Int }\nfn (u U) get() Int { u.n }\nf := fn(x) { x }\nfn add(a Int, b Int) Int { a + b }\n"
-	got := plainIn(dialect.Whisker, input, "test.wsk")
-	if got != input {
-		t.Errorf("formatted\n%s\nwant it unchanged:\n%s", got, input)
-	}
-	if again := plainIn(dialect.Whisker, "fn(u U) get() Int { u.n }\n", "test.wsk"); again != "fn (u U) get() Int { u.n }\n" {
-		t.Errorf("formatted a tight receiver as %q, want %q", again, "fn (u U) get() Int { u.n }\n")
-	}
-	commented := "fn (u /* receiver */ U) get() Int { u.n }\n"
-	if got := plainIn(dialect.Whisker, commented, "test.wsk"); got != commented {
-		t.Errorf("formatted a receiver holding a comment as %q, want it unchanged", got)
-	}
-}
-
 // An if written as a value keeps the shape it was written in, on one line or
 // over several, and a chain of one-line branches keeps its else lines.
 func TestFormatIfExpressions(t *testing.T) {

@@ -112,22 +112,6 @@ func TestStrictEffectsCalls(t *testing.T) {
 			meow:     "meow f(x int) {\n  x |=| nya\n}\n",
 			wantWsk:  "cannot call print",
 			wantMeow: "cannot call nya"},
-		{name: "a pure method cannot print",
-			wsk:      "type T struct { n Int }\nfn (t T) show() {\n  print(t.n)\n}\n",
-			meow:     "kitty T { n: int }\ngroom T {\n  meow show() {\n    nya(self.n)\n  }\n}\n",
-			wantWsk:  "method show is pure, so it cannot call print",
-			wantMeow: "method show is pure, so it cannot call nya"},
-		{name: "an effect method can print",
-			wsk:  "type T struct { n Int }\neffect fn (t T) show() {\n  print(t.n)\n}\n",
-			meow: "kitty T { n: int }\ngroom T {\n  pounce meow show() {\n    nya(self.n)\n  }\n}\n"},
-		{name: "a pure function cannot call an effect method",
-			wsk:      "type T struct { n Int }\neffect fn (t T) show() {\n  print(t.n)\n}\nfn f(t T) {\n  t.show()\n}\n",
-			meow:     "kitty T { n: int }\ngroom T {\n  pounce meow show() {\n    nya(self.n)\n  }\n}\nmeow f(t T) {\n  t.show()\n}\n",
-			wantWsk:  "cannot call T.show",
-			wantMeow: "cannot call T.show"},
-		{name: "a pure method can call a pure method",
-			wsk:  "type T struct { n Int }\nfn (t T) get() Int { return t.n }\nfn (t T) twice() Int { return t.get() * 2 }\n",
-			meow: "kitty T { n: int }\ngroom T {\n  meow get() int { bring self.n }\n  meow twice() int { bring self.get() * 2 }\n}\n"},
 	})
 }
 
@@ -262,24 +246,6 @@ func TestStrictEffectsLambdas(t *testing.T) {
 			meow:     "meow f(s string) landing[int, string] {\n  bring tumbled(\"x\")\n}\nmeow g(s string) int {\n  bring peek(f(s)) {\n    landed(v) => v,\n    tumbled(e) => { nya(e)\n 0 }\n  }\n}\n",
 			wantWsk:  "function g is pure, so it cannot call print",
 			wantMeow: "function g is pure, so it cannot call nya"},
-	})
-}
-
-func TestStrictEffectsInterfaces(t *testing.T) {
-	runEffectCases(t, []effectCase{
-		{name: "a pure method satisfies an effect signature",
-			wsk:  "type Logger interface {\n  effect log(msg String)\n}\ntype T struct { n Int }\nfn (t T) log(msg String) {}\neffect fn use(l Logger) {\n  l.log(\"x\")\n}\nuse(T(1))\n",
-			meow: "pose Logger {\n  pounce meow log(msg string)\n}\nkitty T { n: int }\ngroom T {\n  meow log(msg string) {}\n}\npounce meow use(l Logger) {\n  l.log(\"x\")\n}\nuse(T(1))\n"},
-		{name: "an effect method does not satisfy a pure signature",
-			wsk:      "type Namer interface {\n  name() String\n}\ntype T struct { n Int }\neffect fn (t T) name() String {\n  print(t.n)\n  return \"t\"\n}\neffect fn use(l Namer) {\n  print(l.name())\n}\nuse(T(1))\n",
-			meow:     "pose Namer {\n  meow name() string\n}\nkitty T { n: int }\ngroom T {\n  pounce meow name() string {\n    nya(self.n)\n    bring \"t\"\n  }\n}\npounce meow use(l Namer) {\n  nya(l.name())\n}\nuse(T(1))\n",
-			wantWsk:  "method name has side effects",
-			wantMeow: "method name has side effects"},
-		{name: "a pure function cannot call an effect signature",
-			wsk:      "type Logger interface {\n  effect log(msg String)\n}\nfn use(l Logger) {\n  l.log(\"x\")\n}\n",
-			meow:     "pose Logger {\n  pounce meow log(msg string)\n}\nmeow use(l Logger) {\n  l.log(\"x\")\n}\n",
-			wantWsk:  "cannot call Logger.log",
-			wantMeow: "cannot call Logger.log"},
 	})
 }
 

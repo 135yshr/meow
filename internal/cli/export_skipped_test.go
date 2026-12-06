@@ -16,15 +16,14 @@ func TestExportReportsAFunctionThatIsNotPure(t *testing.T) {
 	}
 }
 
-func TestExportReportsAMethodAndKeepsFileOrder(t *testing.T) {
+func TestExportReportsSkipsInFileOrder(t *testing.T) {
 	src := "pounce meow first(x int) int {\n  bring x\n}\n" +
-		"kitty Cat { name: string }\ngroom Cat {\n  meow show() string { bring self.name }\n}\n" +
 		"meow loopy(n int) int {\n  nyan t = voice(n)\n  bring n\n}\n" +
 		absTrill
 	_, errOut, code := exportFile(t, dialect.Meow, src)
 	got := strings.Split(strings.TrimSpace(errOut), "\n")
-	if code != 0 || len(got) != 3 || got[0] != "skipped: first (has side effects)" ||
-		got[1] != "skipped: Cat.show (a method)" || !strings.HasPrefix(got[2], "skipped: loopy (") {
+	if code != 0 || len(got) != 2 || got[0] != "skipped: first (has side effects)" ||
+		!strings.HasPrefix(got[1], "skipped: loopy (") {
 		t.Errorf("code %d, stderr:\n%s", code, errOut)
 	}
 }
@@ -38,11 +37,10 @@ func TestExportOfOnlyAFunctionThatIsNotPureFailsAfterSayingSo(t *testing.T) {
 }
 
 func TestWhiskerReportsWhatMeowDoes(t *testing.T) {
-	src := "type Cat struct { name String }\nfn (c Cat) show() String { return c.name }\n" +
-		"effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n" +
+	src := "effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n" +
 		"fn id(x Int) Int { return x }\n"
 	out, errOut, code := exportFile(t, dialect.Whisker, src)
-	if code != 0 || out == "" || errOut != "skipped: Cat.show (a method)\nskipped: impure (has side effects)\n" {
+	if code != 0 || out == "" || errOut != "skipped: impure (has side effects)\n" {
 		t.Errorf("code %d, stderr %q", code, errOut)
 	}
 	_, errOut, code = exportFile(t, dialect.Whisker, "effect fn impure(x Int) Int {\n  print(x)\n  return x\n}\n")
@@ -54,7 +52,7 @@ func TestWhiskerReportsWhatMeowDoes(t *testing.T) {
 func TestExportHelpNamesTheNewSkips(t *testing.T) {
 	for _, dl := range []*dialect.Dialect{dialect.Meow, dialect.Whisker} {
 		help := strings.Join(strings.Fields(helpText(t, dl, "export")), " ")
-		for _, want := range []string{"skipped: f (has side effects)", "skipped: T.m (a method)"} {
+		for _, want := range []string{"skipped: f (has side effects)"} {
 			if !strings.Contains(help, want) {
 				t.Errorf("%s help lacks %q:\n%s", dl.Name, want, help)
 			}

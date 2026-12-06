@@ -137,7 +137,6 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 	for src, want := range map[string]string{
 		"fn double(x Int) Int { x * 2 }\nprint(double(4))\n":                                                                               "8\n",
 		"fn total(xs List) Int {\n  xs\n    |> filter(fn(x) { x > 0 })\n    |> fold(0, fn(a, x) { a + x })\n}\nprint(total([1, -2, 3]))\n": "4\n",
-		"type User struct { name String }\nfn (u User) greet() String { \"Hi, \" + u.name }\nprint(User(\"Hoge\").greet())\n":              "Hi, Hoge\n",
 		"fn sq(x Int) Int { x * x }\nprint(sq(5))\n":                                                                                       "25\n",
 		"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n":                      "neg\n",
 		"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n":                                                           "once\n()\n",
@@ -181,13 +180,12 @@ func TestABodyThatEndsInABindingStillNeedsReturn(t *testing.T) {
 func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
 	for src, want := range map[string]string{
-		"fn f(x Int) {\n  return x\n}\n":         "Function f has return statements but no return type annotation",
-		"return 1\n":                             "return used outside function",
-		"d := {\"a\": 1}\nn Int := d\n":          "assigned Dict[any]",
-		"f := fn(x Int) { x }\nn Int := f\n":     "assigned fn(Int) Int",
-		"type T = Int\nfn (t T) m() Int { 1 }\n": "method receiver T is not a known struct or new type",
-		"import \"file\"\nfile := 1\n":           "use an alias to rename the import (e.g., import f \"file\")",
-		"n := 0\nif true {\n  n = n + 1\n}\n":    "use n := ... to declare a new one",
+		"fn f(x Int) {\n  return x\n}\n":      "Function f has return statements but no return type annotation",
+		"return 1\n":                          "return used outside function",
+		"d := {\"a\": 1}\nn Int := d\n":       "assigned Dict[any]",
+		"f := fn(x Int) { x }\nn Int := f\n":  "assigned fn(Int) Int",
+		"import \"file\"\nfile := 1\n":        "use an alias to rename the import (e.g., import f \"file\")",
+		"n := 0\nif true {\n  n = n + 1\n}\n": "use n := ... to declare a new one",
 		"type S struct {\n  A\n  B\n}\nfn f(s S) Int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")
@@ -376,8 +374,8 @@ func TestWhiskerParserFixes(t *testing.T) {
 	for src, want := range map[string]string{
 		"x := 1 /*\n*/ y := 2\nprint(x + y)\n": "3\n",
 		"true := 1\nprint(true)\n":             "1\n",
-		"type Box struct { n Int }\nfn (true Box) get() Int { return true.n }\nprint(Box(3).get())\n": "3\n",
-		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                             "cat\n",
+		"type Box struct { n Int }\nfn get(true Box) Int { return true.n }\nprint(get(Box(3)))\n": "3\n",
+		"type Int = String\nx Int := \"cat\"\nprint(x)\n":                                         "cat\n",
 	} {
 		if got := interpret(t, dialect.Whisker, src); got != want {
 			t.Errorf("%q printed %q, want %q", src, got, want)

@@ -49,7 +49,7 @@ func retiredMarker(d *dialect.Dialect, toks []token.Token, i int) bool {
 	if t.Type != token.IDENT || t.Literal != "pure" || toks[next(i+1)].Type != token.FUNC {
 		return false
 	}
-	// `pure fn name` and `pure fn (r T) name` declare a function; `pure fn(int)
+	// `pure fn name` declares a function; `pure fn(int)
 	// int := f` binds a variable called pure.
 	j := next(i + 1)
 	k := next(j + 1)

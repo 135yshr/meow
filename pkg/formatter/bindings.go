@@ -154,7 +154,7 @@ func bindingEnd(toks []token.Token, from int) int {
 }
 
 // paramNames lists the names in the parameter lists of the function that
-// begins at toks[i]: its own, and a method's receiver before them.
+// begins at toks[i]: its own.
 func paramNames(toks []token.Token, i int) (names []string, end int) {
 	j := i + 1
 	for range 2 {

@@ -10,7 +10,6 @@ var Meow = newDialect(&Dialect{
 	BlockOpen:   "-~",
 	BlockClose:  "~-",
 	Pipe:        "|=|",
-	ErrorMethod: "mew",
 	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
 	// The core has exactly five conversions (chew_int, chew_float, voice,
 	// fluff and clip); finer ones go through Go packages. Go members are
@@ -50,11 +49,10 @@ var Meow = newDialect(&Dialect{
 		"kitty":    token.STRUCT,
 		"breed":    token.ALIAS,
 		"collar":   token.NEWTYPE,
-		"pose":     token.INTERFACE,
-		"groom":    token.IMPL,
+		"pose":     token.RETIRED, // interfaces were removed; the parser says so
+		"groom":    token.RETIRED, // methods were removed; the parser says so
 		"bolt":     token.RETIRED,
 		"slink":    token.RETIRED,
-		"self":     token.SELF,
 		"int":      token.TYPE_INT,
 		"float":    token.TYPE_FLOAT,
 		"string":   token.TYPE_STRING,
@@ -101,8 +99,6 @@ var Meow = newDialect(&Dialect{
 		token.STRUCT:      "KITTY",
 		token.ALIAS:       "BREED",
 		token.NEWTYPE:     "COLLAR",
-		token.INTERFACE:   "POSE",
-		token.IMPL:        "GROOM",
 		token.EFFECT:      "POUNCE",
 		token.REQUIRES:    "BEG",
 		token.ENSURES:     "VOW",

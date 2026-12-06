@@ -2,7 +2,6 @@ package meowrt
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -29,23 +28,6 @@ func TestHoldsReadsAClauseAndRefusesAFailure(t *testing.T) {
 	}
 	if _, ok := defectAsFurball(func() Value { Holds(&Furball{Message: "Hiss! boom, nya~"}); return NewUnit() }).(*Furball); !ok {
 		t.Error("a failure used as a clause should be a defect")
-	}
-}
-
-// An error shown by a mew() that itself raises an error shown by the same mew()
-// would run until Go's stack gave out, which nothing can report. It is a defect.
-func TestAnErrorWhoseMewKeepsRaisingItselfIsADefect(t *testing.T) {
-	const typ = "LoopingErr"
-	RegisterMethod(typ, Word("mew"), func(args ...Value) Value {
-		return &Furball{Message: structuredMessage(args[0])}
-	})
-	v := NewKitty(typ, []string{"code"}, NewInt(1))
-	f, ok := defectAsFurball(func() Value { return NewString(structuredMessage(v)) }).(*Furball)
-	if !ok || !strings.Contains(f.Message, "keeps raising") {
-		t.Fatalf("want a defect about the looping mew(), got %v", f)
-	}
-	if formatting.Load() != 0 {
-		t.Errorf("formatting counter left at %d", formatting.Load())
 	}
 }
 

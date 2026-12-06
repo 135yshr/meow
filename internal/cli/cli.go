@@ -792,8 +792,7 @@ sorry:
 The output goes to standard output, or to the file given with -o. A function that
 cannot be written (it uses a litter or a basket, or has a parameter
 with no type) is reported on standard error as "skipped: f (reason)". So is
-a function with side effects ("skipped: f (has side effects)") and a method of a groom
-block ("skipped: T.m (a method)"), in the order they appear in the file. None of
+a function with side effects ("skipped: f (has side effects)"), in the order they appear in the file. None of
 them changes the exit status; the command fails only when nothing can be written.
 
 Lean's fixed-width integers divide by zero to 0 where Meow raises a Furball, and
@@ -944,7 +943,6 @@ func say(s string) string {
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
 		"(those not marked pounce)", "(those not marked effect)",
-		"a method of a groom\nblock", "a method",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,

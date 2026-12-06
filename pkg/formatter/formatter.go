@@ -492,42 +492,6 @@ func isBlockKeyword(t token.TokenType) bool {
 	return false
 }
 
-// opensAReceiver reports whether the LPAREN at toks[idx] opens a method's
-// receiver, `fn (u User) show()`, the shape the Whisker parser reads as a
-// method declaration. That is written with a space after fn; a lambda's
-// parameters, `fn(x)`, are not. Comments inside the receiver,
-// `fn (u /* receiver */ User)`, do not change the shape.
-func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
-	if prev != token.FUNC {
-		return false
-	}
-	want := []token.TokenType{token.IDENT, token.IDENT, token.RPAREN, token.IDENT}
-	// A receiver of a generic type names its parameters in brackets after the
-	// type: `fn (o Option[T]) get()`.
-	depth := 0
-	for i := idx + 1; i < len(toks) && len(want) > 0; i++ {
-		t := toks[i].Type
-		switch {
-		case t == token.COMMENT:
-			continue
-		case depth > 0 || (t == token.LBRACKET && len(want) == 2 && want[0] == token.RPAREN):
-			switch t {
-			case token.LBRACKET:
-				depth++
-			case token.RBRACKET:
-				depth--
-			case token.NEWLINE, token.EOF:
-				return false
-			}
-		case t == want[0]:
-			want = want[1:]
-		default:
-			return false
-		}
-	}
-	return len(want) == 0
-}
-
 // opensTryMap reports whether a token that follows a ? starts the f of the
 // infix `x ? f`: a name or a lambda.
 func opensTryMap(t token.TokenType) bool {
@@ -611,8 +575,7 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 		// A tuple opens where an expression does, after a binding's `nyan` or
 		// Whisker's `match`; peek( is written tight, as a call is.
 		return isBlockKeyword(prev) || prev == token.RETURN || prev == token.LET ||
-			(prev == token.MATCH && precededBy(toks, idx, "match")) ||
-			opensAReceiver(toks, idx, prev)
+			(prev == token.MATCH && precededBy(toks, idx, "match"))
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
 	// tight against it — `resp["body"]`, not `resp ["body"]`. Opening a litter
@@ -680,7 +643,7 @@ func startsAClause(toks []token.Token, k int) bool {
 	return true
 }
 
-// contractLayout finds, in each function or method signature that has contract
+// contractLayout finds, in each function signature that has contract
 // clauses, the clause keywords and the brace that opens the body. The header
 // runs from `fn`/`meow` and the name to the first brace outside parentheses.
 // A function with no clause is not touched, so a name that happens to be
@@ -691,7 +654,7 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 		if tok.Type != token.FUNC {
 			continue
 		}
-		// A lambda's `fn(` has no name; a method's `fn (recv T) name` does.
+		// A lambda's `fn(` has no name; a function's `fn name(` does.
 		j := i + 1
 		for j < len(toks) && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT) {
 			j++
@@ -699,16 +662,11 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 		if j >= len(toks) {
 			continue
 		}
-		if toks[j].Type == token.LPAREN && !opensAReceiver(toks, j, token.FUNC) {
+		if toks[j].Type == token.LPAREN {
 			continue
 		}
 		// Clauses can start only once the parameters are closed: before that a
-		// word like requires is the function's name or a parameter's. A method
-		// has the receiver's parentheses first.
-		groups := 1
-		if toks[j].Type == token.LPAREN {
-			groups = 2
-		}
+		// word like requires is the function's name or a parameter's.
 		depth, closed := 0, 0
 		var found []int
 		brace := -1
@@ -728,7 +686,7 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 			case token.RBRACE, token.EOF:
 				k = len(toks) // no body: not a header after all
 			default:
-				if depth == 0 && closed >= groups && isClauseWord(toks[k]) && startsAClause(toks, k) {
+				if depth == 0 && closed >= 1 && isClauseWord(toks[k]) && startsAClause(toks, k) {
 					found = append(found, k)
 				}
 			}
