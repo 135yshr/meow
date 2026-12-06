@@ -73,6 +73,8 @@ func (e *enumerator) enumStmt(stmt ast.Stmt) {
 		}
 	case *ast.VarStmt:
 		e.enumExpr(s.Value)
+	case *ast.DestructStmt:
+		e.enumExpr(s.Value)
 	case *ast.ExprStmt:
 		e.enumExpr(s.Expr)
 	}
@@ -143,6 +145,10 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 	case *ast.ListLit:
 		for _, item := range ex.Items {
 			e.enumExpr(item)
+		}
+	case *ast.TupleLit:
+		for _, elem := range ex.Elems {
+			e.enumExpr(elem)
 		}
 	case *ast.IndexExpr:
 		e.enumExpr(ex.Left)

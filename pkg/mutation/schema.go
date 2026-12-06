@@ -147,6 +147,8 @@ func walkStmtTree(stmt ast.Stmt, fn func(ast.Stmt)) {
 		}
 	case *ast.VarStmt:
 		walkExprStmts(s.Value, fn)
+	case *ast.DestructStmt:
+		walkExprStmts(s.Value, fn)
 	case *ast.ExprStmt:
 		walkExprStmts(s.Expr, fn)
 	case *ast.ReturnStmt:
@@ -198,6 +200,8 @@ func walkStmtExprs(stmt ast.Stmt, fn func(ast.Expr)) {
 		}
 	case *ast.VarStmt:
 		walkExprTree(s.Value, fn)
+	case *ast.DestructStmt:
+		walkExprTree(s.Value, fn)
 	case *ast.ExprStmt:
 		walkExprTree(s.Expr, fn)
 	}
@@ -233,6 +237,10 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.ListLit:
 		for _, item := range e.Items {
 			walkExprTree(item, fn)
+		}
+	case *ast.TupleLit:
+		for _, elem := range e.Elems {
+			walkExprTree(elem, fn)
 		}
 	case *ast.IndexExpr:
 		walkExprTree(e.Left, fn)
