@@ -1,3 +1,8 @@
+# [v0.47.0](https://github.com/135yshr/meow/compare/v0.46.0...v0.47.0) (2026-12-06)
+
+## ✨ New Features
+- [`7048117`](https://github.com/135yshr/meow/commit/7048117)  feat: Go の型をチェッカーの型として表し、pkg.Type と書けるようにする (#278 B) (#304) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#304`](https://github.com/135yshr/meow/issues/304) [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#297`](https://github.com/135yshr/meow/issues/297) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.46.0](https://github.com/135yshr/meow/compare/v0.45.0...v0.46.0) (2026-12-06)
 
 ## ✨ New Features
