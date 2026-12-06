@@ -809,15 +809,19 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return out, nil
 	case reflect.Array:
-		l, ok := v.(*List)
+		items, ok := elemsOf(v)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 		}
-		if len(l.Items) != t.Len() {
-			return reflect.Value{}, fmt.Errorf("cannot read a list of %d as a %s", len(l.Items), t)
+		if len(items) != t.Len() {
+			noun := "list"
+			if _, isTuple := v.(*Tuple); isTuple {
+				noun = "tuple"
+			}
+			return reflect.Value{}, fmt.Errorf("cannot read a %s of %d as a %s", noun, len(items), t)
 		}
 		out := reflect.New(t).Elem()
-		for i, item := range l.Items {
+		for i, item := range items {
 			gv, err := toGo(item, t.Elem())
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("element %d: %w", i+1, err)

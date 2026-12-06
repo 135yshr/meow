@@ -381,3 +381,12 @@ func TestATupleGoesIntoASliceParam(t *testing.T) {
 		t.Errorf("got %q, want [3 4]", got.String())
 	}
 }
+
+// A tuple goes where Go wants an array, and its elements take the element type.
+func TestATupleGoesIntoAnArrayParam(t *testing.T) {
+	got := meowrt.CallGo("show", func(a [2]float64) string { return fmt.Sprint(a) },
+		meowrt.NewTuple(meowrt.NewInt(3), meowrt.NewFloat(4.5)))
+	if got.String() != "[3 4.5]" {
+		t.Errorf("got %q, want [3 4.5]", got.String())
+	}
+}
