@@ -897,7 +897,7 @@ func boundNames(stmts []ast.Stmt, into map[string]bool) {
 // isLeanLiteral reports whether a pattern's value is a literal Lean can match.
 func isLeanLiteral(e ast.Expr) bool {
 	switch e := e.(type) {
-	case *ast.IntLit, *ast.BoolLit, *ast.StringLit:
+	case *ast.IntLit, *ast.UIntLit, *ast.BoolLit, *ast.StringLit:
 		return true
 	case *ast.UnaryExpr:
 		_, ok := e.Right.(*ast.IntLit)
