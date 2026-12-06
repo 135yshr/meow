@@ -101,7 +101,7 @@ An `int` does not wrap around: an operation whose result does not fit in 64 bits
 uint_lit = digit { digit } "u" .
 ```
 
-An integer literal followed by `u` is a `uint`: `0u`, `1024u`, `18446744073709551615u`. The suffix is written the same in Whisker. A literal larger than `18446744073709551615` is a compile error (`18446744073709551616u overflows uint`). There is no negative literal: `-1u` is a compile error that says to write `0u - x`, since an unsigned integer has no negative.
+An integer literal followed by `u` is a `uint`: `0u`, `1024u`, `18446744073709551615u`. The suffix is written the same in Whisker. A literal larger than `18446744073709551615` is a compile error (`18446744073709551616u overflows uint`). There is no negative literal: `-1u` is a compile error, since an unsigned integer has no negative; a number that can be negative is an `int`.
 
 An `int` and a `uint` are different types and are never mixed (see [Binary Expressions](#binary-expressions)); `1024` is an `int` and `1024u` is a `uint`.
 
@@ -457,7 +457,7 @@ Evaluates to the value bound to the identifier in the current scope.
 UnaryExpr = ( "-" | "!" ) Expr .
 ```
 
-- `-` negates an `int` or `float`. It does not negate a `uint`: write `0u - x`.
+- `-` negates an `int` or `float`. It does not negate a `uint`, which has no negative.
 - `!` negates a `bool`. There is no [truthiness](#truthiness): any other operand
   is an error.
 
@@ -874,7 +874,8 @@ access, call or subscript. It is not an arbitrary binary expression — write
 binding: it is compared by value against the subject. The two bounds of a range
 pattern (`lo..hi`, inclusive) are evaluated when the `peek` runs, so they may be
 negative numbers or variables; a bound or subject that is not a number never
-matches. `_` as a whole pattern is the wildcard and matches anything.
+matches. A `uint` subject matches `uint` bounds only, compared exactly; an `int`
+bound never matches it. `_` as a whole pattern is the wildcard and matches anything.
 
 ```meow
 nyan label = peek(n) {

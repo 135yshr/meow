@@ -211,7 +211,7 @@ From lowest to highest:
 | Type | Example | Description |
 |------|---------|-------------|
 | Integer | `42` | Decimal integer, 64-bit signed; an operation that overflows is a defect |
-| Unsigned integer | `1024u` | Decimal integer with the suffix `u`, 64-bit unsigned (0 up to 18446744073709551615); an operation that overflows or goes below 0 is a defect. There is no `-1u`: write `0u - x` |
+| Unsigned integer | `1024u` | Decimal integer with the suffix `u`, 64-bit unsigned (0 up to 18446744073709551615); an operation that overflows or goes below 0 is a defect. There is no `-1u`: a number that can be negative is an `int` |
 | Float | `3.14` | Floating-point number |
 | String | `"Hello, world!"` | Double-quoted. Escapes: `\"` `\\` `\n` `\t` `\r` |
 | List | `[1, 2, 3]` | Ordered collection |

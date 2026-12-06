@@ -133,7 +133,7 @@ uint_lit = digit { digit } "u" .
 An integer literal followed by `u` is a `UInt` (see [Integers](#integers)):
 `0u`, `1024u`, `18446744073709551615u`. A literal larger than
 `18446744073709551615` is a compile error. There is no negative one: `-1u` is a
-compile error that says to write `0u - x`. The suffix is written the same in meow.
+compile error, since an unsigned number has no negative. The suffix is written the same in meow.
 
 ### Float Literals
 
@@ -437,8 +437,8 @@ A `UInt` is written with the suffix `u`, and is a number of its own kind, not an
 `h % 1024` with a `UInt` `h` is refused (`Cannot modulo UInt and Int`), and `h % 1024u`
 is what to write. `+`, `-`, `*`, `/`, `%` and the comparisons work on two `UInt`s.
 There is no unary minus: `-x` of a `UInt` and `-1u` are compile errors, since an
-unsigned number has no negative; `0u - x` is the way to write it, and is a
-defect unless `x` is `0u`.
+unsigned number has no negative. A subtraction that goes below `0u` is a
+defect; a number that can be negative is an `Int`.
 
 ```whisker
 fn bucket(h UInt, n UInt) UInt { h % n }
@@ -937,7 +937,8 @@ call or index. It is not an arbitrary binary expression: write `(k * 2) => ...`,
 not `k * 2 => ...`. A name in a literal pattern is compared with the subject,
 not bound to it. A range pattern `lo..hi` is inclusive, and its bounds are
 worked out when the `match` runs, so they may be negative or names; a bound or
-subject that is not a number never matches. `_` matches anything.
+subject that is not a number never matches. A `UInt` subject matches `UInt`
+bounds only, compared exactly; an `Int` bound never matches it. `_` matches anything.
 
 ```whisker
 size := fn(n) {

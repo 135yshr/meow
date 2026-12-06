@@ -95,15 +95,16 @@ existing programs.**
 - **`UInt`** (meow: `uint`), a 64-bit unsigned integer from `0` to
   `18446744073709551615`, written with the suffix `u`: `1024u`, the same in meow
   and Whisker. It is never mixed with `Int` or `Float` (`h % 1024` is an error,
-  write `h % 1024u`), and has no negative: `-1u` is an error, and `0u - x` is a
-  defect unless `x` is `0u`. `+` `-` `*` `/` `%` and the comparisons work on it, and an
+  write `h % 1024u`), and has no negative: `-1u` is an error, and a subtraction that
+  goes below `0u` is a defect. `+` `-` `*` `/` `%` and the comparisons work on it, and an
   overflow or a division by zero is a defect, as for `Int`. `toUInt` and `toInt`
   (meow: `sheathe`, `unsheathe`) move between `Int` and `UInt`, giving `None`
   (meow: `missed`) when the number does not fit; `toString` and `toFloat` (meow:
   `voice`, `fluff`) take a `UInt` as well. `uint` is now a reserved word in meow,
   so a program that used it as a name must rename it. `verify` proves over it as
   an unsigned 64-bit vector, and `export lean` writes it as `Nat` with a
-  hypothesis `x < 2 ^ 64` for each `UInt` argument. Limits: a property test or a
+  hypothesis `x < 2 ^ 64` for each `UInt` argument, and for each `UInt` inside a
+  tuple or list argument. Limits: a property test or a
   fuzz test does not take a `UInt` argument, a Go `Float` parameter does not
   take a `UInt` (convert it with `toFloat`), a Go constant past the largest
   `Int` such as `math.MaxUint64` is still refused, and `test -mutate` does not

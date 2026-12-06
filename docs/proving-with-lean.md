@@ -96,7 +96,8 @@ leaves that to you, with a note at the top of the file. Use `termination_by` and
 - **Unsigned integers.** A `uint` is a Lean `Nat`, not `UInt64`: Lean's `UInt64`
   wraps around where a `uint` that overflows is a defect, and a `Nat` does not
   wrap at all. Each `uint` parameter `x` gets a hypothesis `x_lt : x < 2 ^ 64`
-  in every theorem, so the statement is about the values a `uint` can hold:
+  in every theorem (a `uint` inside a tuple or `litter` parameter is bounded
+  too: `p.1 < 2 ^ 64 ∧ p.2 < 2 ^ 64`, `∀ e ∈ xs, e < 2 ^ 64`), so the statement is about the values a `uint` can hold:
 
   ```lean
   def bucket (h : Nat) (n : Nat) : Nat := h % n

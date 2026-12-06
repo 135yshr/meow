@@ -113,7 +113,7 @@ print(0u - 1u)           // ends here: Integer overflow, status 3
 A `UInt` is 64 bits and unsigned, 0 up to 18446744073709551615, written with the
 suffix `u`. It is not an `Int` and is not a `Float`, and the three are never mixed:
 `h % 1024` is a compile error, and `h % 1024u` is what to write. `-1u` is a
-compile error too, since there is no negative `UInt`: write `0u - x`. `+` `-` `*`
+compile error too, since there is no negative `UInt`; use an `Int`. `+` `-` `*`
 `/` `%` and the comparisons work on `UInt`; a result outside the range is a
 defect, as an `Int` that overflows is, and division by zero is one as well.
 The `u` is written the same in meow.
