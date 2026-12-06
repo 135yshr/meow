@@ -209,6 +209,53 @@ func isNull(v Value) bool {
 	return false
 }
 
+// mapN is TasteMap and TasteMap2..8: every decoder reads the same value, in
+// order, and the function is called on what they read. The leftmost failure is
+// the one reported.
+func mapN(builtin string, f Value, ds ...Value) Value {
+	decs := make([]*Decoder, len(ds))
+	for i, d := range ds {
+		decs[i] = asDecoder(builtin, d)
+	}
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		got := make([]Value, len(decs))
+		for i, d := range decs {
+			x, msg := d.run(v, path)
+			if msg != "" {
+				return nil, msg
+			}
+			got[i] = x
+		}
+		return Call(f, got...), ""
+	}}
+}
+
+// TasteMap (taste_map) is a decoder that reads with d and gives what f makes of
+// it.
+func TasteMap(f, d Value) Value { return mapN("taste_map", f, d) }
+
+// TasteMap2 to TasteMap8 (taste_map2 .. taste_map8) read the one value with
+// each decoder and give what f makes of everything read, in that order.
+func TasteMap2(f, a, b Value) Value { return mapN("taste_map2", f, a, b) }
+func TasteMap3(f, a, b, c Value) Value {
+	return mapN("taste_map3", f, a, b, c)
+}
+func TasteMap4(f, a, b, c, d Value) Value {
+	return mapN("taste_map4", f, a, b, c, d)
+}
+func TasteMap5(f, a, b, c, d, e Value) Value {
+	return mapN("taste_map5", f, a, b, c, d, e)
+}
+func TasteMap6(f, a, b, c, d, e, g Value) Value {
+	return mapN("taste_map6", f, a, b, c, d, e, g)
+}
+func TasteMap7(f, a, b, c, d, e, g, h Value) Value {
+	return mapN("taste_map7", f, a, b, c, d, e, g, h)
+}
+func TasteMap8(f, a, b, c, d, e, g, h, i Value) Value {
+	return mapN("taste_map8", f, a, b, c, d, e, g, h, i)
+}
+
 // asDecoder reads what a builtin was given as a decoder; anything else is a
 // defect, the same as any builtin handed the wrong kind of value.
 func asDecoder(builtin string, v Value) *Decoder {

@@ -2,6 +2,7 @@ package meowrt
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -189,6 +190,77 @@ func TestSniffOutSaysAMissingFieldAndANonDict(t *testing.T) {
 	}
 	inner := SniffOut(NewString("a"), d)
 	if got := decoded(inner, dict("a", dict())); got != "Err(at .a.name: missing field)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+// joinArgs is a function that answers its arguments, joined with commas.
+func joinArgs() Value {
+	return NewFunc("join", func(args ...Value) Value {
+		parts := make([]string, len(args))
+		for i, a := range args {
+			parts[i] = a.String()
+		}
+		return NewString(strings.Join(parts, ","))
+	})
+}
+
+func TestTasteMapAppliesAFunctionToWhatWasRead(t *testing.T) {
+	decoderWords(t)
+	double := NewFunc("double", func(args ...Value) Value { return NewInt(args[0].(*Int).Val * 2) })
+	d := TasteMap(double, TasteInt)
+	if got := decoded(d, NewInt(4)); got != "Ok(8)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewString("x")); got != "Err(at the top: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteMapNHandsTheValuesToTheFunctionInOrder(t *testing.T) {
+	decoderWords(t)
+	// The i-th field is read with the decoder for the i-th kind, so a swapped
+	// pair would fail to decode or arrive in the wrong place.
+	fields := []struct {
+		key string
+		d   Value
+	}{
+		{"a", TasteInt}, {"b", TasteString}, {"c", TasteBool}, {"d", TasteFloat},
+		{"e", TasteInt}, {"f", TasteString}, {"g", TasteBool}, {"h", TasteFloat},
+	}
+	in := dict("a", NewInt(1), "b", NewString("x"), "c", NewBool(true), "d", NewFloat(1.5),
+		"e", NewInt(2), "f", NewString("y"), "g", NewBool(false), "h", NewFloat(2.5))
+	ds := make([]Value, len(fields))
+	for i, f := range fields {
+		ds[i] = SniffOut(NewString(f.key), f.d)
+	}
+	f := joinArgs()
+	built := map[int]Value{
+		2: TasteMap2(f, ds[0], ds[1]),
+		3: TasteMap3(f, ds[0], ds[1], ds[2]),
+		4: TasteMap4(f, ds[0], ds[1], ds[2], ds[3]),
+		5: TasteMap5(f, ds[0], ds[1], ds[2], ds[3], ds[4]),
+		6: TasteMap6(f, ds[0], ds[1], ds[2], ds[3], ds[4], ds[5]),
+		7: TasteMap7(f, ds[0], ds[1], ds[2], ds[3], ds[4], ds[5], ds[6]),
+		8: TasteMap8(f, ds[0], ds[1], ds[2], ds[3], ds[4], ds[5], ds[6], ds[7]),
+	}
+	all := []string{"1", "x", "true", "1.5", "2", "y", "false", "2.5"}
+	for n, d := range built {
+		want := "Ok(" + strings.Join(all[:n], ",") + ")"
+		if got := decoded(d, in); got != want {
+			t.Errorf("TasteMap%d gave %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestTasteMapNReportsTheLeftmostFailure(t *testing.T) {
+	decoderWords(t)
+	d := TasteMap3(joinArgs(),
+		SniffOut(NewString("a"), TasteInt),
+		SniffOut(NewString("b"), TasteInt),
+		SniffOut(NewString("c"), TasteInt))
+	in := dict("a", NewInt(1), "b", NewString("x"), "c", NewBool(true))
+	if got := decoded(d, in); got != "Err(at .b: expected Int, found String)" {
 		t.Errorf("gave %q", got)
 	}
 }
