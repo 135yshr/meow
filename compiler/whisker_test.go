@@ -200,7 +200,7 @@ func TestWhiskerPropAndFuzzMessagesUseWhiskerTypes(t *testing.T) {
 			t.Errorf("message names meow's %q: %v", bad, err)
 		}
 	}
-	if !strings.Contains(err.Error(), "Int, Float, String, Bool or List") {
+	if !strings.Contains(err.Error(), "Int, UInt, Float, String, Bool or List") {
 		t.Errorf("message does not list Whisker's types: %v", err)
 	}
 }

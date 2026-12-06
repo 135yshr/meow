@@ -26,7 +26,7 @@ func (g *Generator) propTypeName(p ast.Param) (typeName, reason string) {
 		return "", "has no type annotation, so there is nothing to generate it from"
 	case *ast.BasicType:
 		switch t.Name {
-		case "int", "float", "string", "bool":
+		case "int", "uint", "float", "string", "bool":
 			return t.Name, ""
 		case "litter":
 			return "list", ""
@@ -130,5 +130,5 @@ func (g *Generator) term(word string) string {
 // propTypeList names the types a property parameter may have, in the
 // dialect's own spelling.
 func (g *Generator) propTypeList() string {
-	return fmt.Sprintf("%s, %s, %s, %s or %s", g.term("int"), g.term("float"), g.term("string"), g.term("bool"), g.term("litter"))
+	return fmt.Sprintf("%s, %s, %s, %s, %s or %s", g.term("int"), g.term("uint"), g.term("float"), g.term("string"), g.term("bool"), g.term("litter"))
 }
