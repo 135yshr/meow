@@ -1986,7 +1986,14 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 				g.markPackageUsed(goPkg)
 				// Something a Go package holds rather than does: read it if
 				// Meow has a shape for it, hold it if not.
-				return fmt.Sprintf("meow.FromGo(go_%s.%s)", goPkg, g.goMemberName(goPkg, e.Member))
+				ref := fmt.Sprintf("go_%s.%s", goPkg, g.goMemberName(goPkg, e.Member))
+				// A UInt member is read as a uint64: an untyped constant such
+				// as math.MaxUint64 would otherwise be converted to an int,
+				// which it does not fit.
+				if _, isUInt := g.getExprType(e).(types.UIntType); isUInt {
+					ref = "uint64(" + ref + ")"
+				}
+				return fmt.Sprintf("meow.FromGo(%s)", ref)
 			}
 			if realPkg, ok := g.resolveImportName(obj.Name); ok {
 				g.markPackageUsed(realPkg)

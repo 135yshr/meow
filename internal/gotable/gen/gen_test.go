@@ -31,14 +31,27 @@ func TestGenerateKeepsOnlyWhatCanBeCalled(t *testing.T) {
 		}
 	}
 	for _, unwanted := range []string{
-		`"toUpper"`,   // unexported
-		`"Builder"`,   // a type name
-		`"MaxUint64"`, // fits no int
+		`"toUpper"`, // unexported
+		`"Builder"`, // a type name
 		// These block the one thread the playground has.
 		`"Sleep"`, `"After"`, `"Tick"`, `"NewTimer"`, `"NewTicker"`, `"AfterFunc"`,
 	} {
 		if strings.Contains(src, unwanted) {
 			t.Errorf("table holds %s", unwanted)
+		}
+	}
+}
+
+// An untyped constant past the largest int but within a uint64 is a UInt, so
+// it is held as a uint64; one that fits an int is held as before.
+func TestGenerateHoldsABigConstantAsAUint64(t *testing.T) {
+	src := generate(t, "math")
+	for _, want := range []string{
+		`"MaxUint64":`, `reflect.ValueOf(uint64(p_math.MaxUint64))`,
+		`"MaxInt64":`, `reflect.ValueOf(p_math.MaxInt64)`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("table lacks %s", want)
 		}
 	}
 }

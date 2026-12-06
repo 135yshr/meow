@@ -76,7 +76,12 @@ func Generate(paths []string) ([]byte, error) {
 			if !token.IsExported(name) || blocking[path][name] {
 				continue
 			}
-			if keep(scope.Lookup(name)) {
+			obj := scope.Lookup(name)
+			switch {
+			case !keep(obj):
+			case isUintConst(obj):
+				fmt.Fprintf(&body, "\t\t%q: reflect.ValueOf(uint64(%s.%s)),\n", name, alias, name)
+			default:
 				fmt.Fprintf(&body, "\t\t%q: reflect.ValueOf(%s.%s),\n", name, alias, name)
 			}
 		}
@@ -111,8 +116,9 @@ func keep(obj types.Object) bool {
 }
 
 // fits says whether a constant can be held as a value. A typed constant always
-// can; an untyped one takes its default type, which some do not fit
-// (math.MaxUint64 is no int).
+// can; an untyped one takes its default type, which some do not fit: one past
+// the largest int is held as a uint64 (see isUintConst) if it fits that, and
+// not at all if it does not.
 func fits(c *types.Const) bool {
 	t, ok := c.Type().(*types.Basic)
 	if !ok || t.Info()&types.IsUntyped == 0 {
@@ -121,10 +127,30 @@ func fits(c *types.Const) bool {
 	switch types.Default(t).(*types.Basic).Kind() {
 	case types.Int:
 		_, exact := constant.Int64Val(constant.ToInt(c.Val()))
-		return exact
+		return exact || isUintConst(c)
 	case types.Int32: // an untyped rune
 		n, exact := constant.Int64Val(constant.ToInt(c.Val()))
 		return exact && n >= -1<<31 && n < 1<<31
 	}
 	return true
+}
+
+// isUintConst says whether an object is an untyped integer constant past the
+// largest int64 but within a uint64 (math.MaxUint64): a UInt, which the
+// interpreter reads from a uint64.
+func isUintConst(obj types.Object) bool {
+	c, ok := obj.(*types.Const)
+	if !ok {
+		return false
+	}
+	t, ok := c.Type().(*types.Basic)
+	if !ok || t.Kind() != types.UntypedInt {
+		return false
+	}
+	v := constant.ToInt(c.Val())
+	if _, exact := constant.Int64Val(v); exact {
+		return false
+	}
+	_, exact := constant.Uint64Val(v)
+	return exact
 }
