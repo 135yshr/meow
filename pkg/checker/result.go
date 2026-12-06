@@ -264,6 +264,45 @@ func (c *Checker) retargetTry(e *ast.MatchExpr) {
 	e.Arms[1].Tail = []ast.Stmt{&ast.ReturnStmt{Token: e.Try.Token, Synthetic: true, Value: failure}}
 }
 
+// retargetWraps makes the Ok(…) that the desugaring put around the values of
+// the branches of an if or a match Some(…) when the failure the `?` around it
+// passes on is an Option, before the if or match is checked, so that every
+// branch is typed as what it is. A function that declares what it returns says
+// which it is; where it does not (a lambda, or a result of anything) the
+// operand of the first `?` in a branch does.
+func (c *Checker) retargetWraps(e *ast.MatchExpr) {
+	if len(e.Try.Wraps) == 0 || !c.failureIsOption(e) {
+		return
+	}
+	for _, w := range e.Try.Wraps {
+		if id, ok := w.Fn.(*ast.Ident); ok && id.Name == prelude.Ok {
+			id.Name = prelude.Some
+			id.Token.Literal = prelude.Some
+		}
+	}
+}
+
+// failureIsOption says whether the branches of the if or match that e binds
+// give an Option rather than a Result.
+func (c *Checker) failureIsOption(e *ast.MatchExpr) bool {
+	if f := c.fn; f != nil && !f.lambda && f.declared && !types.IsAny(f.ret) {
+		_, isOption := c.optionOf(f.ret)
+		return isOption
+	}
+	for n := range ast.Preorder(e.Subject) {
+		m, ok := n.(*ast.MatchExpr)
+		if !ok || m.Try == nil || !m.Try.Branch {
+			continue
+		}
+		before := len(c.errors)
+		t := types.Unwrap(c.inferExpr(m.Subject))
+		c.errors = c.errors[:before]
+		_, isOption := c.optionOf(t)
+		return isOption && m.Try.Map == nil
+	}
+	return false
+}
+
 // isNullaryVariant reports whether name is a variant that takes no fields.
 func (c *Checker) isNullaryVariant(name string) bool {
 	if c.info.VariantSum[name] == "" {

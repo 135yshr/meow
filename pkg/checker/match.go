@@ -19,6 +19,9 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 	if e.Try != nil && e.Try.Exit {
 		return c.inferTryMatch(e)
 	}
+	if e.Try != nil {
+		c.retargetWraps(e)
+	}
 	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
 	if e.Try != nil {
 		if _, ok := c.tryRules(e, subjectType); !ok {
