@@ -87,6 +87,25 @@ func (c *Checker) checkMemberName(pos token.Position, name string) {
 	}
 }
 
+// lowerLeadingCapitals lowers the run of capitals a name starts with, so that
+// an acronym is written as one word: RFC3339 is rfc3339, HTMLEscape is
+// htmlEscape, URLFor is urlFor, ToUpper is toUpper. When the run is followed by
+// a lowercase letter, the last capital begins the next word and stays.
+func lowerLeadingCapitals(name string) string {
+	r := []rune(name)
+	n := 0
+	for n < len(r) && unicode.IsUpper(r[n]) {
+		n++
+	}
+	if n > 1 && n < len(r) && unicode.IsLower(r[n]) {
+		n--
+	}
+	for i := range n {
+		r[i] = unicode.ToLower(r[i])
+	}
+	return string(r)
+}
+
 // camelCaseName reports whether name is spelled the way Whisker spells a value:
 // camelCase, no underscore, a lowercase first letter. When it is not, it also
 // answers the spelling to write. The blank name `_` is fine.
@@ -104,11 +123,7 @@ func camelCaseName(name string) (want string, ok bool) {
 		want = strings.ToLower(name)
 	}
 	want = dialect.Camel(strings.TrimLeft(want, "_"))
-	w := []rune(want)
-	if len(w) > 0 && unicode.IsUpper(w[0]) {
-		w[0] = unicode.ToLower(w[0])
-	}
-	want = string(w)
+	want = lowerLeadingCapitals(want)
 	if want == "" || want == name {
 		want = "a name that starts with a lowercase letter and has no underscore"
 	}
