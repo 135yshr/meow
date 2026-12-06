@@ -7,6 +7,30 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 )
 
+// Starts Green: the spellings the checker suggests are accepted, and meow's
+// own are not held to Whisker's rule.
+func TestGoMemberSpellingsTheCheckerAccepts(t *testing.T) {
+	whisker := []string{
+		"import go \"time\"\n\nx := time.rfc3339\n",
+		"import go \"encoding/json\"\n\nx := json.htmlEscape\n",
+		"import go \"time\"\n\nx := time.rFC3339\n",
+	}
+	for _, src := range whisker {
+		if got := effectErrs(t, dialect.Whisker, src); got != "" {
+			t.Errorf("Whisker %q: unexpected errors %q", src, got)
+		}
+	}
+	meow := []string{
+		"nab go \"time\"\nnyan x = time.RFC3339\n",
+		"nab go \"time\"\nnyan x = time.rfc3339\n",
+	}
+	for _, src := range meow {
+		if got := effectErrs(t, dialect.Meow, src); got != "" {
+			t.Errorf("meow %q: unexpected errors %q", src, got)
+		}
+	}
+}
+
 // Whisker keeps refusing a member written with a capital, and the spelling it
 // suggests is the one that builds: an acronym is lowercased with the rest of
 // its run (codegen then matches it to the Go name).
