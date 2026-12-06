@@ -671,7 +671,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 	// before any function body is checked. Its type still comes from where it
 	// is bound, so this records the name alone.
 	for _, stmt := range prog.Stmts {
-		if v, ok := stmt.(*ast.VarStmt); ok {
+		if v, ok := stmt.(*ast.VarStmt); ok && v.Name != "_" {
 			c.topLevelNames[v.Name] = true
 		}
 		if d, ok := stmt.(*ast.DestructStmt); ok {
@@ -1164,7 +1164,7 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	case *ast.IfStmt:
 		c.checkIfStmt(s)
 	case *ast.ExprStmt:
-		c.rejectDiscarded(s.Expr, c.inferExpr(s.Expr))
+		c.rejectUnused(s.Expr, c.inferExpr(s.Expr))
 	case *ast.FetchStmt:
 		c.checkFetchStmt(s)
 	case *ast.KittyStmt:
@@ -1343,6 +1343,11 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 		}
 	}
 
+	if s.Name == "_" {
+		// `_` discards the value: it binds nothing, so it can be written again
+		// in one scope and is never a name to read.
+		return
+	}
 	if !types.IsAny(declType) {
 		c.define(s.Name, declType)
 		c.info.VarTypes[s.Name] = declType
@@ -1947,7 +1952,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			case "pace":
 				return types.ListType{Elem: types.IntType{}}
 			// each runs a function for what it does, and has nothing to give back.
-			case "prowl":
+			case "prowl", "seed":
 				return types.UnitType{}
 			// curl folds a litter down to a single value of the caller's choosing.
 			case "curl":
@@ -1961,8 +1966,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 						}
 					}
 				}
-				return types.AnyType{}
-			case "expect", "betray":
+				// An assertion is run for what it does, and has no value.
+				return types.UnitType{}
+			case "expect":
+				return types.UnitType{}
+			case "betray":
 				return types.AnyType{}
 			}
 		}

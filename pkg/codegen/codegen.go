@@ -391,7 +391,7 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 // them in the global environment and has always resolved them, so this is what
 // makes the two backends agree.
 func (g *Generator) genTopLevelStmt(stmt ast.Stmt) (string, error) {
-	if v, ok := stmt.(*ast.VarStmt); ok && !isGeneratedName(v.Name) {
+	if v, ok := stmt.(*ast.VarStmt); ok && v.Name != "_" && !isGeneratedName(v.Name) {
 		g.globalVars = append(g.globalVars, v.Name)
 		g.hoistedVar = v
 		defer func() { g.hoistedVar = nil }()
@@ -1015,6 +1015,12 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 
 func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	t := g.getExprType(s.Value)
+	if s.Name == "_" {
+		if t != nil && !types.IsAny(t) {
+			return "_ = " + g.genTypedExpr(s.Value)
+		}
+		return g.genDiscard(s)
+	}
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
@@ -1028,6 +1034,12 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
 	g.bindNativeVar(s.Name, nil)
 	return code
+}
+
+// genDiscard is `_ = value`: the value is worked out and bound to nothing, so
+// it may be written again and again in one scope.
+func (g *Generator) genDiscard(s *ast.VarStmt) string {
+	return "_ = " + g.genExpr(s.Value)
 }
 
 func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
@@ -1698,6 +1710,9 @@ func (g *Generator) coverHit(stmt ast.Stmt) string {
 func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
+		if s.Name == "_" {
+			return g.genDiscard(s)
+		}
 		// Bind, then short-circuit if the value is a Furball — the untyped
 		// path's error-propagation point.
 		//

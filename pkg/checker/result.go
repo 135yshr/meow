@@ -25,25 +25,21 @@ func (c *Checker) inferValue(e ast.Expr) types.Type {
 	return c.inferExpr(e)
 }
 
-// rejectDiscarded reports an expression statement that is a Result and
-// nothing else: its value, or its error, would be dropped without a word.
-func (c *Checker) rejectDiscarded(e ast.Expr, t types.Type) {
-	if _, _, ok := c.resultOf(t); !ok {
+// rejectUnused reports an expression statement whose value is never used. In a
+// block, every expression statement but its last is run for what it does, so
+// it must have no value (unit); one that has a value is a mistake or a
+// failure dropped on the floor, and is refused. A value of unknown type is not:
+// nothing says it is one. Writing `_ := e` (in meow, `nyan _ = e`) discards a
+// value on purpose.
+func (c *Checker) rejectUnused(e ast.Expr, t types.Type) {
+	if t == nil || types.IsAny(t) || isUnit(t) {
 		return
 	}
-	c.addError(e.Pos(), "%s gives a Result, and it is thrown away here: add ? to pass an Err on, or take it apart with %s on Ok and Err",
-		c.describe(e), c.term("peek"))
-}
-
-// describe names the expression that gives a Result, for a message.
-func (c *Checker) describe(e ast.Expr) string {
-	switch e := e.(type) {
-	case *ast.CallExpr:
-		return ast.ExprStringIn(e.Fn, c.dialect)
-	case *ast.Ident:
-		return e.Name
+	discard := "_ := …"
+	if c.dialect == nil || !c.dialect.ShortBinding {
+		discard = c.term("nyan") + " _ = …"
 	}
-	return "this expression"
+	c.addError(e.Pos(), "this %s is never used: use it, or write %s to discard it", c.typeName(t), discard)
 }
 
 // inferTryMatch checks the exit form of a `?` (see pkg/desugar): where there is

@@ -237,7 +237,9 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 		case *ast.LearnStmt:
 			interp.registerLearnMethods(s)
 		case *ast.VarStmt:
-			interp.topLevelBindings[s.Name] = true
+			if s.Name != "_" {
+				interp.topLevelBindings[s.Name] = true
+			}
 		case *ast.DestructStmt:
 			for _, b := range ast.PatternBindings(s.Pattern) {
 				interp.topLevelBindings[b.Name] = true
@@ -281,7 +283,10 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	interp.checkStep()
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
-		env.Define(s.Name, interp.evalExpr(s.Value, env))
+		v := interp.evalExpr(s.Value, env)
+		if s.Name != "_" {
+			env.Define(s.Name, v)
+		}
 	case *ast.DestructStmt:
 		interp.destruct(s.Pattern, interp.evalExpr(s.Value, env), env)
 	case *ast.ExprStmt:
