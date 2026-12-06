@@ -53,6 +53,16 @@ func TestOutParamIsRefusedForARecordsFunctionField(t *testing.T) {
 	}{
 		{"meow record field", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = h.run(_)\n"},
 		{"whisker record field", dialect.Whisker, "type Handler struct { run fn(Int) Int }\nfn twice(x Int) Int { x * 2 }\neffect fn use() Int {\n  h := Handler(twice)\n  v := h.run(_)\n  v\n}\n"},
+		{"meow sum variant", dialect.Meow, "kitty Job { Quick(run: paw(int) int), Slow(run: paw(int) int, delay: int) }\nmeow twice(x int) int { x * 2 }\nnyan j = Quick(twice)\nnyan v = j.run(_)\n"},
+		{"whisker sum variant", dialect.Whisker, "type Job struct {\n  Quick(run fn(Int) Int)\n  Slow(run fn(Int) Int, delay Int)\n}\nfn twice(x Int) Int { x * 2 }\neffect fn use() Int {\n  j := Quick(twice)\n  v := j.run(_)\n  v\n}\n"},
+		{"meow non-function field", dialect.Meow, "kitty Cat { name: string }\nnyan c = Cat(\"tama\")\nnyan v = c.name(_)\n"},
+		{"whisker non-function field", dialect.Whisker, "type Cat struct { name String }\neffect fn use() String {\n  c := Cat(\"tama\")\n  v := c.name(_)\n  v\n}\n"},
+		{"meow nested receiver", dialect.Meow, "kitty Handler { run: paw(int) int }\nkitty Wrap { h: Handler }\nmeow twice(x int) int { x * 2 }\nnyan w = Wrap(Handler(twice))\nnyan v = w.h.run(_)\n"},
+		{"whisker nested receiver", dialect.Whisker, "type Handler struct { run fn(Int) Int }\ntype Wrap struct { h Handler }\nfn twice(x Int) Int { x * 2 }\neffect fn use() Int {\n  w := Wrap(Handler(twice))\n  v := w.h.run(_)\n  v\n}\n"},
+		{"meow piped call", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = 5 |=| h.run(_)\n"},
+		{"meow generic record", dialect.Meow, "kitty Box[T] { run: paw(T) T }\nmeow twice(x int) int { x * 2 }\nnyan v = Box(twice).run(_)\n"},
+		{"meow alias receiver", dialect.Meow, "kitty Handler { run: paw(int) int }\nbreed H = Handler\nmeow twice(x int) int { x * 2 }\nmeow use(h H) int {\n  nyan v = h.run(_)\n  v\n}\n"},
+		{"whisker alias receiver", dialect.Whisker, "type Handler struct { run fn(Int) Int }\ntype H = Handler\nfn twice(x Int) Int { x * 2 }\neffect fn use(h H) Int {\n  v := h.run(_)\n  v\n}\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
