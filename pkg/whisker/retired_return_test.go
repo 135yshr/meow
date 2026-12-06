@@ -24,6 +24,9 @@ func TestReturnIsACompileError(t *testing.T) {
 		{"in a match arm block", "fn f(x Int) Int {\n  match x {\n    1 => {\n      return 2\n    },\n    _ => 3\n  }\n}\n", 4, 7},
 		{"returning a lambda with a block", "fn f() fn(Int) Int {\n  return fn(x Int) {\n    x\n  }\n}\n", 2, 3},
 		{"at the top level", "return 1\n", 1, 1},
+		{"followed by a comment", "fn f(x Int) Int {\n  return x // gone\n}\n", 2, 3},
+		{"as a match arm's value", "fn f(x Int) Int {\n  match x {\n    0 => return 1,\n    _ => 2\n  }\n}\n", 3, 10},
+		{"as a binding's value", "fn f() Int {\n  y := return 5\n  y\n}\n", 2, 8},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

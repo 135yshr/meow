@@ -708,6 +708,15 @@ func (p *Parser) parseIf(value bool) *ast.IfStmt {
 	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
 }
 
+// skipRetiredReturnValue reads the value written after a retired bring, a
+// lambda's braces included, so that the one message is the only one. A bring
+// with nothing after it, as in a peek arm's last line, reads nothing.
+func (p *Parser) skipRetiredReturnValue() {
+	if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF, token.COMMENT, token.COMMA, token.RPAREN, token.RBRACKET) {
+		p.parseExpr(0)
+	}
+}
+
 // parseRetiredStmt refuses a statement that begins with a word whose construct
 // was removed. The word stays reserved, so that a loop written the old way is
 // told what to write now rather than failing on a name it never meant. The
@@ -719,9 +728,7 @@ func (p *Parser) parseRetiredStmt() ast.Stmt {
 		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredReturnMessage(tok.Literal, "sniff/scratch", "peek", "meow fmt")))
 		// Read the returned expression, a lambda's braces included, so that
 		// the one message is the only one.
-		if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF) {
-			p.parseExpr(0)
-		}
+		p.skipRetiredReturnValue()
 		p.consumeTerminator()
 		return nil
 	}
@@ -1055,6 +1062,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 		tok := p.advance()
 		if tok.Literal == dialect.Meow.ReturnWord {
 			p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredReturnMessage(tok.Literal, "sniff/scratch", "peek", "meow fmt")))
+			p.skipRetiredReturnValue()
 			return &ast.UnitLit{Token: tok}
 		}
 		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredNilMessage(tok.Literal, "missed", "()", "a hunt")))

@@ -27,6 +27,10 @@ func TestBringIsACompileError(t *testing.T) {
 		{"returning a lambda with a block", "meow f() paw(int) int {\n  bring paw(x) {\n    x\n  }\n}\n", 2, 3},
 		{"returning a sniff", "meow f(x int) int {\n  bring sniff (x > 0) { 1 } scratch { 2 }\n}\n", 2, 3},
 		{"at the top level", "bring 1\n", 1, 1},
+		{"followed by a comment", "meow f(x int) int {\n  bring x # gone\n}\n", 2, 3},
+		{"bare, followed by a comment", "meow f() {\n  bring # gone\n}\n", 2, 3},
+		{"as a peek arm's value", "meow f(x int) int {\n  peek (x) {\n    0 => bring 1,\n    _ => 2\n  }\n}\n", 3, 10},
+		{"as a binding's value", "meow f() int {\n  nyan y = bring 5\n  y\n}\n", 2, 12},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
