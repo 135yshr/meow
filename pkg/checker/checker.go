@@ -602,9 +602,9 @@ func (c *Checker) removedTypeHint(name string) string {
 // Empty for any other name.
 func removedNumericHint(name string) string {
 	switch name {
-	case "uint64", "uintptr":
+	case "uint", "uint64", "uintptr":
 		return fmt.Sprintf("; %s is gone: a 64-bit unsigned integer is a UInt (an overflow is a defect), so write UInt", name)
-	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "byte", "rune":
+	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "byte", "rune":
 		return fmt.Sprintf("; %s is gone: every integer is an Int (64 bits, and an overflow is a defect), so write Int", name)
 	case "float32", "float64":
 		return fmt.Sprintf("; %s is gone: every floating-point number is a Float (64 bits), so write Float", name)
