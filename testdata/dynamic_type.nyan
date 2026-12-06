@@ -1,0 +1,40 @@
+# `mystery` names the type of a value that is not known until it runs, such as
+# what Go hands back for an `any`. It is read as a type only where a type is
+# expected, so a variable may still be called mystery.
+nab go "encoding/json"
+
+pounce meow parse(text string) landing[mystery, string] {
+  nyan v = json.unmarshal(text, _)?
+  landed(v)
+}
+
+meow name_of(v mystery) mystery {
+  v["name"]
+}
+
+meow first(v mystery) mystery {
+  v[0]
+}
+
+meow as_dynamic(n int) mystery {
+  n
+}
+
+meow as_int(v mystery) int {
+  v
+}
+
+pounce meow show(text string) string {
+  peek(parse(text)) {
+    landed(v) => voice(name_of(v)),
+    tumbled(e) => e
+  }
+}
+
+nya(show("{\"name\": \"Tama\"}"))
+nya(show("{\"name\": "))
+nya(first(["a", "b"]))
+nya(as_int(as_dynamic(3)) + 1)
+
+nyan mystery = 7
+nya(mystery + 1)

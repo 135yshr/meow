@@ -751,10 +751,14 @@ func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowr
 // held as a value is the builtin — the arity check and the wording of its
 // failure are the ones a direct call gets, and there is no second reading of
 // what the name means to drift out of step.
-func (interp *Interpreter) builtinValue(name string) (*meowrt.Func, bool) {
+func (interp *Interpreter) builtinValue(name string) (meowrt.Value, bool) {
 	fn, ok := builtinTable[name]
 	if !ok {
 		return nil, false
+	}
+	// A builtin that is a value (a decoder constant) is read as that value.
+	if b, _ := builtins.Lookup(name); b.Const {
+		return b.Value, true
 	}
 	return meowrt.NewFunc(name, func(args ...meowrt.Value) meowrt.Value {
 		return fn(interp, args)
@@ -812,6 +816,11 @@ var builtinTable = func() map[string]builtinFn {
 // it is handed its arguments. A variadic builtin decides for itself.
 func fromTable(b builtins.Builtin) builtinFn {
 	return func(_ *Interpreter, args []meowrt.Value) meowrt.Value {
+		if b.Const {
+			// The checker refuses to call one; reached some other way, it is
+			// still the value it names.
+			return b.Value
+		}
 		if b.Arity != builtins.Variadic {
 			requireArgs(b.Name, args, b.Arity)
 		}

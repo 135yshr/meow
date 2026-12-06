@@ -51,6 +51,24 @@ type Builtin struct {
 	Run func(args ...meow.Value) meow.Value
 	// Purity says whether a pure function may call it.
 	Purity Purity
+	// Const marks a builtin that is a value and not a function: it is written
+	// as a name, never called (`taste_int`, not `taste_int()`). Go is then the
+	// Go variable generated code reads, Value is what the interpreter reads,
+	// and Arity is 0. Run is nil.
+	Const bool
+	Value meow.Value
+}
+
+// constant is a builtin that is a value.
+func constant(name, goName string, v meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: 0, Go: goName, Purity: p, Const: true, Value: v}
+}
+
+// nary is a builtin of a fixed count too long for the helpers above; run is
+// handed exactly that many arguments.
+func nary(name, goName string, arity int, run func(a []meow.Value) meow.Value, p Purity) Builtin {
+	return Builtin{Name: name, Arity: arity, Go: goName, Purity: p,
+		Run: func(a ...meow.Value) meow.Value { return run(a) }}
 }
 
 func variadic(name, goName string, fn func(...meow.Value) meow.Value, p Purity) Builtin {
@@ -137,6 +155,39 @@ var table = index(
 	binary("shred", "meow.Shred", meow.Shred, Pure),
 	binary("tangle", "meow.Tangle", meow.Tangle, Pure),
 	binary("pad", "meow.Pad", meow.Pad, Pure),
+
+	// The decoders (see runtime/meowrt/decoder.go): constants for the four
+	// scalar types, and functions that build, combine and apply them. All are
+	// pure: a decoder only reads what it is applied to.
+	constant("taste_int", "meow.TasteInt", meow.TasteInt, Pure),
+	constant("taste_float", "meow.TasteFloat", meow.TasteFloat, Pure),
+	constant("taste_string", "meow.TasteString", meow.TasteString, Pure),
+	constant("taste_bool", "meow.TasteBool", meow.TasteBool, Pure),
+	unary("taste_litter", "meow.TasteLitter", meow.TasteLitter, Pure),
+	unary("taste_basket", "meow.TasteBasket", meow.TasteBasket, Pure),
+	binary("sniff_out", "meow.SniffOut", meow.SniffOut, Pure),
+	binary("sniff_maybe", "meow.SniffMaybe", meow.SniffMaybe, Pure),
+	binary("taste", "meow.Decode", meow.Decode, Pure),
+	binary("taste_map", "meow.TasteMap", meow.TasteMap, Pure),
+	binary("taste_then", "meow.TasteThen", meow.TasteThen, Pure),
+	unary("taste_serve", "meow.TasteServe", meow.TasteServe, Pure),
+	unary("taste_spit", "meow.TasteSpit", meow.TasteSpit, Pure),
+	unary("taste_any", "meow.TasteAny", meow.TasteAny, Pure),
+	ternary("taste_map2", "meow.TasteMap2", meow.TasteMap2, Pure),
+	nary("taste_map3", "meow.TasteMap3", 4, func(a []meow.Value) meow.Value { return meow.TasteMap3(a[0], a[1], a[2], a[3]) }, Pure),
+	nary("taste_map4", "meow.TasteMap4", 5, func(a []meow.Value) meow.Value { return meow.TasteMap4(a[0], a[1], a[2], a[3], a[4]) }, Pure),
+	nary("taste_map5", "meow.TasteMap5", 6, func(a []meow.Value) meow.Value {
+		return meow.TasteMap5(a[0], a[1], a[2], a[3], a[4], a[5])
+	}, Pure),
+	nary("taste_map6", "meow.TasteMap6", 7, func(a []meow.Value) meow.Value {
+		return meow.TasteMap6(a[0], a[1], a[2], a[3], a[4], a[5], a[6])
+	}, Pure),
+	nary("taste_map7", "meow.TasteMap7", 8, func(a []meow.Value) meow.Value {
+		return meow.TasteMap7(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7])
+	}, Pure),
+	nary("taste_map8", "meow.TasteMap8", 9, func(a []meow.Value) meow.Value {
+		return meow.TasteMap8(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8])
+	}, Pure),
 
 	ternary("curl", "meow.Curl", meow.Curl, Pure),
 	ternary("nibble", "meow.Nibble", meow.Nibble, Pure),

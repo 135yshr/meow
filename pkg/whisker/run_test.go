@@ -192,7 +192,7 @@ func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	for src, want := range map[string]string{
 		"fn f(x Int) {\n  return x\n}\n":      "Function f has return statements but no return type annotation",
 		"return 1\n":                          "return used outside function",
-		"d := {\"a\": 1}\nn Int := d\n":       "assigned Dict[any]",
+		"d := {\"a\": 1}\nn Int := d\n":       "assigned Dict[Dynamic]",
 		"f := fn(x Int) { x }\nn Int := f\n":  "assigned fn(Int) Int",
 		"import \"file\"\nfile := 1\n":        "use an alias to rename the import (e.g., import f \"file\")",
 		"n := 0\nif true {\n  n = n + 1\n}\n": "use n := ... to declare a new one",

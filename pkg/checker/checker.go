@@ -975,6 +975,29 @@ func (c *Checker) resolveDeclared(te ast.TypeExpr) types.Type {
 	return c.resolveTypeExpr(te)
 }
 
+// dynamicWord is meow's word for the type of a value whose type is not known
+// until it runs: Whisker writes it Dynamic (see the dialect's terms). It is
+// read only where a type is expected, so a name of that spelling still binds a
+// value, and a type the program declares under it wins.
+const dynamicWord = "mystery"
+
+// decoderWord is meow's word for the type of a decoder, `palate[T]`: Whisker
+// writes it Decoder. It is read as a type name in the same way mystery is.
+const decoderWord = "palate"
+
+// decoderArg resolves the one type argument of palate[T]: the type of what the
+// decoder reads. Bare, it reads anything.
+func (c *Checker) decoderArg(t *ast.NamedType) types.Type {
+	switch len(t.Args) {
+	case 0:
+		return types.AnyType{}
+	case 1:
+		return c.resolveTypeExpr(t.Args[0])
+	}
+	c.addError(t.Token.Pos, "%s takes 1 type argument(s) but %d are given", t.Name, len(t.Args))
+	return types.AnyType{}
+}
+
 func (c *Checker) noTypeArgs(t *ast.BasicType) {
 	if len(t.Args) > 0 {
 		c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
@@ -1048,6 +1071,17 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if kt, ok := c.info.KittyTypes[t.Name]; ok {
 			kt.Args = c.argsFor(t.Name, t.Token.Pos, len(kt.Params), c.resolveTypeArgs(t.Args))
 			return kt
+		}
+		if t.Name == c.term(dynamicWord) {
+			// A type the program did not declare itself: the name of the type
+			// of what is not known until it runs (see types.AnyType).
+			if len(t.Args) > 0 {
+				c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
+			}
+			return types.AnyType{}
+		}
+		if t.Name == c.term(decoderWord) {
+			return types.DecoderType{Elem: c.decoderArg(t)}
 		}
 		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
 		return types.AnyType{}
@@ -1439,6 +1473,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		if c.reachesBuiltin(e.Name) {
 			c.info.BuiltinRefs[e] = true
 			c.noteBuiltin(e)
+			if read, ok := decoderConstants[c.canon(e.Name)]; ok {
+				return types.DecoderType{Elem: read}
+			}
 		}
 		if sum, ok := c.info.VariantSum[e.Name]; ok && c.reachesConstructor(e.Name) {
 			// A variant named rather than called: None is the value itself,
@@ -1784,6 +1821,12 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	}
 
 	if ident, ok := e.Fn.(*ast.Ident); ok {
+		// A builtin that is a value is named, not called: taste_int is the
+		// decoder itself.
+		if read, isDecoder := decoderConstants[c.canon(ident.Name)]; isDecoder && c.reachesBuiltin(ident.Name) {
+			c.addError(e.Token.Pos, "%s is a decoder, not a function, and cannot be called; write %s without parentheses", ident.Name, ident.Name)
+			return types.DecoderType{Elem: read}
+		}
 		c.noteCallResolution(ident)
 		c.checkBuiltinArity(ident, len(e.Args)+c.pipedArgs(e))
 

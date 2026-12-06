@@ -202,6 +202,8 @@ the parameters of a named function and on its result when it returns a value.
 | `Bool` | `true` or `false` |
 | `String` | UTF-8 text |
 | `Unit` | the type of what has no value |
+| `Decoder[T]` | a value that reads a `Dynamic` as a `T` (see [Decoders](#decoders)) |
+| `Dynamic` | the type of a value that is not known until the program runs, such as what Go hands back for an `any` (`json.unmarshal(text, _)`). It is checked gradually: a `Dynamic` goes where any type is wanted, and any value goes where a `Dynamic` is. It takes no type arguments. It is not reserved: a type the program declares as `Dynamic` wins |
 
 There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
 `uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
@@ -224,6 +226,44 @@ only how much is known about an element before the program runs.
 
 The program declares further types with `type`: aliases, new types, structs,
 and sum types (see [Type Declarations](#type-declarations)).
+
+### Decoders
+
+A `Decoder[T]` is a value that says how to read a value of no known type, a
+`Dynamic`, as a `T`. It is the way to take apart what Go hands back for an
+`any`, such as the result of `json.unmarshal(text, _)`, and to be told where it
+does not fit. It takes exactly one type argument; bare, `Decoder` reads a
+`Dynamic`. Like `Dynamic`, it is not reserved: a type the program declares as
+`Decoder` wins. Decoders are values, built and combined with builtins and
+applied with `decode`:
+
+```text
+decode(d, v) :: Decoder[T], Dynamic -> Result[T, String]
+```
+
+The builtins, and the semantics of each, are in
+[the standard library](stdlib.md#decoders). The rules that make decoders part of
+the language rather than a library are these:
+
+- `asInt`, `asFloat`, `asString` and `asBool` are **constants**: values of type
+  `Decoder[Int]` and so on, written as names and never called. Writing `asInt()`
+  is a compile error.
+- Every decoder builtin is **pure**. `decodeMap`, `decodeMap2` to `decodeMap8` and
+  `decodeAndThen` call the function they are given, and take its effect, as `map`
+  does: a pure function may not pass them a function that has effects.
+- A decoder **fails with a String** that says where, written `at <place>: expected
+  <type>, found <type>`. The place is `.name` for a field of a dict and `[i]` for
+  an element of a list, counted from 0, joined from the value decoded inwards, or
+  `the top` for the value itself. The first failure is the one reported: the
+  leftmost for `decodeMap2` and up, and the first key in sorted order for
+  `asDict`.
+- Reading a number: a `Float` is an `Int` when it holds a whole number that an
+  `Int` can, since JSON numbers arrive as floats. Anything else, including `NaN`,
+  an infinity or a number too large, fails.
+- A failure is a value (`Err`); handing a builtin the wrong kind of value, such as
+  `decode(1, v)`, is a defect.
+- Both execution backends, the compiled program and the playground's interpreter,
+  run the same runtime functions and give the same results and messages.
 
 ### Type Expressions
 
