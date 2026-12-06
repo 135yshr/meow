@@ -1751,6 +1751,12 @@ member of a Go value; anywhere else it is a compile error: `_ marks a Go
 out-parameter, so it only goes in a call to a Go function`. A Go call is an
 effect, so it is made in `effect` code, as any other is.
 
+A function field of a record or sum type the program declares is not a Go
+function, so `_` is refused in a call of one as well, and the error names the
+field and its record: `h.run(_)` where `run` is a field of `Handler` is a compile
+error. The checker settles this from the receiver's type where it knows it; a
+receiver whose type it does not know keeps the run-time check.
+
 ### Type Declarations
 
 ```ebnf
