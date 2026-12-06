@@ -26,15 +26,6 @@ func wskErrs(t *testing.T, src string) string {
 	return b.String()
 }
 
-const wskKinds = `type ParseError struct {
-  Empty
-  BadDigit(ch string)
-}
-type LookupError struct {
-  NotFound
-}
-`
-
 func TestResultTypesAreAccepted(t *testing.T) {
 	for name, src := range map[string]string{
 		"error":                    "fn f(b Int) Result[Int, String] {\n  return Ok(b)\n}\n",

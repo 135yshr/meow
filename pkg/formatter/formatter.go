@@ -485,11 +485,7 @@ func opensABasket(prev token.TokenType) bool {
 // isBlockKeyword returns true for keywords that take a paren-delimited condition/params
 // and where a space before ( is desired.
 func isBlockKeyword(t token.TokenType) bool {
-	switch t {
-	case token.IF:
-		return true
-	}
-	return false
+	return t == token.IF
 }
 
 // opensTryMap reports whether a token that follows a ? starts the f of the
@@ -569,8 +565,6 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	// start of an expression after `bring`, which is never called. Pulled tight
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
-	if cur == token.LPAREN || cur == token.LBRACKET {
-	}
 	if cur == token.LPAREN {
 		// A tuple opens where an expression does, after a binding's `nyan` or
 		// Whisker's `match`; peek( is written tight, as a call is.

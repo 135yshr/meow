@@ -970,18 +970,6 @@ func (c *Checker) resolveDeclared(te ast.TypeExpr) types.Type {
 	return c.resolveTypeExpr(te)
 }
 
-// typeNameOfExpr names a written type in the program's words, falling back to
-// what it resolved to when it was not written as a name.
-func (c *Checker) typeNameOfExpr(te ast.TypeExpr, t types.Type) string {
-	switch te := te.(type) {
-	case *ast.NamedType:
-		return te.Name
-	case *ast.BasicType:
-		return te.Name
-	}
-	return c.typeName(t)
-}
-
 func (c *Checker) noTypeArgs(t *ast.BasicType) {
 	if len(t.Args) > 0 {
 		c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)

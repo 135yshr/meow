@@ -74,8 +74,7 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 	// be written is settled below.
 	var declared []Skipped
 	for _, s := range prog.Stmts {
-		switch s := s.(type) {
-		case *ast.FuncStmt:
+		if s, ok := s.(*ast.FuncStmt); ok {
 			e.funcs[s.Name] = s
 			switch {
 			case len(s.TypeParams) > 0:

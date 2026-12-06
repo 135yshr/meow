@@ -292,18 +292,6 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 	c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
 }
 
-// namesVariant reports whether an arm's pattern names a variant of a sum.
-func (c *Checker) namesVariant(arms []ast.MatchArm) bool {
-	for _, arm := range arms {
-		if name, _, ok := c.patternConstructor(arm.Pattern); ok {
-			if _, isVariant := c.info.VariantSum[name]; isVariant {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // boolTrue and boolFalse name the two values of bool where the coverage
 // analysis treats them as constructors. Neither can be a constructor's name, as
 // both are keywords.

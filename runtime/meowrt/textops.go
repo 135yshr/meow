@@ -168,9 +168,8 @@ func lessNumber(items []Value) func(i, j int) bool {
 
 // integerOf reads the whole-number kinds exactly, reporting whether v was one.
 func integerOf(v Value) (int64, bool) {
-	switch v := v.(type) {
-	case *Int:
-		return v.Val, true
+	if n, ok := v.(*Int); ok {
+		return n.Val, true
 	}
 	return 0, false
 }

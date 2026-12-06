@@ -771,8 +771,7 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		return reflect.ValueOf(b.Val).Convert(t), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		switch n := v.(type) {
-		case *Int:
+		if n, ok := v.(*Int); ok {
 			return wholeNumber(n.Val, t)
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
