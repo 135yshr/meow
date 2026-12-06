@@ -88,3 +88,60 @@ func TestADecoderSaysNullForNull(t *testing.T) {
 		t.Errorf("null gave %q", got)
 	}
 }
+
+func TestTasteLitterDecodesEachElement(t *testing.T) {
+	decoderWords(t)
+	d := TasteLitter(TasteInt)
+	if got := decoded(d, NewList(NewInt(1), NewInt(2), NewInt(3))); got != "Ok([1, 2, 3])" {
+		t.Errorf("a list gave %q", got)
+	}
+	if got := decoded(d, NewList()); got != "Ok([])" {
+		t.Errorf("an empty list gave %q", got)
+	}
+}
+
+func TestAListFailureSaysWhichElement(t *testing.T) {
+	decoderWords(t)
+	d := TasteLitter(TasteInt)
+	if got := decoded(d, NewList(NewInt(1), NewString("x"))); got != "Err(at [1]: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteLitterRefusesWhatIsNotAList(t *testing.T) {
+	decoderWords(t)
+	d := TasteLitter(TasteInt)
+	if got := decoded(d, NewString("x")); got != "Err(at the top: expected List, found String)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewMap(nil)); got != "Err(at the top: expected List, found Dict)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteBasketDecodesEachValue(t *testing.T) {
+	decoderWords(t)
+	d := TasteBasket(TasteInt)
+	m := NewMap(map[string]Value{"a": NewInt(1), "b": NewInt(2)})
+	if got := decoded(d, m); got != "Ok({a: 1, b: 2})" {
+		t.Errorf("gave %q", got)
+	}
+	bad := NewMap(map[string]Value{"k": NewString("x")})
+	if got := decoded(d, bad); got != "Err(at .k: expected Int, found String)" {
+		t.Errorf("gave %q", got)
+	}
+	if got := decoded(d, NewList()); got != "Err(at the top: expected Dict, found List)" {
+		t.Errorf("gave %q", got)
+	}
+}
+
+func TestTasteBasketReportsTheFirstBadKeyInSortedOrder(t *testing.T) {
+	decoderWords(t)
+	d := TasteBasket(TasteInt)
+	m := NewMap(map[string]Value{"d": NewString("x"), "b": NewBool(true), "c": NewFloat(1.5), "a": NewInt(1)})
+	for i := range 100 {
+		if got := decoded(d, m); got != "Err(at .b: expected Int, found Bool)" {
+			t.Fatalf("run %d gave %q", i, got)
+		}
+	}
+}

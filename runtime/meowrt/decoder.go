@@ -1,6 +1,11 @@
 package meowrt
 
-import "math"
+import (
+	"maps"
+	"math"
+	"slices"
+	"strconv"
+)
 
 // Decoders, in the way Elm has them: a Decoder says which parts of a value of
 // no known type to read, and as what. Nothing here reads anything until Decode
@@ -97,6 +102,53 @@ var (
 		return nil, expected(path, Word("bool"), v)
 	}}
 )
+
+// elemPath is the path to the i-th element of a list at path.
+func elemPath(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]" }
+
+// fieldPath is the path to the field of a basket at path.
+func fieldPath(path, name string) string { return path + "." + name }
+
+// TasteLitter (taste_litter) reads a list, each element with d.
+func TasteLitter(d Value) Value {
+	elem := asDecoder("taste_litter", d)
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		l, ok := v.(*List)
+		if !ok {
+			return nil, expected(path, Word("litter"), v)
+		}
+		out := make([]Value, len(l.Items))
+		for i, item := range l.Items {
+			got, msg := elem.run(item, elemPath(path, i))
+			if msg != "" {
+				return nil, msg
+			}
+			out[i] = got
+		}
+		return NewList(out...), ""
+	}}
+}
+
+// TasteBasket (taste_basket) reads a basket, each value with d. The keys are
+// visited in sorted order, so the failure reported is the same every run.
+func TasteBasket(d Value) Value {
+	elem := asDecoder("taste_basket", d)
+	return &Decoder{run: func(v Value, path string) (Value, string) {
+		m, ok := v.(*Map)
+		if !ok {
+			return nil, expected(path, Word("basket"), v)
+		}
+		out := make(map[string]Value, len(m.Items))
+		for _, k := range slices.Sorted(maps.Keys(m.Items)) {
+			got, msg := elem.run(m.Items[k], fieldPath(path, k))
+			if msg != "" {
+				return nil, msg
+			}
+			out[k] = got
+		}
+		return NewMap(out), ""
+	}}
+}
 
 // asDecoder reads what a builtin was given as a decoder; anything else is a
 // defect, the same as any builtin handed the wrong kind of value.
