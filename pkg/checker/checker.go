@@ -1662,6 +1662,22 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 	return types.AnyType{}
 }
 
+// nilFromGo reports whether a comparison is a Go value with () : a nil slice,
+// map or pointer comes back from Go as (), whatever type it has, so a list, a
+// basket or a Go value may be compared with it.
+func nilFromGo(a, b types.Type) bool {
+	nilable := func(t types.Type) bool {
+		switch t.(type) {
+		case types.ListType, types.MapType, types.GoType:
+			return true
+		}
+		return false
+	}
+	_, aUnit := a.(types.UnitType)
+	_, bUnit := b.(types.UnitType)
+	return (aUnit && nilable(b)) || (bUnit && nilable(a))
+}
+
 func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	if e.Op == token.COMPOSE_R || e.Op == token.COMPOSE_L {
 		return c.inferCompose(e)
@@ -1734,7 +1750,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		// Allow comparison between different collar types (runtime handles it)
 		_, leftIsCollar := uleft.(types.CollarType)
 		_, rightIsCollar := uright.(types.CollarType)
-		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright)
+		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright) || nilFromGo(uleft, uright)
 		if !canCompare {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s", left, right)
 		}
