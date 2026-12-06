@@ -67,3 +67,27 @@ func TestFmtWriteRewritesGoFieldIndexThenRuns(t *testing.T) {
 		t.Errorf("run: %v, stdout %q, stderr %q", err, stdout, stderr)
 	}
 }
+
+// Old syntax that the formatter migrates is migrated before the indexes are
+// read, so a second run has nothing left to change.
+func TestFmtMigratesThenRewritesGoFieldIndexes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "host.wsk")
+	src := "import go \"net/url\"\n\nlet u = url.parseRequestURI(\"/a\")?\nprint(u[\"host\"])\n"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first, stderr, err := tool(t, "whisker", "fmt", path)
+	if err != nil {
+		t.Fatalf("fmt: %v\n%s", err, stderr)
+	}
+	if err := os.WriteFile(path, []byte(first), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second, stderr, err := tool(t, "whisker", "fmt", path)
+	if err != nil {
+		t.Fatalf("second fmt: %v\n%s", err, stderr)
+	}
+	if first != second {
+		t.Errorf("not idempotent:\nfirst  %q\nsecond %q", first, second)
+	}
+}
