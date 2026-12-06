@@ -75,6 +75,17 @@ func New() *Linter {
 // whose builtins it knows by the names that dialect gives them.
 func NewWithDialect(d *dialect.Dialect) *Linter {
 	l := New()
+	// Whisker names are camelCase, which its checker already enforces, so the
+	// snake_case rule has nothing to say there.
+	if d != dialect.Meow {
+		kept := l.rules[:0]
+		for _, r := range l.rules {
+			if _, snake := r.(*SnakeCaseRule); !snake {
+				kept = append(kept, r)
+			}
+		}
+		l.rules = kept
+	}
 	if d != dialect.Meow {
 		for i, r := range l.rules {
 			switch r.(type) {
