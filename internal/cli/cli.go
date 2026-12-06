@@ -15,7 +15,6 @@ import (
 	"github.com/135yshr/meow/compiler"
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
-	"github.com/135yshr/meow/pkg/formatter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/linter"
 	"github.com/135yshr/meow/pkg/parser"
@@ -492,9 +491,9 @@ func runFmtCommand(args []string) {
 			os.Exit(1)
 		}
 		checkSource(f)
-		// Go struct fields written as indexes become dots first; the rest is
-		// laid out as any source. Files with no `nab go` never reach the toolchain.
-		formatted := formatter.FormatSourceIn(d, compiler.RewriteGoFieldIndexes(string(source), f, d), f)
+		// The syntax is migrated first, then Go struct fields written as
+		// indexes become dots. Files with no `nab go` never reach the toolchain.
+		formatted := compiler.FormatWithGoFields(string(source), f, d)
 		if write {
 			info, err := os.Stat(f)
 			if err != nil {

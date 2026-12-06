@@ -8,9 +8,19 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/formatter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/token"
 )
+
+// FormatWithGoFields is `meow fmt` for a source that may reach Go: the source
+// is laid out and migrated to the current forms first, since the parser reads
+// only those, then the Go struct fields written as indexes become dots, and the
+// result is laid out once more. A second run changes nothing.
+func FormatWithGoFields(source, filename string, d *dialect.Dialect) string {
+	normalized := formatter.FormatSourceIn(d, source, filename)
+	return formatter.FormatSourceIn(d, RewriteGoFieldIndexes(normalized, filename, d), filename)
+}
 
 // RewriteGoFieldIndexes writes `v["host"]` as `v.host` wherever v is a value of
 // a Go struct type, which is what the checker asks for (see
