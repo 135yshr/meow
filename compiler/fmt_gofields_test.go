@@ -90,6 +90,16 @@ func TestFmtRewritesLongChainInOneRun(t *testing.T) {
 	}
 }
 
+// A byte order mark in front of the source does not shift the edits, even on
+// the first line.
+func TestFmtRewritesAfterByteOrderMark(t *testing.T) {
+	src := "\xEF\xBB\xBFnab go \"net/url\" nya(url.parse_request_uri(\"/a\")?[\"path\"])\n"
+	want := "\xEF\xBB\xBFnab go \"net/url\" nya(url.parse_request_uri(\"/a\")?.path)\n"
+	if got := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // A program with no Go import does not start the Go toolchain.
 func TestFmtWithoutGoImportsDoesNotNeedGo(t *testing.T) {
 	t.Setenv("PATH", "")

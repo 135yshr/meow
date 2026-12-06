@@ -110,6 +110,10 @@ func samePos(p token.Position) token.Position { return token.Position{Line: p.Li
 // lineStarts gives the byte offset at which each line begins.
 func lineStarts(source string) []int {
 	starts := []int{0}
+	// The lexer drops a leading byte order mark before it counts columns.
+	if strings.HasPrefix(source, "\uFEFF") {
+		starts[0] = len("\uFEFF")
+	}
 	for i := 0; i < len(source); i++ {
 		if source[i] == '\n' {
 			starts = append(starts, i+1)
