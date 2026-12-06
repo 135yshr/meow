@@ -104,6 +104,68 @@ func TestRunMutationTestReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 	checkPrepared(t, stub)
 }
 
+// Starts Green: a program with no `nab go` never needs the names, and keeps the
+// flow it had.
+func TestNoGoImportMeansNoNamesAreRead(t *testing.T) {
+	c := New(nil)
+	stub := inject(c)
+	path := writeProgram(t, "p.nyan", "nya(1)\n")
+	if err := c.Build(path, filepath.Join(t.TempDir(), "p")); err != nil {
+		t.Fatal(err)
+	}
+	if stub.calls != 0 {
+		t.Errorf("newGoSource called %d times for a program that imports no Go", stub.calls)
+	}
+}
+
+// The pinned versions are fetched before the names are read, so a pin that
+// cannot be had is the error, not a complaint about a member of a package that
+// was never there.
+func TestAPinThatCannotBeFetchedIsReportedBeforeAMemberIsLookedUp(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	c := New(nil)
+	stub := inject(c)
+	path := writeProgram(t, "p.nyan", "nab go \"example.invalid/x@v1.0.0\" tag x\nnya(x.bad_member())\n")
+	err := c.Build(path, filepath.Join(t.TempDir(), "p"))
+	if err == nil || !strings.Contains(err.Error(), "example.invalid/x@v1.0.0") {
+		t.Fatalf("got %v, want the fetch error naming the pin", err)
+	}
+	if stub.calls != 0 {
+		t.Errorf("names were read (%d) although the pin could not be fetched", stub.calls)
+	}
+}
+
+// A member that is not there stops the build with its own message, which says
+// where it is and what was written, rather than a go build failure.
+func TestBuildRefusesAMemberThePackageLacks(t *testing.T) {
+	for _, tt := range []struct {
+		d    *dialect.Dialect
+		name string
+		src  string
+		want string
+	}{
+		{dialect.Meow, "p.nyan", "nab go \"time\"\nnya(time.nope())\n", "Hiss!"},
+		{dialect.Whisker, "p.wsk", "import go \"time\"\n\nprint(time.nope())\n", "error:"},
+	} {
+		t.Run(tt.d.Name, func(t *testing.T) {
+			c := New(nil)
+			c.SetDialect(tt.d)
+			err := c.Build(writeProgram(t, tt.name, tt.src), filepath.Join(t.TempDir(), "p"))
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			for _, w := range []string{tt.name + ":", "time.nope", `"time"`, tt.want} {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q lacks %q", err, w)
+				}
+			}
+			if strings.Contains(err.Error(), "go build failed") {
+				t.Errorf("error %q is a go build failure", err)
+			}
+		})
+	}
+}
+
 // The names are read from a directory that is already a module and imports the
 // program's Go packages, which is what lets go list reach one that has to be
 // fetched; the same directory then gets the real main.go and is built.
