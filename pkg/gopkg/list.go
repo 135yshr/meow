@@ -39,7 +39,8 @@ type listed struct {
 	Dir        string
 	GoFiles    []string
 	CgoFiles   []string
-	Error      *struct{ Err string }
+	Export     string
+	Error     *struct{ Err string }
 }
 
 // Load asks lister about paths in one call and returns what it found, by
@@ -64,6 +65,7 @@ func Load(lister Lister, paths ...string) (map[string]Info, error) {
 			Name:       l.Name,
 			Dir:        l.Dir,
 			GoFiles:    append(append([]string(nil), l.GoFiles...), l.CgoFiles...),
+			Export:     l.Export,
 		}
 		if l.Error != nil {
 			info.Err = l.Error.Err
