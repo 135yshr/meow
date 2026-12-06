@@ -639,10 +639,17 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 		return pinErr
 	}
 
+	site, err := newBuildSite("meow-mutate-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(site.dir)
+	tmpDir := site.dir
+
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(combinedProg, nil)
+	goSrc, err := c.goPackages(combinedProg, site)
 	if err != nil {
 		return err
 	}
@@ -659,38 +666,8 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 
 	// Build the mutated binary
-	tmpDir, err := os.MkdirTemp("", "meow-mutate-*")
-	if err != nil {
-		return fmt.Errorf("Hiss! Cannot create temp dir, nya~: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	if err = os.WriteFile(filepath.Join(tmpDir, "main.go"), formatted, 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write Go source, nya~: %w", err)
-	}
-	if wordsErr := c.writeDialectWords(tmpDir); wordsErr != nil {
-		return wordsErr
-	}
-
-	modRoot := c.findModuleRoot()
-	goVersion := goVersionFor(modRoot)
-	modContent, err := buildModContent(goVersion, modRoot)
-	if err != nil {
+	if err = c.finishBuildDir(site, buildFile{"main.go", string(formatted)}); err != nil {
 		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
-	}
-
-	if err := c.fetchGoPins(tmpDir); err != nil {
-		return err
-	}
-
-	tidyCmd := exec.Command("go", "mod", "tidy")
-	tidyCmd.Dir = tmpDir
-	tidyCmd.Stderr = os.Stderr
-	if err := tidyCmd.Run(); err != nil {
-		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
 
 	binPath := filepath.Join(tmpDir, "mutant_test")
