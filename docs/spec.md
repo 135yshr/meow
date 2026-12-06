@@ -508,11 +508,11 @@ lambda rather than from any enclosing function. A block that does neither
 evaluates to `()`. A block that ends in a `sniff` with a `scratch` gives the value of the branch taken (see [If Expression](#if-expression)).
 
 ```meow
-paw(x int) { x * 2 }
+nyan double = paw(x int) { x * 2 }
 
-paw(n) { sniff (n > 10) { bring "big" } scratch { bring "small" } }
+nyan size = paw(n) { sniff (n > 10) { bring "big" } scratch { bring "small" } }
 
-paw(w, h) {
+nyan area = paw(w, h) {
   nyan a = w * h
   a + 1
 }
@@ -807,7 +807,7 @@ negative numbers or variables; a bound or subject that is not a number never
 matches. `_` as a whole pattern is the wildcard and matches anything.
 
 ```meow
-peek(n) {
+nyan label = peek(n) {
   0 => "zero",
   1..10 => "low",
   _ => "other"
@@ -827,7 +827,7 @@ it, and a constructor pattern nests.
 ```meow
 kitty Option { Some(value), None }
 
-peek(found) {
+nyan text = peek(found) {
   Some(0) => "zero",
   Some(Some(x)) => "nested " + voice(x),
   Some(x) => "got " + voice(x),
@@ -902,7 +902,7 @@ has matched, with its bindings in scope. When the guard does not hold, matching
 continues with the next arm.
 
 ```meow
-peek(reading) {
+nyan text = peek(reading) {
   caught(t) sniff (t > 30) => "hot",
   caught(t) => "fine",
   missed => "no reading"
@@ -923,12 +923,12 @@ out is a compile error that names it:
 | anything else: an `int`, `float`, `string`, basket, kitty or collar, or a value whose type is not known | a `_` arm |
 
 ```meow
-peek(found) { caught(x) => x }            # Hiss! peek does not cover missed
-peek(found) { caught(x) sniff (x > 0) => x, missed => 0 }
+nyan _ = peek(found) { caught(x) => x }            # Hiss! peek does not cover missed
+nyan _ = peek(found) { caught(x) sniff (x > 0) => x, missed => 0 }
                                         # Hiss! peek does not cover caught(_)
-peek(n) { 0 => "zero", 1 => "one" }     # Hiss! peek does not cover every int; add a _ arm
-peek(flag) { yarn => 1 }                # Hiss! peek does not cover hairball
-peek(xs) { [] => 0, [x] => x }          # Hiss! peek does not cover [_, _, .._]; add an arm for it or a _ arm
+nyan _ = peek(n) { 0 => "zero", 1 => "one" }     # Hiss! peek does not cover every int; add a _ arm
+nyan _ = peek(flag) { yarn => 1 }                # Hiss! peek does not cover hairball
+nyan _ = peek(xs) { [] => 0, [x] => x }          # Hiss! peek does not cover [_, _, .._]; add an arm for it or a _ arm
 ```
 
 An arm with a guard covers nothing for certain, since its guard may fail, and a
@@ -1953,7 +1953,20 @@ Refers to the current instance within a `groom` block. Only valid inside method 
 ExprStmt = Expr newline .
 ```
 
-Any expression can appear as a statement. Its value is discarded. A call that may fail is the exception: its result is not thrown away, so the compiler asks for it to be handled with `?`, `peek` or `settle`.
+Any expression can appear as a statement, but its value must not be left unused. In every block (a function body, a lambda body, the branches of a `sniff`, the arms of a `peek`, and the top level of a program) each expression statement except the block's last has to have type `unit`; the last one is the block's value (see [Function Declaration](#function-declaration)). An expression statement of any other type is a compile error that names the type and the two ways out:
+
+```text
+Hiss! this landing[int, string] is never used: use it, or write nyan _ = … to discard it, nya~
+```
+
+Use the value (bind it, pass it on with `?`, take it apart with `peek` or `settle`), or discard it on purpose with `nyan _ = …`. `_` binds nothing, so it may be written as often as is wanted in one scope, and it cannot be read. A statement `f(x)?` is judged by the type the `?` unwraps to.
+
+The rule has these edges:
+
+- A program has no value, so at the top level the last expression is not exempt: every top-level expression statement must be `unit`.
+- A function that declares no result type, or declares `unit`, has no value either, so its last expression is checked like the others. A function that declares a result returns its last expression.
+- An expression of unknown type (gradual typing) is not refused; only a known type other than `unit` is.
+- Assertions (`judge`, `expect`, `refuse`), `seed` and `prowl` give `unit`, so they may stand as statements. `betray` answers with the report of a broken contract, which is a value: use it or discard it.
 
 ```meow
 meow check(x int) landing[int, string] {

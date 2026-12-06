@@ -1987,9 +1987,34 @@ fn describe(r Result[Int, String]) String {
 
 ### Expression Statement
 
-Any expression can stand as a statement. Its value is discarded. A call that
-may fail is the exception: its result is not thrown away, so the compiler asks
-for it to be handled with `?`, `match` or `unwrapOr`.
+Any expression can stand as a statement, but its value must not be left
+unused. In every block (a function body, a lambda body, the branches of an `if`,
+the arms of a `match`, and the top level of a program) each expression statement
+except the block's last has to have type `Unit`; the last one is the block's
+value (see [Function Declaration](#function-declaration)). An expression statement of any other type is a
+compile error that names the type and the two ways out:
+
+```text
+error: this Result[Int, String] is never used: use it, or write _ := … to discard it
+```
+
+Use the value (bind it, pass it on with `?`, take it apart with `match` or
+`unwrapOr`), or discard it on purpose with `_ := …`. `_` binds nothing, so it may
+be written as often as is wanted in one scope, and it cannot be read. A
+statement `f(x)?` is judged by the type the `?` unwraps to.
+
+The rule has these edges:
+
+- A program has no value, so at the top level the last expression is not
+  exempt: every top-level expression statement must be `Unit`.
+- A function that declares no result type, or declares `Unit` (so an `effect fn`
+  with none), has no value either, so its last expression is checked like the
+  others. A function that declares a result returns its last expression.
+- An expression of unknown type (gradual typing) is not refused; only a known
+  type other than `Unit` is.
+- Assertions (`assert`, `assertEq`, ...), `seed` and `each` give `Unit`, so they
+  may stand as statements. `assertViolates` answers with the report of a broken
+  contract, which is a value: use it or discard it.
 
 ```whisker
 fn check(x Int) Result[Int, String] {
