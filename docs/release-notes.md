@@ -22,7 +22,8 @@ existing programs.**
   `each`, `range` and recursion (meow: `lick`, `picky`, `curl`, `prowl`,
   `pace`). A function whose last act is to call itself runs as a loop.
 - **Sized integers.** `int8` … `uint64`, `byte`, `rune` and `float32`. `Int`
-  (meow: `int`) is 64-bit and signed, and an overflow is a defect.
+  (meow: `int`) is 64-bit and signed, and an overflow is a defect. There is one
+  unsigned type, `UInt` (meow: `uint`), described below.
 - **The built-in error type.** `T | error` (meow: `T | furball`), `catch`
   (meow: `~>`), `err` (meow: `hiss`) and the types `Error` and `furball`.
 - **Methods and interfaces.** `groom` and `pose` in meow, `fn (x T) m()` and
@@ -33,10 +34,33 @@ existing programs.**
 - **Conversions.** `int()`, `float()`, `string()`, `to_int`, `to_bytes`,
   `to_runes` and `round`. What is left is `parseInt`, `parseFloat`, `toString`,
   `toFloat` and `truncate` (meow: `chew_int`, `chew_float`, `voice`, `fluff`,
-  `clip`).
+  `clip`), and `toUInt` and `toInt` (meow: `sheathe`, `unsheathe`) between
+  `Int` and `UInt`: seven in all.
 
 **Changed**
 
+- **Go calls are checked against Go's types.** The compiler reads the types of
+  the Go packages a program imports, so a wrong number or type of argument to a
+  Go function or method is a compile error instead of a defect when the program
+  runs (`Argument 1: expected String but got Int`), and what a call answers has
+  the type Go gives it instead of `Dynamic` (meow: `mystery`). Several results of
+  a Go function are a tuple, not a list. A Go array is a `List`, and only a byte
+  slice is a `String`. A program that treated a result as another type than Go
+  says it is, which used to fail when it ran, now fails when it is compiled. If
+  the types of a package cannot be read (no Go toolchain, a package that will not
+  load), its calls are checked when the program runs, as before.
+- **A field of a Go struct is read with a dot.** `parsed.host` is the way, and
+  `parsed["host"]` is a compile error that says so. A `Dynamic` (what
+  `json.unmarshal(text, _)` gives) and a `Dict` are still read by key. A Go
+  struct no longer goes where a `Dict` is expected. A method of a Go value is
+  typed: one with no result of its own answers its receiver, one that can fail
+  answers a `Result` that cannot be dropped as a statement of its own, and a
+  method read without a call is a function of its signature.
+- **A Go `uint`, `uint64` or `uintptr` is a `UInt`.** A parameter of that type
+  takes a `UInt` and nothing else, so an `Int` there is now a compile error:
+  `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
+  past the largest `Int` is a number to calculate with and no longer an opaque
+  value that shows as `<uint64 …>`. A `uint8` … `uint32` is still an `Int`.
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) still
   works but is **deprecated**: `lint` warns (`no-return`), and its removal is
@@ -68,6 +92,29 @@ existing programs.**
 
 **Added**
 
+- **`UInt`** (meow: `uint`), a 64-bit unsigned integer from `0` to
+  `18446744073709551615`, written with the suffix `u`: `1024u`, the same in meow
+  and Whisker. It is never mixed with `Int` or `Float` (`h % 1024` is an error,
+  write `h % 1024u`), and has no negative: `-1u` is an error, and `0u - x` is a
+  defect unless `x` is `0u`. `+` `-` `*` `/` `%` and the comparisons work on it, and an
+  overflow or a division by zero is a defect, as for `Int`. `toUInt` and `toInt`
+  (meow: `sheathe`, `unsheathe`) move between `Int` and `UInt`, giving `None`
+  (meow: `missed`) when the number does not fit; `toString` and `toFloat` (meow:
+  `voice`, `fluff`) take a `UInt` as well. `uint` is now a reserved word in meow,
+  so a program that used it as a name must rename it. `verify` proves over it as
+  an unsigned 64-bit vector, and `export lean` writes it as `Nat` with a
+  hypothesis `x < 2 ^ 64` for each `UInt` argument. Limits: a property test or a
+  fuzz test does not take a `UInt` argument, a Go `Float` parameter does not
+  take a `UInt` (convert it with `toFloat`), a Go constant past the largest
+  `Int` such as `math.MaxUint64` is still refused, and `test -mutate` does not
+  change a `UInt` literal.
+- **Go types can be written.** A type of an imported package is written
+  `pkg.Type` wherever a type may be written: `fn hostOf(u url.URL) String`.
+- **`fmt` moves `v["field"]` to `v.field`.** `meow fmt` and `whisker fmt` rewrite
+  the index of a Go struct, chains included (`r["url"]["host"]` becomes
+  `r.url.host`), and leave a `Dict`, a `url.Values` and a `Dynamic` alone. They
+  need the Go packages' types, so a program with no Go import is not touched and
+  nothing is rewritten when the packages cannot be read.
 - Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
 - Generics, with `comparable` and `ordered` constraints.
 - List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple
@@ -102,6 +149,7 @@ existing programs.**
      `pace`, `prowl`, `knead`, `scent`, `snag`, `stalk`, `settle`, `chew_int`,
      `chew_float`, `voice`, `fluff`, `clip`;
    - the markers `pure` (before `fn`) and `trill`, which are gone;
+   - the index of a Go struct, `v["host"]`, which becomes `v.host`;
    - the `return` / `bring` that can go: one that ends a body, one in each branch
      of a trailing `if`/`else` or `match`, and an early exit followed by the
      rest of the body. A function with a contract is left as written.
@@ -121,6 +169,10 @@ existing programs.**
      parameter;
    - a call into `os`, `net/http` or `encoding/json`: add `?` or a `match`,
      since it now gives a `Result`;
+   - an argument the compiler says is not the type Go wants (`Argument 1:
+     expected UInt but got Int`): write the type Go asks for, `5u` for a Go
+     `uint64` parameter, or `toFloat(n)` to give a `UInt` to a `Float`
+     parameter;
    - a value that is computed and never used: use it, or bind it to `_`.
 
 3. **Mark side effects.** A function the checker says is pure but prints or
