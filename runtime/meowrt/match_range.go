@@ -6,7 +6,7 @@ package meowrt
 // is not a number, never matches.
 func MatchRangeValue(v, low, high Value) bool {
 	// A UInt compares with UInts alone, and exactly: a float cannot tell
-	// neighbours apart past 2^53, and an Int is no UInt.
+	// neighbors apart past 2^53, and an Int is no UInt.
 	if vu, ok := v.(*UInt); ok {
 		lu, lok := low.(*UInt)
 		hu, hok := high.(*UInt)
