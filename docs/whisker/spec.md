@@ -450,8 +450,8 @@ print(18446744073709551615u / 2u) // 9223372036854775807
 `UInt` is where a Go `uint`, `uint64` or `uintptr` goes (see
 [Importing a Go package](#importing-a-go-package)), so a hash from `hash/fnv` is a
 number to calculate with rather than a value that cannot be used. A property test or a
-fuzz test does not take a `UInt` argument, and the mutation tester does not change a
-`UInt` literal.
+fuzz test may take a `UInt` argument, and the mutation tester changes a `UInt`
+literal as it does an `Int` one (`0u` to `1u`, any other to `0u`).
 
 ### Overflow is a defect
 
@@ -1857,7 +1857,7 @@ A Go `uint`, `uint64` or `uintptr` is a `UInt`, whatever its value, so a hash fr
 Go integer is read as an `Int`, and an `Int` given to a Go parameter of a narrower
 unsigned type (`uint8` … `uint32`) is checked against its range: one that does not
 fit is a defect, not a wrapped number. A Go constant past the largest `Int`, such as
-`math.MaxUint64`, is still refused (`does not fit in an Int`).
+`math.MaxUint64`, is a `UInt` when it fits 64 unsigned bits (`math.maxUint64 % 1024u`), and refused (`does not fit in an Int`) when it fits neither.
 
 Some things are held where they would otherwise be read wrongly: a
 record with no field to read and methods to call, which shows as what it says
@@ -2321,8 +2321,8 @@ runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
   types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
-  (of ints); a `UInt` parameter is refused, and so is one of a fuzz function. The generated ints include the smallest and the largest `Int`, so a
-  property that adds or multiplies them meets the overflow defect.
+  (of ints), and `UInt` (a fuzz function takes the same except `List`). The generated ints include the smallest and the largest `Int`, so a
+  property that adds or multiplies them meets the overflow defect; the generated `UInt`s cover 0 to 2^64-1, with the largest as an edge.
 - An input passes when the body returns with no failed assertion or error that
   `?` passed up to it. A defect and a panic fail it too.
 - It runs on 100 inputs, or `-prop-count <n>` (1 or more). Edge values come

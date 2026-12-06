@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"go/constant"
 	"go/importer"
 	"go/token"
 	gotypes "go/types"
@@ -62,6 +63,9 @@ func (g *goPackages) Member(path, written string) (types.GoMember, error) {
 	case *gotypes.Const:
 		m.Kind = types.GoConstMember
 		m.Type = convertGoType(obj.Type())
+		if untypedUIntConst(obj) {
+			m.Type = types.UIntType{}
+		}
 	case *gotypes.TypeName:
 		m.Kind = types.GoTypeMember
 		m.Type = convertGoType(obj.Type())
@@ -70,6 +74,23 @@ func (g *goPackages) Member(path, written string) (types.GoMember, error) {
 		m.Type = convertGoType(obj.Type())
 	}
 	return m, nil
+}
+
+// untypedUIntConst says whether c is an untyped integer constant too big for
+// an Int but still a UInt: past the largest int64, up to the largest uint64.
+// A typed constant keeps the type Go gave it, and one past uint64 is left an
+// Int, which the build then refuses in meow's words.
+func untypedUIntConst(c *gotypes.Const) bool {
+	b, ok := c.Type().(*gotypes.Basic)
+	if !ok || b.Kind() != gotypes.UntypedInt {
+		return false
+	}
+	v := constant.ToInt(c.Val())
+	if _, exact := constant.Int64Val(v); exact {
+		return false
+	}
+	_, exact := constant.Uint64Val(v)
+	return exact
 }
 
 // types reads the package's types once, failures included.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/build"
 	"os"
 	"strings"
 	"testing"
@@ -31,15 +32,41 @@ func TestGenerateKeepsOnlyWhatCanBeCalled(t *testing.T) {
 		}
 	}
 	for _, unwanted := range []string{
-		`"toUpper"`,   // unexported
-		`"Builder"`,   // a type name
-		`"MaxUint64"`, // fits no int
+		`"toUpper"`, // unexported
+		`"Builder"`, // a type name
 		// These block the one thread the playground has.
 		`"Sleep"`, `"After"`, `"Tick"`, `"NewTimer"`, `"NewTicker"`, `"AfterFunc"`,
 	} {
 		if strings.Contains(src, unwanted) {
 			t.Errorf("table holds %s", unwanted)
 		}
+	}
+}
+
+// An untyped constant past the largest int but within a uint64 is a UInt, so
+// it is held as a uint64; one that fits an int is held as before.
+func TestGenerateHoldsABigConstantAsAUint64(t *testing.T) {
+	src := generate(t, "math")
+	for _, want := range []string{
+		`"MaxUint64":`, `reflect.ValueOf(uint64(p_math.MaxUint64))`,
+		`"MaxInt64":`, `reflect.ValueOf(p_math.MaxInt64)`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("table lacks %s", want)
+		}
+	}
+}
+
+// The table is the same on every host: math.MaxUint is 2^32-1 on a 32-bit one,
+// where it would be left an int, but the playground is 64-bit and reads it as
+// a uint64 there.
+func TestGenerateDoesNotDependOnTheHostsWordSize(t *testing.T) {
+	old := build.Default.GOARCH
+	build.Default.GOARCH = "386"
+	defer func() { build.Default.GOARCH = old }()
+	src := generate(t, "math")
+	if !strings.Contains(src, `reflect.ValueOf(uint64(p_math.MaxUint))`) {
+		t.Errorf("MaxUint is not converted to a uint64 on a 32-bit host:\n%s", src)
 	}
 }
 

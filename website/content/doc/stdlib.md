@@ -990,7 +990,7 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 
 - Functions named `test_*` are automatically wrapped with `run()` and `report()`.
 - Functions named `catwalk_*` are output verification tests — they capture stdout and compare it to an expected string.
-- Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
+- Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `uint`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
 - `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
 - A pure function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
@@ -1072,8 +1072,8 @@ body adds one fixed input to the corpus that `meow test -fuzz` runs the
 function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
 are passed to the function's parameters in order. In a `fuzz_` function each
-must be a literal: an int, float, string or bool, optionally with a leading `-`
-on a number; any other expression, such as `seed(1 + 2)`, is read as `0`. In a
+must be a literal: an int, uint (`7u`), float, string or bool, optionally with a leading `-`
+on a signed int or a float (never on a uint: there is no `-1u`); any other expression, such as `seed(1 + 2)`, is read as `0`. In a
 `prop_` function an argument may be any expression (`seed([1, 2, 3])`), worked
 out before the generated inputs are tried, and so before the body runs: it may
 not use a parameter or a name the body binds at its top level (a name bound

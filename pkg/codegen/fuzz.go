@@ -119,7 +119,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		if len(ff.params) == 0 {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s takes no parameters, so there is nothing to fuzz, nya~", ff.name)
 		}
-		// Go's fuzzer only produces ints, floats, strings and bools. Any other
+		// Go's fuzzer only produces ints, uints, floats, strings and bools. Any other
 		// annotation used to be fuzzed as an int, which then failed far from the
 		// cause, so say so here.
 		for _, p := range ff.params {
@@ -128,11 +128,11 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			if bt, ok := p.TypeAnn.(*ast.BasicType); ok {
 				switch bt.Name {
-				case "int", "float", "string", "bool":
+				case "int", "uint", "float", "string", "bool":
 					continue
 				}
 			}
-			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use %s, %s, %s or %s), nya~", ff.name, p.Name, g.term("int"), g.term("float"), g.term("string"), g.term("bool"))
+			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use %s, %s, %s, %s or %s), nya~", ff.name, p.Name, g.term("int"), g.term("uint"), g.term("float"), g.term("string"), g.term("bool"))
 		}
 		if hasContract(ff.fn) {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", ff.name)
@@ -291,6 +291,10 @@ func fuzzInputFormat(params []ast.Param) string {
 	parts := make([]string, len(params))
 	for i, p := range params {
 		parts[i] = p.Name + "=%#v"
+		// A UInt reads back as the literal that wrote it, 7u, not as Go's 0x7.
+		if bt, ok := p.TypeAnn.(*ast.BasicType); ok && bt.Name == "uint" {
+			parts[i] = p.Name + "=%du"
+		}
 	}
 	return strings.Join(parts, ", ")
 }
@@ -337,6 +341,8 @@ func (g *Generator) fuzzSeedLiteral(expr ast.Expr) string {
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("int64(%d)", e.Value)
+	case *ast.UIntLit:
+		return fmt.Sprintf("uint64(%d)", e.Value)
 	case *ast.FloatLit:
 		return fmt.Sprintf("float64(%g)", e.Value)
 	case *ast.StringLit:
@@ -367,6 +373,8 @@ func (g *Generator) fuzzGoType(p ast.Param) string {
 		switch bt.Name {
 		case "int":
 			return "int64"
+		case "uint":
+			return "uint64"
 		case "float":
 			return "float64"
 		case "string":
@@ -382,6 +390,8 @@ func (g *Generator) fuzzConverter(typ, rawVar string) string {
 	switch typ {
 	case "int64":
 		return fmt.Sprintf("meow.NewInt(%s)", rawVar)
+	case "uint64":
+		return fmt.Sprintf("meow.NewUInt(%s)", rawVar)
 	case "float64":
 		return fmt.Sprintf("meow.NewFloat(%s)", rawVar)
 	case "string":

@@ -48,6 +48,8 @@ func TestRealTableAnswersForEachPackage(t *testing.T) {
 		{"strings", `nab go "strings"`, `strings.to_upper("nyan")`, "NYAN"},
 		{"strconv", `nab go "strconv"`, `settle(strconv.atoi("12"), -1)`, "12"},
 		{"math", `nab go "math"`, `math.sqrt(16.0)`, "4"},
+		{"math uint64 constant", `nab go "math"`, `math.max_uint64`, "18446744073709551615"},
+		{"math uint64 constant arithmetic", `nab go "math"`, `math.max_uint64 % 1024u`, "1023"},
 		{"unicode", `nab go "unicode"`, `unicode.is_upper(65)`, "true"},
 		{"utf8", `nab go "unicode/utf8"`, `utf8.rune_count_in_string("nyan猫")`, "5"},
 		{"regexp", `nab go "regexp"`, `regexp.match_string("[0-9]+", "a1")?`, "true"},

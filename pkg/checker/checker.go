@@ -70,6 +70,12 @@ type TypeInfo struct {
 	// reach a variant's constructor: None as a value, or Some handed on as a
 	// function. A backend builds the value there instead of reading a variable.
 	VariantRefs map[*ast.Ident]bool
+	// GoConsts holds the members read off a Go package that are constants
+	// there, not variables. Both can have the same type (a big constant and a
+	// *uint64 variable are UInts), and a backend reads them differently: an
+	// untyped constant has to be converted to its Meow type, a variable already
+	// has it.
+	GoConsts map[*ast.MemberExpr]bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -82,6 +88,7 @@ func NewTypeInfo() *TypeInfo {
 		SumTypes:       make(map[string]types.SumType),
 		VariantSum:     make(map[string]string),
 		VariantRefs:    make(map[*ast.Ident]bool),
+		GoConsts:       make(map[*ast.MemberExpr]bool),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
 		ImportNames:    make(map[string]string),
@@ -1669,6 +1676,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.MemberExpr:
 		if m, ok := c.goMember(e); ok && m.Type != nil && (m.Kind == types.GoVarMember || m.Kind == types.GoConstMember) {
 			c.inferValue(e.Object)
+			if m.Kind == types.GoConstMember {
+				c.info.GoConsts[e] = true
+			}
 			return m.Type
 		}
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))

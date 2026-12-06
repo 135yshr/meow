@@ -104,11 +104,16 @@ existing programs.**
   so a program that used it as a name must rename it. `verify` proves over it as
   an unsigned 64-bit vector, and `export lean` writes it as `Nat` with a
   hypothesis `x < 2 ^ 64` for each `UInt` argument, and for each `UInt` inside a
-  tuple or list argument. Limits: a property test or a
-  fuzz test does not take a `UInt` argument, a Go `Float` parameter does not
-  take a `UInt` (convert it with `toFloat`), a Go constant past the largest
-  `Int` such as `math.MaxUint64` is still refused, and `test -mutate` does not
-  change a `UInt` literal.
+  tuple or list argument. A property test (`prop_`) and a fuzz test (`fuzz_`)
+  take a `UInt` parameter: the generator draws from the whole range, with `0`,
+  `1`, the largest `Int`, one past it (`2^63`), the largest `UInt` and one below it as edge
+  values, and a failing input is shrunk toward `0u`; a seed may be `5u`. An
+  untyped Go integer constant past the largest `Int` that fits 64 unsigned bits,
+  `math.MaxUint64` among them (meow: `math.max_uint64`, Whisker:
+  `math.maxUint64`), is a `UInt`, in the playground too; a constant that fits
+  neither is still refused. `test -mutate` changes a `UInt` literal as it does an
+  `Int` one (`0u` to `1u`, any other to `0u`). Limit: a Go `Float` parameter does
+  not take a `UInt` (convert it with `toFloat`).
 - **Go types can be written.** A type of an imported package is written
   `pkg.Type` wherever a type may be written: `fn hostOf(u url.URL) String`.
 - **`fmt` moves `v["field"]` to `v.field`.** `meow fmt` and `whisker fmt` rewrite

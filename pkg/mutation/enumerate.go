@@ -114,6 +114,25 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 				func() { ex.Value = origVal },
 			)
 		}
+	case *ast.UIntLit:
+		// The same boundary as an Int: 0u becomes 1u, anything else 0u, so a
+		// mutant is always within 0 to 2^64-1.
+		origVal := ex.Value
+		if ex.Value == 0 {
+			e.add(
+				fmt.Sprintf("uint 0→1 at %s", ex.Pos()),
+				ex.Pos(), IntBoundary,
+				func() { ex.Value = 1 },
+				func() { ex.Value = origVal },
+			)
+		} else {
+			e.add(
+				fmt.Sprintf("uint %d→0 at %s", ex.Value, ex.Pos()),
+				ex.Pos(), IntBoundary,
+				func() { ex.Value = 0 },
+				func() { ex.Value = origVal },
+			)
+		}
 	case *ast.StringLit:
 		origVal := ex.Value
 		if ex.Value == "" {
