@@ -10,6 +10,7 @@ import (
 	"github.com/135yshr/meow/pkg/builtins"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/gopkg"
 	"github.com/135yshr/meow/pkg/mutation"
 	"github.com/135yshr/meow/pkg/token"
 	"github.com/135yshr/meow/pkg/types"
@@ -58,6 +59,11 @@ type Generator struct {
 	// called `testing` cannot take the place of the one the test wrapper
 	// needs.
 	goImports map[string]string
+	// goSource reads what a Go package exports; nil spells members by rule.
+	goSource gopkg.Source
+	// goMembers holds the Go name settled for each member written on a Go
+	// package, by import path.
+	goMembers map[goMember]string
 	// nativeVars holds the identifiers currently emitted as native Go values
 	// (int64, string, ...) rather than as meow.Value. It is populated while
 	// generating a fully-typed function body, and is what lets the untyped
@@ -257,35 +263,13 @@ func capitalizeFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// goName spells a name the way Go writes it: new_from_config becomes
-// NewFromConfig, which is how a Meow program says a Go name in its own words.
+// goName spells a name the way Go writes it when the package's own names are
+// not known: new_from_config becomes NewFromConfig. With the names known,
+// resolveGoMembers settles a member first and this is only the fallback.
 //
 // A name already written in Go's own spelling is left alone, which is the way
-// out for the ones this cannot reach — ParseURL is not what parse_url spells,
-// so it is written as ParseURL.
-func goName(member string) string {
-	if member == "" {
-		return member
-	}
-	if r := rune(member[0]); r >= 'A' && r <= 'Z' {
-		return member
-	}
-	var b strings.Builder
-	up := true
-	for _, r := range member {
-		if r == '_' {
-			up = true
-			continue
-		}
-		if up {
-			b.WriteString(strings.ToUpper(string(r)))
-			up = false
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+// out for the ones this cannot reach.
+func goName(member string) string { return gopkg.Spell(member) }
 
 // New creates a new code generator.
 func New() *Generator {
@@ -373,6 +357,9 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
 		return "", err
 	}
+	if err := g.resolveGoMembers(prog); err != nil {
+		return "", err
+	}
 	g.collectKittyDefs(prog)
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
@@ -445,6 +432,9 @@ func isGeneratedName(name string) bool {
 // and the output-comparing functions (catwalk_, example_) with Catwalk.
 func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	if err := g.checkGoImportShadowing(prog); err != nil {
+		return "", err
+	}
+	if err := g.resolveGoMembers(prog); err != nil {
 		return "", err
 	}
 	prefixes := g.prefixes()
@@ -1957,7 +1947,7 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 				g.markPackageUsed(goPkg)
 				// Something a Go package holds rather than does: read it if
 				// Meow has a shape for it, hold it if not.
-				return fmt.Sprintf("meow.FromGo(go_%s.%s)", goPkg, goName(e.Member))
+				return fmt.Sprintf("meow.FromGo(go_%s.%s)", goPkg, g.goMemberName(goPkg, e.Member))
 			}
 			if realPkg, ok := g.resolveImportName(obj.Name); ok {
 				g.markPackageUsed(realPkg)
@@ -2223,7 +2213,7 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 // named as the program wrote it so that anything going wrong says which call
 // it was.
 func (g *Generator) genGoCall(pkg, wrote, member, argStr string) string {
-	call := fmt.Sprintf("meow.CallGo(%q, go_%s.%s", wrote+"."+member, pkg, goName(member))
+	call := fmt.Sprintf("meow.CallGo(%q, go_%s.%s", wrote+"."+member, pkg, g.goMemberName(pkg, member))
 	if argStr != "" {
 		call += ", " + argStr
 	}

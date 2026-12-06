@@ -1,0 +1,13 @@
+// equivalent: testdata/go_acronym.nyan
+// A Go name with an acronym in it is written in lowercase, as every other name
+// is: the compiler reads the package's exported names and matches the spelling
+// against them without regard to case, so time.rfc3339 is time.RFC3339 and
+// url.parseRequestURI is url.ParseRequestURI.
+import go "net/url"
+import go "time"
+import go "strings"
+
+parsed := url.parseRequestURI("/cats?name=tama")?
+print(parsed["path"])
+print(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))
+print(strings.toUpper("nyan"))

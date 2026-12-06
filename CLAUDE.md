@@ -45,6 +45,7 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 - **`pkg/token`** — token types with neutral names (`LET`, `FUNC`, ...). Token names are stringer-generated (`tokentype_string.go`); run `make generate` after editing the `const` block.
 - **`pkg/dialect`** — what a surface language spells its own way: the keyword table (meow: `nyan`→`LET`), the builtin names (source name → canonical name), comment syntax, the pipe, and how errors name tokens. See `docs/dialects.md`.
 - **`pkg/builtins`** — the one builtin table: canonical name, arity, the Go function codegen calls, the same function for the interpreter, purity (pure or has effects). Checker, codegen and interpreter all read it.
+- **`pkg/gopkg`** — reads the exported names of a Go package (`go list -json` for its files, `go/parser` for the names) and matches a member written in the program's spelling (`time.rfc3339`) against them. Codegen uses it for `nab go` members; standard library only.
 - **`pkg/lexer`** — tokenizer exposing `iter.Seq[Token]`; reads keywords, comments and the pipe from a dialect (`lexer.New` = meow).
 - **`pkg/parser`** — Pratt parser; uses `iter.Pull` to adapt the lexer's push sequence to pull-based lookahead.
 - **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output). It also enforces effects (`pkg/checker/effects.go`): functions are pure unless marked `pounce` (Whisker: `effect`).
@@ -67,7 +68,7 @@ The language is purely functional (design and decisions: `docs/whisker/functiona
 | Built-in sum types and their constructors | lowercase **cat-word keywords**: `hunt[T]` = `caught(x)` / `missed`, `landing[T, E]` = `landed(v)` / `tumbled(e)` | **PascalCase**: `Option[T]` = `Some(x)` / `None`, `Result[T, E]` = `Ok(v)` / `Err(e)` |
 | Types, variants and constructors a program declares | PascalCase | PascalCase |
 | Type parameters | PascalCase, usually one letter (`T`, `A`, `E`) | same |
-| Functions, bindings, parameters, fields | `snake_case` | **camelCase** (`parseAge`, `userName`); test functions `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`; Go members are written with a lowercase first letter (`strings.toUpper`) |
+| Functions, bindings, parameters, fields | `snake_case` | **camelCase** (`parseAge`, `userName`); test functions `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`; Go members are written with a lowercase first letter, and an acronym lowercase too (`strings.toUpper`, `time.rfc3339`, `json.htmlEscape`); meow writes them snake_case (`json.html_escape`) |
 
 In Whisker the first letter alone tells the kind of a name: uppercase is a type or constructor, lowercase is a value or function; no underscores. The canonical name of a builtin (in `pkg/builtins`) is meow's spelling; Whisker's spelling goes in the builtin map of `pkg/dialect/whisker.go`. In a `match` pattern, a capitalised name (or, in meow, a constructor keyword) takes a value apart; a lowercase name is compared with the subject.
 

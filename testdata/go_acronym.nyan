@@ -1,0 +1,13 @@
+# A Go name with an acronym in it is written in lowercase, as every other name
+# is: the compiler reads the package's exported names and matches the spelling
+# against them without regard to case, so time.rfc3339 is time.RFC3339 and
+# url.parse_request_uri is url.ParseRequestURI. A name written with a capital is
+# Go's own and is passed through as it is (time.RFC3339 still works).
+nab go "net/url"
+nab go "time"
+nab go "strings"
+
+nyan parsed = url.parse_request_uri("/cats?name=tama")?
+nya(parsed["path"])
+nya(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))
+nya(strings.to_upper("nyan"))

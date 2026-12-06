@@ -1491,11 +1491,18 @@ nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg
 Go names are spelled the way Meow writes names: `strings.to_upper` is
 `strings.ToUpper`, and `sts.new_from_config` is `sts.NewFromConfig`. A keyword
 is a name after a dot like any other — nothing but a member can follow one — so
-Go's `String()` is written `.string()`. A name holding an initialism cannot be
-spelled this way — `to_valid_utf8` reaches for
-`ToValidUtf8`, which is not what Go calls it — so such a name is written as Go
-writes it, `strings.ToValidUTF8`. Getting it wrong is a build error naming the
-spelling that exists, not a surprise at runtime.
+Go's `String()` is written `.string()`. An initialism is written in lowercase
+like the rest of the name: `time.rfc3339` is `time.RFC3339`, and
+`json.html_escape` is `json.HTMLEscape`. The compiler reads the exported names
+of the package when it builds and matches what is written against them without
+regard to case, with the underscores left out; an exact spelling is preferred,
+so a package with both `Foo` and `FOO` gives `Foo` for `foo`. A name that
+matches several names differing only in case is a compile error listing them,
+and one that matches none is a compile error naming the package. A name that
+begins with a capital is Go's own spelling and is passed through as written
+(`time.RFC3339`), which is also how to reach a name with an underscore of its
+own, such as `os.O_RDONLY`. The playground has no Go to call, so it does not
+read any package.
 
 What comes back is read if Meow has a shape for it and held if not. A record
 becomes a basket, under the names a Meow program writes, and a field is read

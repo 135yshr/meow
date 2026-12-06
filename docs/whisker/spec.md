@@ -1614,9 +1614,16 @@ print(parsed.host)                       // example.com
 such as one that is a reserved word or holds a `-`, a name before the path
 gives it one. Go names are spelled the way Whisker writes names:
 `strings.toUpper` is `strings.ToUpper`, and `sts.newFromConfig` is
-`sts.NewFromConfig`; an initialism keeps its capitals, `strings.toValidUTF8`.
-Go's own capitalised spelling is a compile error that names the lowercase one. A Go method `String()` is written
-`.string()`.
+`sts.NewFromConfig`. An initialism is lowercase with the rest of its word:
+`time.rfc3339` is `time.RFC3339`, `json.htmlEscape` is `json.HTMLEscape`,
+`url.parseRequestURI` is `url.ParseRequestURI`. The compiler reads the exported
+names of the package when it builds and matches what is written against them
+without regard to case; an exact spelling is preferred, so a package with both
+`Foo` and `FOO` gives `Foo` for `foo`. A name that matches several names
+differing only in case is a compile error listing them, and one that matches
+none is a compile error naming the package. Go's own capitalised spelling is a
+compile error that names the lowercase one. A Go method `String()` is written
+`.string()`. The playground has no Go to call, so it does not read any package.
 
 **Results.** What comes back is read if Whisker has a shape for it and held if
 not. A record becomes a dict, under the names a Whisker program writes, and a
@@ -2116,7 +2123,9 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `seed(values...)` | an example input for a property or fuzz test |
 
 The members of an imported Go package are named after the package:
-`strings.toUpper`, `os.readFile`, `http.get`, ...
+`strings.toUpper`, `os.readFile`, `http.get`, ... An initialism is lowercase
+with its word (`time.rfc3339`, `json.htmlEscape`): the compiler matches the spelling against
+the package's exported names.
 
 ### Property tests
 
