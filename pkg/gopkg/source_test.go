@@ -1,6 +1,7 @@
 package gopkg_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -59,6 +60,22 @@ func TestSourceSaysWhyAPackageCannotBeRead(t *testing.T) {
 			t.Errorf("got %v", err)
 		}
 	})
+}
+
+// A Source that is lenient reports what it could not read as unavailable, which
+// a caller can tell from a package that was read and lacks a name.
+func TestLenientMarksFailuresAsUnavailable(t *testing.T) {
+	lister := func(...string) ([]byte, error) { return nil, fmt.Errorf("boom") }
+	_, err := gopkg.Lenient(gopkg.NewSource(lister)).Package("time")
+	if !errors.Is(err, gopkg.ErrUnavailable) || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("got %v, want ErrUnavailable wrapping the cause", err)
+	}
+	dir := writeFiles(t, map[string]string{"a.go": "package fake\n\nfunc Hello() {}\n"})
+	calls := 0
+	pkg, err := gopkg.Lenient(gopkg.NewSource(fakeLister(dir, &calls))).Package("fake/one")
+	if err != nil || !slices.Equal(pkg.Exports, []string{"Hello"}) {
+		t.Errorf("a package that reads is passed through: %v, %v", pkg.Exports, err)
+	}
 }
 
 // A real go list, against the standard library: the names the issue is about.

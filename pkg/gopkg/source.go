@@ -1,6 +1,7 @@
 package gopkg
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -20,6 +21,26 @@ type Source interface {
 	// Package reads the package imported as importPath. An error says why it
 	// could not be read, with the import path in it.
 	Package(importPath string) (Package, error)
+}
+
+// ErrUnavailable marks a package whose names could not be read at all, as
+// opposed to one that was read and does not have a name. A caller that can do
+// without the names (a program compiled with no module to read them from)
+// checks for it.
+var ErrUnavailable = errors.New("the package's names are unavailable")
+
+// Lenient wraps s so that every failure to read a package is reported as
+// ErrUnavailable, keeping the cause.
+func Lenient(s Source) Source { return lenient{s} }
+
+type lenient struct{ Source }
+
+func (l lenient) Package(importPath string) (Package, error) {
+	pkg, err := l.Source.Package(importPath)
+	if err != nil {
+		return Package{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return pkg, nil
 }
 
 // NewSource returns a Source that asks lister, and reads each package once.
