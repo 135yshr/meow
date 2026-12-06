@@ -3,6 +3,8 @@ package checker_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/135yshr/meow/pkg/dialect"
 )
 
 // _ marks where a Go function writes its result, so it goes in a call to Go
@@ -36,6 +38,27 @@ func TestOutParamIsOnlyForGoCalls(t *testing.T) {
 				}
 			}
 			t.Errorf("want an error containing %q, got %v", tt.want, errs)
+		})
+	}
+}
+
+// _ marks a Go out-parameter, so it never goes to a function field of a record
+// the program declares: that field is a meow function, not a Go one.
+func TestOutParamIsRefusedForARecordsFunctionField(t *testing.T) {
+	const refused = "_ marks a Go out-parameter, so it only goes in a call to a Go function"
+	tests := []struct {
+		name    string
+		dialect *dialect.Dialect
+		src     string
+	}{
+		{"meow record field", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = h.run(_)\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := effectErrs(t, tt.dialect, tt.src)
+			if !strings.Contains(got, refused) {
+				t.Errorf("want an error containing %q, got:\n%s", refused, got)
+			}
 		})
 	}
 }
