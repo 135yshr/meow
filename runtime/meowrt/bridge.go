@@ -595,10 +595,11 @@ func readGo(rv reflect.Value, w *walk) Value {
 		if rv.Kind() == reflect.Slice && rv.IsNil() {
 			return NewUnit()
 		}
-		// A run of bytes comes back as bytes, which is what to_bytes makes and
-		// what string reads, rather than as a plain list of numbers.
+		// A run of bytes comes back as the text it spells, not as a list of
+		// numbers: os.readFile gives the file's text, and a program that wants
+		// the bytes of it can still ask for them as a litter of ints.
 		if rv.Type().Elem().Kind() == reflect.Uint8 && rv.Kind() == reflect.Slice {
-			return NewBytes(rv.Bytes())
+			return NewString(string(rv.Bytes()))
 		}
 		items := make([]Value, rv.Len())
 		for i := range items {
@@ -773,6 +774,11 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return reflect.ValueOf(s.Val).Convert(t), nil
 	case reflect.Slice:
+		// A String goes where Go wants a []byte: the bytes of the text, which is
+		// what os.WriteFile and the writers of the standard library take.
+		if s, isText := v.(*String); isText && t.Elem().Kind() == reflect.Uint8 {
+			return reflect.ValueOf([]byte(s.Val)).Convert(t), nil
+		}
 		l, ok := v.(*List)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
@@ -892,11 +898,6 @@ func toAny(v Value) (any, error) {
 	case *UnitValue:
 		return nil, nil
 	case *List:
-		// A run of bytes is bytes, which is what a call taking anything is
-		// reading for: Marshal writes them as text, Sprintf as text.
-		if b, ok := n.asBytes(); ok {
-			return b, nil
-		}
 		out := make([]any, len(n.Items))
 		for i, item := range n.Items {
 			each, err := toAny(item)

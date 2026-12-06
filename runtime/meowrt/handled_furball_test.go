@@ -72,9 +72,3 @@ func TestToIntRefusesUnrepresentableFloats(t *testing.T) {
 		t.Errorf("ToInt(-3.9) = %v", ToInt(NewFloat(-3.9)))
 	}
 }
-
-func TestRoundNeverYieldsNegativeZero(t *testing.T) {
-	if s := Round(NewFloat(-0.4), NewInt(0)).String(); s != "0" {
-		t.Errorf("round(-0.4) = %s", s)
-	}
-}

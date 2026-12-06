@@ -81,7 +81,7 @@ nya(clock.now() > 0)`},
 		// A function may be written above a binding it reads and still be called
 		// after that binding runs — the compiler hoists top-level bindings to
 		// package scope, and the interpreter runs the declarations first.
-		{"a global bound after the function that reads it", `meow f() int { bring to_int(x) }
+		{"a global bound after the function that reads it", `meow f() int { bring clip(x) }
 nyan x = 1
 nya(f())`},
 		// Functions written side by side can call each other in either order.

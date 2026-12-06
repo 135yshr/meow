@@ -266,41 +266,7 @@ func (c *Checker) listOf(e *ast.ListLit, items []types.Type) types.Type {
 	return types.ListType{Elem: elem}
 }
 
-// stdPackageResult is the type of a call to a function of Meow's own `file`,
-// `http` or `json` package. What those read comes from outside the program, so each call
-// is a Result[T, E] with the failure type of the package: FileError, HttpError
-// or JsonError, which importing the package declares.
-func (c *Checker) stdPackageResult(m *ast.MemberExpr) (types.Type, bool) {
-	obj, ok := m.Object.(*ast.Ident)
-	if !ok || c.bound(obj.Name) {
-		return nil, false
-	}
-	path, ok := c.info.ImportNames[obj.Name]
-	if !ok || c.goImports[obj.Name] {
-		return nil, false
-	}
-	switch path {
-	case "file":
-		switch m.Member {
-		case "snoop":
-			return c.resultType(types.StringType{}, c.moduleError(prelude.FileError)), true
-		case "stalk":
-			return c.resultType(types.ListType{Elem: types.StringType{}}, c.moduleError(prelude.FileError)), true
-		}
-	case "http":
-		return c.resultType(types.AnyType{}, c.moduleError(prelude.HttpError)), true
-	case "json":
-		switch m.Member {
-		case "unravel":
-			return c.resultType(types.AnyType{}, c.moduleError(prelude.JsonError)), true
-		case "wind":
-			return c.resultType(types.StringType{}, c.moduleError(prelude.JsonError)), true
-		}
-	}
-	return nil, false
-}
-
-// convertedFrom is the type of to_int or fluff given args: text may not be a
+// convertedFrom is the type of fluff given args: text may not be a
 // number, so converting it gives an Option[number]; a number or a bool
 // always converts, so it gives the number. What is not known to be either is
 // left unknown.

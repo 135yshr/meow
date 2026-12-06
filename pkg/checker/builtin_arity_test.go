@@ -92,13 +92,13 @@ func TestAPipeSuppliesAnArgumentToTheCallOnItsRight(t *testing.T) {
 
 // And a pipe into a builtin that wants more than the one value it is handed is
 // still the wrong count. This is the form that used to reach `go build` as
-// "not enough arguments in call to meow.Round".
+// "not enough arguments in call to meow.Replace".
 func TestAPipeIntoABuiltinWantingMoreIsStillWrong(t *testing.T) {
-	_, errs := check(t, `nya(3.14159 |=| round)`)
+	_, errs := check(t, `nya("a-b" |=| replace)`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
 	}
-	want := "round requires 2 argument(s), got 1"
+	want := "replace requires 3 argument(s), got 1"
 	if !strings.Contains(errs[0].Message, want) {
 		t.Errorf("expected %q, got %q", want, errs[0].Message)
 	}

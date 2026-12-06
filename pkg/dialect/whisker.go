@@ -27,7 +27,7 @@ var Whisker = newDialect(&Dialect{
 	RetiredPrefixes: map[string]string{"catwalk_": "example", "test_": "test", "prop_": "prop", "fuzz_": "fuzz", "example_": "example"},
 	// meow's to_int, to_bytes, to_runes and round are not in the core: the core has
 	// exactly five conversions, and finer ones go through Go packages.
-	without: map[string]string{
+	Retired: map[string]string{
 		"to_int":   "parseInt(s) reads text, truncate(x) drops the fraction of a Float",
 		"to_bytes": "a conversion that fine is Go's: import go \"unicode/utf8\", or write it with split",
 		"to_runes": "a conversion that fine is Go's: import go \"unicode/utf8\", or write it with split",

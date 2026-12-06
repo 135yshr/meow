@@ -76,7 +76,7 @@ meow typed_index() int {
 }
 meow double(n int) int { n * 2 }
 meow typed_pipe() int { 3 |=| double }
-meow typed_unwrap() string { voice(settle(to_int("1"), 0)) }
+meow typed_unwrap() string { voice(settle(chew_int("1"), 0)) }
 meow typed_lambda_call() int { paw(x int) { x * 2 }(5) }
 meow typed_index_call() int { handlers[0](3) }
 meow typed_call_of_call() int { adder(1)(2) }

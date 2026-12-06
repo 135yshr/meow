@@ -9,11 +9,8 @@
 <meow lick>
 <meow picky>
 <meow curl>
-<meow to_int>
 <meow fluff>
 <meow voice>
-<meow to_bytes>
-<meow to_runes>
 <meow whiff>
 <meow track>
 <meow shred>
@@ -26,7 +23,6 @@
 <meow pad>
 <meow sort>
 <meow reverse>
-<meow round>
 <meow pace>
 <meow prowl>
 <meow knead>

@@ -16,11 +16,6 @@
 // or a variant called Option, Some or Result of its own, and the built-in one
 // is untouched. Messages and printed values say the shared word again (see
 // Shared), and a dialect says its own (meow: hunt).
-//
-// The types the standard modules answer with, FileError, HttpError and
-// JsonError, are declared the same way, and are put before the program when it
-// imports the module (see Inject). They are ordinary names, so a program may
-// not declare one of its own while it imports the module.
 package prelude
 
 import (
@@ -112,89 +107,16 @@ func result() *ast.KittyStmt {
 	}
 }
 
-// Types the standard modules answer with when they fail. Each is a sum with
-// ordinary, PascalCase names, declared once here for both dialects and both
-// backends, and put before the program when it imports the module.
-const (
-	FileError = "FileError"
-	HttpError = "HttpError"
-	JsonError = "JsonError"
-)
-
-// Variants of FileError, HttpError and JsonError.
-const (
-	NotFound         = "NotFound"
-	PermissionDenied = "PermissionDenied"
-	Failed           = "Failed"
-	BadStatus        = "BadStatus"
-	Unreachable      = "Unreachable"
-	TooLarge         = "TooLarge"
-	Malformed        = "Malformed"
-)
-
-func fileError() *ast.KittyStmt {
-	return module(FileError,
-		variant(NotFound, field("path", "string")),
-		variant(PermissionDenied, field("path", "string")),
-		variant(Failed, field("path", "string"), field("message", "string")))
-}
-
-func httpError() *ast.KittyStmt {
-	return module(HttpError,
-		variant(BadStatus, field("status", "int"), field("body", "string")),
-		variant(Unreachable, field("url", "string"), field("message", "string")),
-		variant(TooLarge, field("limit", "int")))
-}
-
-func jsonError() *ast.KittyStmt {
-	return module(JsonError, variant(Malformed, field("message", "string")))
-}
-
-func module(name string, variants ...ast.KittyVariant) *ast.KittyStmt {
-	return &ast.KittyStmt{Token: ident(name), Name: name, Variants: variants, Prelude: true}
-}
-
-// moduleTypes names the failure type each of Meow's own modules answers with.
-var moduleTypes = map[string]func() *ast.KittyStmt{
-	"file": fileError,
-	"http": httpError,
-	"json": jsonError,
-}
-
-// ModuleError is the name of the failure type of a standard module, and false
-// for a module that has none.
-func ModuleError(module string) (string, bool) {
-	switch module {
-	case "file":
-		return FileError, true
-	case "http":
-		return HttpError, true
-	case "json":
-		return JsonError, true
-	}
-	return "", false
-}
-
-// Inject puts the predeclared types before the statements of prog, and the
-// failure type of each of Meow's own modules the program imports. It does
+// Inject puts the predeclared types before the statements of prog. It does
 // nothing to a program that has had them put in already.
 func Inject(prog *ast.Program) {
 	if prog == nil {
 		return
 	}
 	decls := []ast.Stmt{option(), result()}
-	seen := map[string]bool{}
 	for _, stmt := range prog.Stmts {
-		switch s := stmt.(type) {
-		case *ast.KittyStmt:
-			if s.Prelude {
-				return
-			}
-		case *ast.FetchStmt:
-			if mk, ok := moduleTypes[s.Path]; ok && !s.Go && !seen[s.Path] {
-				seen[s.Path] = true
-				decls = append(decls, mk())
-			}
+		if s, ok := stmt.(*ast.KittyStmt); ok && s.Prelude {
+			return
 		}
 	}
 	prog.Stmts = append(decls, prog.Stmts...)

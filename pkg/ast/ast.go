@@ -560,7 +560,7 @@ func (n *MemberExpr) exprTag()            {}
 
 // --- Statements ---
 
-// FetchStmt represents a package import (nab "file" or nab "file" tag f).
+// FetchStmt represents a package import (nab "clock" or nab "clock" tag c).
 type FetchStmt struct {
 	// Token is the nab keyword token.
 	Token token.Token

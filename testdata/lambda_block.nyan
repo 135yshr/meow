@@ -25,6 +25,6 @@ nya(nothing())
 # A lambda parameter shadowing a native parameter of a typed function
 meow apply(x int) int {
   nyan bump = paw(x) { x + 1 }
-  bring to_int(bump(x))
+  bring bump(x)
 }
 nya(apply(5))

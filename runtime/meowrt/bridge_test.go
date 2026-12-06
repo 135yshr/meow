@@ -326,14 +326,21 @@ func TestARecordStillComesBackAsABasket(t *testing.T) {
 	}
 }
 
-// A run of bytes is a list of ints in both directions: to_bytes makes one that
-// a byte-taking Go function accepts, and a []byte from Go is read as one.
-func TestBytesCrossBothWays(t *testing.T) {
+// A String goes where Go wants a []byte, and a []byte from Go comes back as the
+// String it spells: that is what os.writeFile and os.readFile need.
+func TestBytesCrossBothWaysAsText(t *testing.T) {
 	t.Run("going in", func(t *testing.T) {
-		got := meowrt.CallGo("count", func(p []byte) int { return len(p) },
-			meowrt.ToBytes(meowrt.NewString("nyan")))
+		got := meowrt.CallGo("count", func(p []byte) int { return len(p) }, meowrt.NewString("nyan"))
 		if got.String() != "4" {
 			t.Errorf("got %q, want 4", got.String())
+		}
+	})
+
+	t.Run("a list of ints is still bytes", func(t *testing.T) {
+		got := meowrt.CallGo("count", func(p []byte) int { return len(p) },
+			meowrt.NewList(meowrt.NewInt(1), meowrt.NewInt(2)))
+		if got.String() != "2" {
+			t.Errorf("got %q, want 2", got.String())
 		}
 	})
 
@@ -349,17 +356,8 @@ func TestBytesCrossBothWays(t *testing.T) {
 
 	t.Run("coming out", func(t *testing.T) {
 		got := meowrt.CallGo("shout", func() []byte { return []byte("nya") })
-		if got.String() != "[110, 121, 97]" {
-			t.Errorf("read it as %q, want [110, 121, 97]", got.String())
-		}
-		if s := meowrt.ToString(got); s.String() != "nya" {
-			t.Errorf("string read it as %q, want nya", s.String())
-		}
-	})
-
-	t.Run("a list of plain ints is not text", func(t *testing.T) {
-		if s := meowrt.ToString(meowrt.NewList(meowrt.NewInt(110), meowrt.NewInt(121))); s.String() != "[110, 121]" {
-			t.Errorf("got %q, want the list as written", s.String())
+		if s, ok := got.(*meowrt.String); !ok || s.Val != "nya" {
+			t.Errorf("read it as %v, want the String nya", got)
 		}
 	})
 }

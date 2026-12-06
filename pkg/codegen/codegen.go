@@ -218,9 +218,6 @@ type coverBlock struct {
 var stdPackages = map[string]string{
 	"clock":   "github.com/135yshr/meow/runtime/clock",
 	"env":     "github.com/135yshr/meow/runtime/env",
-	"file":    "github.com/135yshr/meow/runtime/file",
-	"http":    "github.com/135yshr/meow/runtime/http",
-	"json":    "github.com/135yshr/meow/runtime/json",
 	"random":  "github.com/135yshr/meow/runtime/random",
 	"testing": "github.com/135yshr/meow/runtime/testing",
 }
@@ -1487,14 +1484,13 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "voice", "to_int", "fluff", "chew_int", "chew_float", "clip", "to_bytes", "to_runes", "len",
+	case "voice", "fluff", "chew_int", "chew_float", "clip", "len",
 		"head", "tail", "append", "sift", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
 		"whiff", "track", "shred", "tangle", "nibble",
-		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent", "round":
+		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent":
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
 			"voice":   types.StringType{},
-			"to_int":  types.IntType{},
 			"fluff":   types.FloatType{},
 			"clip":    types.IntType{},
 			"len":     types.IntType{},
@@ -1507,8 +1503,6 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			"trim":    types.StringType{},
 			"replace": types.StringType{},
 			"pad":     types.StringType{},
-			// round is deliberately absent: it hands back the kind of number it
-			// was given, so there is no one type to unbox it to.
 		}
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {

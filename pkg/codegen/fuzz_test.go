@@ -140,19 +140,19 @@ func TestAFuzzTargetWithoutParametersIsRefused(t *testing.T) {
 // file that holds the bodies, and by no other: an import the test file never
 // mentions would not compile.
 func TestAPackageUsedOnlyByAFuzzBodyIsImportedWhereTheBodyIs(t *testing.T) {
-	helpers, tests := generateFuzz(t, `nab "file"
+	helpers, tests := generateFuzz(t, `nab "env"
 
 meow fuzz_reads(name string) {
   seed("nope")
-  nyan text = settle(file.snoop(name), "fallback")
+  nyan text = env.hunt(name, "fallback")
   judge(len(text) >= 0)
 }
 `)
 
-	if !strings.Contains(helpers, `meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Errorf("expected the file package to be imported beside the body, got:\n%s", helpers)
+	if !strings.Contains(helpers, `meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Errorf("expected the env package to be imported beside the body, got:\n%s", helpers)
 	}
-	if strings.Contains(tests, "meow_file") {
-		t.Errorf("the test file neither uses nor should import the file package, got:\n%s", tests)
+	if strings.Contains(tests, "meow_env") {
+		t.Errorf("the test file neither uses nor should import the env package, got:\n%s", tests)
 	}
 }

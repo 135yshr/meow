@@ -141,11 +141,9 @@ func TestStrictEffectsPackages(t *testing.T) {
 		{name: "an effect function can use a Go package",
 			wsk:  "import go \"strings\"\neffect fn f(s String) String {\n  return strings.toUpper(s)\n}\n",
 			meow: "nab go \"strings\"\npounce meow f(s string) string {\n  bring strings.ToUpper(s)\n}\n"},
-		{name: "a pure function cannot use meow's I/O packages",
-			meow:     "nab \"file\"\nmeow f(p string) {\n  file.snoop(p)\n}\n",
-			wantMeow: "cannot call file.snoop"},
-		{name: "json is pure",
-			meow: "nab \"json\"\nmeow f(s string) {\n  json.parse(s)\n}\n"},
+		{name: "a pure function cannot use meow's own packages",
+			meow:     "nab \"clock\"\nmeow f() {\n  clock.now()\n}\n",
+			wantMeow: "cannot call clock.now"},
 	})
 }
 

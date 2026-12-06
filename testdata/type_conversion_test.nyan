@@ -1,22 +1,11 @@
-# Type conversion test: to_int, fluff, voice
+# Type conversion test: clip, chew_int, chew_float, fluff, voice
 
-# to_int: Float -> Int, Bool -> Int
-meow test_to_int_from_float() {
-  expect(to_int(3.14), 3)
-  expect(to_int(9.99), 9)
-  expect(to_int(0.0), 0)
-  expect(to_int(-2.7), -2)
-}
-
-meow test_to_int_from_bool() {
-  expect(to_int(yarn), 1)
-  expect(to_int(hairball), 0)
-}
-
-meow test_to_int_identity() {
-  expect(to_int(42), 42)
-  expect(to_int(0), 0)
-  expect(to_int(-5), -5)
+# clip: Float -> Int, dropping the fraction (towards zero)
+meow test_clip_from_float() {
+  expect(clip(3.14), 3)
+  expect(clip(9.99), 9)
+  expect(clip(0.0), 0)
+  expect(clip(-2.7), -2)
 }
 
 # fluff: Int -> Float
@@ -57,27 +46,27 @@ meow test_to_string_from_list() {
   expect(voice([]), "[]")
 }
 
-# to_int and fluff read a number out of a string. Everything a program takes
-# from outside itself — the environment, a file, an HTTP body — arrives as text,
-# so this is the only way a number gets in.
-meow test_to_int_from_string() {
-  expect(to_int("42"), caught(42))
-  expect(to_int("-5"), caught(-5))
-  expect(to_int("  7  "), caught(7))
+# chew_int and chew_float read a number out of a string. Everything a program
+# takes from outside itself — the environment, a file, an HTTP body — arrives as
+# text, so this is the way a number gets in.
+meow test_chew_int_from_string() {
+  expect(chew_int("42"), caught(42))
+  expect(chew_int("-5"), caught(-5))
+  expect(chew_int("  7  "), caught(7))
 }
 
-meow test_to_float_from_string() {
-  expect(fluff("3.14"), caught(3.14))
-  expect(fluff("-0.5"), caught(-0.5))
+meow test_chew_float_from_string() {
+  expect(chew_float("3.14"), caught(3.14))
+  expect(chew_float("-0.5"), caught(-0.5))
 }
 
 # Text that does not spell a number is a missed, not a wrong answer.
-meow test_to_int_from_unreadable_string() {
-  nyan result = peek(to_int("forty two")) { caught(n) => "read", missed => "failed" }
+meow test_chew_int_from_unreadable_string() {
+  nyan result = peek(chew_int("forty two")) { caught(n) => "read", missed => "failed" }
   expect(result, "failed")
 }
 
-meow test_to_float_from_unreadable_string() {
-  nyan result = peek(fluff("")) { caught(n) => "read", missed => "failed" }
+meow test_chew_float_from_unreadable_string() {
+  nyan result = peek(chew_float("")) { caught(n) => "read", missed => "failed" }
   expect(result, "failed")
 }

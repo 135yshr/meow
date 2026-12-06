@@ -511,9 +511,14 @@ func TestAPackageMeowDoesNotHaveSaysWhatThereIs(t *testing.T) {
 	if strings.Contains(list, "aws") {
 		t.Errorf("the list is %q, want aws gone from it", list)
 	}
-	for _, want := range []string{"clock", "env", "file", "http", "json", "random", "testing"} {
+	for _, want := range []string{"clock", "env", "random", "testing"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list is %q, want %q on it", list, want)
+		}
+	}
+	for _, gone := range []string{"file", "http", "json"} {
+		if strings.Contains(list, gone) {
+			t.Errorf("the list is %q, want %q gone from it", list, gone)
 		}
 	}
 }
@@ -546,17 +551,18 @@ func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedInMeowsWords(t *tes
 }
 
 // A pipe hands the builtin on its right the value on its left, so that value
-// counts: `|=| round` reaches round with one argument where it wants two. This
-// used to be `not enough arguments in call to meow.Round` for the same reason.
+// counts: `|=| replace` reaches replace with one argument where it wants three.
+// This used to be `not enough arguments in call to meow.Replace` for the same
+// reason.
 func TestAPipeIntoABuiltinWantingMoreIsRefused(t *testing.T) {
 	c := compiler.New(nil)
 
-	_, err := c.CompileToGo(`nya(3.14159 |=| round)`, "wrong.nyan")
+	_, err := c.CompileToGo(`nya("a-b" |=| replace)`, "wrong.nyan")
 
 	if err == nil {
 		t.Fatal("got no error, want one about the number of arguments")
 	}
-	if said := err.Error(); !strings.Contains(said, "round requires 2 argument(s), got 1") {
+	if said := err.Error(); !strings.Contains(said, "replace requires 3 argument(s), got 1") {
 		t.Errorf("says %q, want it to count the piped value", said)
 	}
 }

@@ -178,40 +178,7 @@ func Truncate(v Value) Value {
 
 // ToString converts a value to a string.
 func ToString(v Value) Value {
-	// A list made by to_bytes, or read from a Go []byte, is the bytes of some
-	// text: string is the inverse of to_bytes. Any other list keeps its
-	// display form.
-	if l, ok := v.(*List); ok {
-		if b, ok := l.asBytes(); ok {
-			return NewString(string(b))
-		}
-	}
 	return NewString(v.String())
-}
-
-// ToBytes converts a string value to a list of ints (0 to 255).
-func ToBytes(v Value) Value {
-	refuseFailure(v)
-	s, ok := v.(*String)
-	if !ok {
-		return Defect("Hiss! Cannot convert %s to bytes, nya~", v.Type())
-	}
-	return NewBytes([]byte(s.Val))
-}
-
-// ToRunes converts a string value to a list of single-character strings.
-func ToRunes(v Value) Value {
-	refuseFailure(v)
-	s, ok := v.(*String)
-	if !ok {
-		return Defect("Hiss! Cannot convert %s to runes, nya~", v.Type())
-	}
-	runes := []rune(s.Val)
-	elems := make([]Value, len(runes))
-	for i, r := range runes {
-		elems[i] = NewString(string(r))
-	}
-	return NewList(elems...)
 }
 
 // refuseFailure ends the program when a builtin is handed a failure: the

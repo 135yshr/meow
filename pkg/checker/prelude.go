@@ -1,7 +1,6 @@
 package checker
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/prelude"
@@ -34,15 +33,6 @@ func (c *Checker) optionType(value types.Type) types.Type {
 	}
 	st.Args = []types.Type{value}
 	return st
-}
-
-// moduleError is the failure type of a standard module (FileError, ...), or
-// anything when the program has not imported the module.
-func (c *Checker) moduleError(name string) types.Type {
-	if st, ok := c.info.SumTypes[name]; ok && c.preludeNames[name] == name {
-		return st
-	}
-	return types.AnyType{}
 }
 
 // resultOf splits a Result[T, E] into T and E. ok is false for any other type.
@@ -78,17 +68,4 @@ func (c *Checker) checkReservedName(pos token.Position, name string) {
 	if strings.HasPrefix(name, prelude.Prefix) {
 		c.addError(pos, "%s cannot be declared: names that start with %s are reserved for the language", name, prelude.Prefix)
 	}
-}
-
-// preludeOrigin says, for a name that is already declared by the language, who
-// declared it: the standard module whose failure type it belongs to.
-func (c *Checker) preludeOrigin(name string) string {
-	owner, ok := c.preludeNames[name]
-	if !ok || prelude.IsInternal(owner) {
-		return ""
-	}
-	if name == owner {
-		return fmt.Sprintf(" by the module this program imports: %s is the error type of its failures", owner)
-	}
-	return fmt.Sprintf(" by the module this program imports: %s is a variant of %s, the error type of its failures", name, owner)
 }

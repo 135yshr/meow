@@ -62,14 +62,6 @@ func TestMeowNamesTokensAsItsErrorsAlwaysHave(t *testing.T) {
 
 func TestMeowReachesEveryBuiltinByItsOwnName(t *testing.T) {
 	for _, name := range builtins.Names() {
-		// parseInt, parseFloat and truncate are Whisker's: meow has no cat
-		// name for them yet, and keeps to_int and to_float.
-		if _, gone := dialect.Meow.Without(name); gone {
-			if _, ok := dialect.Meow.Builtin(name); ok {
-				t.Errorf("meow reaches %s, want it left out", name)
-			}
-			continue
-		}
 		got, ok := dialect.Meow.Builtin(name)
 		if !ok || got != name {
 			t.Errorf("Builtin(%q) = %q, %v; want %q, true", name, got, ok, name)
@@ -131,11 +123,10 @@ func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 			t.Errorf("%s reaches a builtin in Whisker, want it left to the program", name)
 		}
 	}
-	// Every builtin is named, but the ones Whisker does without.
+	// Every builtin is named.
 	for _, canonical := range builtins.Names() {
-		_, gone := dialect.Whisker.Without(canonical)
-		if _, ok := dialect.Whisker.BuiltinName(canonical); ok == gone {
-			t.Errorf("Whisker names %s = %v, but does without it = %v", canonical, ok, gone)
+		if _, ok := dialect.Whisker.BuiltinName(canonical); !ok {
+			t.Errorf("Whisker does not name %s", canonical)
 		}
 	}
 }

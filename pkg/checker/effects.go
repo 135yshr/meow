@@ -101,13 +101,6 @@ func (c *Checker) noteEffect(pos token.Position, what string) {
 	}
 }
 
-// packageHasEffects reports whether a member of the package of that import
-// path has effects: a Go package's does, and so do meow's own that reach the
-// world (file, http, clock, random, env). Only json is pure.
-func packageHasEffects(path string, isGo bool) bool {
-	return isGo || path != "json"
-}
-
 // effectfulMember answers the package a member expression reaches when
 // that package's members have effects.
 func (c *Checker) effectfulMember(m *ast.MemberExpr) (string, bool) {
@@ -115,8 +108,7 @@ func (c *Checker) effectfulMember(m *ast.MemberExpr) (string, bool) {
 	if !ok || c.bound(obj.Name) {
 		return "", false
 	}
-	path, ok := c.info.ImportNames[obj.Name]
-	if !ok || !packageHasEffects(path, c.goImports[obj.Name]) {
+	if _, ok := c.info.ImportNames[obj.Name]; !ok {
 		return "", false
 	}
 	return obj.Name + "." + m.Member, true

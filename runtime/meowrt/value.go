@@ -186,39 +186,7 @@ func (e *Furball) IsTruthy() bool {
 type List struct {
 	// Items is the slice of values in the list.
 	Items []Value
-	// bytes marks a list made from bytes — what to_bytes returns, and what a Go
-	// []byte is read as — so that string can turn it back into text. Its
-	// elements are plain ints; the mark is no type, it is only remembered from
-	// where the list came, and a list made of it (tail, map, ...) is unmarked.
-	bytes bool
 	origin
-}
-
-// NewBytes makes a list of the ints 0 to 255 that spell p. string reads it
-// back as text.
-func NewBytes(p []byte) *List {
-	items := make([]Value, len(p))
-	for i, b := range p {
-		items[i] = NewInt(int64(b))
-	}
-	return &List{Items: items, bytes: true}
-}
-
-// asBytes reads a list made from bytes back as them. It reports false for an
-// empty list, which is ambiguous, and for any list not made from bytes.
-func (l *List) asBytes() ([]byte, bool) {
-	if !l.bytes || len(l.Items) == 0 {
-		return nil, false
-	}
-	out := make([]byte, len(l.Items))
-	for i, v := range l.Items {
-		n, ok := v.(*Int)
-		if !ok || n.Val < 0 || n.Val > 255 {
-			return nil, false
-		}
-		out[i] = byte(n.Val)
-	}
-	return out, true
 }
 
 // NewList creates a new List value from the given items.

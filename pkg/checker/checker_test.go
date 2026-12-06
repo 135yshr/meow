@@ -190,8 +190,8 @@ nyan result = double(5)
 	}
 }
 
-func TestToIntReturnsInt(t *testing.T) {
-	info, errs := check(t, `nyan x = to_int(3.14)`)
+func TestClipReturnsInt(t *testing.T) {
+	info, errs := check(t, `nyan x = clip(3.14)`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -862,8 +862,8 @@ nyan file = 1
 
 func TestImportAliasAvoidCollision(t *testing.T) {
 	_, errs := check(t, `
-nab "file" tag f
-nyan file = 1
+nab "clock" tag f
+nyan clock = 1
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: alias should avoid collision: %v", errs)
@@ -911,10 +911,10 @@ nab "http" tag f
 func TestImportBlockScopeNoCollision(t *testing.T) {
 	// Block-level variable should not collide with import
 	_, errs := check(t, `
-nab "file"
+nab "clock"
 meow test_fn() {
-  nyan file = 1
-  nya(file)
+  nyan clock = 1
+  nya(clock)
 }
 `)
 	if len(errs) > 0 {

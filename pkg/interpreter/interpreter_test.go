@@ -341,9 +341,9 @@ nya(a + b)
 	}
 }
 
-func TestToIntToFloat(t *testing.T) {
+func TestClipFluffVoice(t *testing.T) {
 	got := runMeow(t, `
-nya(to_int(3.14))
+nya(clip(3.14))
 nya(fluff(42))
 nya(voice(123))
 `)
@@ -755,16 +755,6 @@ nya(nibble(s, -4, 16))
 	}
 }
 
-func TestStringConversionsRoundTrip(t *testing.T) {
-	got := runMeow(t, `
-nya(voice(to_bytes("hello")))
-nya(tangle(to_runes("hello"), ""))
-`)
-	if got != "hello\nhello\n" {
-		t.Errorf("got %q, want %q", got, "hello\nhello\n")
-	}
-}
-
 // paw() {} has an empty block body, which must yield () rather than being
 // mistaken for an expression body.
 func TestLambdaEmptyBlockBody(t *testing.T) {
@@ -870,7 +860,7 @@ nya(show())`, "h1\nh2\n2\n"},
 // does is a mistake, and both backends have to name it the same way — as a
 // binding not there yet, not as an undefined name (#161).
 func TestGlobalBindingBeforeItIsBound(t *testing.T) {
-	got := runMeowError(t, `meow f() int { bring to_int(limit) }
+	got := runMeowError(t, `meow f() int { bring clip(limit) }
 nya(f())
 nyan limit = 5`)
 	if !strings.Contains(got, "limit is used before it is bound") {
@@ -981,9 +971,6 @@ func TestTextAndListHelpers(t *testing.T) {
 		{"sort numbers", `nya(sort([3, 1, 2]))`, "[1, 2, 3]\n"},
 		{"sort strings", `nya(sort(["pear", "apple"]))`, "[apple, pear]\n"},
 		{"reverse", `nya(reverse([1, 2, 3]))`, "[3, 2, 1]\n"},
-		{"round", `nya(round(3.14159, 2))`, "3.14\n"},
-		{"round half away from zero", `nya(round(2.5, 0))`, "3\n"},
-		{"round leaves an int an int", `nya(round(42, 2))`, "42\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

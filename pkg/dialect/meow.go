@@ -12,6 +12,22 @@ var Meow = newDialect(&Dialect{
 	Pipe:        "|=|",
 	ErrorMethod: "mew",
 	Prefixes:    Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"},
+	// The core has exactly five conversions (chew_int, chew_float, voice,
+	// fluff and clip); finer ones go through Go packages. Go members are
+	// written in snake_case, as meow writes every name.
+	Retired: map[string]string{
+		"to_int":   "chew_int(s) reads text, clip(x) drops the fraction of a float",
+		"to_bytes": "a conversion that fine is Go's: nab go \"unicode/utf8\", or write it with shred",
+		"to_runes": "a conversion that fine is Go's: nab go \"unicode/utf8\", or write it with shred",
+		"round":    "rounding is Go's: nab go \"math\" and write math.round(x)",
+	},
+	// The file, http and json modules are gone: Go's own packages do their
+	// work, in pounce code.
+	RetiredPackages: map[string]string{
+		"file": `the file module is gone: nab go "os" and call os.read_file / os.write_file in a pounce function`,
+		"http": `the http module is gone: nab go "net/http" and call http.get / http.post in a pounce function`,
+		"json": `the json module is gone: nab go "encoding/json" and call json.marshal / json.valid`,
+	},
 	keywords: map[string]token.TokenType{
 		"nyan":     token.LET,
 		"meow":     token.FUNC,

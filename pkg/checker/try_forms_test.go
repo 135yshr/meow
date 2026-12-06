@@ -43,21 +43,3 @@ func TestTheFormsOfQuestionMark(t *testing.T) {
 		})
 	}
 }
-
-// A module's failure type is there once the module is imported, and a program
-// may not declare a name that the module has taken.
-func TestAModuleFailureTypeComesWithTheModule(t *testing.T) {
-	src := "nab \"file\"\nmeow f(r landing[string, FileError]) string { peek(r) { landed(t) => t, tumbled(NotFound(p)) => p, tumbled(PermissionDenied(p)) => p, tumbled(Failed(p, m)) => m } }\nnya(f(file.snoop(\"x\")))\n"
-	if _, errs := check(t, src); len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if _, errs := check(t, "nab \"file\"\nmeow f(r landing[string, FileError]) string { peek(r) { landed(t) => t, tumbled(NotFound(p)) => p } }\n"); len(errs) == 0 {
-		t.Error("a peek that leaves out two variants of FileError was accepted")
-	}
-	if _, errs := check(t, "meow f(r FileError) int { 1 }\n"); len(errs) == 0 {
-		t.Error("FileError was usable without importing the file module")
-	}
-	if _, errs := check(t, "nab \"file\"\nkitty E { NotFound }\n"); len(errs) == 0 {
-		t.Error("a variant the file module declares was declared again")
-	}
-}

@@ -479,6 +479,12 @@ func (c *Checker) spelledHint(name string) string {
 	if hint := c.removedHint(name); hint != "" {
 		return c.say(hint)
 	}
+	if instead, gone := c.dialectOrMeow().Retired[name]; gone && instead != "" {
+		if c.dialect != nil && c.dialect.ShortBinding {
+			return fmt.Sprintf("; %s is not part of %s: %s", name, title(c.dialect.Name), instead)
+		}
+		return fmt.Sprintf("; %s is gone: %s", name, instead)
+	}
 	if c.dialect == nil {
 		return ""
 	}
@@ -491,9 +497,6 @@ func (c *Checker) spelledHint(name string) string {
 	}
 	if !builtins.Known(name) {
 		return ""
-	}
-	if instead, gone := c.dialect.Without(name); gone && instead != "" {
-		return fmt.Sprintf("; %s is not part of %s: %s", name, title(c.dialect.Name), instead)
 	}
 	if spelled, ok := c.dialect.BuiltinName(name); ok && spelled != name {
 		return fmt.Sprintf("; use %s", spelled)
@@ -740,7 +743,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 				c.checkReservedName(typePos, typeName)
 			}
 			if declaredTypes[typeName] {
-				c.addError(typePos, "Type %s is already declared%s", typeName, c.preludeOrigin(typeName))
+				c.addError(typePos, "Type %s is already declared", typeName)
 			}
 			declaredTypes[typeName] = true
 		}
@@ -753,7 +756,7 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 					c.checkReservedName(v.Token.Pos, v.Name)
 				}
 				if declaredTypes[v.Name] {
-					c.addError(v.Token.Pos, "Type %s is already declared%s", v.Name, c.preludeOrigin(v.Name))
+					c.addError(v.Token.Pos, "Type %s is already declared", v.Name)
 				}
 				declaredTypes[v.Name] = true
 			}
@@ -1183,7 +1186,14 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 // checkFetchStmt refuses one of meow's own packages in a dialect that has
 // none (Whisker), saying what to write instead.
 func (c *Checker) checkFetchStmt(s *ast.FetchStmt) {
-	if s.Go || c.dialect == nil || c.dialect.GoInstead == nil {
+	if s.Go {
+		return
+	}
+	if instead, ok := c.dialectOrMeow().RetiredPackages[s.Path]; ok {
+		c.addError(s.Token.Pos, "%s", instead)
+		return
+	}
+	if c.dialect == nil || c.dialect.GoInstead == nil {
 		return
 	}
 	if instead, ok := c.dialect.GoInstead[s.Path]; ok {
@@ -1191,6 +1201,15 @@ func (c *Checker) checkFetchStmt(s *ast.FetchStmt) {
 		return
 	}
 	c.addError(s.Token.Pos, "%q is not a %s package; a Go package is imported by its path, as import go \"net/url\"", s.Path, title(c.dialect.Name))
+}
+
+// dialectOrMeow is the dialect the program is written in: meow when none was
+// set.
+func (c *Checker) dialectOrMeow() *dialect.Dialect {
+	if c.dialect == nil {
+		return dialect.Meow
+	}
+	return c.dialect
 }
 
 // title is name with its first letter capitalised: whisker is Whisker.
@@ -1895,8 +1914,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return gc.inst.Return
 			}
 			switch c.canon(ident.Name) {
-			case "to_int":
-				return c.convertedFrom(e, args, types.IntType{})
 			case "fluff":
 				return c.convertedFrom(e, args, types.FloatType{})
 			case "chew_int":
@@ -1907,10 +1924,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return c.truncatedFrom(e, args)
 			case "voice":
 				return types.StringType{}
-			case "to_bytes":
-				return types.ListType{Elem: types.IntType{}}
-			case "to_runes":
-				return types.ListType{Elem: types.StringType{}}
 			case "len":
 				return types.IntType{}
 			case "whiff":
@@ -1927,13 +1940,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return types.ListType{Elem: types.AnyType{}}
 			case "scent":
 				return types.ListType{Elem: types.StringType{}}
-			// round answers with the same kind of number it was handed, so that
-			// round(42, 2) still prints as 42 rather than 42.0. That leaves it
-			// without one static type to promise: calling it float made a typed
-			// function unbox an Int as a float and stop with "expected float but
-			// got Int".
-			case "round":
-				return types.AnyType{}
 			case "nya":
 				return types.UnitType{}
 			// scram does not come back, so it has no result worth a type. It still
@@ -2157,9 +2163,6 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				}
 			}
 			return c.callResult(e, ft, typeName+"."+member.Member)
-		}
-		if res, ok := c.stdPackageResult(member); ok {
-			return res
 		}
 		return types.AnyType{}
 	}

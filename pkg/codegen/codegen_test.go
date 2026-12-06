@@ -65,14 +65,14 @@ func TestArithmetic(t *testing.T) {
 }
 
 func TestFetchAndMemberCall(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan content = file.snoop("data.txt")
+	code := generate(t, `nab "env"
+nyan content = env.hunt("HOME", "none")
 nya(content)`)
-	if !strings.Contains(code, `import meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Error("expected meow_file import")
+	if !strings.Contains(code, `import meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Error("expected meow_env import")
 	}
-	if !strings.Contains(code, `meow_file.Snoop(meow.NewString("data.txt"))`) {
-		t.Error("expected meow_file.Snoop call")
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewString("none"))`) {
+		t.Error("expected meow_env.Hunt call")
 	}
 	if !strings.Contains(code, `meow.Nya(content)`) {
 		t.Error("expected meow.Nya")
@@ -80,8 +80,7 @@ nya(content)`)
 }
 
 func TestPipeToNya(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan lines = file.stalk("data.txt")
+	code := generate(t, `nyan lines = ["a", "b"]
 lines |=| lick(paw(line) { "=> " + line }) |=| nya()`)
 	if !strings.Contains(code, "meow.Nya(meow.Lick(") {
 		t.Error("expected piped nya call")
@@ -89,32 +88,21 @@ lines |=| lick(paw(line) { "=> " + line }) |=| nya()`)
 }
 
 func TestPipeToBareNya(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan lines = file.stalk("data.txt")
+	code := generate(t, `nyan lines = ["a", "b"]
 lines |=| lick(paw(line) { "=> " + line }) |=| nya`)
 	if !strings.Contains(code, "meow.Nya(meow.Lick(") {
 		t.Error("expected piped bare nya call")
 	}
 }
 
-func TestFetchHTTPAndPounce(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.pounce("https://example.com")
-nya(res)`)
-	if !strings.Contains(code, `import meow_http "github.com/135yshr/meow/runtime/http"`) {
-		t.Error("expected meow_http import")
+func TestFetchClockAndNap(t *testing.T) {
+	code := generate(t, `nab "clock"
+clock.nap(10)`)
+	if !strings.Contains(code, `import meow_clock "github.com/135yshr/meow/runtime/clock"`) {
+		t.Error("expected meow_clock import")
 	}
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"))`) {
-		t.Error("expected meow_http.Pounce call")
-	}
-}
-
-func TestFetchHTTPAndToss(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.toss("https://example.com/api", "{}", "application/json")
-nya(res)`)
-	if !strings.Contains(code, `meow_http.Toss(meow.NewString("https://example.com/api"), meow.NewString("{}"), meow.NewString("application/json"))`) {
-		t.Error("expected meow_http.Toss call with 3 args")
+	if !strings.Contains(code, `meow_clock.Nap(meow.NewInt(10))`) {
+		t.Error("expected meow_clock.Nap call")
 	}
 }
 
@@ -133,9 +121,9 @@ func TestEmptyMapLitGen(t *testing.T) {
 }
 
 func TestMapAsArgGen(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.pounce("https://example.com", {"maxBodyBytes": 2097152})`)
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"), meow.NewMap(map[string]meow.Value{"maxBodyBytes": meow.NewInt(2097152)}))`) {
+	code := generate(t, `nab "env"
+nyan res = env.hunt("HOME", {"maxBodyBytes": 2097152})`)
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewMap(map[string]meow.Value{"maxBodyBytes": meow.NewInt(2097152)}))`) {
 		t.Errorf("expected Map arg codegen, got:\n%s", code)
 	}
 }
@@ -345,26 +333,26 @@ func TestCoverageDisabledByDefault(t *testing.T) {
 }
 
 func TestFetchWithAliasAndMemberCall(t *testing.T) {
-	code := generate(t, `nab "file" tag f
-nyan content = f.snoop("data.txt")
+	code := generate(t, `nab "env" tag e
+nyan content = e.hunt("HOME", "none")
 nya(content)`)
-	if !strings.Contains(code, `import meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Error("expected meow_file import")
+	if !strings.Contains(code, `import meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Error("expected meow_env import")
 	}
-	if !strings.Contains(code, `meow_file.Snoop(meow.NewString("data.txt"))`) {
-		t.Error("expected meow_file.Snoop call via alias")
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewString("none"))`) {
+		t.Error("expected meow_env.Hunt call via alias")
 	}
 }
 
 func TestFetchWithAliasMemberExpr(t *testing.T) {
-	code := generate(t, `nab "http" tag h
-nyan res = h.pounce("https://example.com")
+	code := generate(t, `nab "clock" tag c
+nyan res = c.now()
 nya(res)`)
-	if !strings.Contains(code, `import meow_http "github.com/135yshr/meow/runtime/http"`) {
-		t.Error("expected meow_http import")
+	if !strings.Contains(code, `import meow_clock "github.com/135yshr/meow/runtime/clock"`) {
+		t.Error("expected meow_clock import")
 	}
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"))`) {
-		t.Error("expected meow_http.Pounce call via alias 'h'")
+	if !strings.Contains(code, `meow_clock.Now()`) {
+		t.Error("expected meow_clock.Now call via alias 'c'")
 	}
 }
 

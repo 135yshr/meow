@@ -97,7 +97,6 @@ var table = index(
 	unary("len", "meow.Len", meow.Len, Pure),
 	unary("head", "meow.Head", meow.Head, Pure),
 	unary("tail", "meow.Tail", meow.Tail, Pure),
-	unary("to_int", "meow.ToInt", meow.ToInt, Pure),
 	unary("fluff", "meow.ToFloat", meow.ToFloat, Pure),
 	unary("voice", "meow.ToString", meow.ToString, Pure),
 	// voice, fluff, chew_int, chew_float and clip are meow's spellings of
@@ -106,8 +105,6 @@ var table = index(
 	unary("chew_int", "meow.ParseInt", meow.ParseInt, Pure),
 	unary("chew_float", "meow.ParseFloat", meow.ParseFloat, Pure),
 	unary("clip", "meow.Truncate", meow.Truncate, Pure),
-	unary("to_bytes", "meow.ToBytes", meow.ToBytes, Pure),
-	unary("to_runes", "meow.ToRunes", meow.ToRunes, Pure),
 	unary("upper", "meow.Upper", meow.Upper, Pure),
 	unary("lower", "meow.Lower", meow.Lower, Pure),
 	unary("trim", "meow.Trim", meow.Trim, Pure),
@@ -140,7 +137,6 @@ var table = index(
 	binary("shred", "meow.Shred", meow.Shred, Pure),
 	binary("tangle", "meow.Tangle", meow.Tangle, Pure),
 	binary("pad", "meow.Pad", meow.Pad, Pure),
-	binary("round", "meow.Round", meow.Round, Pure),
 
 	ternary("curl", "meow.Curl", meow.Curl, Pure),
 	ternary("nibble", "meow.Nibble", meow.Nibble, Pure),

@@ -41,16 +41,16 @@ nya(len)`), "shadows-builtin")
 }
 
 // A parameter is a binding too, and the one most likely to be written without
-// noticing: `round`, `len` and `sort` are ordinary names for an argument.
+// noticing: `track`, `len` and `sort` are ordinary names for an argument.
 func TestAParameterOverABuiltinIsReported(t *testing.T) {
-	diags := only(lint(t, `meow summary(round int, xs litter) string {
-  bring voice(round)
+	diags := only(lint(t, `meow summary(track int, xs litter) string {
+  bring voice(track)
 }
 nya(summary(1, [1, 2]))`), "shadows-builtin")
 	if len(diags) != 1 {
 		t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
 	}
-	if got := diags[0].Message; !strings.Contains(got, `parameter "round" shadows the builtin round`) {
+	if got := diags[0].Message; !strings.Contains(got, `parameter "track" shadows the builtin track`) {
 		t.Errorf("says %q, want it to name the parameter", got)
 	}
 }

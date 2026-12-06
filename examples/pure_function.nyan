@@ -1,6 +1,6 @@
 # Pure functions example
 # Functions are pure by default: a function may only call other pure functions
-# and side-effect-free builtins (len, to_int, head, lick, ...). The checker
+# and side-effect-free builtins (len, voice, head, lick, ...). The checker
 # rejects any call with side effects at compile time. A function that has side
 # effects says so with `pounce`.
 

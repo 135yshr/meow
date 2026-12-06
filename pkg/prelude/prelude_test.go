@@ -72,52 +72,15 @@ func TestInternalAndSharedNames(t *testing.T) {
 	}
 }
 
-func TestInjectDeclaresTheFailureTypeOfEachModuleImported(t *testing.T) {
+func TestInjectDeclaresOnlyOptionAndResult(t *testing.T) {
 	prog := &ast.Program{Stmts: []ast.Stmt{
-		&ast.FetchStmt{Path: "file"},
-		&ast.FetchStmt{Path: "json"},
-		&ast.FetchStmt{Path: "file"},
+		&ast.FetchStmt{Path: "clock"},
 		&ast.FetchStmt{Path: "os", Go: true},
-		&ast.FetchStmt{Path: "http", Go: true},
 		sum("Shape", "Dot"),
 	}}
 	prelude.Inject(prog)
-	want := []string{"__Option", "__Result", "FileError", "JsonError", "Shape"}
+	want := []string{"__Option", "__Result", "Shape"}
 	if got := names(prog); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
-func TestTheFailureTypesHaveTheirVariants(t *testing.T) {
-	prog := &ast.Program{Stmts: []ast.Stmt{&ast.FetchStmt{Path: "file"}, &ast.FetchStmt{Path: "http"}, &ast.FetchStmt{Path: "json"}}}
-	prelude.Inject(prog)
-	got := map[string][]string{}
-	for _, s := range prog.Stmts {
-		if k, ok := s.(*ast.KittyStmt); ok {
-			for _, v := range k.Variants {
-				var fields []string
-				for _, f := range v.Fields {
-					fields = append(fields, f.Name)
-				}
-				got[k.Name+"."+v.Name] = fields
-			}
-		}
-	}
-	want := map[string][]string{
-		"FileError.NotFound":         {"path"},
-		"FileError.PermissionDenied": {"path"},
-		"FileError.Failed":           {"path", "message"},
-		"HttpError.BadStatus":        {"status", "body"},
-		"HttpError.Unreachable":      {"url", "message"},
-		"HttpError.TooLarge":         {"limit"},
-		"JsonError.Malformed":        {"message"},
-	}
-	for name, fields := range want {
-		if !slices.Equal(got[name], fields) {
-			t.Errorf("%s: fields %v, want %v", name, got[name], fields)
-		}
-	}
-	if _, ok := prelude.ModuleError("env"); ok {
-		t.Error("env has no failure type")
 	}
 }

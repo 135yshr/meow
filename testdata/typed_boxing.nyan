@@ -1,11 +1,11 @@
 # Typed parameter passed to a builtin that takes meow.Value
 meow byte_len(s string) int {
-  len(to_bytes(s))
+  len(shred(s, ""))
 }
 nya(byte_len("hello"))
 
 meow describe(s string) string {
-  nyan bytes = to_bytes(s)
+  nyan bytes = shred(s, "")
   voice(len(bytes))
 }
 nya(describe("meow"))
@@ -26,7 +26,7 @@ nya(pack(7, 8))
 
 meow scale(n int) int {
   nyan double = paw(v) { v + n }
-  to_int(double(n))
+  double(n)
 }
 nya(scale(21))
 

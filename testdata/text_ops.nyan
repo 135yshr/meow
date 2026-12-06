@@ -1,9 +1,8 @@
-# String, litter and number helpers.
+# String and litter helpers.
 #
 # Without these a program could not case-fold, trim, replace, line a column up,
-# order a litter, or round a number — so a report came out as
-# "33.333333333333336%" in a column that did not line up.
-nab "json"
+# or order a litter. Rounding is Go's: nab go "math".
+nab go "math"
 
 nya(upper("cat"))
 nya(lower("CAT"))
@@ -41,34 +40,15 @@ nya(sort([9007199254740993, 9007199254740992]))
 nya(reverse([1, 2, 3]))
 nya(reverse([]))
 
-nya(round(3.14159, 2))
-nya(round(3.14159, 0))
-# Half away from zero, the arithmetic convention, rather than Go's
-# half-to-even: a reader expects 2.5 to print as 3.
-nya(round(2.5, 0))
-nya(round(3.5, 0))
-nya(round(0.0 - 2.5, 0))
-# A whole number is already rounded, and stays an int rather than printing 42.0.
-nya(round(42, 2))
-# Rounded on the digits the number reads as: scaling by a power of ten instead
-# put 1.005 just under 100.5 and answered 1.
-nya(round(1.005, 2))
-nya(round(0.999, 2))
-nya(round(1.0 / 3.0, 4))
-
-# round answers with the kind of number it was handed, so inside a fully typed
-# function a whole number must not be unboxed as a float. Declaring round to
-# return a float stopped this with "expected float but got Int".
-meow both(n int, x float) string {
-  nyan whole = round(n, 2)
-  nyan part = round(x, 2)
-  voice(whole) + " " + voice(part)
-}
-nya(both(42, 3.14159))
+# Rounding is Go's: math.round rounds half away from zero, to a whole number.
+nya(math.round(3.14159))
+nya(math.round(2.5))
+nya(math.round(3.5))
+nya(math.round(0.0 - 2.5))
 
 # Together: a lined-up report, which is what these were missing for.
-meow row(name string, count int, total int) string {
-  nyan pct = round(100.0 * fluff(count) / fluff(total), 1)
+pounce meow row(name string, count int, total int) string {
+  nyan pct = math.round(1000.0 * fluff(count) / fluff(total)) / 10.0
   pad(name, 8) + pad(voice(count), 0 - 4) + "  " + voice(pct) + "%"
 }
 prowl(sort(["ERROR", "WARN", "INFO"]), paw(level) {

@@ -53,6 +53,13 @@ type Dialect struct {
 	// (file, http, ...): each is mapped to what a program writes instead, a Go
 	// package to import or a sentence saying what to use.
 	GoInstead map[string]string
+	// RetiredPackages maps the path of one of meow's own packages that is gone
+	// to the sentence saying which Go package to use instead.
+	RetiredPackages map[string]string
+	// Retired maps a builtin name that is gone, as the dialect wrote it, to
+	// what its programs write instead. The builtin itself is not in
+	// pkg/builtins any more: the name is only kept to say so.
+	Retired map[string]string
 
 	keywords map[string]token.TokenType
 	// builtins maps a name as the dialect writes it to the builtin it reaches,
@@ -60,9 +67,6 @@ type Dialect struct {
 	builtins map[string]string
 	// spelled maps a canonical builtin name back to the dialect's own.
 	spelled map[string]string
-	// without maps the canonical name of a builtin the dialect does not have to
-	// what its programs write instead, or "" when there is nothing to say.
-	without map[string]string
 	// tokenNames overrides how a token type is named in an error message.
 	tokenNames map[token.TokenType]string
 	// terms maps a word the checker's messages use — meow's: a keyword such
@@ -199,13 +203,6 @@ func (d *Dialect) BuiltinName(canonical string) (string, bool) {
 	return name, ok
 }
 
-// Without reports whether the dialect has no builtin of that canonical name,
-// and what its programs write instead (possibly nothing).
-func (d *Dialect) Without(canonical string) (instead string, ok bool) {
-	instead, ok = d.without[canonical]
-	return instead, ok
-}
-
 // BuiltinNames lists every builtin name the dialect accepts, in order.
 func (d *Dialect) BuiltinNames() []string {
 	return slices.Sorted(maps.Keys(d.builtins))
@@ -263,9 +260,6 @@ func newDialect(d *Dialect, renames map[string]string) *Dialect {
 	d.builtins = make(map[string]string)
 	d.spelled = make(map[string]string)
 	for _, canonical := range builtins.Names() {
-		if _, gone := d.without[canonical]; gone {
-			continue
-		}
 		name := canonical
 		if renamed, ok := renames[canonical]; ok {
 			name = renamed

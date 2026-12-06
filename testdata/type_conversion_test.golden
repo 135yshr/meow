@@ -1,6 +1,4 @@
-  PASS: test_to_int_from_float
-  PASS: test_to_int_from_bool
-  PASS: test_to_int_identity
+  PASS: test_clip_from_float
   PASS: test_to_float_from_int
   PASS: test_to_float_identity
   PASS: test_to_string_from_int
@@ -8,9 +6,9 @@
   PASS: test_to_string_from_bool
   PASS: test_to_string_from_unit
   PASS: test_to_string_from_list
-  PASS: test_to_int_from_string
-  PASS: test_to_float_from_string
-  PASS: test_to_int_from_unreadable_string
-  PASS: test_to_float_from_unreadable_string
+  PASS: test_chew_int_from_string
+  PASS: test_chew_float_from_string
+  PASS: test_chew_int_from_unreadable_string
+  PASS: test_chew_float_from_unreadable_string
 
-All 14 tests passed, nya~!
+All 12 tests passed, nya~!
