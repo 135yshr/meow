@@ -53,7 +53,9 @@ type Interpreter struct {
 	// depth counts the user functions being run, one inside another, and
 	// depthLimit is how many may be before the next call fails. Go's own stack
 	// limit is fatal and cannot be recovered from, so the interpreter has to
-	// stop first.
+	// stop first. Each Meow call takes about 2 KB of it (measured: a test
+	// binary survives about 260000 deep, because Go grows a stack by doubling
+	// and 1 GB is not reachable), so the default is kept under half of that.
 	depth      int
 	depthLimit int
 	// topLevelFuncs holds the declarations written at the top level.
@@ -87,7 +89,7 @@ func New(w io.Writer) *Interpreter {
 		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
-		depthLimit:       250_000,
+		depthLimit:       100_000,
 	}
 }
 
@@ -415,6 +417,18 @@ func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
 	env.Define(fn.Name, fnVal)
 }
 
+// enter counts one more call running, failing it as a defect when that is more
+// than the limit. A lambda is counted as a function is, so recursion through
+// one meets the limit too. Every enter is paired with a deferred leave.
+func (interp *Interpreter) enter() {
+	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
+		meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
+	}
+	interp.depth++
+}
+
+func (interp *Interpreter) leave() { interp.depth-- }
+
 func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, closure *Environment) meowrt.Value {
 	// Where this call was made from, read before anything the function runs can
 	// move the program: a precondition that fails is reported there.
@@ -432,11 +446,8 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		})
 	}
 
-	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
-		return meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
-	}
-	interp.depth++
-	defer func() { interp.depth-- }()
+	interp.enter()
+	defer interp.leave()
 
 	// Where the call was made from. A call that comes back leaves the program
 	// here rather than inside the function it returned from, so a failure later
@@ -459,6 +470,12 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 			}
 		}
 		interp.checkRequires(fn, child, site)
+		// A panic that is not ours is held, not raised again from the deferred
+		// function: raising it there would leave this call's frames on the Go
+		// stack and add to them at every level it passes, so a defect from deep
+		// recursion would overflow the stack as it unwound. Raised after the
+		// frames are gone, it costs nothing.
+		var foreign any
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -469,12 +486,15 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 						args = sig.Args
 						turn = true
 					default:
-						panic(r)
+						foreign = r
 					}
 				}
 			}()
 			interp.execBlock(fn.Body, child)
 		}()
+		if foreign != nil {
+			panic(foreign)
+		}
 	}
 
 	if result == nil {
@@ -971,6 +991,8 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 	captured := env
 	arity := len(e.Params)
 	evalWithArgs := func(args []meowrt.Value) meowrt.Value {
+		interp.enter()
+		defer interp.leave()
 		child := captured.Child()
 		for i, p := range e.Params {
 			if i < len(args) {
@@ -1000,16 +1022,26 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 // evalLambdaExpr runs a lambda whose body is one expression. A `?` in it
 // returns from the lambda.
 func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (result meowrt.Value) {
-	defer func() {
-		if r := recover(); r != nil {
-			sig, ok := r.(returnSignal)
-			if !ok {
-				panic(r)
+	var foreign any
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				if sig, ok := r.(returnSignal); ok {
+					result = sig.Value
+				} else {
+					foreign = r
+				}
 			}
-			result = sig.Value
+		}()
+		if pos := body.Pos(); pos.Line != 0 {
+			meowrt.Here(pos.String())
 		}
+		result = interp.evalExpr(body, env)
 	}()
-	return interp.evalExpr(body, env)
+	if foreign != nil {
+		panic(foreign)
+	}
+	return result
 }
 
 // evalLambdaBlock runs a block-bodied lambda. A trailing expression statement
@@ -1017,14 +1049,15 @@ func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (resu
 // whatever `bring` returned, or catnap.
 func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) meowrt.Value {
 	var result meowrt.Value
+	var foreign any
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				sig, ok := r.(returnSignal)
-				if !ok {
-					panic(r)
+				if sig, ok := r.(returnSignal); ok {
+					result = sig.Value
+				} else {
+					foreign = r
 				}
-				result = sig.Value
 			}
 		}()
 		for i, stmt := range stmts {
@@ -1038,6 +1071,9 @@ func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) m
 			interp.execStmt(stmt, env)
 		}
 	}()
+	if foreign != nil {
+		panic(foreign)
+	}
 
 	if result != nil {
 		return result

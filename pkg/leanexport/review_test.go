@@ -1,7 +1,6 @@
 package leanexport_test
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -14,35 +13,6 @@ func skipped(r *leanexport.Result) map[string]string {
 		m[s.Func] = s.Reason
 	}
 	return m
-}
-
-// What follows an `if` is read in the scope the `if` is in.
-func TestWhatFollowsAnIfIsOutsideTheBranchLocals(t *testing.T) {
-	r := export(t, `fn f(b Bool, x Int) Int {
-  if b {
-    x := x + 1
-    if x > 100 { return 0 }
-  }
-  return x
-}
-`, leanexport.Options{})
-	if !strings.Contains(r.Source, "fun _ =>\n    x\n") || strings.Count(r.Source, "__k1 ()") != 2 {
-		t.Errorf("the rest should be one function, called from both branches:\n%s", r.Source)
-	}
-	golden(t, "join", r.Source)
-}
-
-func TestARunOfIfsIsWrittenOnce(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("fn f(x Int) Int {\n")
-	for i := range 30 {
-		fmt.Fprintf(&b, "  if x == %d {\n    y := x\n    if y > 5 { return y }\n  }\n", i)
-	}
-	b.WriteString("  return x\n}\n")
-	r := export(t, b.String(), leanexport.Options{})
-	if len(r.Exported) != 1 || len(r.Source) > 100000 {
-		t.Errorf("exported %v, %d bytes", r.Exported, len(r.Source))
-	}
 }
 
 func TestAValuePatternIsAComparisonNotABinding(t *testing.T) {

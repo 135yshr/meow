@@ -25,7 +25,7 @@ func TestKeywords(t *testing.T) {
 	l := lexer.New(input, "test.nyan")
 	tokens := collect(l)
 	expected := []token.TokenType{
-		token.LET, token.FUNC, token.RETURN, token.IF, token.ELSE,
+		token.LET, token.FUNC, token.RETIRED, token.IF, token.ELSE,
 		token.RETIRED, token.LAMBDA, token.PRINT, token.MAP, token.FILTER,
 		token.REDUCE, token.MATCH, token.FAIL, token.IMPORT, token.EXPORT,
 		token.RETIRED, token.TRUE, token.FALSE, token.EOF,

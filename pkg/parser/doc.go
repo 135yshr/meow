@@ -21,7 +21,6 @@
 //
 //	nyan      variable declaration
 //	meow      function definition
-//	bring     return
 //	sniff     if / else if / else
 //
 // # Error Handling

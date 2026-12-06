@@ -516,7 +516,7 @@ interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
 deep), nya~`, which is a defect: it ends the program with exit status 3 and
 nothing catches it. The limit
-is 250000 calls for the interpreter by default and 10000 in the playground, so
+is 100000 calls for the interpreter by default and 10000 in the playground, so
 a deeply recursive program can succeed when compiled and fail there.
 
 A *self tail call* takes no depth at all. When a top-level function declares

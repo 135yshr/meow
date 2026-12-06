@@ -165,7 +165,7 @@ Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is re
 | `NYAN` | `parseVarStmt` |
 | `MEOW` | `parseFuncStmt` |
 | `TRILL` | `parsePureFuncStmt` |
-| `BRING` (`bring` / `return`) | a retired word: the parser reports a compile error that says what to write instead (see below) |
+| `RETIRED` (`bring` / `return`) | `parseRetiredStmt`, which reports a compile error that says what to write instead and reads the returned expression so that nothing follows from it (see below) |
 | `SNIFF` | `parseIfStmt` |
 | `PURR` | `parsePurrStmt` |
 | `BOLT` | inline — `ast.BoltStmt` |
@@ -177,7 +177,7 @@ Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is re
 | `RETIRED` (`pose`, `groom`, ...) | `parseRetiredStmt`, which says what replaced the word |
 | other | `parseExprStmtOrAssign` |
 
-`bring` (Whisker: `return`) is no longer a statement. The word stays reserved and lexes to `RETURN`, so the parser can refuse it with an error that names `sniff`/`scratch` or `peek` (Whisker: `if`/`else`, `match`) and `fmt`. A `ReturnStmt` now comes from one place only: `ast.ImplicitReturn`, which the parser builds when it makes a body's last expression the returned value (a function with a result type other than `unit`; a function with none returns nothing). The formatter does not use the parser's refusal: it reads old sources with the word still mapped to `RETURN`, so `meow fmt` and `whisker fmt` can migrate them.
+`bring` (Whisker: `return`) is no longer a statement. The word stays reserved and lexes to `RETIRED`, like the loop words, so the parser can refuse it with `parser.RetiredReturnMessage`, an error that names `sniff`/`scratch` or `peek` (Whisker: `if`/`else`, `match`) and `fmt`. A `ReturnStmt` now comes from one place only: `ast.ImplicitReturn`, which the parser builds when it makes a body's last expression the returned value (a function with a result type other than `unit`; a function with none returns nothing). The formatter does not use the parser's refusal: it reads old sources with a copy of the dialect (`Dialect.WithReturn`, for the formatter alone) that still maps the word to `RETURN`, so `meow fmt` and `whisker fmt` can migrate them; the parsers keep their `RETURN` branch for that, and every other reader (the compiler, `lint`, `meow test`, the playground) uses the dialect itself and refuses the word.
 ### Newline Handling
 
 Newlines are significant as statement terminators. The parser skips consecutive newlines and comments between statements via `skipNewlines()`. Inside a list literal `[...]` or a map literal `{...}`, newlines after the opening bracket, after each comma, and before the closing bracket are skipped, so those literals can be written down the page. An argument list `(...)` does not skip newlines.

@@ -20,7 +20,7 @@ const (
 	IntBoundary                       // 0→1, nonzero→0
 	StringEmpty                       // ""→"mutant", non-empty→""
 	ConditionNegate                   // if(c)→if(!c)
-	ReturnNil                         // bring x→bring catnap
+	ReturnNil                         // last expression x → ()
 	PipeRemove                        // xs |=| f → xs
 	ListLengthSwap                    // [a, b] → [a, b, .._], [a, .._] → [a]
 )

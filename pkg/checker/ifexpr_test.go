@@ -76,13 +76,6 @@ func TestAnIfWithNoElseSaysSniffInMeow(t *testing.T) {
 	}
 }
 
-func TestBringIsRefusedInAnIfThatIsAValue(t *testing.T) {
-	got := wskErrs(t, "fn f(c Bool) Int {\n  x := if c { return 1 } else { 2 }\n  x\n}\n")
-	if !strings.Contains(got, "return is not allowed inside an if that is a value") {
-		t.Errorf("errors %q, want return refused", got)
-	}
-}
-
 func TestATryIsAcceptedInABranchOfAnIfValue(t *testing.T) {
 	src := "fn parse(s String) Result[Int, String] { Ok(1) }\nfn f(c Bool) Result[Int, String] {\n  x := if c { parse(\"1\")? } else { 2 }\n  Ok(x)\n}\n"
 	if got := wskErrs(t, src); got != "" {
@@ -104,8 +97,8 @@ func TestTheLastExpressionOfALongerBodyIsItsResult(t *testing.T) {
 	}
 }
 
-func TestABodyMayMixReturnAndAValue(t *testing.T) {
-	src := "fn f(n Int) Int {\n  if n < 0 { return 0 }\n  if n > 10 { 10 } else { n }\n}\n"
+func TestAnElseIfChainIsTheResultOfABody(t *testing.T) {
+	src := "fn f(n Int) Int {\n  if n < 0 { 0 } else if n > 10 { 10 } else { n }\n}\n"
 	if got := wskErrs(t, src); got != "" {
 		t.Errorf("errors %q, want none", got)
 	}
@@ -130,7 +123,7 @@ func TestUnitIsAType(t *testing.T) {
 			}
 		})
 	}
-	if got := wskErrs(t, "fn f() Unit { return 1 }\n"); !strings.Contains(got, "Unit") {
+	if got := wskErrs(t, "x Unit := 1\n"); !strings.Contains(got, "Unit") {
 		t.Errorf("errors %q, want a mismatch naming Unit", got)
 	}
 	if got := wskErrs(t, "x Int := print(1)\n"); !strings.Contains(got, "Unit") {

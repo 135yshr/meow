@@ -14,7 +14,7 @@ func TestSyntaxErrorsNameTokensAsMeowAlwaysHas(t *testing.T) {
 	for src, want := range map[string]string{
 		"trill nyan x = 1\n": "functions are pure by default; remove trill (mark side effects with pounce instead)",
 		"nyan meow = 1\n":    "expected IDENT but got MEOW",
-		"nyan x = bring\n":   `unexpected token BRING ("bring")`,
+		"nyan x = bring\n":   "bring was removed: a function gives the value",
 		"nyan x := 1\n":      `expected ASSIGN but got COLON_ASSIGN (":=")`,
 	} {
 		_, errs := parser.New(lexer.New(src, "t.nyan").Tokens()).Parse()

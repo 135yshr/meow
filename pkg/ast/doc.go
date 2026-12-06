@@ -36,7 +36,7 @@
 //   - [VarStmt]     variable declaration (nyan x = ... or x = ...)
 //   - [DestructStmt] tuple-taking binding (nyan (a, b) = ...)
 //   - [FuncStmt]    function definition (meow f(x) { ... })
-//   - [ReturnStmt]  return statement (bring ...)
+//   - [ReturnStmt]  return statement (the value a path ends in)
 //   - [IfStmt]      conditional (sniff / scratch)
 //   - [ExprStmt]    expression used as a statement
 //

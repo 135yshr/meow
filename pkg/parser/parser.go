@@ -658,6 +658,8 @@ func (p *Parser) parseBlock() []ast.Stmt {
 }
 
 func (p *Parser) parseReturnStmt() ast.Stmt {
+	// Only a formatter reading an old source gets here: the dialect's own
+	// tables make the word RETIRED (parseRetiredStmt).
 	tok := p.advance() // consume bring
 	var value ast.Expr
 	if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF) {
@@ -713,6 +715,16 @@ func (p *Parser) parseIf(value bool) *ast.IfStmt {
 // message is the only one.
 func (p *Parser) parseRetiredStmt() ast.Stmt {
 	tok := p.advance()
+	if tok.Literal == dialect.Meow.ReturnWord {
+		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredReturnMessage(tok.Literal, "sniff/scratch", "peek", "meow fmt")))
+		// Read the returned expression, a lambda's braces included, so that
+		// the one message is the only one.
+		if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF) {
+			p.parseExpr(0)
+		}
+		p.consumeTerminator()
+		return nil
+	}
 	if tok.Literal == "trill" {
 		// The function itself is fine; only the modifier goes. Parse it on so
 		// that the one message is the only one.
@@ -1041,6 +1053,10 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.RETIRED:
 		// catnap stays reserved so that it is told what replaced it.
 		tok := p.advance()
+		if tok.Literal == dialect.Meow.ReturnWord {
+			p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredReturnMessage(tok.Literal, "sniff/scratch", "peek", "meow fmt")))
+			return &ast.UnitLit{Token: tok}
+		}
 		p.errs = append(p.errs, newError(tok.Pos, "%s", RetiredNilMessage(tok.Literal, "missed", "()", "a hunt")))
 		return &ast.UnitLit{Token: tok}
 	case token.IDENT:

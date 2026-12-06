@@ -189,7 +189,7 @@ type LambdaExpr struct {
 	// Block is the lambda body statement list, or nil when Body is set.
 	// A trailing expression statement is the result, matching the way the
 	// single-expression form yields its value; otherwise the lambda returns
-	// what `bring` returns, or catnap.
+	// nothing (unit).
 	Block []Stmt
 	// Effect is true when the lambda was written with the effect marker
 	// (meow: pounce paw, whisker: effect fn). A lambda without it is judged
@@ -759,12 +759,13 @@ func (n *FuncStmt) Pos() token.Position { return n.Token.Pos }
 func (n *FuncStmt) nodeTag()            {}
 func (n *FuncStmt) stmtTag()            {}
 
-// ReturnStmt represents a return statement (bring ...).
+// ReturnStmt is the return of a path: the parsers make one from the last
+// expression of a body (ImplicitReturn), and the desugaring makes others. No
+// program writes one, because bring / return were removed.
 type ReturnStmt struct {
-	// Token is the bring keyword token.
+	// Token is the token of the expression the path ends in.
 	Token token.Token
-	// Synthetic is set on a return the desugaring made: the
-	// program did not write it, so a rule about writing one does not apply.
+	// Synthetic is set on a return the desugaring made rather than the parser.
 	Synthetic bool
 	// Value is the return value expression, or nil for bare return.
 	Value Expr

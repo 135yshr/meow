@@ -64,7 +64,9 @@ func TestTypedBodyThatCanRunOffItsEndStaysAnError(t *testing.T) {
 	// that to stay finite, so the program is generated despite the errors.)
 	prog, errs := parser.New(lexer.New(`meow f(n int) int {
   sniff (n > 0) {
-    bring f(n - 1)
+    f(n - 1)
+  } scratch {
+    nyan done = 0
   }
 }`, "test.nyan").Tokens()).Parse()
 	if len(errs) > 0 {

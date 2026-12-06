@@ -30,7 +30,14 @@ import (
 
 // Parse reads a Whisker source file into the shared AST.
 func Parse(source, filename string) (*ast.Program, []*parser.ParseError) {
-	return New(lexer.NewWithDialect(source, filename, dialect.Whisker).Tokens()).Parse()
+	return ParseIn(dialect.Whisker, source, filename)
+}
+
+// ParseIn is Parse with the dialect's tables given. The formatter alone passes
+// dialect.Whisker.WithReturn(), to read the return statements of an old source
+// it is migrating; every other reader uses Parse, which refuses them.
+func ParseIn(d *dialect.Dialect, source, filename string) (*ast.Program, []*parser.ParseError) {
+	return New(lexer.NewWithDialect(source, filename, d).Tokens()).Parse()
 }
 
 // Parser produces the shared AST from a stream of Whisker tokens.
@@ -785,6 +792,16 @@ func (p *Parser) nextIsElse() bool {
 // message is the only one.
 func (p *Parser) parseRetiredStmt() ast.Stmt {
 	tok := p.advance()
+	if tok.Literal == dialect.Whisker.ReturnWord {
+		p.errorf(tok.Pos, "%s", parser.RetiredReturnMessage(tok.Literal, "if/else", "match", "whisker fmt"))
+		// Read the returned expression, a lambda's braces included, so that
+		// the one message is the only one.
+		if !p.curIs(token.NEWLINE, token.RBRACE, token.EOF, token.COMMENT) {
+			p.parseExpr(precNone)
+		}
+		p.consumeTerminator()
+		return nil
+	}
 	p.errorf(tok.Pos, "%s", parser.RetiredMessage(tok.Literal, "map, filter, fold, each"))
 	depth := 0
 	for p.cur.Type != token.EOF {

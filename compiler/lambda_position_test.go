@@ -18,15 +18,15 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 	}{
 		{
 			"a lambda called by name",
-			"nyan g = paw() { bring 1 / 0 }\nnya(g())\n",
+			"nyan g = paw() { 1 / 0 }\nnya(g())\n",
 			"",
-			"prog.nyan:1:18: Hiss! Division by zero, nya~",
+			"prog.nyan:1:20: Hiss! Division by zero, nya~",
 		},
 		{
 			"a lambda passed to lick",
-			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  bring 1 / 0\n}))\n",
+			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  1 / 0\n}))\n",
 			"",
-			"prog.nyan:3:3: Hiss! Division by zero, nya~",
+			"prog.nyan:3:5: Hiss! Division by zero, nya~",
 		},
 		{
 			"the last line of a longer lambda",
@@ -36,9 +36,9 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 		},
 		{
 			"a lambda called inside a typed function",
-			"meow f() float {\n  nyan h = paw() { bring 1 / 0 }\n  bring h()\n}\nnya(voice(f()))\n",
+			"meow f() int {\n  nyan h = paw() { 1 / 0 }\n  h()\n}\nnya(f())\n",
 			"",
-			"prog.nyan:2:20: Hiss! Division by zero, nya~",
+			"prog.nyan:2:22: Hiss! Division by zero, nya~",
 		},
 		{
 			// The last expression of a block is the lambda's implicit result;

@@ -101,12 +101,14 @@ func TestEveryPathIsAnIte(t *testing.T) {
   ensures result >= -1
   ensures result <= 1
 {
-  if x < 0 { return -1 }
-  r := match x {
-    0 => 0,
-    _ => 1,
+  if x < 0 {
+    -1
+  } else {
+    match x {
+      0 => 0,
+      _ => 1,
+    }
   }
-  r
 }
 `, "sign")
 	if err != nil {

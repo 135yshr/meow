@@ -39,6 +39,8 @@ func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
 // formatSource is FormatSourceIn; style says whether the rewrites of
 // deprecated style, such as dropping a `return`, are made.
 func formatSource(d *dialect.Dialect, source, filename string, style bool) string {
+	// The formatter alone reads the retired return statement, to migrate it.
+	d = d.WithReturn()
 	cfg := DefaultConfig()
 	cfg.Dialect = d
 	lex := func(src string) []token.Token {

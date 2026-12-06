@@ -141,7 +141,7 @@ meow greet(name string) {
 }
 
 func TestVoidFunctionNoReturnType(t *testing.T) {
-	// Void functions (no bring) don't need return type
+	// Void functions (no result type) give unit
 	_, errs := check(t, `
 meow noop() {
 }
@@ -251,24 +251,6 @@ meow identity(x int) int {
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestBringOutsideFunction(t *testing.T) {
-	_, errs := check(t, `bring 42`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for bring outside function, got none")
-	}
-}
-
-func TestBareBringWithReturnType(t *testing.T) {
-	_, errs := check(t, `
-meow f(x int) int {
-  bring
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for bare bring with return type, got none")
 	}
 }
 

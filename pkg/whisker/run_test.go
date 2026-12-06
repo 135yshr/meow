@@ -163,7 +163,7 @@ func TestABodyOfOneExpressionIsItsResult(t *testing.T) {
 		{"fn sq(x Int) Int { x * x }\nprint(sq(5))\n", "25\n"},
 		{"fn sign(n Int) String { match n { 0 => \"zero\", _ if n < 0 => \"neg\", _ => \"pos\" } }\nprint(sign(-3))\n", "neg\n"},
 		{"effect fn show(s String) { print(s) }\nr := show(\"once\")\nprint(r)\n", "once\n()\n"},
-		{"fn early(n Int) Int {\n  if n < 0 {\n    return 0\n  }\n  return n\n}\nprint(early(-1), early(5))\n", "0 5\n"},
+		{"fn early(n Int) Int {\n  if n < 0 {\n    0\n  } else {\n    n\n  }\n}\nprint(early(-1), early(5))\n", "0 5\n"},
 	} {
 		src, want := tc.src, tc.want
 		if got := interpret(t, dialect.Whisker, src); got != want {
@@ -204,12 +204,11 @@ func TestABodyThatEndsInABindingStillNeedsReturn(t *testing.T) {
 func TestWhiskerErrorsSpeakWhisker(t *testing.T) {
 	meowWords := regexp.MustCompile(`\b(nyan|bring|sniff|scratch|purr|bolt|slink|peek|nab|paw|kitty|pose|trill|breed|collar|groom|litter|basket|furball|catnap|tag)\b`)
 	for src, want := range map[string]string{
-		"fn f(x Int) {\n  return x\n}\n":      "Function f has return statements but no return type annotation",
-		"return 1\n":                          "return used outside function",
 		"d := {\"a\": 1}\nn Int := d\n":       "assigned Dict[Dynamic]",
 		"f := fn(x Int) { x }\nn Int := f\n":  "assigned fn(Int) Int",
 		"import \"file\"\nfile := 1\n":        "use an alias to rename the import (e.g., import f \"file\")",
 		"n := 0\nif true {\n  n = n + 1\n}\n": "use n := ... to declare a new one",
+
 		"type S struct {\n  A\n  B\n}\nfn f(s S) Int {\n  match s {\n    A => 1\n  }\n}\n": "match does not cover B",
 	} {
 		prog, errs := whisker.Parse(src, "p.wsk")

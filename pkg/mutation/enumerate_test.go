@@ -151,8 +151,10 @@ func TestEnumerateConditionNegate(t *testing.T) {
 	}
 }
 
+// The last expression of a function with a result type is its return, and it
+// is what the mutation replaces.
 func TestEnumerateReturnNil(t *testing.T) {
-	prog := parse(t, `meow f() { bring 42 }`)
+	prog := parse(t, `meow f() int { 42 }`)
 	mutants := mutation.Enumerate(prog)
 
 	found := false
@@ -229,11 +231,12 @@ func TestEnumerateNegation(t *testing.T) {
 }
 
 func TestEnumerateMultipleMutations(t *testing.T) {
-	prog := parse(t, `meow f(a, b) {
+	prog := parse(t, `meow f(a int, b int) int {
   sniff (a > 0 && b != 0) {
-    bring a + b
+    a + b
+  } scratch {
+    0
   }
-  bring 0
 }`)
 	mutants := mutation.Enumerate(prog)
 	if len(mutants) == 0 {

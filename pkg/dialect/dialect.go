@@ -52,6 +52,11 @@ type Dialect struct {
 	// RetiredPackages maps the path of one of meow's own packages that is gone
 	// to the sentence saying which Go package to use instead.
 	RetiredPackages map[string]string
+	// ReturnWord is the word that was the return statement (meow: bring). It
+	// is reserved (token.RETIRED) and the parser refuses it; only the
+	// formatter, which migrates old sources, reads it as token.RETURN (see
+	// WithReturn).
+	ReturnWord string
 	// Retired maps a builtin name that is gone, as the dialect wrote it, to
 	// what its programs write instead. The builtin itself is not in
 	// pkg/builtins any more: the name is only kept to say so.
@@ -168,6 +173,18 @@ func (d *Dialect) Lookup(word string) token.TokenType {
 		return t
 	}
 	return token.IDENT
+}
+
+// WithReturn is a copy of the dialect whose keyword table still maps
+// ReturnWord to token.RETURN, so that an old source with a return statement
+// can be read. It is for the formatter alone, which rewrites the returns it can;
+// the compiler, the linter, the playground and every other reader use the
+// dialect itself, which refuses the word.
+func (d *Dialect) WithReturn() *Dialect {
+	c := *d
+	c.keywords = maps.Clone(d.keywords)
+	c.keywords[d.ReturnWord] = token.RETURN
+	return &c
 }
 
 // Keywords lists the dialect's reserved words, in order.

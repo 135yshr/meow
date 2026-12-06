@@ -20,21 +20,6 @@ func TestABranchWithoutAReturnIsStillRead(t *testing.T) {
 	}
 }
 
-// The name of what follows an if is not one a branch binds.
-func TestTheJoinIsNotHiddenByABranchLocal(t *testing.T) {
-	r := export(t, `fn f(b Bool, x Int) Int {
-  if b {
-    __k1 := x
-    if x > 100 { return 0 }
-  }
-  return x
-}
-`, leanexport.Options{})
-	if strings.Contains(r.Source, "let __k1 : Unit") {
-		t.Errorf("the join takes the name a branch binds:\n%s", r.Source)
-	}
-}
-
 // A subject built from literals alone carries its type, or Lean reads it as a Nat.
 func TestALiteralSubjectCarriesItsType(t *testing.T) {
 	r := export(t, "fn f(x Int) Bool {\n  match 1 - 2 {\n    0 => true,\n    _ => false\n  }\n}\n", leanexport.Options{})

@@ -12,7 +12,7 @@ func TestMeowReservesItsCatWordsUnderNeutralTokens(t *testing.T) {
 	for word, want := range map[string]token.TokenType{
 		"nyan":   token.LET,
 		"meow":   token.FUNC,
-		"bring":  token.RETURN,
+		"bring":  token.RETIRED,
 		"purr":   token.RETIRED,
 		"paw":    token.LAMBDA,
 		"trill":  token.RETIRED,
@@ -236,5 +236,27 @@ func TestCamelAndPascal(t *testing.T) {
 	}
 	if got := dialect.Pascal("add_numbers"); got != "AddNumbers" {
 		t.Errorf("Pascal(add_numbers) = %q", got)
+	}
+}
+
+// [決定] bring / return were removed: the word stays reserved, as the loop
+// words do, and only a copy of the dialect for the formatter still reads it as
+// the return statement.
+func TestTheReturnWordIsRetiredAndOnlyWithReturnReadsIt(t *testing.T) {
+	for _, d := range []*dialect.Dialect{dialect.Meow, dialect.Whisker} {
+		if got := d.Lookup(d.ReturnWord); got != token.RETIRED {
+			t.Errorf("%s: Lookup(%q) = %v, want RETIRED", d.Name, d.ReturnWord, got)
+		}
+		old := d.WithReturn()
+		if got := old.Lookup(d.ReturnWord); got != token.RETURN {
+			t.Errorf("%s: WithReturn().Lookup(%q) = %v, want RETURN", d.Name, d.ReturnWord, got)
+		}
+		// The copy leaves the dialect itself alone.
+		if got := d.Lookup(d.ReturnWord); got != token.RETIRED {
+			t.Errorf("%s: WithReturn changed the dialect: Lookup(%q) = %v", d.Name, d.ReturnWord, got)
+		}
+		if len(old.Keywords()) != len(d.Keywords()) {
+			t.Errorf("%s: WithReturn changed the number of reserved words", d.Name)
+		}
 	}
 }

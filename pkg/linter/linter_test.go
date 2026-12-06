@@ -121,41 +121,6 @@ func TestUnusedVarRule_FuncParamIgnored(t *testing.T) {
 	}
 }
 
-// --- unreachable-code rule ---
-
-func TestUnreachableCodeRule_AfterBring(t *testing.T) {
-	diags := lint(t, `meow f() {
-  bring 1
-  nya(2)
-}`)
-	found := findByRule(diags, "unreachable-code")
-	if len(found) == 0 {
-		t.Fatal("expected unreachable-code warning after bring")
-	}
-}
-
-func TestUnreachableCodeRule_NoBring(t *testing.T) {
-	diags := lint(t, `meow f() {
-  nya(1)
-  nya(2)
-}`)
-	found := findByRule(diags, "unreachable-code")
-	if len(found) != 0 {
-		t.Fatalf("unexpected unreachable-code warning: %v", found)
-	}
-}
-
-func TestUnreachableCodeRule_BringAtEnd(t *testing.T) {
-	diags := lint(t, `meow f() {
-  nya(1)
-  bring 2
-}`)
-	found := findByRule(diags, "unreachable-code")
-	if len(found) != 0 {
-		t.Fatalf("unexpected unreachable-code warning: %v", found)
-	}
-}
-
 // --- empty-block rule ---
 
 func TestEmptyBlockRule_EmptyFunc(t *testing.T) {

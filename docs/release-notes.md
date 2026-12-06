@@ -64,9 +64,15 @@ existing programs.**
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
   **removed**: a compile error that says what to write instead (the word stays
-  reserved), and the `no-return` lint rule is gone. For an early exit, give each
-  path its value with `if`/`else` or `match` (meow: `sniff`/`scratch` or `peek`),
-  or use `?`.
+  reserved), and the `no-return` and `unreachable-code` lint rules are gone
+  (there is no statement left that code can follow unreached). For an early
+  exit, give each path its value with `if`/`else` or `match` (meow:
+  `sniff`/`scratch` or `peek`), or use `?`.
+- **The interpreter stops a deep recursion at 100000 calls** (it was 250000),
+  which a recursion written as an `if`/`else` or `match` value fits in the
+  stack with room to spare; a deeper one is the `recursion depth exceeded`
+  defect it always was. A self tail call takes no depth, and a compiled program
+  is not limited.
 - **Pure by default.** A function that prints, reads the clock or calls Go has to
   be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
   top level, may call one.
