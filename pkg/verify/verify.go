@@ -102,6 +102,8 @@ func sortOf(t types.Type) (s sort, reason string) {
 		return boolSort, ""
 	case nil:
 		return sort{}, "a type is unknown"
+	case types.TupleType:
+		return sort{}, fmt.Sprintf("the type %s is not supported: tuples are not something a contract can say", t)
 	default:
 		return sort{}, fmt.Sprintf("the type %s is not supported (only integers and bools are)", t)
 	}
@@ -485,6 +487,8 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			if _, err := t.expr(s.Expr, env, nil); err != nil {
 				return val{}, err
 			}
+		case *ast.DestructStmt:
+			return val{}, unsup("a tuple binding is not supported: tuples are not something a contract can say")
 		default:
 			return val{}, unsup("it has a statement (%T) that is not supported", stmt)
 		}
@@ -869,6 +873,8 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 				ge, le = "bvsge", "bvsle"
 			}
 			cond = fmt.Sprintf("(and (%s %s %s) (%s %s %s))", ge, subj.term, lo.term, le, subj.term, hi.term)
+		case *ast.TuplePattern:
+			return val{}, unsup("a tuple pattern is not supported: tuples are not something a contract can say")
 		default:
 			return val{}, unsup("a peek pattern (%T) that is not a literal, a range or _ is not supported", a.Pattern)
 		}

@@ -262,6 +262,9 @@ func leanType(t types.Type) (lean, reason string) {
 	case types.KittyType, types.SumType, types.CollarType:
 		return "", "it uses a struct (kitty) or a type of its own"
 	}
+	if _, ok := types.Unwrap(t).(types.TupleType); ok {
+		return "", fmt.Sprintf("the type %s is not supported: tuples are not something Lean export can say", t)
+	}
 	return "", fmt.Sprintf("the type %s is not supported", t)
 }
 
@@ -475,6 +478,9 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 			}
 			return prefix + fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
 		default:
+			if _, ok := stmt.(*ast.DestructStmt); ok {
+				return "", unsup("a tuple binding is not supported: tuples are not something Lean export can say")
+			}
 			return "", unsup("it has a statement (%T) that is not supported", stmt)
 		}
 	}
@@ -681,6 +687,9 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 				return "", "", unsup("a peek range %s..%s has a bound that does not fit the type %s of what is matched", ast.ExprString(p.Low), ast.ExprString(p.High), st)
 			}
 		default:
+			if _, ok := a.Pattern.(*ast.TuplePattern); ok {
+				return "", "", unsup("a tuple pattern is not supported: tuples are not something Lean export can say")
+			}
 			return "", "", unsup("a peek pattern (%T) that is not a literal, a range or _ is not supported", a.Pattern)
 		}
 		if a.Guard != nil {

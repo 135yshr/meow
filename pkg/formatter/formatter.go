@@ -152,6 +152,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 	}
 
 	clauses, contractBraces := contractLayout(toks)
+	tuples := tupleSpaces(toks)
 	prevClause := false // the token before was a requires/ensures keyword
 
 	for i, tok := range toks {
@@ -302,7 +303,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		} else {
 			if afterUnaryMinus {
 				// No space after unary minus
-			} else if needsSpaceBefore(toks, i, prevMeaningful) {
+			} else if tuples[i] || needsSpaceBefore(toks, i, prevMeaningful) {
 				buf.WriteByte(' ')
 			}
 		}
@@ -607,7 +608,10 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	if cur == token.LPAREN || cur == token.LBRACKET {
 	}
 	if cur == token.LPAREN {
-		return isBlockKeyword(prev) || prev == token.RETURN ||
+		// A tuple opens where an expression does, after a binding's `nyan` or
+		// Whisker's `match`; peek( is written tight, as a call is.
+		return isBlockKeyword(prev) || prev == token.RETURN || prev == token.LET ||
+			(prev == token.MATCH && precededBy(toks, idx, "match")) ||
 			opensAReceiver(toks, idx, prev)
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
@@ -629,6 +633,17 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	}
 	// Default: space between tokens
 	return true
+}
+
+// precededBy reports whether the token before toks[idx], past line breaks and
+// comments, is the word.
+func precededBy(toks []token.Token, idx int, word string) bool {
+	for i := idx - 1; i >= 0; i-- {
+		if toks[i].Type != token.NEWLINE && toks[i].Type != token.COMMENT {
+			return toks[i].Literal == word
+		}
+	}
+	return false
 }
 
 // isClauseWord reports whether a token is the word that opens a contract

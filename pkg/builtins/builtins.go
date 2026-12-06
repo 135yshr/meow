@@ -130,6 +130,9 @@ var table = index(
 	// prowl exists to run effects: a call of it is never dropped or reordered.
 	binary("prowl", "meow.Each", meow.Each, Impure),
 	binary("knead", "meow.FlatMap", meow.FlatMap, Pure),
+	// sift splits a litter of landing values into the values of the landed ones
+	// and the errors of the tumbled ones, in order: a tuple of two litters.
+	unary("sift", "meow.Sift", meow.Sift, Pure),
 	binary("lick", "meow.Lick", meow.Lick, Pure),
 	binary("picky", "meow.Picky", meow.Picky, Pure),
 	binary("whiff", "meow.Whiff", meow.Whiff, Pure),

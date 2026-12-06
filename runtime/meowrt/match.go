@@ -109,6 +109,12 @@ func showValue(v Value) string {
 	switch v := v.(type) {
 	case *String:
 		return strconv.Quote(v.Val)
+	case *Tuple:
+		parts := make([]string, len(v.Elems))
+		for i, e := range v.Elems {
+			parts[i] = showValue(e)
+		}
+		return "(" + strings.Join(parts, ", ") + ")"
 	case *Kitty:
 		if v.isCollar() {
 			return displayName(v.TypeName) + "(" + showValue(v.Fields["value"]) + ")"

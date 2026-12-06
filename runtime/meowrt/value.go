@@ -444,6 +444,12 @@ func ToJSON(v Value) string {
 			parts[i] = ToJSON(item)
 		}
 		return "[" + strings.Join(parts, ",") + "]"
+	case *Tuple:
+		parts := make([]string, len(val.Elems))
+		for i, item := range val.Elems {
+			parts[i] = ToJSON(item)
+		}
+		return "[" + strings.Join(parts, ",") + "]"
 	case *Map:
 		keys := make([]string, 0, len(val.Items))
 		for k := range val.Items {

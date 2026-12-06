@@ -674,6 +674,11 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 		if v, ok := stmt.(*ast.VarStmt); ok {
 			c.topLevelNames[v.Name] = true
 		}
+		if d, ok := stmt.(*ast.DestructStmt); ok {
+			for _, b := range ast.PatternBindings(d.Pattern) {
+				c.topLevelNames[b.Name] = true
+			}
+		}
 	}
 
 	// Pre-pass: register import names and check for import-import collisions
@@ -1102,6 +1107,15 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			params[i] = c.resolveTypeExpr(p)
 		}
 		return types.FuncType{Params: params, Return: c.resolveTypeExpr(t.Return), Effect: t.Effect}
+	case *ast.TupleTypeExpr:
+		elems := make([]types.Type, len(t.Elems))
+		for i, e := range t.Elems {
+			elems[i] = c.resolveTypeExpr(e)
+		}
+		if len(elems) < 2 {
+			return types.AnyType{}
+		}
+		return types.TupleType{Elems: elems}
 	default:
 		return types.AnyType{}
 	}
@@ -1141,6 +1155,8 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
 		c.checkVarStmt(s)
+	case *ast.DestructStmt:
+		c.checkDestructStmt(s)
 	case *ast.FuncStmt:
 		c.checkFuncStmt(s)
 	case *ast.ReturnStmt:
@@ -1594,6 +1610,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 		return c.inferLambda(e)
 	case *ast.ListLit:
 		return c.inferList(e)
+	case *ast.TupleLit:
+		return c.inferTuple(e)
 	case *ast.TryExpr:
 		// The desugar pass rewrites a `?` it can place; one that is left is in
 		// a place it cannot bind over.

@@ -267,6 +267,18 @@ func (c *clipper) value(v Value) {
 			c.value(item)
 		}
 		c.plain("]")
+	case *Tuple:
+		c.plain("(")
+		for i, item := range v.Elems {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.value(item)
+		}
+		c.plain(")")
 	case *Map:
 		keys := make([]string, 0, len(v.Items))
 		for k := range v.Items {

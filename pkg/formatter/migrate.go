@@ -104,6 +104,11 @@ func (m *migration) survey(prog *ast.Program) {
 		case *ast.VarStmt:
 			m.bound[n.Name] = true
 			visit(n.Value, false)
+		case *ast.DestructStmt:
+			for _, b := range ast.PatternBindings(n.Pattern) {
+				m.bound[b.Name] = true
+			}
+			visit(n.Value, false)
 		case *ast.LearnStmt:
 			for i := range n.Methods {
 				visit(&n.Methods[i], true)
@@ -169,6 +174,16 @@ func children(n ast.Node) []ast.Node {
 		stmts(n.Stmts)
 	case *ast.VarStmt:
 		add(n.Value)
+	case *ast.DestructStmt:
+		add(n.Value)
+	case *ast.TupleLit:
+		for _, e := range n.Elems {
+			add(e)
+		}
+	case *ast.TuplePattern:
+		for _, a := range n.Elems {
+			add(a)
+		}
 	case *ast.ReturnStmt:
 		add(n.Value)
 	case *ast.IfStmt:

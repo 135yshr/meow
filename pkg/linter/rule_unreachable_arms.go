@@ -42,8 +42,26 @@ func (r *UnreachableArmRule) checkMatch(m *ast.MatchExpr, sumOf map[string]strin
 	covered := map[string]bool{}
 	closed := false
 	lists := listCover{minRest: -1, exact: map[int]bool{}}
+	var tuples []ast.Pattern
 	for _, arm := range m.Arms {
 		name := armCovers(arm, sumOf)
+		if tp, ok := arm.Pattern.(*ast.TuplePattern); ok && !closed {
+			for _, before := range tuples {
+				if subsumes(before, tp) {
+					report(Diagnostic{
+						Pos:      arm.Pattern.Pos(),
+						Severity: Warning,
+						Rule:     r.Name(),
+						Message:  "this arm is never reached: an arm before it already takes every tuple it matches",
+					})
+					return
+				}
+			}
+			if arm.Guard == nil {
+				tuples = append(tuples, tp)
+			}
+			continue
+		}
 		if lp, ok := arm.Pattern.(*ast.ListPattern); ok && arm.Guard == nil && !closed && takesWholeElems(lp) {
 			if lists.covers(lp) {
 				report(Diagnostic{
@@ -92,6 +110,63 @@ func (r *UnreachableArmRule) checkMatch(m *ast.MatchExpr, sumOf map[string]strin
 			}
 		}
 	}
+}
+
+// subsumes reports whether every value that b matches is matched by a as well:
+// a name or _ takes anything, and two patterns of the same shape take what
+// their parts take. It is conservative: when it cannot tell, it says no, so it
+// never calls a reachable arm dead.
+func subsumes(a, b ast.Pattern) bool {
+	switch p := a.(type) {
+	case *ast.WildcardPattern, *ast.BindPattern:
+		return true
+	case *ast.TuplePattern:
+		q, ok := b.(*ast.TuplePattern)
+		if !ok || len(p.Elems) != len(q.Elems) {
+			return false
+		}
+		for i := range p.Elems {
+			if !subsumes(p.Elems[i], q.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case *ast.ConstructorPattern:
+		q, ok := b.(*ast.ConstructorPattern)
+		if !ok || p.Name != q.Name || len(p.Args) != len(q.Args) {
+			return false
+		}
+		for i := range p.Args {
+			if !subsumes(p.Args[i], q.Args[i]) {
+				return false
+			}
+		}
+		return true
+	case *ast.LiteralPattern:
+		q, ok := b.(*ast.LiteralPattern)
+		return ok && sameLiteral(p.Value, q.Value)
+	}
+	return false
+}
+
+// sameLiteral reports whether two pattern values are the same literal or the
+// same name.
+func sameLiteral(a, b ast.Expr) bool {
+	switch x := a.(type) {
+	case *ast.IntLit:
+		y, ok := b.(*ast.IntLit)
+		return ok && x.Value == y.Value
+	case *ast.StringLit:
+		y, ok := b.(*ast.StringLit)
+		return ok && x.Value == y.Value
+	case *ast.BoolLit:
+		y, ok := b.(*ast.BoolLit)
+		return ok && x.Value == y.Value
+	case *ast.Ident:
+		y, ok := b.(*ast.Ident)
+		return ok && x.Name == y.Name
+	}
+	return false
 }
 
 // wholeSet answers every value of the kind that name is one of: the variants

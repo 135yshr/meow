@@ -405,11 +405,13 @@ var genericBuiltins = func() map[string]types.FuncType {
 	listA := types.ListType{Elem: a}
 	listB := types.ListType{Elem: b}
 	opt := types.SumType{Name: prelude.Option, Args: []types.Type{a}}
+	res := types.SumType{Name: prelude.Result, Args: []types.Type{a, b}}
 	fn := func(ret types.Type, ps ...types.Type) types.Type { return types.FuncType{Params: ps, Return: ret} }
 	sig := func(ret types.Type, ps ...types.Type) types.FuncType {
 		return types.FuncType{TypeParams: []types.TypeVar{a, b}, Params: ps, Return: ret}
 	}
 	return map[string]types.FuncType{
+		"sift":    sig(types.TupleType{Elems: []types.Type{listA, listB}}, types.ListType{Elem: res}),
 		"lick":    sig(listB, listA, fn(b, a)),
 		"picky":   sig(listA, listA, fn(types.BoolType{}, a)),
 		"curl":    sig(b, listA, b, fn(b, b, a)),

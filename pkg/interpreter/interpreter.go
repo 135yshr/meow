@@ -238,6 +238,10 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			interp.registerLearnMethods(s)
 		case *ast.VarStmt:
 			interp.topLevelBindings[s.Name] = true
+		case *ast.DestructStmt:
+			for _, b := range ast.PatternBindings(s.Pattern) {
+				interp.topLevelBindings[b.Name] = true
+			}
 		case *ast.BreedStmt, *ast.TrickStmt:
 			// type-level declarations, nothing to do at runtime
 		}
@@ -278,6 +282,8 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
 		env.Define(s.Name, interp.evalExpr(s.Value, env))
+	case *ast.DestructStmt:
+		interp.destruct(s.Pattern, interp.evalExpr(s.Value, env), env)
 	case *ast.ExprStmt:
 		interp.evalExpr(s.Expr, env)
 	case *ast.ReturnStmt:
@@ -704,6 +710,12 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalLambda(e, env)
 	case *ast.ListLit:
 		return interp.evalList(e, env)
+	case *ast.TupleLit:
+		elems := make([]meowrt.Value, len(e.Elems))
+		for i, el := range e.Elems {
+			elems[i] = interp.evalExpr(el, env)
+		}
+		return meowrt.NewTuple(elems...)
 	case *ast.MapLit:
 		return interp.evalMap(e, env)
 	case *ast.UpdateExpr:
@@ -1299,8 +1311,34 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 			return interp.matchPattern(meowrt.ListRest(subject, len(p.Elems)), p.Rest, env)
 		}
 		return true
+	case *ast.TuplePattern:
+		if !meowrt.MatchTuple(subject, len(p.Elems)) {
+			return false
+		}
+		for i, a := range p.Elems {
+			if !interp.matchPattern(meowrt.TupleElem(subject, i), a, env) {
+				return false
+			}
+		}
+		return true
 	default:
 		return false
+	}
+}
+
+// destruct binds what a tuple binding names: each name to its element, nested
+// tuples taken apart in turn. A value that is not a tuple of the size the
+// pattern writes is a defect, which the checker rules out where it knows the
+// type.
+func (interp *Interpreter) destruct(pat ast.Pattern, v meowrt.Value, env *Environment) {
+	switch p := pat.(type) {
+	case *ast.BindPattern:
+		env.Define(p.Name, v)
+	case *ast.TuplePattern:
+		v = meowrt.TupleOf(v, len(p.Elems))
+		for i, e := range p.Elems {
+			interp.destruct(e, meowrt.TupleElem(v, i), env)
+		}
 	}
 }
 

@@ -94,6 +94,11 @@ func (c *unusedChecker) checkStmt(stmt ast.Stmt) {
 	case *ast.VarStmt:
 		c.checkExpr(s.Value)
 		c.define(s.Name, s.Token.Pos)
+	case *ast.DestructStmt:
+		c.checkExpr(s.Value)
+		for _, b := range ast.PatternBindings(s.Pattern) {
+			c.define(b.Name, b.Token.Pos)
+		}
 	case *ast.FuncStmt:
 		c.pushScope()
 		// Parameters are not checked for unused (caller provides them)
@@ -166,6 +171,10 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		c.popScope()
 	case *ast.ListLit:
 		for _, item := range e.Items {
+			c.checkExpr(item)
+		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
 			c.checkExpr(item)
 		}
 	case *ast.IndexExpr:
@@ -244,6 +253,10 @@ func (c *unusedChecker) checkPattern(p ast.Pattern) {
 		}
 		if q.Rest != nil {
 			c.checkPattern(q.Rest)
+		}
+	case *ast.TuplePattern:
+		for _, a := range q.Elems {
+			c.checkPattern(a)
 		}
 	}
 }

@@ -109,6 +109,20 @@ func (w *outerWalker) stmt(stmt ast.Stmt) {
 			})
 		}
 		w.declare(n.Name)
+	case *ast.DestructStmt:
+		w.expr(n.Value)
+		for _, b := range ast.PatternBindings(n.Pattern) {
+			if b.Name != "_" && w.hiddenByAnOuterBlock(b.Name) {
+				w.report(Diagnostic{
+					Pos:      b.Token.Pos,
+					Severity: Warning,
+					Rule:     w.rule,
+					Message: fmt.Sprintf("%q is bound again here, hiding the %q of an outer block in this function; "+
+						"the outer one is not changed, and is out of reach until this block ends", b.Name, b.Name),
+				})
+			}
+			w.declare(b.Name)
+		}
 	case *ast.FuncStmt:
 		w.declare(n.Name)
 		w.function(n.Params, func() { w.stmts(n.Body) })
@@ -150,6 +164,10 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		}
 	case *ast.ListLit:
 		for _, item := range e.Items {
+			w.expr(item)
+		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
 			w.expr(item)
 		}
 	case *ast.IndexExpr:

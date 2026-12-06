@@ -27,6 +27,25 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Value, yield) {
 			return false
 		}
+	case *DestructStmt:
+		if !walk(n.Pattern, yield) {
+			return false
+		}
+		if !walk(n.Value, yield) {
+			return false
+		}
+	case *TupleLit:
+		for _, item := range n.Elems {
+			if !walk(item, yield) {
+				return false
+			}
+		}
+	case *TuplePattern:
+		for _, a := range n.Elems {
+			if !walk(a, yield) {
+				return false
+			}
+		}
 	case *FuncStmt:
 		for _, s := range n.Body {
 			if !walk(s, yield) {

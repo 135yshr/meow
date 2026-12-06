@@ -234,8 +234,11 @@ func (p *Parser) parseStmt() ast.Stmt {
 	}
 }
 
-func (p *Parser) parseVarStmt() *ast.VarStmt {
+func (p *Parser) parseVarStmt() ast.Stmt {
 	tok := p.advance() // consume nyan
+	if p.cur.Type == token.LPAREN {
+		return p.parseDestructStmt(tok)
+	}
 	name := p.expect(token.IDENT)
 	var typeAnn ast.TypeExpr
 	if p.isTypeToken() {
@@ -246,6 +249,67 @@ func (p *Parser) parseVarStmt() *ast.VarStmt {
 	p.consumeTerminator()
 	return &ast.VarStmt{Token: tok, Name: name.Literal, TypeAnn: typeAnn, Value: value}
 }
+
+// parseDestructStmt reads the rest of `nyan (a, b) = value`, a binding that
+// takes a tuple apart. Its pattern is irrefutable: names, _ and nested tuples.
+func (p *Parser) parseDestructStmt(tok token.Token) ast.Stmt {
+	pat := p.parseBindingPattern()
+	p.expect(token.ASSIGN)
+	value := p.parseExpr(0)
+	p.consumeTerminator()
+	tp, ok := pat.(*ast.TuplePattern)
+	if !ok {
+		// Already said; keep the statement a binding of something so the rest
+		// of the program is still read.
+		return &ast.ExprStmt{Token: tok, Expr: value}
+	}
+	return &ast.DestructStmt{Token: tok, Pattern: tp, Value: value}
+}
+
+// BindingPatternMessage is the error for a pattern in a binding that could
+// fail to match: a binding must always succeed, so it takes names, _ and
+// tuples of them only, and the rest is peek's work.
+const BindingPatternMessage = "a binding takes only names, _ and tuples of them, because it has to match every value; to take any other shape apart, use peek"
+
+// parseBindingPattern reads the pattern of a binding: a name, _, or a tuple of
+// those, nested as deep as it is written. Anything else is refused with
+// BindingPatternMessage and read past, so that one mistake is one error.
+func (p *Parser) parseBindingPattern() ast.Pattern {
+	switch {
+	case p.cur.Type == token.LPAREN:
+		open := p.advance()
+		tp := &ast.TuplePattern{Token: open}
+		p.skipNewlines()
+		for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+			tp.Elems = append(tp.Elems, p.parseBindingPattern())
+			p.skipNewlines()
+			if p.cur.Type != token.COMMA {
+				break
+			}
+			p.advance()
+			p.skipNewlines()
+		}
+		p.expect(token.RPAREN)
+		if len(tp.Elems) < 2 {
+			p.errs = append(p.errs, newError(open.Pos, "%s", TuplePatternSize))
+		}
+		return tp
+	case p.cur.Type == token.IDENT && p.cur.Literal == "_":
+		return &ast.WildcardPattern{Token: p.advance()}
+	case p.cur.Type == token.IDENT && !isCapitalised(p.cur.Literal) && p.peek.Type != token.LPAREN && p.peek.Type != token.DOT && p.peek.Type != token.LBRACKET:
+		tok := p.advance()
+		return &ast.BindPattern{Token: tok, Name: tok.Literal}
+	}
+	pos := p.cur.Pos
+	p.errs = append(p.errs, newError(pos, "%s", BindingPatternMessage))
+	// Read the pattern as a match arm would, to get past it.
+	return p.parsePattern()
+}
+
+// TuplePatternSize is the error for a tuple, or a tuple pattern, of fewer than
+// two elements: () is unit and (a) is only grouping, so there is no tuple of
+// none or of one.
+const TuplePatternSize = "a tuple has two or more elements: () is unit and (a) is only grouping"
 
 func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	tok := p.advance() // consume meow
@@ -408,6 +472,9 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		}
 		return p.parseFuncTypeExpr(true)
 	}
+	if p.cur.Type == token.LPAREN {
+		return p.parseTupleTypeExpr()
+	}
 	tok := p.advance()
 	var name string
 	switch tok.Type {
@@ -435,6 +502,25 @@ func (p *Parser) parseTypeExpr() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
 	return &ast.BasicType{Token: tok, Name: name, Args: p.parseTypeArgs()}
+}
+
+// parseTupleTypeExpr reads a tuple type, (int, string): two or more types in
+// parentheses.
+func (p *Parser) parseTupleTypeExpr() ast.TypeExpr {
+	open := p.advance() // consume (
+	tt := &ast.TupleTypeExpr{Token: open}
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tt.Elems = append(tt.Elems, p.parseTypeExpr())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	if len(tt.Elems) < 2 {
+		p.errs = append(p.errs, newError(open.Pos, "a tuple type has two or more types: unit is the type of no value, and (T) is only T"))
+	}
+	return tt
 }
 
 // FurballGone is the message for the built-in error type, which no longer
@@ -516,7 +602,7 @@ func (p *Parser) parseFuncTypeExpr(effect bool) ast.TypeExpr {
 func (p *Parser) isReturnTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.IDENT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.IDENT, token.LPAREN:
 		return true
 	}
 	return false
@@ -525,7 +611,7 @@ func (p *Parser) isReturnTypeToken() bool {
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.LPAREN:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that
@@ -1192,6 +1278,16 @@ func (p *Parser) parseGrouped() ast.Expr {
 		return &ast.UnitLit{Token: open}
 	}
 	expr := p.parseNested()
+	if p.cur.Type == token.COMMA {
+		// (a, b) is a tuple; (a) is only grouping.
+		elems := []ast.Expr{expr}
+		for p.cur.Type == token.COMMA {
+			p.advance()
+			elems = append(elems, p.parseNested())
+		}
+		p.expect(token.RPAREN)
+		return &ast.TupleLit{Token: open, Elems: elems}
+	}
 	p.expect(token.RPAREN)
 	return expr
 }
@@ -1437,6 +1533,9 @@ func (p *Parser) parsePattern() ast.Pattern {
 	if p.cur.Type == token.LBRACKET {
 		return p.parseListPattern()
 	}
+	if p.cur.Type == token.LPAREN && p.peek.Type != token.RPAREN {
+		return p.parseTuplePattern()
+	}
 	if p.cur.Type == token.IDENT && p.cur.Literal == "_" {
 		tok := p.advance()
 		return &ast.WildcardPattern{Token: tok}
@@ -1538,6 +1637,29 @@ func (p *Parser) parseListPattern() ast.Pattern {
 	}
 	p.expect(token.RBRACKET)
 	return lp
+}
+
+// parseTuplePattern reads (p1, p2, ...): a tuple taken apart element by
+// element. Each element is read as a field of a constructor is, so a
+// lower-case name binds it.
+func (p *Parser) parseTuplePattern() ast.Pattern {
+	open := p.advance() // (
+	tp := &ast.TuplePattern{Token: open}
+	p.skipNewlines()
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tp.Elems = append(tp.Elems, p.parseSubPattern())
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RPAREN)
+	if len(tp.Elems) < 2 {
+		p.errs = append(p.errs, newError(open.Pos, "%s", TuplePatternSize))
+	}
+	return tp
 }
 
 // parseRestPattern reads what follows the .. of a list pattern: a name that

@@ -201,6 +201,21 @@ func (n *ListLit) Pos() token.Position { return n.Token.Pos }
 func (n *ListLit) nodeTag()            {}
 func (n *ListLit) exprTag()            {}
 
+// TupleLit represents a tuple value: two or more expressions in parentheses,
+// (a, b). Unit, written (), is the tuple of none and is a UnitLit; a
+// parenthesised single expression is only grouping, so there is no tuple of
+// one. A tuple is immutable and is taken apart by a pattern, never by index.
+type TupleLit struct {
+	// Token is the opening parenthesis token.
+	Token token.Token
+	// Elems are the element expressions, at least two.
+	Elems []Expr
+}
+
+func (n *TupleLit) Pos() token.Position { return n.Token.Pos }
+func (n *TupleLit) nodeTag()            {}
+func (n *TupleLit) exprTag()            {}
+
 // IndexExpr represents an index access (e.g. list[0]).
 type IndexExpr struct {
 	// Token is the opening bracket token.
@@ -430,9 +445,25 @@ func (n *ListPattern) Pos() token.Position { return n.Token.Pos }
 func (n *ListPattern) nodeTag()            {}
 func (n *ListPattern) patternTag()         {}
 
+// TuplePattern matches a tuple of exactly len(Elems) elements and matches each
+// element against the pattern written in its position: (x, y), (Ok(a), _),
+// ((a, b), c). A binding (DestructStmt) takes one too, where every element
+// must be a name, _ or a tuple of them.
+type TuplePattern struct {
+	// Token is the opening parenthesis.
+	Token token.Token
+	// Elems holds one pattern per element, at least two.
+	Elems []Pattern
+}
+
+func (n *TuplePattern) Pos() token.Position { return n.Token.Pos }
+func (n *TuplePattern) nodeTag()            {}
+func (n *TuplePattern) patternTag()         {}
+
 // BindPattern matches any value and binds it to a name for the guard and the
-// body of its arm. It appears only inside a ConstructorPattern or a
-// ListPattern: a bare name at the top of an arm is still compared by value.
+// body of its arm. It appears only inside a ConstructorPattern, a ListPattern
+// or a TuplePattern: a bare name at the top of an arm is still compared by
+// value.
 type BindPattern struct {
 	// Token is the identifier token.
 	Token token.Token
@@ -463,6 +494,10 @@ func PatternBindings(p Pattern) []*BindPattern {
 			}
 			if q.Rest != nil {
 				visit(q.Rest)
+			}
+		case *TuplePattern:
+			for _, a := range q.Elems {
+				visit(a)
 			}
 		}
 	}
@@ -647,6 +682,24 @@ type VarStmt struct {
 func (n *VarStmt) Pos() token.Position { return n.Token.Pos }
 func (n *VarStmt) nodeTag()            {}
 func (n *VarStmt) stmtTag()            {}
+
+// DestructStmt represents a binding that takes a tuple apart:
+// `nyan (oks, errs) = sift(xs)` in meow, `(oks, errs) := partition(xs)` in
+// Whisker. The pattern is irrefutable: names, _ and nested tuples only; the
+// parser refuses anything else and points to peek.
+type DestructStmt struct {
+	// Token is the nyan keyword token, or the opening parenthesis where the
+	// dialect binds with `:=`.
+	Token token.Token
+	// Pattern is the tuple pattern the value is taken apart by.
+	Pattern *TuplePattern
+	// Value is the expression whose value is taken apart.
+	Value Expr
+}
+
+func (n *DestructStmt) Pos() token.Position { return n.Token.Pos }
+func (n *DestructStmt) nodeTag()            {}
+func (n *DestructStmt) stmtTag()            {}
 
 // FuncStmt represents a function definition (meow f(x) { ... } or meow f(x int) int { ... }).
 type FuncStmt struct {

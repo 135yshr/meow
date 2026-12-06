@@ -202,6 +202,12 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 			items[i] = exprString(a, 0, x)
 		}
 		return "[" + strings.Join(items, ", ") + "]"
+	case *TupleLit:
+		items := make([]string, len(e.Elems))
+		for i, a := range e.Elems {
+			items[i] = exprString(a, 0, x)
+		}
+		return "(" + strings.Join(items, ", ") + ")"
 	case *PipeExpr:
 		s := exprString(e.Left, 1, x) + " |> " + x.callee(e.Right, 1)
 		if parent > 0 {

@@ -106,6 +106,11 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 	case *ast.VarStmt:
 		s.note(n.Name, n.Token.Pos, "binding")
 		s.checkExpr(n.Value)
+	case *ast.DestructStmt:
+		for _, b := range ast.PatternBindings(n.Pattern) {
+			s.note(b.Name, b.Token.Pos, "binding")
+		}
+		s.checkExpr(n.Value)
 	case *ast.FuncStmt:
 		s.note(n.Name, n.Token.Pos, "function")
 		s.checkParams(n.Params)
@@ -156,6 +161,10 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		}
 	case *ast.ListLit:
 		for _, item := range e.Items {
+			s.checkExpr(item)
+		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
 			s.checkExpr(item)
 		}
 	case *ast.IndexExpr:

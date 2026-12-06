@@ -133,6 +133,14 @@ func Equal(a, b Value) Value {
 			}
 			return NewBool(eq)
 		}
+	case *Tuple:
+		if b, ok := b.(*Tuple); ok {
+			eq, err := tupleEqual(a, b)
+			if err != nil {
+				return err
+			}
+			return NewBool(eq)
+		}
 	case *Furball:
 		// Only a handled Furball reaches here: it is an ordinary value.
 		if b, ok := b.(*Furball); ok {

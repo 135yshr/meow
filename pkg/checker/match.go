@@ -125,6 +125,8 @@ func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
 		c.checkConstructorPattern(p, want)
 	case *ast.ListPattern:
 		c.checkListPattern(p, want)
+	case *ast.TuplePattern:
+		c.checkTuplePattern(p, want)
 	}
 }
 
@@ -458,6 +460,9 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 	if slices.ContainsFunc(rows, allIrrefutable) {
 		return nil, false
 	}
+	if slices.ContainsFunc(rows, func(r []ast.Pattern) bool { _, ok := r[0].(*ast.TuplePattern); return ok }) {
+		return c.uncoveredTuple(rows, cols)
+	}
 	if slices.ContainsFunc(rows, func(r []ast.Pattern) bool { _, ok := r[0].(*ast.ListPattern); return ok }) {
 		return c.uncoveredList(rows, cols)
 	}
@@ -476,7 +481,7 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 			return nil, false
 		}
 		head := "_"
-		if len(ctors) > 0 && len(rows) > 0 {
+		if len(ctors) > 0 && slices.ContainsFunc(rows, func(r []ast.Pattern) bool { return !irrefutable(r[0]) }) {
 			// Something was written here and none of it covers the column, so
 			// name a value it misses rather than leave it as _.
 			head = shape(ctors[0])

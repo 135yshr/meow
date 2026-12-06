@@ -77,6 +77,11 @@ type Generator struct {
 	// Holding the node itself rather than a depth counter keeps a `nyan` nested
 	// inside a top-level `sniff` block a local, which is what it is.
 	hoistedVar *ast.VarStmt
+	// hoistedDestruct is the top-level tuple binding being generated, whose
+	// names are declared at package level.
+	hoistedDestruct *ast.DestructStmt
+	// destructN numbers the temporaries a tuple binding makes.
+	destructN int
 	// nestedFuncs names the `meow`s declared inside the body being generated.
 	// They are emitted as closures held in meow.Value variables rather than as
 	// package-level Go functions, so that they can read the enclosing scope the
@@ -390,6 +395,19 @@ func (g *Generator) genTopLevelStmt(stmt ast.Stmt) (string, error) {
 		g.globalVars = append(g.globalVars, v.Name)
 		g.hoistedVar = v
 		defer func() { g.hoistedVar = nil }()
+	}
+	if d, ok := stmt.(*ast.DestructStmt); ok {
+		hoist := true
+		for _, b := range ast.PatternBindings(d.Pattern) {
+			hoist = hoist && !isGeneratedName(b.Name)
+		}
+		if hoist {
+			for _, b := range ast.PatternBindings(d.Pattern) {
+				g.globalVars = append(g.globalVars, b.Name)
+			}
+			g.hoistedDestruct = d
+			defer func() { g.hoistedDestruct = nil }()
+		}
 	}
 	return g.genStmtOrError(stmt)
 }
@@ -1458,7 +1476,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
 	case "voice", "to_int", "fluff", "chew_int", "chew_float", "clip", "to_bytes", "to_runes", "len",
-		"head", "tail", "append", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
+		"head", "tail", "append", "sift", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent", "round":
 		// Known return types for builtins that produce typed results
@@ -1692,6 +1710,8 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		}
 		g.bindNativeVar(s.Name, nil)
 		return code
+	case *ast.DestructStmt:
+		return g.genDestruct(s)
 	case *ast.ReturnStmt:
 		if g.isTailCall(s) {
 			return g.genTailCall(s, g.genExpr)
@@ -1884,6 +1904,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genLambda(e)
 	case *ast.ListLit:
 		return g.genList(e)
+	case *ast.TupleLit:
+		return g.genTuple(e)
 	case *ast.IndexExpr:
 		return g.genIndex(e)
 	case *ast.PipeExpr:
@@ -2377,6 +2399,51 @@ func (g *Generator) genList(e *ast.ListLit) string {
 	return fmt.Sprintf("meow.NewList(%s)", strings.Join(items, ", "))
 }
 
+func (g *Generator) genTuple(e *ast.TupleLit) string {
+	elems := make([]string, len(e.Elems))
+	for i, el := range e.Elems {
+		elems[i] = g.genExpr(el)
+	}
+	return fmt.Sprintf("meow.NewTuple(%s)", strings.Join(elems, ", "))
+}
+
+// genDestruct generates a binding that takes a tuple apart: the value is
+// worked out once, and each name is bound to its element in the order they are
+// written. A top-level one assigns the package-level variables that
+// genTopLevelStmt declared for its names.
+func (g *Generator) genDestruct(s *ast.DestructStmt) string {
+	g.destructN++
+	root := fmt.Sprintf("__d%d", g.destructN)
+	var b strings.Builder
+	fmt.Fprintf(&b, "var %s meow.Value = %s\n_ = %s\n", root, g.genExpr(s.Value), root)
+	hoisted := s == g.hoistedDestruct
+	var bind func(subject string, p ast.Pattern)
+	bind = func(subject string, p ast.Pattern) {
+		switch q := p.(type) {
+		case *ast.BindPattern:
+			name := goIdent(q.Name)
+			if hoisted {
+				fmt.Fprintf(&b, "%s = %s\n", name, subject)
+			} else {
+				fmt.Fprintf(&b, "var %s meow.Value = %s\n_ = %s\n", name, subject, name)
+			}
+			g.bindNativeVar(q.Name, nil)
+		case *ast.TuplePattern:
+			tuple := fmt.Sprintf("__d%d", g.destructN+1)
+			g.destructN++
+			fmt.Fprintf(&b, "%s := meow.TupleOf(%s, %d)\n_ = %s\n", tuple, subject, len(q.Elems), tuple)
+			for i, e := range q.Elems {
+				bind(fmt.Sprintf("meow.TupleElem(%s, %d)", tuple, i), e)
+			}
+		}
+	}
+	fmt.Fprintf(&b, "%s = meow.TupleOf(%s, %d)\n", root, root, len(s.Pattern.Elems))
+	for i, e := range s.Pattern.Elems {
+		bind(fmt.Sprintf("meow.TupleElem(%s, %d)", root, i), e)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
 func (g *Generator) genMap(e *ast.MapLit) string {
 	if len(e.Keys) == 0 {
 		return "meow.NewMap(map[string]meow.Value{})"
@@ -2571,7 +2638,7 @@ func takesApart(e *ast.MatchExpr) bool {
 			return true
 		}
 		switch arm.Pattern.(type) {
-		case *ast.ConstructorPattern, *ast.ListPattern:
+		case *ast.ConstructorPattern, *ast.ListPattern, *ast.TuplePattern:
 			return true
 		}
 	}
@@ -2653,6 +2720,16 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 			return g.genArmPattern(rest, p.Rest, inner)
 		}
 		return fmt.Sprintf("if meow.MatchList(%s, %d, %t) {\n%s}\n", subject, len(p.Elems), p.Rest != nil, elems(0))
+	case *ast.TuplePattern:
+		var elems func(i int) string
+		elems = func(i int) string {
+			if i == len(p.Elems) {
+				return inner()
+			}
+			elem := fmt.Sprintf("meow.TupleElem(%s, %d)", subject, i)
+			return g.genArmPattern(elem, p.Elems[i], func() string { return elems(i + 1) })
+		}
+		return fmt.Sprintf("if meow.MatchTuple(%s, %d) {\n%s}\n", subject, len(p.Elems), elems(0))
 	default:
 		return fmt.Sprintf("if %s {\n%s}\n", g.genPatternCond(subject, pattern), inner())
 	}
@@ -2674,6 +2751,15 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 		conds := []string{fmt.Sprintf("meow.MatchList(%s, %d, %t)", subject, len(p.Elems), p.Rest != nil)}
 		for i, a := range p.Elems {
 			c := g.genPatternCond(fmt.Sprintf("meow.ListElem(%s, %d)", subject, i), a)
+			if c != "true" {
+				conds = append(conds, c)
+			}
+		}
+		return strings.Join(conds, " && ")
+	case *ast.TuplePattern:
+		conds := []string{fmt.Sprintf("meow.MatchTuple(%s, %d)", subject, len(p.Elems))}
+		for i, a := range p.Elems {
+			c := g.genPatternCond(fmt.Sprintf("meow.TupleElem(%s, %d)", subject, i), a)
 			if c != "true" {
 				conds = append(conds, c)
 			}

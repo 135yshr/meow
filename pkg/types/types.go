@@ -66,6 +66,34 @@ func (l ListType) Equals(t Type) bool {
 	return l.Elem.Equals(o.Elem)
 }
 
+// TupleType represents a tuple: a fixed number, two or more, of values each
+// with a type of its own, written (int, string). Unit is the tuple of none and
+// stays UnitType, so Elems always holds at least two.
+type TupleType struct{ Elems []Type }
+
+func (t TupleType) String() string {
+	parts := make([]string, len(t.Elems))
+	for i, e := range t.Elems {
+		parts[i] = e.String()
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+// Equals compares element by element. An element of unknown type agrees with
+// anything on the other side, as an unknown list element does.
+func (t TupleType) Equals(o Type) bool {
+	u, ok := Unwrap(o).(TupleType)
+	if !ok || len(t.Elems) != len(u.Elems) {
+		return false
+	}
+	for i := range t.Elems {
+		if !gradualEquals(t.Elems[i], u.Elems[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // MapType represents a basket: a dictionary keyed by strings.
 //
 // The key type is fixed — a map literal only accepts string keys — so only the
@@ -317,6 +345,12 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
+	case TupleType:
+		parts := make([]string, len(t.Elems))
+		for i, e := range t.Elems {
+			parts[i] = Spell(e, spell)
+		}
+		return "(" + strings.Join(parts, ", ") + ")"
 	case SumType:
 		name := t.Name
 		if word, ok := strings.CutPrefix(name, "__"); ok {

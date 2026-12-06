@@ -23,6 +23,7 @@
 //   - [CallExpr]    function call
 //   - [LambdaExpr]  lambda expression (paw)
 //   - [ListLit]     list literal ([1, 2, 3])
+//   - [TupleLit]    tuple literal ((1, "a"))
 //   - [IndexExpr]   index access (list[0])
 //   - [PipeExpr]    pipe operation (|=|)
 //   - [UpdateExpr]  record update ({ u | age: 21 })
@@ -33,6 +34,7 @@
 // # Statements
 //
 //   - [VarStmt]     variable declaration (nyan x = ... or x = ...)
+//   - [DestructStmt] tuple-taking binding (nyan (a, b) = ...)
 //   - [FuncStmt]    function definition (meow f(x) { ... })
 //   - [ReturnStmt]  return statement (bring ...)
 //   - [IfStmt]      conditional (sniff / scratch)
@@ -43,6 +45,7 @@
 //   - [LiteralPattern]   matches a specific value
 //   - [RangePattern]     matches an inclusive range (1..10)
 //   - [WildcardPattern]  matches any value (_)
+//   - [TuplePattern]     takes a tuple apart ((a, b))
 //
 // # Tree Walking
 //

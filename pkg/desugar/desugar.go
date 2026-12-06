@@ -235,6 +235,8 @@ func (r *rewriter) stmt(s ast.Stmt) {
 	switch s := s.(type) {
 	case *ast.VarStmt:
 		s.Value = r.expr(s.Value)
+	case *ast.DestructStmt:
+		s.Value = r.expr(s.Value)
 	case *ast.FuncStmt:
 		r.function(s)
 	case *ast.ReturnStmt:
@@ -288,6 +290,8 @@ func (r *rewriter) expr(e ast.Expr) ast.Expr {
 		r.lambda(n)
 	case *ast.ListLit:
 		r.exprs(n.Items)
+	case *ast.TupleLit:
+		r.exprs(n.Elems)
 	case *ast.IndexExpr:
 		n.Left = r.expr(n.Left)
 		n.Index = r.expr(n.Index)
@@ -339,6 +343,10 @@ func (r *rewriter) pattern(p ast.Pattern) {
 		for _, a := range p.Elems {
 			r.pattern(a)
 		}
+	case *ast.TuplePattern:
+		for _, a := range p.Elems {
+			r.pattern(a)
+		}
 	}
 }
 
@@ -383,6 +391,8 @@ func (r *rewriter) exit(t *ast.TryExpr) *ast.MatchExpr {
 func headerSlot(s ast.Stmt) *ast.Expr {
 	switch s := s.(type) {
 	case *ast.VarStmt:
+		return &s.Value
+	case *ast.DestructStmt:
 		return &s.Value
 	case *ast.ReturnStmt:
 		return &s.Value
@@ -476,6 +486,12 @@ func evalOrder(e ast.Expr) []*ast.Expr {
 		var out []*ast.Expr
 		for i := range n.Items {
 			out = append(out, &n.Items[i])
+		}
+		return out
+	case *ast.TupleLit:
+		var out []*ast.Expr
+		for i := range n.Elems {
+			out = append(out, &n.Elems[i])
 		}
 		return out
 	case *ast.IndexExpr:

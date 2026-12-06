@@ -262,6 +262,11 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseImportStmt()
 	case token.TYPE:
 		return p.parseTypeDecl()
+	case token.LPAREN:
+		if p.atTupleBinding(0) {
+			return p.parseDestructStmt()
+		}
+		return p.parseExprStmtOrAssign()
 	case token.IDENT:
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
 			tok := p.advance()
@@ -280,7 +285,7 @@ func (p *Parser) parseStmt() ast.Stmt {
 			nameTok := p.advance()
 			p.advance() // :=
 			return p.finishBinding(nameTok, nil)
-		case startsType(p.peek().Type):
+		case startsType(p.peek().Type) || (p.peek().Type == token.LPAREN && p.atTupleBinding(1)):
 			nameTok := p.advance()
 			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
@@ -295,6 +300,78 @@ func (p *Parser) parseStmt() ast.Stmt {
 		}
 	}
 	return p.parseExprStmtOrAssign()
+}
+
+// atTupleBinding reports whether the parentheses that open off tokens ahead
+// close on `:=`: `(a, b) := v` takes a tuple apart, and `x (Int, Int) := v`
+// binds x with a tuple type. A parenthesis followed by anything else is an
+// ordinary expression or call.
+func (p *Parser) atTupleBinding(off int) bool {
+	depth := 0
+	for n := off; ; n++ {
+		switch t := p.peekAt(n).Type; t {
+		case token.LPAREN:
+			depth++
+		case token.RPAREN:
+			depth--
+			if depth == 0 {
+				return p.peekAt(n+1).Type == token.DEFINE
+			}
+		case token.NEWLINE, token.LBRACE, token.EOF:
+			return false
+		}
+	}
+}
+
+// parseDestructStmt reads `(a, b) := value`, a binding that takes a tuple
+// apart. Its pattern is irrefutable: names, _ and nested tuples.
+func (p *Parser) parseDestructStmt() ast.Stmt {
+	open := p.cur
+	pat := p.parseBindingPattern()
+	p.expect(token.DEFINE)
+	value := p.parseExpr(precNone)
+	p.consumeTerminator()
+	tp, ok := pat.(*ast.TuplePattern)
+	if !ok {
+		return &ast.ExprStmt{Token: open, Expr: value}
+	}
+	for _, b := range ast.PatternBindings(tp) {
+		p.bind(b.Name)
+	}
+	return &ast.DestructStmt{Token: open, Pattern: tp, Value: value}
+}
+
+// parseBindingPattern reads the pattern of a binding: a name, _, or a tuple of
+// those, nested as deep as it is written. Anything else is refused and read
+// past, so that one mistake is one error.
+func (p *Parser) parseBindingPattern() ast.Pattern {
+	switch {
+	case p.cur.Type == token.LPAREN:
+		open := p.advance()
+		tp := &ast.TuplePattern{Token: open}
+		p.skipNewlines()
+		for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+			tp.Elems = append(tp.Elems, p.parseBindingPattern())
+			p.skipNewlines()
+			if p.cur.Type != token.COMMA {
+				break
+			}
+			p.advance()
+			p.skipNewlines()
+		}
+		p.expect(token.RPAREN)
+		if len(tp.Elems) < 2 {
+			p.errorf(open.Pos, "%s", parser.TuplePatternSize)
+		}
+		return tp
+	case p.curWord("_"):
+		return &ast.WildcardPattern{Token: p.advance()}
+	case p.cur.Type == token.IDENT && !isCapitalised(p.cur.Literal) && p.peek().Type != token.LPAREN && p.peek().Type != token.DOT && p.peek().Type != token.LBRACKET:
+		tok := p.advance()
+		return &ast.BindPattern{Token: tok, Name: tok.Literal}
+	}
+	p.errorf(p.cur.Pos, "a binding takes only names, _ and tuples of them, because it has to match every value; to take any other shape apart, use match")
+	return p.parsePattern()
 }
 
 // finishBinding reads the value of a binding whose name, and type if it has
@@ -864,7 +941,10 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()
-	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) {
+	// A lowercase name followed by a parenthesis is a field of a tuple type;
+	// variants are capitalised.
+	tupleField := p.peek().Type == token.LPAREN && !isCapitalised(p.cur.Literal)
+	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) && !tupleField {
 		return &ast.KittyStmt{Token: tok, Name: typeName, Variants: p.parseVariants()}
 	}
 	var fields []ast.KittyField
@@ -989,6 +1069,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 		p.advance() // effect
 		return p.parseFuncType(true)
 	}
+	if p.cur.Type == token.LPAREN {
+		return p.parseTupleType()
+	}
 	tok := p.advance()
 	if tok.Type != token.IDENT {
 		p.errorf(tok.Pos, "expected a type but got %s", describe(tok))
@@ -1009,6 +1092,25 @@ func (p *Parser) parseType() ast.TypeExpr {
 	p.noteSurface(&nt.Name)
 	nt.Args = p.parseTypeArgs()
 	return nt
+}
+
+// parseTupleType reads a tuple type, (Int, String): two or more types in
+// parentheses.
+func (p *Parser) parseTupleType() ast.TypeExpr {
+	open := p.advance() // (
+	tt := &ast.TupleTypeExpr{Token: open}
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tt.Elems = append(tt.Elems, p.parseType())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	if len(tt.Elems) < 2 {
+		p.errorf(open.Pos, "a tuple type has two or more types: Unit is the type of no value, and (T) is only T")
+	}
+	return tt
 }
 
 // ErrorGone is the message for the built-in error type, which no longer
@@ -1239,6 +1341,16 @@ func (p *Parser) parsePrefix() ast.Expr {
 			return &ast.UnitLit{Token: open}
 		}
 		expr := p.parseNested()
+		if p.cur.Type == token.COMMA {
+			// (a, b) is a tuple; (a) is only grouping.
+			elems := []ast.Expr{expr}
+			for p.cur.Type == token.COMMA {
+				p.advance()
+				elems = append(elems, p.parseNested())
+			}
+			p.expect(token.RPAREN)
+			return &ast.TupleLit{Token: open, Elems: elems}
+		}
 		p.expect(token.RPAREN)
 		return expr
 	case token.MINUS, token.NOT:
@@ -1542,6 +1654,9 @@ func (p *Parser) parsePattern() ast.Pattern {
 	if p.cur.Type == token.LBRACKET {
 		return p.parseListPattern()
 	}
+	if p.cur.Type == token.LPAREN && p.peek().Type != token.RPAREN {
+		return p.parseTuplePattern()
+	}
 	if p.curWord("_") {
 		return &ast.WildcardPattern{Token: p.advance()}
 	}
@@ -1647,6 +1762,29 @@ func goPackageName(path string) string {
 		}
 	}
 	return name
+}
+
+// parseTuplePattern reads (p1, p2, ...): a tuple taken apart element by
+// element. Each element is read as a field of a constructor is, so a
+// lower-case name binds it.
+func (p *Parser) parseTuplePattern() ast.Pattern {
+	open := p.advance() // (
+	tp := &ast.TuplePattern{Token: open}
+	p.skipNewlines()
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tp.Elems = append(tp.Elems, p.parseSubPattern())
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RPAREN)
+	if len(tp.Elems) < 2 {
+		p.errorf(open.Pos, "%s", parser.TuplePatternSize)
+	}
+	return tp
 }
 
 // parseListPattern reads [p1, p2, ..rest]: the elements by position and, last,

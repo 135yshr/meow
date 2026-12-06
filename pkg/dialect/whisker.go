@@ -146,6 +146,7 @@ var Whisker = newDialect(&Dialect{
 	"scent":  "keys",
 	"snag":   "get",
 	"stalk":  "find",
+	"sift":   "partition",
 	// The core has exactly five conversions, and each is a camelCase word.
 	"chew_int":   "parseInt",
 	"chew_float": "parseFloat",

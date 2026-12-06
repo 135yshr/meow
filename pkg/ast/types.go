@@ -53,6 +53,20 @@ func (n *FuncTypeExpr) Pos() token.Position { return n.Token.Pos }
 func (n *FuncTypeExpr) nodeTag()            {}
 func (n *FuncTypeExpr) typeExprTag()        {}
 
+// TupleTypeExpr represents a tuple type: two or more types in parentheses,
+// (int, string) in meow and (Int, String) in Whisker. There is no tuple type
+// of one or of none; unit is the type of none.
+type TupleTypeExpr struct {
+	// Token is the opening parenthesis token.
+	Token token.Token
+	// Elems are the element types, at least two.
+	Elems []TypeExpr
+}
+
+func (n *TupleTypeExpr) Pos() token.Position { return n.Token.Pos }
+func (n *TupleTypeExpr) nodeTag()            {}
+func (n *TupleTypeExpr) typeExprTag()        {}
+
 // Param represents a function parameter with optional type annotation.
 type Param struct {
 	Name    string
