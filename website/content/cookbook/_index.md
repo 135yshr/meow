@@ -115,7 +115,7 @@ nyan cats = [
 ]
 
 # Print all cat names
-each(cats, paw(c) { nya(c.name + " is " + to_string(c.age) + " years old") })
+prowl(cats, paw(c) { nya(c.name + " is " + voice(c.age) + " years old") })
 ```
 
 Output:
@@ -136,7 +136,7 @@ meow fib(n int) int {
   bring fib(n - 1) + fib(n - 2)
 }
 
-each(range(0, 10), paw(i) { nya(fib(i)) })
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })
 ```
 
 Output:
@@ -169,7 +169,7 @@ meow classify_temp(celsius int) string {
 }
 
 nyan temps = [-10, 5, 20, 30, 42, 100]
-each(temps, paw(t) { nya(to_string(t) + " C => " + classify_temp(t)) })
+prowl(temps, paw(t) { nya(voice(t) + " C => " + classify_temp(t)) })
 ```
 
 Output:
@@ -263,7 +263,7 @@ meow safe_divide(a int, b int) int | furball {
 }
 
 meow test_division_error() {
-  nyan result = safe_divide(10, 0) ~> err { to_string(err) }
+  nyan result = safe_divide(10, 0) ~> err { voice(err) }
   expect(result, "Hiss! division by zero", "division by zero is a failure")
 }
 
@@ -276,7 +276,7 @@ meow test_division_success() {
 
 ```meow
 meow find_max(nums litter) int {
-  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(max, x) {
+  bring curl(tail(nums), settle(head(nums), 0), paw(max, x) {
     peek(x > max) {
       yarn => x,
       _ => max
@@ -292,7 +292,7 @@ Find minimum using the same pattern:
 
 ```meow
 meow find_min(nums litter) int {
-  bring curl(tail(nums), unwrap_or(head(nums), 0), paw(min, x) {
+  bring curl(tail(nums), settle(head(nums), 0), paw(min, x) {
     peek(x < min) {
       yarn => x,
       _ => min

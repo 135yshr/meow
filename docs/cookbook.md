@@ -112,7 +112,7 @@ nyan cats = [
 ]
 
 # Print all cat names
-each(cats, paw(c) { nya(c.name + " is " + to_string(c.age) + " years old") })
+prowl(cats, paw(c) { nya(c.name + " is " + voice(c.age) + " years old") })
 ```
 
 Output:
@@ -134,7 +134,7 @@ meow fib(n int) int {
   }
 }
 
-each(range(0, 10), paw(i) { nya(fib(i)) })
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })
 ```
 
 Output:
@@ -167,7 +167,7 @@ meow classify_temp(celsius int) string {
 }
 
 nyan temps = [-10, 5, 20, 30, 42, 100]
-each(temps, paw(t) { nya(to_string(t) + " C => " + classify_temp(t)) })
+prowl(temps, paw(t) { nya(voice(t) + " C => " + classify_temp(t)) })
 ```
 
 Output:
@@ -262,7 +262,7 @@ meow safe_divide(a int, b int) int | furball {
 }
 
 meow test_division_error() {
-  nyan result = safe_divide(10, 0) ~> err { to_string(err) }
+  nyan result = safe_divide(10, 0) ~> err { voice(err) }
   expect(result, "Hiss! division by zero", "division by zero is a failure")
 }
 
@@ -287,7 +287,7 @@ nya(product)          # => ProductId{value: 2042}
 nya(user != product)  # => true — different collar types are never equal
 
 # Extract the raw value when needed
-nya("User #" + to_string(user.value))   # => User #1001
+nya("User #" + voice(user.value))   # => User #1001
 ```
 
 Combine with kitty for rich domain models:
@@ -321,7 +321,7 @@ meow to_fahrenheit(c Celsius) Fahrenheit {
 }
 
 nyan boiling Celsius = 100.0
-nya(to_string(boiling) + " C = " + to_string(to_fahrenheit(boiling)) + " F")
+nya(voice(boiling) + " C = " + voice(to_fahrenheit(boiling)) + " F")
 # => 100 C = 212 F
 ```
 
@@ -329,7 +329,7 @@ nya(to_string(boiling) + " C = " + to_string(to_fahrenheit(boiling)) + " F")
 
 ```meow
 meow find_max(nums litter) int {
-  curl(tail(nums), unwrap_or(head(nums), 0), paw(max, x) {
+  curl(tail(nums), settle(head(nums), 0), paw(max, x) {
     peek(x > max) {
       yarn => x,
       _ => max
@@ -345,7 +345,7 @@ Find minimum using the same pattern:
 
 ```meow
 meow find_min(nums litter) int {
-  curl(tail(nums), unwrap_or(head(nums), 0), paw(min, x) {
+  curl(tail(nums), settle(head(nums), 0), paw(min, x) {
     peek(x < min) {
       yarn => x,
       _ => min

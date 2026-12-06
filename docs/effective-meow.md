@@ -134,7 +134,7 @@ An error is what the outside world can do to a correct program. Make it with `hi
 ```meow
 meow require_positive(n int) int | furball {
   sniff (n <= 0) {
-    hiss("expected positive number, got:", to_string(n))
+    hiss("expected positive number, got:", voice(n))
   } scratch {
     n
   }
@@ -245,11 +245,11 @@ kitty Rectangle {
 }
 
 meow area(rect Rectangle) float {
-  to_float(rect.width) * to_float(rect.height)
+  fluff(rect.width) * fluff(rect.height)
 }
 
 pounce meow describe(rect Rectangle) {
-  nya(to_string(rect.width) + "x" + to_string(rect.height) + " = " + to_string(area(rect)))
+  nya(voice(rect.width) + "x" + voice(rect.height) + " = " + voice(area(rect)))
 }
 
 nyan r = Rectangle(4.0, 5.0)
@@ -396,7 +396,7 @@ meow test_string_operations() {
 
 ```meow
 meow test_division_by_zero() {
-  nyan result = divide(10, 0) ~> err { to_string(err) }
+  nyan result = divide(10, 0) ~> err { voice(err) }
   expect(result, "Hiss! division by zero", "should be a failure")
 }
 ```

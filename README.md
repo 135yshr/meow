@@ -212,13 +212,13 @@ sniff (x > 0) {
 }
 
 # 0 to 9
-each(range(0, 10), paw(i) { nya(i) })
+prowl(pace(0, 10), paw(i) { nya(i) })
 
 # 1 to 20
-each(range(1, 21), paw(i) { nya(i) })
+prowl(pace(1, 21), paw(i) { nya(i) })
 
 # over a list
-each(["Nyantyu", "Tyako"], paw(name) { nya(name) })
+prowl(["Nyantyu", "Tyako"], paw(name) { nya(name) })
 ```
 
 ### Lambdas
@@ -266,7 +266,7 @@ nya(val2)  # => 42
 
 # A failure is a value: keep it, then handle it where it is used
 nyan result = divide(10, 0)
-nya(result ~> err { "caught: " + to_string(err) })
+nya(result ~> err { "caught: " + voice(err) })
 # => caught: Hiss! division by zero
 ```
 

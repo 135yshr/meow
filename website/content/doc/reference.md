@@ -112,13 +112,13 @@ caller, and `divide(10, 0) ~> 0` turns it into a value. A function with a
 declared return type that makes an error with `hiss`, or passes one on with `?`,
 must itself be declared `| furball`. See the [spec](spec.md#result-types).
 
-`Result[T, furball]` is the same type as `T | furball`, and can stand where `| furball` cannot (a parameter, a binding, a field):
+`landing[T, furball]` is the same type as `T | furball`, and can stand where `| furball` cannot (a parameter, a binding, a field):
 
 ```meow
-meow show(r Result[int, furball]) string {
+meow show(r landing[int, furball]) string {
   peek(r) {
-    Ok(v) => to_string(v),
-    Err(e) => "failed"
+    landed(v) => voice(v),
+    tumbled(e) => "failed"
   }
 }
 ```
@@ -138,8 +138,8 @@ nya(twice(adder(3), 1)) # => 7
 breed Pred = paw(int) bool
 ```
 
-Type arguments go in brackets: `litter[int]`, `basket[string]`, `Option[int]`,
-`litter[Option[int]]`. Written bare, `litter` and `basket` hold values of no known type:
+Type arguments go in brackets: `litter[int]`, `basket[string]`, `hunt[int]`,
+`litter[hunt[int]]`. Written bare, `litter` and `basket` hold values of no known type:
 
 ```meow
 nyan xs litter[int] = [1, 2, 3]
@@ -313,7 +313,7 @@ pounce meow show(label string, n int) {
 
 What counts as an effect:
 
-- `nya`, `scram`, `each`, `seed`, and the assertions `judge`, `expect`,
+- `nya`, `scram`, `prowl`, `seed`, and the assertions `judge`, `expect`,
   `refuse` and `betray`. Every other builtin is pure; `hiss` makes a value and
   is pure too, so a pure function may be declared to fail.
 - Every member of a Go package (`nab go "..."`), and of Meow's own `file`,
@@ -334,7 +334,7 @@ and the error is raised where it flows into something pure. The marker is part
 of a function type (`pounce paw(int) int`): a pure function fits a type that has
 the marker, but a function with effects does not fit one that does not.
 
-`lick`, `picky`, `curl` and `flat_map` take the effect of the function they are
+`lick`, `picky`, `curl` and `knead` take the effect of the function they are
 given: with a pure one the call is pure, and with one that has effects the call
 has effects too, so it is an error in a pure body and fine in an effect
 context. Calling a value of unknown type is not checked.
@@ -407,28 +407,28 @@ value is exactly one of the variants. Each variant is its own constructor
 (`Option`) is the type. Take a variant apart with a constructor pattern in
 `peek`, which must cover every variant.
 
-### Option and Result (predeclared)
+### hunt and landing (predeclared)
 
-`Option[T]` and `Result[T, E]` are declared for every program, as if it began with
+`hunt[T]` and `landing[T, E]` are declared for every program, as if it began with
 
 ```meow
-kitty Option[T] { Some(value: T), None }
-kitty Result[T, E] { Ok(value: T), Err(error: E) }
+kitty hunt[T] { caught(value: T), missed }
+kitty landing[T, E] { landed(value: T), tumbled(error: E) }
 ```
 
-`head(list)` and `find(list, fn)` give an `Option`, and `unwrap_or(option, default)`
+`head(list)` and `stalk(list, fn)` give a `hunt`, and `settle(option, default)`
 takes the value out of one:
 
 ```meow
-nya(head([4, 5]))                                          # => Some(4)
-nya(unwrap_or(find([1, 3], paw(x) { x % 2 == 0 }), 0))     # => 0
+nya(head([4, 5]))                                          # => caught(4)
+nya(settle(stalk([1, 3], paw(x) { x % 2 == 0 }), 0))     # => 0
 ```
 
-A program that declares a type of the same name, or a variant named `Some`,
+A program that declares a type of the same name (`Option`, `Result`), or a variant named `Some`,
 `None`, `Ok` or `Err` in a type of its own, uses its own instead. With `furball`
-as the error type, `Result[T, furball]` is the type `T | furball`: `bring Ok(v)`
-returns `v`, `bring Err(e)` fails with `e`, and `peek` takes a result apart with
-`Ok(v)` and `Err(e)`. With any other error type it is an ordinary sum kitty, and
+as the error type, `landing[T, furball]` is the type `T | furball`: `bring landed(v)`
+returns `v`, `bring tumbled(e)` fails with `e`, and `peek` takes a result apart with
+`landed(v)` and `tumbled(e)`. With any other error type it is an ordinary sum kitty, and
 `?` does not apply to it. See the [spec](spec.md#prelude).
 
 ### Type Alias (Breed)
@@ -523,7 +523,7 @@ nyan size = sniff (n > 10) { "big" } scratch { "small" }
 meow classify(n int) string {
   sniff (n % 15 == 0) { "FizzBuzz" }
   scratch sniff (n % 3 == 0) { "Fizz" }
-  scratch { to_string(n) }
+  scratch { voice(n) }
 }
 ```
 
@@ -538,36 +538,36 @@ pounce meow shout(name string) string {
 
 ### Iteration
 
-There are no loops. A function is called on each element of a list with `each`, and `range` makes the list of integers from a start up to, but not including, an end:
+There are no loops. A function is called on each element of a list with `prowl`, and `pace` makes the list of integers from a start up to, but not including, an end:
 
 ```meow
-each(range(0, 10), paw(i) { nya(i) })
+prowl(pace(0, 10), paw(i) { nya(i) })
 # prints 0, 1, 2, ..., 9
 ```
 
 ```meow
-each(range(1, 21), paw(i) { nya(i) })
+prowl(pace(1, 21), paw(i) { nya(i) })
 # prints 1, 2, 3, ..., 20
 ```
 
 Element form: call a function on each element of a list:
 
 ```meow
-each(["a", "b"], paw(w) { nya(w) })   # a, b
+prowl(["a", "b"], paw(w) { nya(w) })   # a, b
 ```
 
-Index form: `range` over the length of the list gives the index:
+Index form: `pace` over the length of the list gives the index:
 
 ```meow
 nyan ws = ["a", "b"]
-each(range(0, len(ws)), paw(i) { nya(i) })   # 0, 1
+prowl(pace(0, len(ws)), paw(i) { nya(i) })   # 0, 1
 ```
 
-Basket form: `keys` gives the keys of a `basket`, sorted, and the value is read by its key:
+Basket form: `scent` gives the keys of a `basket`, sorted, and the value is read by its key:
 
 ```meow
 nyan m = {"a": 1}
-each(keys(m), paw(k) { nya(k + to_string(m[k])) })   # a1
+prowl(scent(m), paw(k) { nya(k + voice(m[k])) })   # a1
 ```
 
 Repeating while a condition holds is a function that calls itself:
@@ -781,19 +781,19 @@ nyan result = peek(score) {
 ```
 
 Patterns can be:
-- **Literal** — match a specific value (`0`, `"hello"`, `yarn`, `None`)
+- **Literal** — match a specific value (`0`, `"hello"`, `yarn`, `missed`)
 - **Range** — match an inclusive range (`1..10`)
 - **Wildcard** — match anything (`_`)
-- **Constructor** — take a variant, kitty or collar apart (`Some(x)`, `Rect(w, _)`); a lower-case name inside binds the field
+- **Constructor** — take a variant, kitty or collar apart (`caught(x)`, `Rect(w, _)`); a lower-case name inside binds the field
 - **List** — take a litter apart by length and elements: `[]`, `[a, b]`, `[a, ..rest]` (at least one element; `rest` is the litter of the others), `[a, .._]` (the rest ignored). The rest goes last; the elements are any patterns
 
 A guard written with `sniff` after a pattern is tested once it matches:
 
 ```meow
 nyan label = peek(found) {
-  Some(n) sniff (n > 10) => "big",
-  Some(n) => "small",
-  None => "nothing"
+  caught(n) sniff (n > 10) => "big",
+  caught(n) => "small",
+  missed => "nothing"
 }
 ```
 
@@ -813,11 +813,11 @@ after `=>` opens a block, unless it starts a basket literal (`{}` or `{ "key": .
 
 ```meow
 nyan v = peek(found) {
-  Some(x) => {
+  caught(x) => {
     nyan y = x + 1
     y * 2
   },
-  None => 0
+  missed => 0
 }
 ```
 
@@ -961,7 +961,7 @@ kitty Cat {
 
 groom Cat {
   meow show() string {
-    self.name + " (age " + to_string(self.age) + ")"
+    self.name + " (age " + voice(self.age) + ")"
   }
   meow is_kitten() bool {
     self.age < 1

@@ -56,7 +56,7 @@ kitty Cat { name: string, age: int }
 
 groom Cat {
   meow show() string {
-    self.name + " (age " + to_string(self.age) + ")"
+    self.name + " (age " + voice(self.age) + ")"
   }
   meow is_kitten() bool {
     self.age < 1
@@ -103,9 +103,9 @@ meow add(a int, b int) int {
 
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
-| 構造の分解 | `case list of (x:xs) -> ...` | バリアント・`kitty`・`collar` を `Some(x)` / `Point(x, y)` で分解できる。リストの分解は不可 |
-| ネストパターン | `Just (Left x) -> ...` | `Some(Some(x))` のように入れ子にできる |
-| ガード条件 | `f x \| x > 0 = ...` | `Some(n) sniff (n > 0) => ...` |
+| 構造の分解 | `case list of (x:xs) -> ...` | バリアント・`kitty`・`collar` を `caught(x)` / `Point(x, y)` で分解できる。リストの分解は不可 |
+| ネストパターン | `Just (Left x) -> ...` | `caught(caught(x))` のように入れ子にできる |
+| ガード条件 | `f x \| x > 0 = ...` | `caught(n) sniff (n > 0) => ...` |
 | 網羅性チェック | `-Wincomplete-patterns` | Sum 型を分解する `peek` が全バリアントを覆わないとコンパイルエラー |
 | OR パターン | Elm: `Red \| Blue -> "color"` | なし |
 | as パターン | `node@(Node l r) -> ...` | なし |
@@ -148,7 +148,7 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
 | 参照透過性の保証 | コンパイラが副作用を追跡 | 関数は既定で純粋。副作用は `pounce`（Whisker: `effect`）で明示し、コンパイラが追跡する |
-| 純粋関数の強制 | Haskell: IO モナドで分離 / Elm: Cmd/Sub | 既定で強制。`pounce` の付かない関数の本体では、副作用のない関数と組み込みのみ呼び出せる（`nya`・`scram`・`each`・アサーション・インポートパッケージ・`pounce` 付き関数の呼び出しはコンパイルエラー。`hiss` は値を作るだけなので純粋）。トップレベルとテスト関数は効果文脈。`lick`/`picky`/`curl`/`flat_map` は渡された関数の効果を引き継ぐ |
+| 純粋関数の強制 | Haskell: IO モナドで分離 / Elm: Cmd/Sub | 既定で強制。`pounce` の付かない関数の本体では、副作用のない関数と組み込みのみ呼び出せる（`nya`・`scram`・`prowl`・アサーション・インポートパッケージ・`pounce` 付き関数の呼び出しはコンパイルエラー。`hiss` は値を作るだけなので純粋）。トップレベルとテスト関数は効果文脈。`lick`/`picky`/`curl`/`knead` は渡された関数の効果を引き継ぐ |
 | 不変変数の宣言 | 全変数がデフォルト不変 | 全変数がデフォルト不変（同一スコープでの再宣言はエラー。内側スコープでのシャドーイングは可） |
 
 > **既知の限界**: 型が分からない値（段階的型付けの `any`）の呼び出しは検査しない。
@@ -157,7 +157,7 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
 
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
-| モナド | `Maybe`, `Either`, `IO` など | 型クラスとしてのモナドはなし。`Option` は Sum 型で定義できる。`Result` 相当は言語に組み込まれていて、`int | furball` が `Result<int, Furball>` に近く、`?` と `~>` で扱う |
+| モナド | `Maybe`, `Either`, `IO` など | 型クラスとしてのモナドはなし。`hunt` は Sum 型で定義できる。`landing` 相当は言語に組み込まれていて、`int | furball` が `landing<int, Furball>` に近く、`?` と `~>` で扱う |
 | ファンクタ / Applicative | `fmap`, `<*>` | なし |
 | 高カインド型 | `Functor f => f a -> f b` | なし |
 | レコード更新構文 | Elm: `{ model \| count = 1 }` | なし |
@@ -214,7 +214,7 @@ kitty Option {
 }
 ```
 
-残る課題は型パラメータで、`Option` の中身の型を `Option[int]` のように書くことはまだできない。
+残る課題は型パラメータで、`hunt` の中身の型を `hunt[int]` のように書くことはまだできない。
 
 ### 2. ジェネリクス（パラメトリック多相）
 
@@ -236,9 +236,9 @@ pose Functor F {
 
 ```meow
 peek (option) {
-  Some(x) sniff (x > 0) => nya(x),
-  Some(_) => nya("not positive"),
-  None => nya("nothing"),
+  caught(x) sniff (x > 0) => nya(x),
+  caught(_) => nya("not positive"),
+  missed => nya("nothing"),
 }
 ```
 

@@ -33,7 +33,7 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test`, `prop`, `fuzz`, `example` |
 | `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example`, `test_`→`test`, `prop_`→`prop`, `fuzz_`→`fuzz`, `example_`→`example` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let`, and `DEFINE` is named `:=` |
-| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | none: each word is its own | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
+| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
@@ -274,7 +274,7 @@ or `match` header as a default value, and the brace as the body.
 A function that can fail says so in its result type: `fn parse(s string) int |
 error` in Whisker, `meow parse(s string) int | furball` in meow. The two read
 into one node, `ast.ResultType`, with the type returned on success in `Value`
-and the type on the right of the bar in `Err`. The bar is its own token,
+and the type on the right of the bar in `Result[T, Error]`. The bar is its own token,
 `token.BAR`, in both dialects, and neither names it any other way. `error` and
 `furball` are the same type word (the table above), so the right of the bar is
 a `BasicType` named `furball` in both ASTs. Anything else there, such as
@@ -298,8 +298,10 @@ The builtins Whisker renames are those in its builtin table in
 `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
 `curl`→`fold`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
 `tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,
-`refuse`→`assert_not`, and `to_int`/`to_float`/`to_string`→`int`/`float`/`string`.
-The others keep their names.
+`refuse`→`assert_not`, `settle`→`unwrapOr`, `knead`→`flatMap`, `pace`→`range`,
+`prowl`→`each`, `scent`→`keys`, `snag`→`get`, `stalk`→`find`, and the five
+conversions `chew_int`→`parseInt`, `chew_float`→`parseFloat`, `voice`→`toString`,
+`fluff`→`toFloat` and `clip`→`truncate`. The others keep their names.
 
 meow's own packages (`file`, `http`, `env`, `clock`, `random`, `json` and
 `testing`) have no counterpart in Whisker. A dialect with a `GoInstead` table

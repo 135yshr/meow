@@ -50,7 +50,7 @@ func TestExportLeanToAFile(t *testing.T) {
 }
 
 func TestExportSaysWhatItSkipped(t *testing.T) {
-	_, errOut, code := exportFile(t, dialect.Meow, absTrill+"meow loopy(n int) int {\n  nyan t = to_string(n)\n  bring n\n}\n")
+	_, errOut, code := exportFile(t, dialect.Meow, absTrill+"meow loopy(n int) int {\n  nyan t = voice(n)\n  bring n\n}\n")
 	if code != 0 || !strings.Contains(errOut, "skipped: loopy (") || !strings.Contains(errOut, "builtin") {
 		t.Errorf("a skip is on stderr and is not a failure; code %d:\n%s", code, errOut)
 	}

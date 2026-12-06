@@ -33,7 +33,7 @@ meow check(x int) int | furball {
   }
 }
 
-nya(check(-3) ~> err { to_string(err) })
+nya(check(-3) ~> err { voice(err) })
 # => Hiss! bad value: -3
 ```
 
@@ -58,10 +58,10 @@ meow parse(s string) int | furball {
 nya(parse("x") ~> err {
   peek(err) { BadDigit(c) => len(c), _ => 0 }
 }) # => 1
-nya(parse("x") ~> err { to_string(err) }) # => Hiss! BadDigit("x")
+nya(parse("x") ~> err { voice(err) }) # => Hiss! BadDigit("x")
 ```
 
-To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `to_string(err)` does.
+To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `voice(err)` does.
 
 ### `scram([status])`
 
@@ -77,7 +77,7 @@ so in words that nothing downstream reads.
 
 ```meow
 sniff (down > 0) {
-  nya(to_string(down) + " endpoint(s) down")
+  nya(voice(down) + " endpoint(s) down")
   scram(1)
 }
 scram()          # the same as scram(0): finished, nothing wrong
@@ -110,48 +110,48 @@ Anything else is a defect.
 
 ### `head(list)`
 
-Return the first element of a list as an `Option`: `Some(first)`, or `None`
-for an empty list. `Option` is predeclared (see the [spec](spec.md#prelude)).
+Return the first element of a list as a `hunt`: `caught(first)`, or `missed`
+for an empty list. `hunt` is predeclared (see the [spec](spec.md#prelude)).
 
 ```meow
-nya(head([10, 20, 30]))   # => Some(10)
-nya(head([]))             # => None
-nya(peek(head([10, 20])) { Some(x) => x, None => 0 })   # => 10
+nya(head([10, 20, 30]))   # => caught(10)
+nya(head([]))             # => missed
+nya(peek(head([10, 20])) { caught(x) => x, missed => 0 })   # => 10
 ```
 
-An empty list gives `None`; it does not panic.
+An empty list gives `missed`; it does not panic.
 
-### `find(list, fn)`
+### `stalk(list, fn)`
 
-Return the first element for which `fn` answers `yarn`, as an `Option`:
-`Some(element)`, or `None` when there is none. `fn` answers a `bool`; any other
+Return the first element for which `fn` answers `yarn`, as a `hunt`:
+`caught(element)`, or `missed` when there is none. `fn` answers a `bool`; any other
 answer is a defect, and a `fn` that may fail is a compile error.
 
 ```meow
-nya(find([1, 3, 4, 6], paw(x) { x % 2 == 0 }))   # => Some(4)
-nya(find([1, 3], paw(x) { x % 2 == 0 }))         # => None
+nya(stalk([1, 3, 4, 6], paw(x) { x % 2 == 0 }))   # => caught(4)
+nya(stalk([1, 3], paw(x) { x % 2 == 0 }))         # => missed
 ```
 
-### `get(basket, key)`
+### `snag(basket, key)`
 
-Return the value under `key` as an `Option`: `Some(value)`, or `None` when the
+Return the value under `key` as a `hunt`: `caught(value)`, or `missed` when the
 key is not there. Indexing a key that is not there, `m["key"]`, is a defect, so
-`get` is how a program asks.
+`snag` is how a program asks.
 
 ```meow
 nyan m = {"a": 1}
-nya(get(m, "a"))   # => Some(1)
-nya(get(m, "b"))   # => None
+nya(snag(m, "a"))   # => caught(1)
+nya(snag(m, "b"))   # => missed
 ```
 
-### `unwrap_or(option, default)`
+### `settle(option, default)`
 
-Return the value inside `Some(value)`, or `default` for `None`. Anything that
-is not an `Option` is a defect. The result has the type the `Option` holds.
+Return the value inside `caught(value)`, or `default` for `missed`. Anything that
+is not a `hunt` is a defect. The result has the type the `hunt` holds.
 
 ```meow
-nya(unwrap_or(head([10, 20]), 0))   # => 10
-nya(unwrap_or(head([]), 0))         # => 0
+nya(settle(head([10, 20]), 0))   # => 10
+nya(settle(head([]), 0))         # => 0
 ```
 
 ### `tail(list)`
@@ -203,36 +203,36 @@ nya(sum)   # => 15
 
 `fn` receives two arguments: the accumulator and the current element.
 
-### `range(start, end)`
+### `pace(start, end)`
 
 The integers from `start` up to, but not including, `end`. Empty when `end` is not above `start`; a defect when either is not an Int.
 
 ```meow
-nya(range(0, 4))   # => [0, 1, 2, 3]
+nya(pace(0, 4))   # => [0, 1, 2, 3]
 ```
 
-### `each(list, fn)`
+### `prowl(list, fn)`
 
-Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `()`. `lick`, `picky`, `curl` and `flat_map` take the effect of the function they are given.
+Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `()`. `lick`, `picky`, `curl` and `knead` take the effect of the function they are given.
 
 ```meow
-each(range(0, 3), paw(i) { nya(i) })
+prowl(pace(0, 3), paw(i) { nya(i) })
 ```
 
-### `flat_map(list, fn)`
+### `knead(list, fn)`
 
 Map, then join: `fn` must answer a list for each element, and the lists are concatenated in order. A defect when `fn` answers anything else.
 
 ```meow
-nya(flat_map([1, 2], paw(x) { [x, x * 10] }))   # => [1, 10, 2, 20]
+nya(knead([1, 2], paw(x) { [x, x * 10] }))   # => [1, 10, 2, 20]
 ```
 
-### `keys(dict)`
+### `scent(dict)`
 
 The keys of a `basket`, sorted, so that a walk over them gives the same order on every run.
 
 ```meow
-each(keys({"b": 2, "a": 1}), paw(k) { nya(k) })   # a, b
+prowl(scent({"b": 2, "a": 1}), paw(k) { nya(k) })   # a, b
 ```
 
 ### `to_int(v)`
@@ -268,7 +268,7 @@ fail and is not a result.
 nya(to_int("forty two") ~> 0)   # => 0
 ```
 
-### `to_float(v)`
+### `fluff(v)`
 
 Convert a value to a float.
 
@@ -278,26 +278,26 @@ Convert a value to a float.
 - Other types → a defect
 
 ```meow
-nya(to_float(42))       # => 42
-nya(to_float("3.5")?)   # => 3.5
+nya(fluff(42))       # => 42
+nya(fluff("3.5")?)   # => 3.5
 ```
 
 As with `to_int`, unreadable text is a failure to handle. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
 
-### `to_string(v)`
+### `voice(v)`
 
 Convert any value to its string representation.
 
 A non-empty list made by `to_bytes` (or read from a Go `[]byte`) is reassembled
-into the original string, so `to_string` inverts `to_bytes`. Any other list
+into the original string, so `voice` inverts `to_bytes`. Any other list
 yields its display form, and an empty list is ambiguous rather than empty text,
-so `to_string(to_bytes(""))` is `"[]"` rather than `""`.
+so `voice(to_bytes(""))` is `"[]"` rather than `""`.
 
 ```meow
-nya(to_string(42))          # => 42
-nya(to_string([1, 2, 3]))   # => [1, 2, 3]
+nya(voice(42))          # => 42
+nya(voice([1, 2, 3]))   # => [1, 2, 3]
 
-nya(to_string(to_bytes("hello")))   # => hello
+nya(voice(to_bytes("hello")))   # => hello
 ```
 
 ### `to_bytes(s)`
@@ -309,7 +309,7 @@ Convert a string to a list of its UTF-8 bytes.
 - **A defect**: If the argument is not a string.
 
 The elements are plain ints: there is no byte type. The list itself remembers
-that it was made from bytes, which is what lets `to_string` reassemble it, so a
+that it was made from bytes, which is what lets `voice` reassemble it, so a
 list you write out yourself, such as `[65]`, prints as `[65]` while
 `to_bytes("A")` round-trips back to `"A"`. A list made from it by another
 function (`tail`, `lick`, ...) is an ordinary list of ints.
@@ -755,7 +755,7 @@ sniff (len(given) == 0) {
   nya("usage: check <targets file>")
   scram(2)
 }
-nyan targets = unwrap_or(head(given), "")
+nyan targets = settle(head(given), "")
 ```
 
 Everything typed after the `.nyan` file belongs to the program, so
@@ -1001,7 +1001,7 @@ meow take_events(events litter, found litter, room int) litter {
   sniff (room <= 0 || len(events) == 0) {
     found
   } scratch {
-    take_events(tail(events), append(found, as_event(unwrap_or(head(events), {}))), room - 1)
+    take_events(tail(events), append(found, as_event(settle(head(events), {}))), room - 1)
   }
 }
 
@@ -1023,7 +1023,7 @@ meow read_page(group string, pattern string, want int, token string, found litte
       # `?` passes the failure on to the caller instead.
       nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
       nyan more = take_events(events_of(page), found, want)
-      nyan next = to_string(page["next_token"])
+      nyan next = voice(page["next_token"])
       sniff (next == "()" || next == "") {
         more
       } scratch {
@@ -1100,7 +1100,7 @@ nab "json"
 nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\"}], \"count\": 1}")
 nya(doc["count"])            # => 1
 nya(len(doc["hits"]))        # => 1
-each(doc["hits"], paw(hit) { nya(hit["marker"]) })   # => m1
+prowl(doc["hits"], paw(hit) { nya(hit["marker"]) })   # => m1
 
 nya(json.unravel("<html>") ~> "not json")   # => not json
 ```
@@ -1187,7 +1187,7 @@ Assert that two values are equal (compared by string representation).
 
 ```meow
 expect(1 + 1, 2, "basic addition")
-expect(to_string(42), "42")
+expect(voice(42), "42")
 ```
 
 ### `testing.refuse(condition [, message])`
@@ -1344,7 +1344,7 @@ meow broken() int | furball {
 }
 
 meow test_error_handling() {
-  nyan result = broken() ~> err { to_string(err) }
+  nyan result = broken() ~> err { voice(err) }
   expect(result, "Hiss! test error")
 }
 ```

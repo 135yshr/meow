@@ -135,9 +135,9 @@ for i := 1; i <= 20; i++ {
 
 **Meow:**
 ```meow
-each(range(0, 10), paw(i) { nya(i) })
+prowl(pace(0, 10), paw(i) { nya(i) })
 
-each(range(1, 21), paw(i) { nya(i) })
+prowl(pace(1, 21), paw(i) { nya(i) })
 ```
 
 ### List/Slice Operations

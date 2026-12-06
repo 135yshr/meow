@@ -19,7 +19,7 @@ func TestExportReportsAFunctionThatIsNotPure(t *testing.T) {
 func TestExportReportsAMethodAndKeepsFileOrder(t *testing.T) {
 	src := "pounce meow first(x int) int {\n  bring x\n}\n" +
 		"kitty Cat { name: string }\ngroom Cat {\n  meow show() string { bring self.name }\n}\n" +
-		"meow loopy(n int) int {\n  nyan t = to_string(n)\n  bring n\n}\n" +
+		"meow loopy(n int) int {\n  nyan t = voice(n)\n  bring n\n}\n" +
 		absTrill
 	_, errOut, code := exportFile(t, dialect.Meow, src)
 	got := strings.Split(strings.TrimSpace(errOut), "\n")

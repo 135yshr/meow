@@ -132,15 +132,15 @@ nya(check_age(10)) # => senior
 
 ### Iteration
 
-Meow has no loops. `each` calls a function on each element of a list, and `range` makes a list of integers from a start up to, but not including, an end:
+Meow has no loops. `prowl` calls a function on each element of a list, and `pace` makes a list of integers from a start up to, but not including, an end:
 
 ```meow
-each(range(0, 5), paw(i) { nya(i) })
+prowl(pace(0, 5), paw(i) { nya(i) })
 # Output: 0, 1, 2, 3, 4
 ```
 
 ```meow
-each(range(1, 6), paw(i) { nya(i) })
+prowl(pace(1, 6), paw(i) { nya(i) })
 # Output: 1, 2, 3, 4, 5
 ```
 
@@ -155,11 +155,11 @@ meow fizzbuzz(n int) string {
   } scratch sniff (n % 5 == 0) {
     "Buzz"
   } scratch {
-    to_string(n)
+    voice(n)
   }
 }
 
-each(range(1, 21), paw(i) { nya(fizzbuzz(i)) })
+prowl(pace(1, 21), paw(i) { nya(fizzbuzz(i)) })
 ```
 
 ## 5. Lists and Functional Operations
@@ -171,7 +171,7 @@ nyan nums = [1, 2, 3, 4, 5]
 nya(nums)           # => [1, 2, 3, 4, 5]
 nya(len(nums))      # => 5
 nya(nums[0])        # => 1
-nya(head(nums))     # => Some(1)
+nya(head(nums))     # => caught(1)
 nya(tail(nums))     # => [2, 3, 4, 5]
 ```
 
@@ -392,7 +392,7 @@ Use kitty types in functions:
 
 ```meow
 pounce meow introduce(cat Cat) {
-  nya(cat.name + " is " + to_string(cat.age) + " years old")
+  nya(cat.name + " is " + voice(cat.age) + " years old")
 }
 
 introduce(nyantyu)   # => Nyantyu is 3 years old
@@ -484,7 +484,7 @@ kitty Cat {
 
 groom Cat {
   meow show() string {
-    self.name + " (age " + to_string(self.age) + ")"
+    self.name + " (age " + voice(self.age) + ")"
   }
   meow is_kitten() bool {
     self.age < 1
