@@ -1,0 +1,52 @@
+# A decoder says which parts of a value of no known type to read, and as what.
+# json.unmarshal(text, _) gives the value; taste applies a decoder to it and
+# answers a landing: landed of what was read, or tumbled with where it went wrong.
+nab go "encoding/json"
+
+kitty User { name: string, age: int, email: hunt[string] }
+
+nyan user = taste_map3(paw(n, a, e) { User(n, a, e) }, sniff_out("name", taste_string), sniff_out("age", taste_int), sniff_maybe("email", taste_string))
+
+nyan team = sniff_out("users", taste_litter(user))
+
+nyan id = sniff_out("id", taste_any([taste_int, taste_string]))
+
+# taste_then reads the same value again, at the same place, with the decoder
+# the function makes from what was read first.
+nyan sized = sniff_out("item", taste_then(paw(kind) { sniff(kind == "big") { taste_serve("large") } scratch { taste_spit("only big is known") } }, sniff_out("kind", taste_string)))
+
+pounce meow load(text string) landing[User, string] {
+  nyan v = json.unmarshal(text, _)?
+  taste(user, v)
+}
+
+pounce meow show(d palate[string], text string) string {
+  peek(json.unmarshal(text, _)) {
+    landed(v) => voice(taste(d, v)),
+    tumbled(e) => e
+  }
+}
+
+# A whole number that arrives as a float is an int; a fraction is not.
+nya(load("{\"name\": \"Tama\", \"age\": 3}"))
+nya(load("{\"name\": \"Tama\", \"age\": 3.0, \"email\": \"tama@example.com\"}"))
+nya(load("{\"name\": \"Tama\", \"age\": 3.5}"))
+nya(load("{\"name\": \"Tama\", \"age\": \"three\"}"))
+nya(load("{\"age\": 3}"))
+nya(load("{\"name\": \"Tama\", \"age\": 3, \"email\": 7}"))
+nya(load("{\"name\": \"Tama\", \"age\": 3, \"email\": null}"))
+nya(load("[1, 2]"))
+
+# Where a failure is: a field is .name and a list element is [i], from 0.
+nya(taste(team, {"users": [{"name": "A", "age": 1}, {"name": "B", "age": 2}, {"name": "C", "age": "x"}]}))
+
+# The first decoder that reads wins; when none does, each says why.
+nya(taste(id, {"id": 7}))
+nya(taste(id, {"id": "x7"}))
+nya(taste(id, {"id": 1.5}))
+
+nya(taste(sized, {"item": {"kind": "big"}}))
+nya(taste(sized, {"item": {"kind": "small"}}))
+
+nya(show(taste_serve("plain"), "{}"))
+nya(show(taste_serve("plain"), "{"))

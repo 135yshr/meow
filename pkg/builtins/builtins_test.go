@@ -81,6 +81,51 @@ func TestEveryArityIsAWritableCount(t *testing.T) {
 	}
 }
 
+// The decoders: four constants, which are values and not called, and the
+// functions that build, combine and apply them.
+var decoderBuiltins = map[string]int{
+	"taste_int": 0, "taste_float": 0, "taste_string": 0, "taste_bool": 0,
+	"taste_litter": 1, "taste_basket": 1, "sniff_out": 2, "sniff_maybe": 2,
+	"taste": 2, "taste_map": 2, "taste_then": 2, "taste_serve": 1, "taste_spit": 1, "taste_any": 1,
+	"taste_map2": 3, "taste_map3": 4, "taste_map4": 5, "taste_map5": 6,
+	"taste_map6": 7, "taste_map7": 8, "taste_map8": 9,
+}
+
+func TestTheDecoderBuiltinsAreInTheTableWithTheirArities(t *testing.T) {
+	if len(decoderBuiltins) != 21 {
+		t.Fatalf("the list holds %d decoder builtins, want 21", len(decoderBuiltins))
+	}
+	for name, arity := range decoderBuiltins {
+		b, ok := builtins.Lookup(name)
+		if !ok {
+			t.Errorf("%s is not a builtin", name)
+			continue
+		}
+		if b.Arity != arity {
+			t.Errorf("%s takes %d, want %d", name, b.Arity, arity)
+		}
+		if b.Purity != builtins.Pure {
+			t.Errorf("%s is not pure", name)
+		}
+		if b.Go == "" || (b.Run == nil && !b.Const) {
+			t.Errorf("%s has no Go name (%q) or nothing to run", name, b.Go)
+		}
+	}
+}
+
+func TestOnlyTheFourScalarDecodersAreConstants(t *testing.T) {
+	want := map[string]bool{"taste_int": true, "taste_float": true, "taste_string": true, "taste_bool": true}
+	for _, name := range builtins.Names() {
+		b, _ := builtins.Lookup(name)
+		if b.Const != want[name] {
+			t.Errorf("%s: Const = %v, want %v", name, b.Const, want[name])
+		}
+		if b.Const && (b.Value == nil || b.Arity != 0) {
+			t.Errorf("%s is a constant with value %v and arity %d", name, b.Value, b.Arity)
+		}
+	}
+}
+
 func TestNamesListsEveryBuiltinInOrder(t *testing.T) {
 	names := builtins.Names()
 	if len(names) == 0 {
@@ -104,7 +149,7 @@ func TestEveryBuiltinNamesTheFunctionBothBackendsCall(t *testing.T) {
 		if !ok || b.Name != name {
 			t.Fatalf("Lookup(%q) = %+v, %v", name, b, ok)
 		}
-		if b.Go == "" || b.Run == nil {
+		if b.Go == "" || (b.Run == nil && !b.Const) {
 			t.Errorf("%s has no Go function (%q) or no Run", name, b.Go)
 		}
 	}

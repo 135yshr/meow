@@ -1,0 +1,33 @@
+# The Go packages the playground can reach, and nothing else. The same program
+# runs on the playground's interpreter and compiled, and says the same.
+nab go "strings"
+nab go "strconv"
+nab go "math"
+nab go "unicode"
+nab go "unicode/utf8" tag utf8
+nab go "regexp"
+nab go "encoding/json"
+nab go "time"
+
+nya(strings.to_upper("nyan"))
+nya(strings.split("a,b,c", ","))
+nya(strings.repeat("nya", 2))
+
+# A Go error is a landing.
+nya(settle(strconv.atoi("x"), -1))
+nya(settle(strconv.atoi("42"), -1))
+
+nya(math.sqrt(16.0))
+nya(math.pi)
+
+nya(utf8.rune_count_in_string("nyan猫"))
+nya(unicode.to_upper(97))
+nya(unicode.is_upper(65))
+
+nya(regexp.match_string("[0-9]+", "cat 9 lives")?)
+nyan digits = regexp.must_compile("[0-9]+")
+nya(digits.find_string("a1b22"))
+
+nya(json.unmarshal("{\"name\": \"Tama\"}", _)?["name"])
+nya(time.parse_duration("1m30s")?)
+nya(time.second)

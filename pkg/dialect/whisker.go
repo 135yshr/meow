@@ -80,6 +80,10 @@ var Whisker = newDialect(&Dialect{
 		"string": "String",
 		"bool":   "Bool",
 		"unit":   "Unit",
+		// The type of what is not known until it runs.
+		"mystery": "Dynamic",
+		// The type of a decoder.
+		"palate": "Decoder",
 		// A word only the runtime uses: how a function value prints.
 		"meow": "fn",
 		// The voice of every message: meow opens one with "Hiss!" and closes
@@ -150,4 +154,27 @@ var Whisker = newDialect(&Dialect{
 	"voice":      "toString",
 	"fluff":      "toFloat",
 	"clip":       "truncate",
+	// The decoders: a decoder is read with as, a field with field, and a
+	// whole is built with the decode words.
+	"taste_int":    "asInt",
+	"taste_float":  "asFloat",
+	"taste_string": "asString",
+	"taste_bool":   "asBool",
+	"taste_litter": "asList",
+	"taste_basket": "asDict",
+	"sniff_out":    "field",
+	"sniff_maybe":  "optionalField",
+	"taste":        "decode",
+	"taste_map":    "decodeMap",
+	"taste_map2":   "decodeMap2",
+	"taste_map3":   "decodeMap3",
+	"taste_map4":   "decodeMap4",
+	"taste_map5":   "decodeMap5",
+	"taste_map6":   "decodeMap6",
+	"taste_map7":   "decodeMap7",
+	"taste_map8":   "decodeMap8",
+	"taste_then":   "decodeAndThen",
+	"taste_serve":  "decodeSucceed",
+	"taste_spit":   "decodeFail",
+	"taste_any":    "decodeOneOf",
 })

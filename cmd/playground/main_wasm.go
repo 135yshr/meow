@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall/js"
 
+	"github.com/135yshr/meow/internal/gotable"
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/dialect"
@@ -80,6 +81,8 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	interp := interpreter.New(&buf)
 	interp.SetTypeInfo(ti)
 	interp.SetDialect(d)
+	// The Go packages compiled into this build are the ones a program can call.
+	interp.SetGoPackages(gotable.Packages)
 	// Explicit playground step limit — adjust here if playground limit should differ from default
 	interp.SetStepLimit(10_000_000)
 	// WASM goroutine stacks are small, so cap recursion well below the default

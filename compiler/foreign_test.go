@@ -141,3 +141,24 @@ func TestAWronglyMadeLibraryCallIsADefect(t *testing.T) {
 		}
 	}
 }
+
+// A tuple reaches a Go function as the slice or array it asks for, and an
+// element that does not fit says so.
+func TestATupleReachesAGoSliceOrArray(t *testing.T) {
+	got := runBinary(t, dialect.Meow, "nab go \"encoding/json\"\nnya(settle(json.marshal((1, \"a\")), \"x\"))\n")
+	if got.status != 0 || got.stdout != "[1,\"a\"]\n" {
+		t.Errorf("json: status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
+	}
+	got = runBinary(t, dialect.Meow, "nab go \"net/netip\"\nnya(netip.addr_from4((127, 0, 0, 1)).string())\n")
+	if got.status != 0 || got.stdout != "127.0.0.1\n" {
+		t.Errorf("netip ok: status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
+	}
+	got = runBinary(t, dialect.Meow, "nab go \"net/netip\"\nnya(netip.addr_from4((300, 0, 0, 1)).string())\n")
+	if got.status != 3 || !strings.Contains(got.stderr, "does not fit in a uint8") {
+		t.Errorf("netip 300: status %d, stderr %q", got.status, got.stderr)
+	}
+	got = runBinary(t, dialect.Meow, "nab go \"net/netip\"\nnya(netip.addr_from4((1, 2, 3)).string())\n")
+	if got.status != 3 || !strings.Contains(got.stderr, "cannot read a tuple of 3 as a [4]uint8") {
+		t.Errorf("netip 3: status %d, stderr %q", got.status, got.stderr)
+	}
+}
