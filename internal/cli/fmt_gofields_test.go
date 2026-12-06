@@ -67,3 +67,34 @@ func TestFmtWriteRewritesGoFieldIndexThenRuns(t *testing.T) {
 		t.Errorf("run: %v, stdout %q, stderr %q", err, stdout, stderr)
 	}
 }
+
+// A file in an older form is migrated and has its Go field indexes rewritten in
+// one run, so a second run changes nothing.
+func TestFmtMigratesSyntaxAndRewritesGoFieldIndexInOneRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "host.wsk")
+	src := "import go \"net/url\"\n\nlet u = url.parseRequestURI(\"/a\")?\nprint(u[\"host\"])\n"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		t.Helper()
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got)
+	}
+	if _, stderr, err := tool(t, "whisker", "fmt", "-w", path); err != nil {
+		t.Fatalf("fmt: %v\n%s", err, stderr)
+	}
+	first := read()
+	if want := "import go \"net/url\"\n\nu := url.parseRequestURI(\"/a\")?\nprint(u.host)\n"; first != want {
+		t.Errorf("first run: got %q, want %q", first, want)
+	}
+	if _, stderr, err := tool(t, "whisker", "fmt", "-w", path); err != nil {
+		t.Fatalf("second fmt: %v\n%s", err, stderr)
+	}
+	if second := read(); second != first {
+		t.Errorf("second run changed the file: %q", second)
+	}
+}

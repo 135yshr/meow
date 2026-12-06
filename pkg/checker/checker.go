@@ -54,9 +54,10 @@ type TypeInfo struct {
 	// program's dialect writes a member (host, rawQuery): the formatter
 	// rewrites the index as `v.<name>`.
 	GoFieldIndexes map[*ast.IndexExpr]string
-	// TailCalls holds the `bring f(...)` statements of a top-level function f
-	// that call f itself with every argument. Such a call is the last thing f
-	// does, so both backends run it by starting f over with the new arguments
+	// TailCalls holds the returns of a top-level function f whose value is a
+	// call of f itself with every argument: a call the body ends in, which the
+	// parser made the returned value. Such a call is the last thing f does,
+	// so both backends run it by starting f over with the new arguments
 	// instead of growing the stack: a recursion written this way runs in
 	// constant space however deep it goes.
 	TailCalls map[*ast.ReturnStmt]bool
@@ -2349,12 +2350,16 @@ func (c *Checker) methodsGone() string {
 	return parser.RetiredMethodMessage("meow area(s Shape) float", dialect.Meow.Pipe)
 }
 
-// markTailCalls records the statements of fn's body that call fn itself in
-// tail position: `bring fn(a, b)`, with every argument supplied and the name
-// still reaching fn where it is written.
+// markTailCalls records the calls of fn to itself in tail position: a body
+// that ends in `fn(a, b)`, with every argument supplied and the name still
+// reaching fn where it is written. When fn declares a result type other than
+// unit, the parser made that last expression the returned value
+// (ast.ImplicitReturn), so it is the value of a ReturnStmt.
 //
-// Only the body's own statements are looked at, through the blocks of sniff. A lambda or a nested meow is a function of its own, whose bring
-// returns from it rather than from fn, so neither is entered.
+// Only the body's own statements are looked at, through the branches of a
+// sniff and the arms of a peek that end it. A lambda or a nested meow is a
+// function of its own, whose last expression is its own value rather than
+// fn's, so neither is entered.
 func (c *Checker) markTailCalls(fn *ast.FuncStmt, stmts []ast.Stmt) {
 	for _, stmt := range stmts {
 		switch s := stmt.(type) {
