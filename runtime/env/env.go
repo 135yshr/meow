@@ -23,7 +23,7 @@ func misuse(format string, args ...any) meowrt.Value {
 // expectName extracts the variable name from a Value.
 func expectName(fn string, name meowrt.Value) (string, meowrt.Value) {
 	if f, ok := name.(*meowrt.Furball); ok {
-		return "", misuse("%s was given a failure (it said: %s); handle it with ? or ~> first", fn, f.Msg())
+		return "", misuse("%s was given a failure (it said: %s); handle it with ? or match on the Result first", fn, f.Msg())
 	}
 	n, ok := name.(*meowrt.String)
 	if !ok {
