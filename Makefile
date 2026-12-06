@@ -1,4 +1,4 @@
-.PHONY: all build test test-v test-update lint vet generate clean install wasm cover help
+.PHONY: all build test test-v test-update lint vet generate clean install wasm test-wasm cover help
 
 all: build
 
@@ -38,6 +38,10 @@ generate:
 ## wasm: Build WASM for Playground
 wasm:
 	GOOS=js GOARCH=wasm go build -o playground/meow.wasm ./cmd/playground/
+
+## test-wasm: Run the playground's tests as WASM (needs node on the PATH)
+test-wasm:
+	PATH="$$PATH:$$(go env GOROOT)/lib/wasm" GOOS=js GOARCH=wasm go test ./cmd/playground/
 
 ## cover: Run tests with coverage report
 cover:

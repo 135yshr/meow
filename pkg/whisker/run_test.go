@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/135yshr/meow/internal/gotable"
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/dialect"
@@ -40,10 +41,24 @@ func interpretIn(t *testing.T, d, heard *dialect.Dialect, source string) string 
 	in := interpreter.New(&buf)
 	in.SetTypeInfo(ti)
 	in.SetDialect(heard)
+	in.SetGoPackages(gotable.Packages)
 	if err := in.RunSafe(prog); err != nil {
 		t.Fatalf("%s: stopped on an uncaught error after printing\n%s\n%v", d.Name, buf.String(), err)
 	}
 	return buf.String()
+}
+
+var goImport = regexp.MustCompile(`(?m)^import go (?:\w+ )?"([^"]+)"`)
+
+// unreachableGo says whether a program imports a Go package the playground
+// cannot reach, and which.
+func unreachableGo(source string) (string, bool) {
+	for _, m := range goImport.FindAllStringSubmatch(source, -1) {
+		if _, ok := gotable.Packages[m[1]]; !ok {
+			return m[1], true
+		}
+	}
+	return "", false
 }
 
 var fnNames = regexp.MustCompile(`<fn ([A-Za-z0-9_]+)>`)
@@ -69,9 +84,8 @@ func TestWhiskerRunsLikeMeowOnTheInterpreter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The playground has no Go to call, and says so.
-			if strings.Contains(string(src), "\nimport go ") {
-				t.Skip("calls Go, which the playground cannot")
+			if path, ok := unreachableGo(string(src)); ok {
+				t.Skip("calls Go's " + path + ", which the playground cannot reach")
 			}
 			// More turns than the interpreter's step limit allows: it is
 			// checked against the compiled program only.
@@ -350,9 +364,8 @@ func TestTheInterpreterPrintsWhatTheCompiledProgramPrints(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The playground has no Go to call, and says so.
-			if strings.Contains(string(src), "\nimport go ") {
-				t.Skip("calls Go, which the playground cannot")
+			if path, ok := unreachableGo(string(src)); ok {
+				t.Skip("calls Go's " + path + ", which the playground cannot reach")
 			}
 			if got := interpret(t, dialect.Whisker, string(src)); got != string(golden) {
 				t.Errorf("the interpreter printed\n%s\nthe compiled program printed\n%s", got, golden)

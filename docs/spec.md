@@ -1691,9 +1691,16 @@ call, and that does not end when the call returns, so what comes back holding it
 a plural after capitals keep it with the word: `URIs` is `uris`, `RootCAs` is
 `root_cas`.
 
-Generics, channels, and functions taking functions are not reached this way. A
-Go package is also out of reach in the playground, which has no Go toolchain —
-as every `nab` already is.
+Generics, channels, and functions taking functions are not reached this way.
+
+The playground has no Go toolchain, so it reaches only the Go packages built
+into it: `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `regexp`,
+`encoding/json` and `time`. They are called as above, through the same bridge
+and under the same rules about effects. Any other `nab go`, a pinned one
+(`@version`) included, and every `nab` of one of Meow's own packages, is
+refused before the program runs, so that nothing it printed comes first; the
+refusal lists the packages the playground has and the command that runs the
+program with them all, `meow run file.nyan`.
 
 #### Out-parameters: `_`
 

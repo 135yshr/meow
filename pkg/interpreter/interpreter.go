@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -57,6 +58,21 @@ type Interpreter struct {
 	depthLimit int
 	// topLevelFuncs holds the declarations written at the top level.
 	topLevelFuncs map[*ast.FuncStmt]bool
+	// goPackages is what `nab go` can reach; see SetGoPackages.
+	goPackages GoPackages
+	// goImports holds the Go packages the program has imported, by the name it
+	// calls them: the alias if it gave one, the package's own name if not.
+	goImports map[string]map[string]reflect.Value
+}
+
+// GoPackages is the Go packages a program may reach, by import path: each
+// package's exported names, by Go name, with their values.
+type GoPackages = map[string]map[string]reflect.Value
+
+// SetGoPackages says which Go packages `nab go` can reach. With none, which is
+// how an interpreter starts, every Go import is refused.
+func (interp *Interpreter) SetGoPackages(p GoPackages) {
+	interp.goPackages = p
 }
 
 // New creates a new Interpreter that writes output to w.
@@ -203,6 +219,7 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	// The playground runs one program after another in the same process, so a
 	// position left over from the last one must not be reported against this.
 	meowrt.Here("")
+	interp.goImports = nil
 	// The runtime's word table is the process's too: each run installs its own
 	// interpreter's, so a meow program never speaks the last Whisker one's.
 	meowrt.UseWords(interp.runtimeWords())
@@ -216,6 +233,15 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			interp.exitCode = sig.Code
 		}
 	}()
+
+	// Every import is looked at before any statement runs, wherever it stands,
+	// so a program that cannot run is refused whole rather than part-way, after
+	// it has already printed something.
+	for n := range ast.Preorder(prog) {
+		if f, ok := n.(*ast.FetchStmt); ok {
+			interp.importPackage(f)
+		}
+	}
 
 	// Pass 1: collect declarations
 	for _, stmt := range prog.Stmts {
@@ -316,15 +342,10 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 		// Nested function definition
 		interp.registerFunc(s, env)
 	case *ast.FetchStmt:
-		// The playground has no Go toolchain, so an import of any kind — one of
-		// Meow's own packages or, with `go`, a Go one — is out of reach here.
-		spec := s.Path
-		if s.Version != "" {
-			// The pin was written inside the string, so it belongs back inside
-			// it — an import said back without it is a different import.
-			spec += "@" + s.Version
-		}
-		panic(meowrt.Defect("Hiss! %s is not supported in the playground, nya~", interp.importAsWritten(s, spec)))
+		// Imports were dealt with, all of them, before the program began. One
+		// that is met here stands where Pass 1 does not look, and is dealt with
+		// the same way.
+		interp.importPackage(s)
 	default:
 		// KittyStmt, CollarStmt, etc. already handled in Pass 1
 	}
@@ -889,15 +910,37 @@ func (interp *Interpreter) noteSite(ident *ast.Ident, nargs int) {
 }
 
 func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr, env *Environment) meowrt.Value {
-	// The receiver is worked out before the arguments, as the compiled program
-	// does.
-	obj := interp.evalExpr(member.Object, env)
+	// A Go package is looked for before any binding, as the compiled program
+	// resolves the name.
+	pkg, goPkg := interp.goPackageOf(member.Object)
+	var obj meowrt.Value
+	if !goPkg {
+		// The receiver is worked out before the arguments, as the compiled
+		// program does.
+		obj = interp.evalExpr(member.Object, env)
+	}
 	args := make([]meowrt.Value, len(rawArgs))
+	sawOut := false
 	for i, a := range rawArgs {
+		// _ is where a Go function writes its result: the bridge makes the
+		// target.
+		if id, ok := a.(*ast.Ident); ok && id.Name == "_" {
+			args[i] = meowrt.Out()
+			sawOut = true
+			continue
+		}
 		args[i] = interp.evalExpr(a, env)
 	}
 
+	if goPkg {
+		return interp.callGoMember(member, pkg, args)
+	}
+
 	if k, ok := obj.(*meowrt.Kitty); ok {
+		// _ only goes in a call to Go, and a field of a kitty is not one.
+		if sawOut {
+			panic(meowrt.Defect("Hiss! _ marks a Go out-parameter, so it only goes in a call to a Go function, nya~"))
+		}
 		// Kitty field that is a function
 		field := k.GetField(member.Member)
 		if fn, ok := field.(*meowrt.Func); ok {
@@ -906,7 +949,16 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		return failMemberNotCallable(k.TypeName, member.Member)
 	}
 
-	return failNoMethod(member.Member, obj)
+	// A method on a value held from Go.
+	return meowrt.CallMember(obj, member.Member, args...)
+}
+
+// callGoMember calls a function of a Go package, which is how a call written
+// as pkg.f(...) and a pipe into pkg.f both end.
+func (interp *Interpreter) callGoMember(member *ast.MemberExpr, pkg map[string]reflect.Value, args []meowrt.Value) meowrt.Value {
+	wrote := member.Object.(*ast.Ident).Name
+	fn := interp.goMember(wrote, pkg, member.Member)
+	return meowrt.CallGo(wrote+"."+member.Member, fn.Interface(), args...)
 }
 
 // --- Lambda ---
@@ -1033,6 +1085,11 @@ func (interp *Interpreter) evalIndex(e *ast.IndexExpr, env *Environment) meowrt.
 // --- Member Access ---
 
 func (interp *Interpreter) evalMember(e *ast.MemberExpr, env *Environment) meowrt.Value {
+	if pkg, ok := interp.goPackageOf(e.Object); ok {
+		// Something a Go package holds rather than does: read it if Meow has a
+		// shape for it, hold it if not.
+		return meowrt.FromGo(interp.goMember(e.Object.(*ast.Ident).Name, pkg, e.Member).Interface())
+	}
 	obj := interp.evalExpr(e.Object, env)
 	// A member read rather than called is the same question in both backends,
 	// so it is the same answer: what a kitty holds, or the method bound to it.
@@ -1048,8 +1105,18 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if call, ok := e.Right.(*ast.CallExpr); ok {
 		args := make([]meowrt.Value, 0, len(call.Args)+1)
 		args = append(args, left)
+		member, _ := call.Fn.(*ast.MemberExpr)
+		pkg, goPkg := interp.goPackageOfMember(member)
 		for _, a := range call.Args {
+			// _ is where a Go function writes its result, here as in a call.
+			if id, ok := a.(*ast.Ident); ok && goPkg && id.Name == "_" {
+				args = append(args, meowrt.Out())
+				continue
+			}
 			args = append(args, interp.evalExpr(a, env))
+		}
+		if goPkg {
+			return interp.callGoMember(member, pkg, args)
 		}
 
 		// Handle ident call
@@ -1080,6 +1147,12 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 	if ident, ok := e.Right.(*ast.Ident); ok {
 		interp.noteSite(ident, 1)
 		return interp.evalCallByName(ident, []meowrt.Value{left}, env)
+	}
+
+	if member, ok := e.Right.(*ast.MemberExpr); ok {
+		if pkg, goPkg := interp.goPackageOfMember(member); goPkg {
+			return interp.callGoMember(member, pkg, []meowrt.Value{left})
+		}
 	}
 
 	// A Furball target is handed on, as evalCall does.
@@ -1356,11 +1429,6 @@ func failNotCallable(v meowrt.Value) meowrt.Value {
 //go:noinline
 func failMemberNotCallable(typeName, member string) meowrt.Value {
 	return meowrt.Defect("Hiss! %s.%s is not callable, nya~", typeName, member)
-}
-
-//go:noinline
-func failNoMethod(member string, obj meowrt.Value) meowrt.Value {
-	return meowrt.Defect("Hiss! cannot call method %s on %s, nya~", member, obj.Type())
 }
 
 //go:noinline
