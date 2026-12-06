@@ -3,18 +3,24 @@ package compiler
 import (
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/formatter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/token"
 )
 
-// maxFieldRewritePasses bounds the passes of RewriteGoFieldIndexes. A chain
-// `a["x"]["y"]` takes one pass for each link, since the checker knows the type
-// of the outer index only once the inner one reads as a field.
-const maxFieldRewritePasses = 8
+// FormatWithGoFields is `meow fmt` for a source that may reach Go: the source
+// is laid out and migrated to the current forms first, since the parser reads
+// only those, then the Go struct fields written as indexes become dots, and the
+// result is laid out once more. A second run changes nothing.
+func FormatWithGoFields(source, filename string, d *dialect.Dialect) string {
+	normalized := formatter.FormatSourceIn(d, source, filename)
+	return formatter.FormatSourceIn(d, RewriteGoFieldIndexes(normalized, filename, d), filename)
+}
 
 // RewriteGoFieldIndexes writes `v["host"]` as `v.host` wherever v is a value of
 // a Go struct type, which is what the checker asks for (see
@@ -48,7 +54,11 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 	if err != nil {
 		return source
 	}
-	for range maxFieldRewritePasses {
+	// A chain `a["x"]["y"]` takes one pass for each link, since the checker
+	// knows the type of the outer index only once the inner one reads as a
+	// field. Each pass that replaces something removes a bracketed index, so
+	// the passes end.
+	for {
 		info, _ := c.newChecker(env.pkgs).Check(prog)
 		if info == nil || len(info.GoFieldIndexes) == 0 {
 			return source
@@ -57,12 +67,14 @@ func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 		if !ok {
 			return source
 		}
-		source = next
-		if prog, err = c.parse(source, filename); err != nil {
+		// A candidate that no longer parses is a rewrite that is wrong, so the
+		// source as it was before this pass is what stays.
+		cand, err := c.parse(next, filename)
+		if err != nil {
 			return source
 		}
+		source, prog = next, cand
 	}
-	return source
 }
 
 // replaceFieldIndexes replaces the brackets of each index in rewrites with a
@@ -76,6 +88,11 @@ func replaceFieldIndexes(source, filename string, d *dialect.Dialect, rewrites m
 		at[samePos(t.Pos)] = i
 	}
 	starts := lineStarts(source)
+	// The lexer drops a leading byte order mark before it counts columns, so
+	// the first line's columns begin after it.
+	if strings.HasPrefix(source, bom) {
+		starts[0] = len(bom)
+	}
 	type edit struct {
 		from, to int
 		text     string
@@ -103,6 +120,9 @@ func replaceFieldIndexes(source, filename string, d *dialect.Dialect, rewrites m
 	}
 	return source, true
 }
+
+// bom is the byte order mark that a file may begin with.
+const bom = "\uFEFF"
 
 func samePos(p token.Position) token.Position { return token.Position{Line: p.Line, Column: p.Column} }
 

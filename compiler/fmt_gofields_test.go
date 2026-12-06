@@ -5,7 +5,6 @@ import (
 
 	"github.com/135yshr/meow/compiler"
 	"github.com/135yshr/meow/pkg/dialect"
-	"github.com/135yshr/meow/pkg/formatter"
 )
 
 func fmtWithGo(d *dialect.Dialect, src string) string {
@@ -13,7 +12,7 @@ func fmtWithGo(d *dialect.Dialect, src string) string {
 	if d == dialect.Whisker {
 		name = "t.wsk"
 	}
-	return formatter.FormatSourceIn(d, compiler.RewriteGoFieldIndexes(src, name, d), name)
+	return compiler.FormatWithGoFields(src, name, d)
 }
 
 // [54] A field read with an index on a Go struct is rewritten to a dot, in the
@@ -77,6 +76,52 @@ func TestFmtWithoutToolchainRewritesNothing(t *testing.T) {
 	src := "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u[\"path\"])\n"
 	if got := fmtWithGo(dialect.Meow, src); got != src {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A chain of indexes longer than any fixed number of passes is rewritten whole
+// in one run, and a second run changes nothing.
+func TestFmtRewritesLongIndexChainInOneRun(t *testing.T) {
+	const links = `["response"]["request"]["response"]["request"]["response"]["request"]["response"]["request"]["response"]["request"]["url"]["host"]`
+	const dots = `.response.request.response.request.response.request.response.request.response.request.url.host`
+	head := "nab go \"net/http\"\nnyan r = http.new_request(\"GET\", \"http://h/\", nil)?\n"
+	src := head + "nya(r" + links + ")\n"
+	want := head + "nya(r" + dots + ")\n"
+	got := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow)
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if again := compiler.RewriteGoFieldIndexes(got, "t.nyan", dialect.Meow); again != got {
+		t.Errorf("second run changed it: %q", again)
+	}
+}
+
+// The lexer drops a leading byte order mark before it counts columns, so an
+// index on the first line is still replaced where it is, not a byte early.
+func TestFmtRewritesFirstLineOfBOMFile(t *testing.T) {
+	src := "\uFEFFnab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u[\"path\"])\n"
+	if got, want := compiler.RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow), "\uFEFFnab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(u.path)\n"; got != want {
+		t.Errorf("index on a later line: got %q, want %q", got, want)
+	}
+	// The first line holds the index, the import comes after it.
+	first := "\uFEFFmeow f() { nya(ast.new_scope(())[\"outer\"]) }\nnab go \"go/ast\"\n"
+	want := "\uFEFFmeow f() { nya(ast.new_scope(()).outer) }\nnab go \"go/ast\"\n"
+	if got := compiler.RewriteGoFieldIndexes(first, "t.nyan", dialect.Meow); got != want {
+		t.Errorf("index on the first line: got %q, want %q", got, want)
+	}
+}
+
+// A source in a form the formatter migrates is migrated before the indexes are
+// read, so one run reaches the final form and a second run changes nothing.
+func TestFmtMigratesBeforeRewritingGoFieldIndexes(t *testing.T) {
+	src := "import go \"net/url\"\n\nlet u = url.parseRequestURI(\"/a\")?\nprint(u[\"host\"])\n"
+	want := "import go \"net/url\"\n\nu := url.parseRequestURI(\"/a\")?\nprint(u.host)\n"
+	got := fmtWithGo(dialect.Whisker, src)
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if again := fmtWithGo(dialect.Whisker, got); again != got {
+		t.Errorf("second run changed it: %q", again)
 	}
 }
 
