@@ -14,8 +14,8 @@ var uintBackends = map[string]func(*testing.T, *dialect.Dialect, string) defectO
 // typed a function (native uint64) or left it boxed.
 func TestUIntArithmeticAndConversions(t *testing.T) {
 	const wsk = `big := 18446744073709551615u
-fn hash(h UInt, c UInt) UInt { return (h * 31u + c) % 1000003u }
-fn bump(n UInt) UInt { return n + 1u }
+fn hash(h UInt, c UInt) UInt { (h * 31u + c) % 1000003u }
+fn bump(n UInt) UInt { n + 1u }
 untyped := fn(a, b) { a * b - 1u }
 print(hash(7u, 9u), bump(41u), untyped(6u, 7u))
 print(big, big / 2u, big % 10u, 1u < 2u, big >= big, 3u == 3u)
@@ -24,8 +24,8 @@ print(toString(big), toFloat(10u))
 `
 	const wskWant = "226 42 41\n18446744073709551615 9223372036854775807 5 true true true\nSome(5) None Some(7) None\n18446744073709551615 10\n"
 	const meow = `nyan big = 18446744073709551615u
-meow hash(h uint, c uint) uint { bring (h * 31u + c) % 1000003u }
-meow bump(n uint) uint { bring n + 1u }
+meow hash(h uint, c uint) uint { (h * 31u + c) % 1000003u }
+meow bump(n uint) uint { n + 1u }
 nyan untyped = paw(a, b) { a * b - 1u }
 nya(hash(7u, 9u), bump(41u), untyped(6u, 7u))
 nya(big, big / 2u, big % 10u, 1u < 2u, big >= big, 3u == 3u)
@@ -47,15 +47,15 @@ nya(voice(big), fluff(10u))
 func TestUIntOverflowIsADefectWithStatus3(t *testing.T) {
 	const maxU = "18446744073709551615u"
 	for name, src := range map[string]string{
-		"typed add":      "fn f(a UInt, b UInt) UInt { return a + b }\nprint(f(" + maxU + ", 1u))\n",
+		"typed add":      "fn f(a UInt, b UInt) UInt { a + b }\nprint(f(" + maxU + ", 1u))\n",
 		"untyped add":    "f := fn(a, b) { a + b }\nprint(f(" + maxU + ", 1u))\n",
-		"typed sub":      "fn f(a UInt, b UInt) UInt { return a - b }\nprint(f(0u, 1u))\n",
+		"typed sub":      "fn f(a UInt, b UInt) UInt { a - b }\nprint(f(0u, 1u))\n",
 		"untyped sub":    "f := fn(a, b) { a - b }\nprint(f(0u, 1u))\n",
-		"typed mul":      "fn f(a UInt, b UInt) UInt { return a * b }\nprint(f(" + maxU + ", 2u))\n",
+		"typed mul":      "fn f(a UInt, b UInt) UInt { a * b }\nprint(f(" + maxU + ", 2u))\n",
 		"untyped mul":    "f := fn(a, b) { a * b }\nprint(f(" + maxU + ", 2u))\n",
 		"top-level sub":  "print(0u - 1u)\n",
-		"typed div by 0": "fn f(a UInt, b UInt) UInt { return a / b }\nprint(f(1u, 0u))\n",
-		"typed mod by 0": "fn f(a UInt, b UInt) UInt { return a % b }\nprint(f(1u, 0u))\n",
+		"typed div by 0": "fn f(a UInt, b UInt) UInt { a / b }\nprint(f(1u, 0u))\n",
+		"typed mod by 0": "fn f(a UInt, b UInt) UInt { a % b }\nprint(f(1u, 0u))\n",
 	} {
 		for backend, run := range uintBackends {
 			got := run(t, dialect.Whisker, src)
@@ -102,7 +102,7 @@ func TestNegatingAUIntIsRefused(t *testing.T) {
 // The typed output uses Go's uint64 and the checked helpers.
 func TestUIntTranspilesToUint64(t *testing.T) {
 	c := compiler.New(nil)
-	out, err := c.CompileToGo("meow f(a uint, b uint) uint { bring a * b + 1u }\nnya(f(2u, 3u))\n", "u.nyan")
+	out, err := c.CompileToGo("meow f(a uint, b uint) uint { a * b + 1u }\nnya(f(2u, 3u))\n", "u.nyan")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestUIntTranspilesToUint64(t *testing.T) {
 	}
 	// Whisker spells it the same way and generates the same Go.
 	c.SetDialect(dialect.Whisker)
-	out, err = c.CompileToGo("fn f(a UInt, b UInt) UInt { return a * b + 1u }\nprint(f(2u, 3u))\n", "u.wsk")
+	out, err = c.CompileToGo("fn f(a UInt, b UInt) UInt { a * b + 1u }\nprint(f(2u, 3u))\n", "u.wsk")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,13 +18,13 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 	}{
 		{
 			"a lambda called by name",
-			"nyan g = paw() { nyan y = 1 / 0\n y }\nnya(g())\n",
+			"nyan g = paw() { bring 1 / 0 }\nnya(g())\n",
 			"",
 			"prog.nyan:1:18: Hiss! Division by zero, nya~",
 		},
 		{
 			"a lambda passed to lick",
-			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  nyan y = 1 / 0\n  y\n}))\n",
+			"nyan xs = [1, 2]\nnya(lick(xs, paw(x) {\n  bring 1 / 0\n}))\n",
 			"",
 			"prog.nyan:3:3: Hiss! Division by zero, nya~",
 		},
@@ -36,7 +36,7 @@ func TestAFailureInsideALambdaIsBlamedOnItsOwnLine(t *testing.T) {
 		},
 		{
 			"a lambda called inside a typed function",
-			"meow f() float {\n  nyan h = paw() { nyan y = 1.0 / 0.0\n y }\n  h()\n}\nnya(voice(f()))\n",
+			"meow f() float {\n  nyan h = paw() { bring 1 / 0 }\n  bring h()\n}\nnya(voice(f()))\n",
 			"",
 			"prog.nyan:2:20: Hiss! Division by zero, nya~",
 		},

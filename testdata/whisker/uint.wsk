@@ -3,11 +3,11 @@
 max := 18446744073709551615u
 
 fn bucket(h UInt, n UInt) UInt {
-  return h % n
+  h % n
 }
 
 fn bump(n UInt) UInt {
-  return n + 1u
+  n + 1u
 }
 
 untyped := fn(a, b) { a * b - 1u }

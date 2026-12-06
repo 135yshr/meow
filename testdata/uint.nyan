@@ -2,11 +2,11 @@
 nyan max = 18446744073709551615u
 
 meow bucket(h uint, n uint) uint {
-  bring h % n
+  h % n
 }
 
 meow bump(n uint) uint {
-  bring n + 1u
+  n + 1u
 }
 
 nyan untyped = paw(a, b) { a * b - 1u }
