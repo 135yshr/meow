@@ -42,6 +42,18 @@ func TestLoadDecodesConcatenatedJSON(t *testing.T) {
 	}
 }
 
+// go list -export names the file holding a package's compiled export data.
+func TestLoadKeepsTheExportFile(t *testing.T) {
+	out := `{"ImportPath":"strings","Name":"strings","Export":"/cache/ab/strings.a"}`
+	infos, err := gopkg.Load(func(...string) ([]byte, error) { return []byte(out), nil }, "strings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := infos["strings"].Export; got != "/cache/ab/strings.a" {
+		t.Errorf("Export = %q, want the file go list named", got)
+	}
+}
+
 func TestLoadSaysWhichPathsFailed(t *testing.T) {
 	t.Run("lister fails", func(t *testing.T) {
 		boom := errors.New("boom")

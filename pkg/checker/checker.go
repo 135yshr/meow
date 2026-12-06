@@ -137,6 +137,10 @@ type Checker struct {
 	// dialect is the dialect the program is written in; nil is meow, whose
 	// builtin names are the canonical ones.
 	dialect *dialect.Dialect
+	// goPackages answers for the Go packages the program imports with `nab go`;
+	// nil when the checker was given none, in which case whatever comes from Go
+	// is dynamic.
+	goPackages types.GoPackages
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -194,13 +198,28 @@ func (c *Checker) lazily(check func() types.Type) types.Type {
 // meow's `nya`. Every name that reaches a builtin is rewritten to the
 // builtin's canonical name once the program is checked, so codegen and the
 // interpreter see canonical names whatever the dialect.
-func NewWithDialect(d *dialect.Dialect) *Checker {
+func NewWithDialect(d *dialect.Dialect, opts ...Option) *Checker {
 	c := New()
 	if d != dialect.Meow {
 		c.dialect = d
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
 	return c
 }
+
+// Option configures a Checker.
+type Option func(*Checker)
+
+// WithGoPackages gives the checker a way to ask about the Go packages the
+// program imports. Without it, nothing that comes from Go is known.
+func WithGoPackages(p types.GoPackages) Option {
+	return func(c *Checker) { c.goPackages = p }
+}
+
+// GoPackages answers the Go packages the checker was given, or nil.
+func (c *Checker) GoPackages() types.GoPackages { return c.goPackages }
 
 // builtinOf answers which builtin a name, as the program writes it, reaches
 // when nothing has taken it over — by the builtin's canonical name.

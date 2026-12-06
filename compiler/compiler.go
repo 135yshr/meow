@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/codegen"
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/gopkg"
@@ -47,6 +48,9 @@ type Compiler struct {
 	// directory, so that a test can see when the directory is read from and
 	// answer without a toolchain.
 	newGoSource func(dir string) gopkg.Source
+	// onCheck, when set, is told of each checker the compiler makes, so that a
+	// test can see what the checker was given.
+	onCheck func(*checker.Checker)
 }
 
 // New creates a new Compiler.
@@ -97,19 +101,9 @@ func (c *Compiler) compileToGo(source, filename string, site *buildSite) (string
 		return "", err
 	}
 
-	c.logger.Debug("type checking", "file", filename)
-	ch := c.newChecker()
-	typeInfo, typeErrs := ch.Check(prog)
-	if len(typeErrs) > 0 {
-		var msgs []string
-		for _, e := range typeErrs {
-			msgs = append(msgs, e.Error())
-		}
-		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
-	}
-
-	if pinErr := c.recordGoPins(prog); pinErr != nil {
-		return "", pinErr
+	typeInfo, goSrc, err := c.check(prog, site)
+	if err != nil {
+		return "", err
 	}
 
 	c.logger.Debug("generating Go code", "file", filename)
@@ -117,11 +111,7 @@ func (c *Compiler) compileToGo(source, filename string, site *buildSite) (string
 	// The generator says a contract's clause in the program's own words.
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
-	if err != nil {
-		return "", err
-	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	raw, err := gen.Generate(prog)
 	if err != nil {
 		return "", err
@@ -335,18 +325,8 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site
 	}
 	filename := test.name
 
-	c.logger.Debug("type checking", "file", filename)
-	ch := c.newChecker()
-	typeInfo, typeErrs := ch.Check(prog)
-	if len(typeErrs) > 0 {
-		var msgs []string
-		for _, e := range typeErrs {
-			msgs = append(msgs, e.Error())
-		}
-		return "", fmt.Errorf("%s", strings.Join(msgs, "\n"))
-	}
-
-	if err := c.recordGoPins(prog); err != nil {
+	typeInfo, goSrc, err := c.check(prog, site)
+	if err != nil {
 		return "", err
 	}
 
@@ -354,11 +334,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
-	if err != nil {
-		return "", err
-	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
@@ -444,30 +420,16 @@ func (c *Compiler) compileFuzzToGo(source, filename string, site *buildSite) (he
 		return "", "", nil, perr
 	}
 
-	c.logger.Debug("type checking", "file", filename)
-	ch := c.newChecker()
-	typeInfo, typeErrs := ch.Check(prog)
-	if len(typeErrs) > 0 {
-		var msgs []string
-		for _, e := range typeErrs {
-			msgs = append(msgs, e.Error())
-		}
-		return "", "", nil, fmt.Errorf("%s", strings.Join(msgs, "\n"))
-	}
-
-	if pinErr := c.recordGoPins(prog); pinErr != nil {
-		return "", "", nil, pinErr
+	typeInfo, goSrc, err := c.check(prog, site)
+	if err != nil {
+		return "", "", nil, err
 	}
 
 	c.logger.Debug("generating fuzz Go code", "file", filename)
 	gen := codegen.New()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
-	if err != nil {
-		return "", "", nil, err
-	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	helpers, fuzzTests, fuzzNames, err = gen.GenerateFuzz(prog)
 	if err != nil {
 		return "", "", nil, err
@@ -612,14 +574,18 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	// other way of running it: the checker rewrites what the generator reads
 	// (a dialect's builtin names, a returned error that is a failure) and holds
 	// the types it generates from.
-	c.logger.Debug("type checking", "file", filepath.Base(sourcePath))
-	typeInfo, typeErrs := c.newChecker().Check(combinedProg)
-	if len(typeErrs) > 0 {
-		var msgs []string
-		for _, e := range typeErrs {
-			msgs = append(msgs, e.Error())
-		}
-		return fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	//
+	// The build directory is made first, because the checker reads the Go
+	// packages the program imports from it.
+	site, err := newBuildSite("meow-mutate-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(site.dir)
+	tmpDir := site.dir
+	typeInfo, goSrc, err := c.check(combinedProg, site)
+	if err != nil {
+		return err
 	}
 
 	// Enumerate mutations. This is after the check, which rewrites a returned
@@ -636,25 +602,10 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	schema := mutation.BuildSchema(combinedProg, mutants)
 
 	// Generate mutated test binary
-	if pinErr := c.recordGoPins(combinedProg); pinErr != nil {
-		return pinErr
-	}
-
-	site, err := newBuildSite("meow-mutate-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(site.dir)
-	tmpDir := site.dir
-
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(combinedProg, site)
-	if err != nil {
-		return err
-	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	gen.SetMutations(schema)
 	gen.SetListMutations(mutation.BuildListSchema(mutants))
 	raw, err := gen.GenerateTest(combinedProg)

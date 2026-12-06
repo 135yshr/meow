@@ -30,6 +30,9 @@ type Info struct {
 	// constraint is not part of the package (encoding/json holds v2_*.go files
 	// that only some builds include).
 	GoFiles []string
+	// Export is the file holding the package's compiled export data, which go
+	// list reports only when asked with -export. It is empty otherwise.
+	Export string
 	// Err is what go list said was wrong with the package, such as that it
 	// cannot be found. It is empty for a package that was read.
 	Err string

@@ -9,6 +9,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/types"
 	"github.com/135yshr/meow/pkg/whisker"
 )
 
@@ -55,7 +56,39 @@ func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
 	return prog, nil
 }
 
-// newChecker makes a checker for the compiler's dialect.
-func (c *Compiler) newChecker() *checker.Checker {
-	return checker.NewWithDialect(c.Dialect())
+// newChecker makes a checker for the compiler's dialect, reading the Go
+// packages the program imports through gp (nil for none).
+func (c *Compiler) newChecker(gp types.GoPackages) *checker.Checker {
+	ch := checker.NewWithDialect(c.Dialect(), checker.WithGoPackages(gp))
+	if c.onCheck != nil {
+		c.onCheck(ch)
+	}
+	return ch
+}
+
+// check type-checks prog, after the Go packages it imports are ready to be
+// read: the pins are recorded, and with a build site the directory is made a
+// module with them fetched, so the checker can ask about a package that had to
+// be downloaded. The generator reads the names through the returned goEnv.
+//
+// A package that cannot be read is no error here; the checker leaves what comes
+// from it undetermined and the build reports why.
+func (c *Compiler) check(prog *ast.Program, site *buildSite) (*checker.TypeInfo, goEnv, error) {
+	if err := c.recordGoPins(prog); err != nil {
+		return nil, goEnv{}, err
+	}
+	env, err := c.goEnv(prog, site)
+	if err != nil {
+		return nil, goEnv{}, err
+	}
+	c.logger.Debug("type checking")
+	typeInfo, typeErrs := c.newChecker(env.pkgs).Check(prog)
+	if len(typeErrs) > 0 {
+		var msgs []string
+		for _, e := range typeErrs {
+			msgs = append(msgs, e.Error())
+		}
+		return nil, goEnv{}, fmt.Errorf("%s", strings.Join(msgs, "\n"))
+	}
+	return typeInfo, env, nil
 }
