@@ -399,6 +399,11 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			if err != nil {
 				return val{}, err
 			}
+			if s.Name == "_" {
+				// A discarded value binds nothing and cannot change what a
+				// pure function returns; it was read for what it divides by.
+				continue
+			}
 			name := t.fresh(s.Name)
 			t.defs = append(t.defs, fmt.Sprintf("(define-fun %s () %s %s)", name, v.sort.smt(), v.term))
 			env = env.with(s.Name, val{name, v.sort})
