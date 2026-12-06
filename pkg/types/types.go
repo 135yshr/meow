@@ -66,6 +66,17 @@ func (l ListType) Equals(t Type) bool {
 	return l.Elem.Equals(o.Elem)
 }
 
+// DecoderType is the type of a decoder: a value that reads a value of unknown
+// type as an Elem. It is written `Decoder[T]` (meow: `palate[T]`), and bare it
+// is a decoder of what is not known.
+type DecoderType struct{ Elem Type }
+
+func (d DecoderType) String() string { return "palate[" + d.Elem.String() + "]" }
+func (d DecoderType) Equals(t Type) bool {
+	o, ok := Unwrap(t).(DecoderType)
+	return ok && gradualEquals(d.Elem, o.Elem)
+}
+
 // TupleType represents a tuple: a fixed number, two or more, of values each
 // with a type of its own, written (int, string). Unit is the tuple of none and
 // stays UnitType, so Elems always holds at least two.
@@ -326,6 +337,8 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:
 		return spell("basket") + "[" + Spell(t.Val, spell) + "]"
+	case DecoderType:
+		return spell("palate") + "[" + Spell(t.Elem, spell) + "]"
 	case TupleType:
 		parts := make([]string, len(t.Elems))
 		for i, e := range t.Elems {

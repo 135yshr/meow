@@ -976,6 +976,23 @@ func (c *Checker) resolveDeclared(te ast.TypeExpr) types.Type {
 // value, and a type the program declares under it wins.
 const dynamicWord = "mystery"
 
+// decoderWord is meow's word for the type of a decoder, `palate[T]`: Whisker
+// writes it Decoder. It is read as a type name in the same way mystery is.
+const decoderWord = "palate"
+
+// decoderArg resolves the one type argument of palate[T]: the type of what the
+// decoder reads. Bare, it reads anything.
+func (c *Checker) decoderArg(t *ast.NamedType) types.Type {
+	switch len(t.Args) {
+	case 0:
+		return types.AnyType{}
+	case 1:
+		return c.resolveTypeExpr(t.Args[0])
+	}
+	c.addError(t.Token.Pos, "%s takes 1 type argument(s) but %d are given", t.Name, len(t.Args))
+	return types.AnyType{}
+}
+
 func (c *Checker) noTypeArgs(t *ast.BasicType) {
 	if len(t.Args) > 0 {
 		c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
@@ -1057,6 +1074,9 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 				c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
 			}
 			return types.AnyType{}
+		}
+		if t.Name == c.term(decoderWord) {
+			return types.DecoderType{Elem: c.decoderArg(t)}
 		}
 		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
 		return types.AnyType{}

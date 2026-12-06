@@ -46,7 +46,7 @@ func (c *Checker) tupleElemTypes(p *ast.TuplePattern, want types.Type) []types.T
 		}
 		c.addError(p.Token.Pos, "a tuple pattern of %d elements can never match a value of type %s, which has %d", n, c.typeName(w), len(w.Elems))
 	case types.IntType, types.FloatType, types.StringType, types.BoolType, types.UnitType, types.ListType,
-		types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
+		types.MapType, types.DecoderType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
 		c.addError(p.Token.Pos, "a tuple pattern can never match a value of type %s", c.typeName(w))
 	}
 	return anyTypes(n)

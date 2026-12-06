@@ -140,7 +140,7 @@ func (c *Checker) checkListPattern(p *ast.ListPattern, want types.Type) {
 	case types.ListType:
 		elem = w.Elem
 	case types.IntType, types.FloatType, types.StringType, types.BoolType, types.UnitType,
-		types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
+		types.MapType, types.DecoderType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
 		c.addError(p.Token.Pos, "a list pattern can never match a value of type %s", c.typeName(w))
 	}
 	for _, e := range p.Elems {

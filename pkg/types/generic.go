@@ -76,6 +76,8 @@ func mapType(t Type, f func(TypeVar) Type) Type {
 		return ListType{Elem: mapType(t.Elem, f)}
 	case MapType:
 		return MapType{Val: mapType(t.Val, f)}
+	case DecoderType:
+		return DecoderType{Elem: mapType(t.Elem, f)}
 	case TupleType:
 		return TupleType{Elems: mapTypes(t.Elems, f)}
 	case FuncType:
@@ -185,6 +187,10 @@ func Bind(param, arg Type, vars map[int]bool, m map[int]Type) {
 	case MapType:
 		if a, ok := arg.(MapType); ok {
 			Bind(p.Val, a.Val, vars, m)
+		}
+	case DecoderType:
+		if a, ok := arg.(DecoderType); ok {
+			Bind(p.Elem, a.Elem, vars, m)
 		}
 	case TupleType:
 		if a, ok := arg.(TupleType); ok && len(a.Elems) == len(p.Elems) {
