@@ -3,6 +3,7 @@
 package checker
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -1038,6 +1039,9 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 			return types.AnyType{}
 		}
 	case *ast.NamedType:
+		if t.Pkg != "" {
+			return c.resolveGoType(t)
+		}
 		if tv, ok := c.lookupTypeVar(t.Name); ok {
 			if len(t.Args) > 0 {
 				c.addError(t.Token.Pos, "type parameter %s takes no type arguments", t.Name)
@@ -1083,6 +1087,53 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 	default:
 		return types.AnyType{}
 	}
+}
+
+// resolveGoType reads a type written as pkg.Type: a type a Go package
+// declares. The package must be one imported with `nab go`. With no Go
+// packages to ask, or one that could not be read, the type is not known and
+// stays the any type; the build then reports what is wrong.
+func (c *Checker) resolveGoType(t *ast.NamedType) types.Type {
+	written := t.Pkg + "." + t.Name
+	if strings.Contains(t.Pkg, ".") {
+		c.addError(t.Token.Pos, "%s is not a type: write package.Type, with the package's name before the dot", written)
+		return types.AnyType{}
+	}
+	path, imported := c.info.ImportNames[t.Pkg]
+	if !imported || !c.goImports[t.Pkg] {
+		goImport := "nab go"
+		if c.dialectOrMeow().ShortBinding {
+			goImport = "import go"
+		}
+		c.addError(t.Token.Pos, "%s is not a Go package imported with %s, so %s is not a type", t.Pkg, goImport, written)
+		return types.AnyType{}
+	}
+	if len(t.Args) > 0 {
+		c.addError(t.Token.Pos, "%s takes no type arguments", written)
+	}
+	if c.goPackages == nil {
+		return types.AnyType{}
+	}
+	m, err := c.goPackages.Member(path, t.Name)
+	if err != nil {
+		var me *types.GoMemberError
+		if errors.As(err, &me) {
+			if len(me.Candidates) > 0 {
+				c.addError(t.Token.Pos, "%s", me)
+			} else {
+				c.addError(t.Token.Pos, "package %s has no type %s", t.Pkg, t.Name)
+			}
+		}
+		return types.AnyType{}
+	}
+	if m.Kind != types.GoTypeMember {
+		c.addError(t.Token.Pos, "%s is not a type", written)
+		return types.AnyType{}
+	}
+	if m.Type == nil {
+		return types.AnyType{}
+	}
+	return m.Type
 }
 
 // completeType answers a kitty or collar type with its full definition.
@@ -1587,7 +1638,7 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		if types.IsAny(operand) {
 			return types.AnyType{}
 		}
-		if types.IsNumeric(types.Unwrap(operand)) {
+		if types.IsNumeric(types.Peel(operand)) {
 			return operand
 		}
 		c.addError(e.Token.Pos, "Cannot negate %s", operand)
@@ -1621,9 +1672,10 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		return t
 	}
 
-	// Unwrap aliases for transparent type checking
-	uleft := types.Unwrap(left)
-	uright := types.Unwrap(right)
+	// Unwrap aliases for transparent type checking, and read a Go type the
+	// runtime holds as a number or a string (time.Duration) as that.
+	uleft := types.Peel(left)
+	uright := types.Peel(right)
 
 	// If either side is AnyType, skip checking
 	if types.IsAny(uleft) || types.IsAny(uright) {
