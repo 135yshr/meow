@@ -15,6 +15,9 @@ const (
 	GoVarMember
 	GoConstMember
 	GoTypeMember
+	// GoFieldMember and GoMethodMember are what a name on a GoType's value is.
+	GoFieldMember
+	GoMethodMember
 )
 
 // GoMember is a name a program wrote on a Go package, settled to the one Go
