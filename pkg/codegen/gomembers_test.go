@@ -209,6 +209,20 @@ nya(t.format("x"))
 	}
 }
 
+// The fuzz bodies are written into the helpers file, which therefore imports
+// the `nab go` packages they select from (it did not, and the build failed with
+// an undefined go_time).
+func TestFuzzHelpersImportTheGoPackagesTheBodiesUse(t *testing.T) {
+	g := codegen.New()
+	helpers, _, _, err := g.GenerateFuzz(parseMeow(t, "nab go \"time\"\nmeow fuzz_a(x int) {\n  expect(time.RFC3339, x)\n}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(helpers, `import go_time "time"`) {
+		t.Errorf("want the time import:\n%s", helpers)
+	}
+}
+
 // The test and fuzz generators settle member names the way Generate does.
 func TestTestAndFuzzGeneratorsResolveMembersToo(t *testing.T) {
 	const src = "nab go \"time\"\nmeow helper() {\n  bring time.rfc3339\n}\nmeow test_a() {\n  bring time.rfc3339\n}\nmeow fuzz_a(x int) {\n  bring time.rfc3339\n}\n"

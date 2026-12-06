@@ -79,6 +79,8 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 	for _, name := range importNames {
 		fmt.Fprintf(&hb, "import meow_%s \"%s\"\n", name, g.imports[name])
 	}
+	// The bodies are in this file, so a `nab go` they select from is imported here.
+	g.writeGoImports(&hb)
 	hb.WriteString("\n")
 	for _, fn := range helperFuncs {
 		hb.WriteString(fn)

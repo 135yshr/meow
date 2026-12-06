@@ -432,6 +432,12 @@ func (c *Compiler) BuildTest(nyanPath, outputPath string) error {
 // CompileFuzzToGo compiles a .nyan file to fuzz test Go source.
 // Returns helper code and fuzz test code separately.
 func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests string, fuzzNames []string, err error) {
+	return c.compileFuzzToGo(source, filename, nil)
+}
+
+// compileFuzzToGo is CompileFuzzToGo, reading the names of the program's Go
+// packages from site when there is one (see goPackages).
+func (c *Compiler) compileFuzzToGo(source, filename string, site *buildSite) (helpers, fuzzTests string, fuzzNames []string, err error) {
 	prog, perr := c.parse(source, filename)
 	if perr != nil {
 		return "", "", nil, perr
@@ -456,7 +462,7 @@ func (c *Compiler) CompileFuzzToGo(source, filename string) (helpers, fuzzTests 
 	gen := codegen.New()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, nil)
+	goSrc, err := c.goPackages(prog, site)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -483,7 +489,14 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 		return &ReadError{Path: nyanPath, Err: err}
 	}
 
-	helpers, fuzzTests, fuzzNames, err := c.CompileFuzzToGo(string(source), filepath.Base(nyanPath))
+	site, err := newBuildSite("meow-fuzz-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(site.dir)
+	tmpDir := site.dir
+
+	helpers, fuzzTests, fuzzNames, err := c.compileFuzzToGo(string(source), filepath.Base(nyanPath), site)
 	if err != nil {
 		return err
 	}
@@ -492,41 +505,8 @@ func (c *Compiler) RunFuzz(nyanPath, fuzzTime string) error {
 		return fmt.Errorf("Hiss! No %s functions found in %s, nya~", c.Dialect().Prefixes.Fuzz, nyanPath)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "meow-fuzz-*")
-	if err != nil {
-		return fmt.Errorf("Hiss! Cannot create temp dir, nya~: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	if err = os.WriteFile(filepath.Join(tmpDir, "main.go"), []byte(helpers), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write main.go, nya~: %w", err)
-	}
-	if wordsErr := c.writeDialectWords(tmpDir); wordsErr != nil {
-		return wordsErr
-	}
-	if err = os.WriteFile(filepath.Join(tmpDir, "main_test.go"), []byte(fuzzTests), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write main_test.go, nya~: %w", err)
-	}
-
-	modRoot := c.findModuleRoot()
-	goVersion := goVersionFor(modRoot)
-	modContent, err := buildModContent(goVersion, modRoot)
-	if err != nil {
+	if err = c.finishBuildDir(site, buildFile{"main.go", helpers}, buildFile{"main_test.go", fuzzTests}); err != nil {
 		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(modContent), 0o644); err != nil {
-		return fmt.Errorf("Hiss! Cannot write go.mod, nya~: %w", err)
-	}
-
-	if err := c.fetchGoPins(tmpDir); err != nil {
-		return err
-	}
-
-	tidyCmd := exec.Command("go", "mod", "tidy")
-	tidyCmd.Dir = tmpDir
-	tidyCmd.Stderr = os.Stderr
-	if err := tidyCmd.Run(); err != nil {
-		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
 
 	if fuzzTime == "" {

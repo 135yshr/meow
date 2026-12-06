@@ -83,6 +83,16 @@ func TestBuildTestReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 	}
 }
 
+func TestRunFuzzReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
+	c := New(nil)
+	stub := inject(c)
+	path := writeProgram(t, "p.nyan", "nab go \"time\"\nmeow fuzz_a(x int) {\n  expect(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n")
+	if err := c.RunFuzz(path, "1x"); err != nil {
+		t.Fatal(err)
+	}
+	checkPrepared(t, stub)
+}
+
 // The names are read from a directory that is already a module and imports the
 // program's Go packages, which is what lets go list reach one that has to be
 // fetched; the same directory then gets the real main.go and is built.
