@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func tool(t *testing.T, which string, args ...string) (string, string, error) {
+func tool(t *testing.T, which string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
