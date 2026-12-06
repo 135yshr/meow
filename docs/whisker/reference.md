@@ -251,6 +251,8 @@ needs list patterns that take every length between them, such as `[]` and
 `[_, .._]`. A guarded arm covers nothing for certain. `whisker lint` reports an arm written
 after the arms that already cover everything (`unreachable-arm`).
 
+A tuple is written `(1, "a")` and has the type `(Int, String)`; it is taken apart in a binding, `(q, r) := divmod(17, 5)`, which takes only names, `_` and tuples of them, or by a pattern in `match`: `(Ok(x), Err(e)) => ...`. A `match` of a tuple has to cover every combination of its elements, and the error names the one that is missing, such as `(Err(_), Err(_))`. `partition(results)` splits a list of `Result`s into `(values, errors)`.
+
 A list is taken apart by its length and elements. `[]` is the empty list,
 `[a, b]` a list of exactly two, and `[a, ..rest]` a list of at least one whose
 other elements `rest` is bound to; `.._` ignores them. The rest goes last, and
@@ -300,6 +302,8 @@ fn divide(a Int, b Int) Result[Int, String] {
   }
 }
 ```
+
+`?` stops at the first failure; a `match` of a tuple, `match (a, b) { ... }`, looks at a fixed number of results; `partition(results)` looks at a list of results and gives `(values, errors)`, so no error is lost.
 
 A call of a function that may fail is a value, and nothing happens until it is handled. `match` takes it apart and has to cover both variants, and `unwrapOr(r, fallback)` takes the value out or gives the fallback:
 

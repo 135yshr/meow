@@ -262,6 +262,24 @@ parameters whose known types agree with it; a type left unknown on either side
 agrees with anything, so `fn(x) { x + 1 }` is a fine `fn(Int) Int`. A value
 whose type is known and is not a function cannot be called.
 
+### Tuple Types
+
+```ebnf
+TupleLit      = "(" Expr "," Expr { "," Expr } [ "," ] ")" .
+TupleTypeExpr = "(" TypeExpr "," TypeExpr { "," TypeExpr } [ "," ] ")" .
+```
+
+A tuple holds two or more values, each of its own type: `(1, "a")` is an `(Int, String)`. `()` is `Unit`, the tuple of nothing, and `(a)` is only `a` in parentheses, so there is no tuple of one. A tuple type is written wherever a type is: a parameter, a result, a type argument, a list element, a field. A tuple cannot change.
+
+A tuple is read only by taking it apart, with a [binding](#binding) `(a, b) := pair` or with a pattern in `match`; there is no `.0`. Two tuples are equal with `==` when their elements are, and `print` writes one as a list writes its elements: `(1, a)`.
+
+```whisker
+fn divmod(a Int, b Int) (Int, Int) { (a / b, a % b) }
+(q, r) := divmod(17, 5)
+print(q)                        // 3
+print(divmod(17, 5) == (3, 2))  // true
+```
+
 ### Result Types
 
 A function that can fail says so in its result type, with `Result[T, E]`: a `T` when it succeeds, an `E` when it does not. A function that may have nothing to give says `Option[T]`: a `T`, or `None`. Both are ordinary sum types (see [Prelude](#prelude)), so `Ok(v)`, `Err(e)`, `Some(v)` and `None` are plain constructors that `match` takes apart, and nothing is lifted into one for you.
@@ -762,9 +780,10 @@ Where the enclosing function cannot give a failure back, `?` is a compile error 
 ```ebnf
 MatchExpr = "match" Expr "{" { MatchArm } "}" .
 MatchArm  = Pattern [ "if" Expr ] "=>" ( Expr | Block ) [ "," ] .
-Pattern   = CtorPattern | ListPattern | LitPattern | RangePattern | "_" .
+Pattern   = CtorPattern | TuplePattern | ListPattern | LitPattern | RangePattern | "_" .
 CtorPattern  = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
 SubPattern   = identifier | Pattern .   (* a lower-case identifier binds the field *)
+TuplePattern = "(" SubPattern "," SubPattern { "," SubPattern } [ "," ] ")" .
 ListPattern  = "[" [ SubPattern { "," SubPattern } [ "," ] ] [ ".." ( identifier | "_" ) ] "]" .
 RangePattern = PrimaryExpr ".." PrimaryExpr .
 LitPattern   = PrimaryExpr .
@@ -840,6 +859,8 @@ declaration order, against the pattern in its position. Inside the parentheses
 a lower-case name *binds* the field: taking the value apart is what the
 parentheses are for. `_` ignores a field, a literal compares it, and
 constructor patterns nest.
+
+A tuple is covered once every combination of its elements is, and the error names the missing one: leave the `(Err(_), Err(_))` arm out of the `match` above and it does not compile (`match does not cover (Err(_), Err(_)); add an arm for it or a _ arm`). An arm of a tuple pattern that earlier arms already cover is `unreachable-arm` too.
 
 ```whisker
 type Option struct {
@@ -920,6 +941,23 @@ reading := fn(r) {
 print(reading(Some(35)))   // hot
 ```
 
+#### Tuple Patterns
+
+A pattern in parentheses with a comma takes a tuple apart, element by element, and each element is any pattern: a name, `_`, a literal, a constructor, a list pattern or another tuple pattern. It is how two results are looked at together:
+
+```whisker
+fn both(a Result[Int, String], b Result[Int, String]) String {
+  match (a, b) {
+    (Ok(x), Ok(y)) => "sum " + toString(x + y),
+    (Err(e), Ok(_)) => e,
+    (Ok(_), Err(e)) => e,
+    (Err(e), Err(f)) => e + " and " + f
+  }
+}
+```
+
+A tuple pattern on a value known not to be a tuple, or a tuple of another size, is a compile error. A self tail call in the arm of a tuple pattern is still a loop.
+
 #### Exhaustiveness
 
 Every `match` must cover every value its subject can have. One that leaves a
@@ -930,6 +968,7 @@ value out is a compile error that names it:
 | a sum type | an arm for every variant (and every value of each field) |
 | `Bool` | `true` and `false` together |
 | a list | list patterns that between them take every length (`[]` with `[_, .._]`, or `[]`, `[x]` and `[x, y, .._]`), or a `_` arm |
+| a tuple | arms that between them cover every combination of its elements; each element is covered as it would be alone |
 | anything else: an `Int`, `Float`, `String`, dict, struct or new type, or a value whose type is not known | a `_` arm |
 
 ```whisker
@@ -969,6 +1008,20 @@ value" for the values it does not want says so with `None`, and the arms that do
 ```ebnf
 BindStmt = identifier [ TypeExpr ] ":=" Expr newline .
 ```
+
+A tuple is taken apart where it is bound:
+
+```ebnf
+DestructStmt   = "(" BindingPattern "," BindingPattern { "," BindingPattern } ")" ":=" Expr newline .
+BindingPattern = identifier | "_" | "(" BindingPattern "," BindingPattern { "," BindingPattern } ")" .
+```
+
+```whisker
+(oks, errs) := partition(results)
+(name, (x, _)) := ("a", (1, 2))
+```
+
+A binding has to match every value, so it takes only names, `_` and tuples of them; a literal, a constructor or a list there is a compile error that says to use `match`. Each name is bound as a plain one is, and cannot be bound twice in one scope.
 
 `x := 1` binds `x` to a value, and `x Int := 1` binds it with a type, in the
 order a parameter `x Int` has. A bound name cannot be rebound: there is no
@@ -1972,6 +2025,7 @@ rebound. The [standard library reference](stdlib.md) describes each one.
 | `filter(list, fn)` | keep the elements `fn` accepts |
 | `fold(list, init, fn)` | fold a list into one value |
 | `sort(list)`, `reverse(list)` | a sorted copy; a reversed copy |
+| `partition(results)` | a list of `Result`s split into `(values, errors)`, each in order |
 | `upper(s)`, `lower(s)`, `trim(s)` | change case; strip whitespace |
 | `replace(s, old, new)`, `pad(s, width)` | replace text; pad with spaces |
 | `contains(s, sub)` | whether `s` contains `sub` |
@@ -2041,6 +2095,21 @@ A `Result` or an `Option` is a value like any other and is handled by what handl
 - `x?` passes the failure on, and `x ? f` turns it into the error of the function that passes it on (see [Try](#try)).
 
 There is no test of whether a value is a failure apart from handling it where it is used.
+
+Three tools look at failures, and they differ in how many results they look at:
+
+- `?` looks at one result and stops at the first failure: the function gives that failure back and the rest does not run.
+- A `match` of a tuple, `match (a, b) { ... }`, looks at a fixed number of results together, and has an arm for each combination of them.
+- `partition` looks at a list of results of any length, and gives back every `Ok` value and every `Err` error, so no failure is lost:
+
+```whisker
+fn checkAge(n Int) Result[Int, String] {
+  if n < 0 { Err("negative age") } else { Ok(n) }
+}
+(ages, problems) := partition(map([30, -1, 41, -5], checkAge))
+print(ages)      // [30, 41]
+print(problems)  // [negative age, negative age]
+```
 
 ```whisker
 fn divide(a Int, b Int) Result[Int, String] {

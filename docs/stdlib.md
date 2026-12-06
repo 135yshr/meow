@@ -354,6 +354,16 @@ nya(sort([3, 1, 2]))              # => [1, 2, 3]
 nya(sort(["pear", "apple"]))      # => [apple, pear]
 ```
 
+### `sift(list)`
+
+Split a litter of `landing`s into a tuple of two litters: the values of every `landed`, and the errors of every `tumbled`, each in the order they came in. `litter[landing[T, E]]` gives `(litter[T], litter[E])`. It is the way to keep every failure of a list of results, where `?` stops at the first. A defect when an element is not a `landing`.
+
+```meow
+nyan (oks, errs) = sift([landed(1), tumbled("a"), landed(2)])
+nya(oks)    # => [1, 2]
+nya(errs)   # => [a]
+```
+
 ### `reverse(list)`
 
 Return a litter with its elements in the opposite order. The litter passed in is

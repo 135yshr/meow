@@ -65,6 +65,7 @@ called and keeps whatever it printed.
 | `keys(dict)` | The keys of a dict, sorted; a defect for anything else |
 | `sort(list)` | A copy in ascending order; a defect when the elements are not all one comparable kind |
 | `reverse(list)` | A copy in the opposite order |
+| `partition(results)` | A `List[Result[T, E]]` split into a tuple `(List[T], List[E])`: every `Ok` value and every `Err` error, each in the order it came; a defect for an element that is not a `Result` |
 
 None of them changes the list it is given.
 

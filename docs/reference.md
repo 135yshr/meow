@@ -571,6 +571,8 @@ meow divide(a int, b int) landing[int, string] {
 }
 ```
 
+`?` stops at the first failure; a `peek` of a tuple, `peek((a, b)) { ... }`, looks at a fixed number of results; `sift(results)` looks at a litter of results and gives `(values, errors)`, so no error is lost.
+
 A call of a function that may fail is a value, and nothing happens until it is handled. `peek` takes it apart and has to cover both variants, and `settle(r, fallback)` takes the value out or gives the fallback:
 
 ```meow
@@ -722,7 +724,10 @@ Patterns can be:
 - **Range** — match an inclusive range (`1..10`)
 - **Wildcard** — match anything (`_`)
 - **Constructor** — take a variant, kitty or collar apart (`caught(x)`, `Rect(w, _)`); a lower-case name inside binds the field
+- **Tuple** — take a tuple apart, element by element: `(a, b)`, `(landed(x), _)`. Two or more elements, each any pattern
 - **List** — take a litter apart by length and elements: `[]`, `[a, b]`, `[a, ..rest]` (at least one element; `rest` is the litter of the others), `[a, .._]` (the rest ignored). The rest goes last; the elements are any patterns
+
+A tuple is written `(1, "a")` and has the type `(int, string)`; it is taken apart in a binding, `nyan (q, r) = divmod(17, 5)`, which takes only names, `_` and tuples of them, or by a pattern in `peek`. A `peek` of a tuple has to cover every combination of its elements, and the error names the one that is missing, such as `(tumbled(_), tumbled(_))`. `sift(list)` splits a litter of `landing`s into `(litter of values, litter of errors)`.
 
 A guard written with `sniff` after a pattern is tested once it matches:
 

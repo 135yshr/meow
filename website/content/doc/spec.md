@@ -155,6 +155,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 |------|-------------|--------|
 | `litter` | Ordered collection of values; `litter[T]` names the element type | `[1, 2, 3]` |
 | `basket` | String-keyed dictionary — keys are string literals | `{"key": value}` |
+| tuple | A fixed number of values of any types, two or more | `(1, "a")`, type `(int, string)` |
 | `kitty` | User-defined struct | `kitty Name { field: type }` |
 | sum `kitty` | One of several variants | `kitty Shape { Circle(r: float), Dot }` |
 | `hunt[T]`, `landing[T, E]` | Predeclared sum kitties (see [Prelude](#prelude)) | `caught(1)`, `landed(1)`, `tumbled("no")` |
@@ -167,6 +168,33 @@ A `litter` written out with one kind of thing in it is a litter of that kind,
 and one written with several is a litter of anything — `[1, 2, 3]` holds ints,
 `[1, "a"]` holds whatever it holds. Nothing is refused for being mixed; what
 changes is only how much is known about an element before the program runs.
+
+### Tuples
+
+```ebnf
+TupleLit      = "(" Expr "," Expr { "," Expr } [ "," ] ")" .
+TupleTypeExpr = "(" TypeExpr "," TypeExpr { "," TypeExpr } [ "," ] ")" .
+```
+
+A tuple holds two or more values, each of its own type: `(1, "a")` is an
+`(int, string)`. `()` is `unit`, the tuple of nothing, and `(a)` is only `a` in
+parentheses, so there is no tuple of one: `(int)` as a type is a compile error
+(`Hiss! a tuple type has two or more types: unit is the type of no value, and (T) is only T, nya~`).
+A tuple type is written wherever a type is: a parameter, a result, a type
+argument, an element of a `litter`, a field of a `kitty`. A tuple cannot change.
+
+A tuple is read only by taking it apart: with a [binding](#variable-declaration)
+`nyan (a, b) = pair`, or with a pattern in `peek` (see [Tuple Patterns](#tuple-patterns)).
+There is no `.0`. Two tuples are equal with `==` when their elements are, one by
+one, and `nya` writes one with its elements as a `litter` writes its own:
+`(1, a)`, with a string unquoted.
+
+```meow
+meow divmod(a int, b int) (int, int) { (a / b, a % b) }
+nyan (q, r) = divmod(17, 5)
+nya(q)                        # => 3
+nya(divmod(17, 5) == (3, 2))  # => yarn
+```
 
 ### Type Alias (breed)
 
@@ -355,6 +383,7 @@ FloatLit   = float_lit .
 StringLit  = string_lit .
 BoolLit    = "yarn" | "hairball" .
 UnitLit    = "(" ")" .
+TupleLit   = "(" Expr "," Expr { "," Expr } [ "," ] ")" .   (* see Tuples *)
 ListLit    = "[" [ Expr { "," Expr } [ "," ] ] "]" .
 MapLit     = "{" [ MapEntry { "," MapEntry } [ "," ] ] "}" .
 MapEntry   = StringLit ":" Expr .
@@ -720,7 +749,8 @@ Where the enclosing function cannot give a failure back, `?` is a compile error 
 ```ebnf
 MatchExpr = "peek" "(" Expr ")" "{" { MatchArm } "}" .
 MatchArm  = Pattern [ "sniff" Expr ] "=>" ( Expr | Block ) [ "," ] .
-Pattern   = CtorPattern | LitPattern | RangePattern | WildcardPattern .
+Pattern   = CtorPattern | TuplePattern | LitPattern | RangePattern | WildcardPattern .
+TuplePattern    = "(" SubPattern "," SubPattern { "," SubPattern } [ "," ] ")" .
 CtorPattern     = Constructor "(" [ SubPattern { "," SubPattern } ] ")" .
 SubPattern      = BindPattern | Pattern .
 BindPattern     = identifier .    (* lower-case; binds the field *)
@@ -848,6 +878,27 @@ function and compares the subject with its result as before. A constructor
 written alone, as `None` is above, is a literal pattern: it compares the subject
 with that value.
 
+#### Tuple Patterns
+
+A pattern in parentheses with a comma takes a tuple apart, element by element.
+Each element is any pattern: a name, `_`, a literal, a range, a constructor, a
+list pattern or another tuple pattern. It is how two results are looked at together:
+
+```meow
+meow both(a landing[int, string], b landing[int, string]) string {
+  peek((a, b)) {
+    (landed(x), landed(y)) => "sum " + voice(x + y),
+    (tumbled(e), landed(_)) => e,
+    (landed(_), tumbled(e)) => e,
+    (tumbled(e), tumbled(f)) => e + " and " + f
+  }
+}
+```
+
+A tuple pattern on a value known not to be a tuple, or a tuple of another size,
+is a compile error: it can never match. A self tail call in the arm of a tuple
+pattern is still a loop.
+
 #### Guards
 
 `sniff` after a pattern adds a guard: a `bool` condition tested once the pattern
@@ -872,6 +923,7 @@ out is a compile error that names it:
 | a sum kitty | an arm for every variant (and every value of each field) |
 | `bool` | `yarn` and `hairball` together |
 | a litter | list patterns that between them take every length (`[]` with `[_, .._]`, or `[]`, `[x]` and `[x, y, .._]`), or a `_` arm |
+| a tuple | arms that between them cover every combination of its elements; each element is covered as it would be alone |
 | anything else: an `int`, `float`, `string`, basket, kitty or collar, or a value whose type is not known | a `_` arm |
 
 ```meow
@@ -893,6 +945,11 @@ is covered once every length is: the error names a shape that is missing, such a
 `[_]`, or `[_, _, .._]` for every litter of two or more. An arm of a list pattern
 that an earlier arm already covers is reported by `meow lint` as `unreachable-arm`
 too.
+
+A tuple is covered once every combination of its elements is, and the error
+names the combination that is missing: leave the `(tumbled(_), tumbled(_))` arm
+out of the `peek` above and it does not compile (`Hiss! peek does not cover (tumbled(_), tumbled(_)); add an arm for it or a _ arm, nya~`).
+An arm of a tuple pattern that earlier arms already cover is `unreachable-arm` too.
 
 An arm written after the arms that already cover everything can never be
 reached; `meow lint` reports it as `unreachable-arm`. An arm that has to
@@ -917,6 +974,23 @@ nyan x int = 42
 nyan name = "Nyantyu"
 count = 3
 ```
+
+A tuple can be taken apart where it is bound:
+
+```ebnf
+DestructStmt = "nyan" "(" BindingPattern "," BindingPattern { "," BindingPattern } ")" "=" Expr newline .
+BindingPattern = identifier | "_" | "(" BindingPattern "," BindingPattern { "," BindingPattern } ")" .
+```
+
+```meow
+nyan (oks, errs) = sift(results)
+nyan (name, (x, _)) = ("a", (1, 2))
+```
+
+A binding has to match every value, so it takes only names, `_` and tuples of
+them; a literal, a constructor or a list there is a compile error that says to
+use `peek` (`Hiss! a binding takes only names, _ and tuples of them, because it has to match every value; to take any other shape apart, use peek, nya~`).
+Each name is bound as a plain variable is, and cannot be bound twice in one scope.
 
 A binding cannot be rebound. Writing `x = ...` for a name already bound in the
 same scope or an enclosing one is a compile error, not a reassignment.
@@ -1934,6 +2008,7 @@ nya(settle(run_checks(-1), 0)) # => 0
 | `append` | `append(list, value)` → list | New list with value appended |
 | `sort` | `sort(list)` → list | Elements in ascending order; a defect when they are not all one comparable kind |
 | `reverse` | `reverse(list)` → list | Elements in the opposite order |
+| `sift` | `sift(list)` → (litter, litter) | A litter of `landing`s split into the litter of every `landed` value and the litter of every `tumbled` error, each in the order it came; a defect for an element that is not a `landing` |
 | `pace` | `pace(start, end)` → list | The integers from `start` up to, but not including, `end` |
 | `scent` | `scent(basket)` → list | The keys of a basket, sorted |
 
@@ -2025,6 +2100,21 @@ A `landing` or a `hunt` is a value like any other and is handled by what handles
 - `x?` passes the failure on, and `x ? f` turns it into the error of the function that passes it on (see [Try Expression](#try-expression)).
 
 There is no test of whether a value is a failure apart from handling it where it is used.
+
+Three tools look at failures, and they differ in how many results they look at:
+
+- `?` looks at one result and stops at the first failure: the function gives that failure back and the rest does not run.
+- A `peek` of a tuple, `peek((a, b)) { ... }`, looks at a fixed number of results together, and has an arm for each combination of them.
+- `sift` looks at a litter of results of any length, and gives back every `landed` value and every `tumbled` error, so no failure is lost:
+
+```meow
+meow check_age(n int) landing[int, string] {
+  sniff (n < 0) { tumbled("negative age") } scratch { landed(n) }
+}
+nyan (ages, problems) = sift(lick([30, -1, 41, -5], check_age))
+nya(ages)      # => [30, 41]
+nya(problems)  # => [negative age, negative age]
+```
 
 ```meow
 meow divide(a int, b int) landing[int, string] {
