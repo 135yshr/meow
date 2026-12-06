@@ -56,17 +56,17 @@ meow findMax(nums litter[int]) int { ... }
 
 ## Type Annotations
 
-Add type annotations to function parameters and return values. This enables compile-time checking and generates faster native Go code instead of boxed `meow.Value` operations.
+Every parameter of a `meow` function has a type, and a function that gives a value says so. Where the signature uses only native types, the compiler writes native Go code instead of boxed `meow.Value` operations.
 
 ```meow
-# Good — fully typed, generates native Go arithmetic
+# Fully typed — generates native Go arithmetic
 meow add(a int, b int) int {
   a + b
 }
 
-# Works but slower — generates boxed meow.Value operations
-meow add(a, b) {
-  a + b
+# A litter keeps the function on the boxed path, whatever else is annotated
+meow first_or_zero(xs litter[int]) int {
+  settle(head(xs), 0)
 }
 ```
 
