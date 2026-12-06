@@ -51,7 +51,6 @@ func TestHigherOrderBuiltinsCheckLambdaArity(t *testing.T) {
 		"lick":  func() { Lick(l, two) },
 		"picky": func() { Picky(l, zero) },
 		"curl":  func() { Curl(l, NewInt(0), one) },
-		"~>":    func() { RecoverWith(&Furball{Message: "Hiss! x"}, two) },
 	} {
 		// A callback of the wrong shape is a defect in the program.
 		t.Run(name, func(t *testing.T) { _ = violation(t, call) })
@@ -71,11 +70,5 @@ func TestToIntRefusesUnrepresentableFloats(t *testing.T) {
 	}
 	if n, ok := ToInt(NewFloat(-3.9)).(*Int); !ok || n.Val != -3 {
 		t.Errorf("ToInt(-3.9) = %v", ToInt(NewFloat(-3.9)))
-	}
-}
-
-func TestRoundNeverYieldsNegativeZero(t *testing.T) {
-	if s := Round(NewFloat(-0.4), NewInt(0)).String(); s != "0" {
-		t.Errorf("round(-0.4) = %s", s)
 	}
 }

@@ -1,17 +1,17 @@
 # A call written as a statement inside a fully typed function.
 #
-# A failing call must be handled (`?` or `~>`), so the checker refuses a bare
-# one; a call that cannot fail is just a statement, and what it printed on the
+# A call that gives a landing must be handled (`?` or a peek), so the checker
+# refuses a bare one; a call that cannot fail is just a statement, and what it printed on the
 # way stays printed. The cases that used to raise here — a bad conversion, an
 # index out of range, a division by zero — are defects now and end the program.
 
-meow announce(what string) string {
+pounce meow announce(what string) string {
   nya("announcing " + what)
-  bring what
+  what
 }
 
-meow uses_it(n int) int {
-  announce("a number")
-  bring n
+pounce meow uses_it(n int) int {
+  nyan _ = announce("a number")
+  n
 }
-nya(to_string(uses_it(7)))
+nya(voice(uses_it(7)))

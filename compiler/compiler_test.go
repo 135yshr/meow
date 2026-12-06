@@ -131,6 +131,19 @@ func TestGoldenTestFiles(t *testing.T) {
 	}
 }
 
+// A function that is not marked pounce cannot print.
+func TestEffectsAreChecked(t *testing.T) {
+	const src = "meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
+	_, err := compiler.New(nil).CompileToGo(src, "e.nyan")
+	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call nya") {
+		t.Fatalf("expected an effect error, got: %v", err)
+	}
+	const marked = "pounce meow f(x int) int {\n  nya(x)\n  bring x\n}\nnya(f(1))\n"
+	if _, err := compiler.New(nil).CompileToGo(marked, "e.nyan"); err != nil {
+		t.Fatalf("a pounce function may print, got: %v", err)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	c := compiler.New(nil)
 	_, err := c.CompileToGo(`nyan = 42`, "bad.nyan")
@@ -195,7 +208,7 @@ func TestScramStopsTheProgram(t *testing.T) {
 func TestHaulReadsTheCommandLine(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "nab \"env\"\npurr a (env.haul()) { nya(a) }\n"
+	source := "nab \"env\"\nprowl(env.haul(), paw(a) { nya(a) })\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +297,7 @@ func TestRunReportsNoErrorWhenTheProgramSucceeds(t *testing.T) {
 func TestScramRefusedInsideATypedFunction(t *testing.T) {
 	dir := t.TempDir()
 	nyanPath := filepath.Join(dir, "prog.nyan")
-	source := "meow f() int {\n  scram(300)\n  bring 7\n}\nnya(to_string(f()))\n"
+	source := "pounce meow f() int {\n  scram(300)\n  bring 7\n}\nnya(voice(f()))\n"
 	if err := os.WriteFile(nyanPath, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -315,15 +328,15 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 	}{
 		{
 			"a runtime failure at the top level",
-			"nya(\"starting\")\nnyan zero = 0\nnya(to_string(1 / zero))\n",
+			"nya(\"starting\")\nnyan zero = 0\nnya(voice(1 / zero))\n",
 			"prog.nyan:3:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// Inside a fully typed function, where failure travels as a panic
 			// rather than as a value.
 			"a failure inside a typed function",
-			"meow ratio(a int, b int) float | furball {\n  sniff (b == 0) {\n    bring hiss(\"cannot divide by zero\")\n  }\n  bring to_float(a) / to_float(b)\n}\nnya(to_string(ratio(1, 0)?))\n",
-			"prog.nyan:3:5: Hiss! cannot divide by zero",
+			"meow ratio(a int, b int) landing[float, string] {\n  sniff (b == 0) {\n    bring tumbled(\"cannot divide by zero\")\n  }\n  bring landed(fluff(a) / fluff(b))\n}\nnya(voice(ratio(1, 0)?))\n",
+			"prog.nyan:7:1: Hiss! cannot divide by zero",
 		},
 	}
 	for _, tt := range tests {
@@ -367,14 +380,14 @@ func TestAFailureIsBlamedOnTheRightLine(t *testing.T) {
 		{
 			// The call succeeds; the failure is in the next argument.
 			"after a call that succeeded",
-			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(1 / 0))\n",
+			"meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nnya(\"starting\")\nnya(voice(ok(1)), voice(1 / 0))\n",
 			"prog.nyan:6:1: Hiss! Division by zero, nya~",
 		},
 		{
 			// The failure is inside the call, so that is the line to report.
 			"inside a call",
-			"meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring to_float(s)?\n}\nnya(bad(\"nope\")?)\n",
-			"prog.nyan:3:3: Hiss! Cannot read \"nope\" as a Float, nya~",
+			"pounce meow bad(n int) int {\n  nya(\"dividing\")\n  bring 10 / n\n}\nnya(bad(0))\n",
+			"prog.nyan:3:3: Hiss! Division by zero, nya~",
 		},
 	}
 	for _, tt := range tests {
@@ -498,9 +511,14 @@ func TestAPackageMeowDoesNotHaveSaysWhatThereIs(t *testing.T) {
 	if strings.Contains(list, "aws") {
 		t.Errorf("the list is %q, want aws gone from it", list)
 	}
-	for _, want := range []string{"clock", "env", "file", "http", "json", "random", "testing"} {
+	for _, want := range []string{"clock", "env", "random", "testing"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list is %q, want %q on it", list, want)
+		}
+	}
+	for _, gone := range []string{"file", "http", "json"} {
+		if strings.Contains(list, gone) {
+			t.Errorf("the list is %q, want %q gone from it", list, gone)
 		}
 	}
 }
@@ -515,7 +533,7 @@ func TestAPackageMeowDoesNotHaveSaysWhatThereIs(t *testing.T) {
 func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedInMeowsWords(t *testing.T) {
 	c := compiler.New(nil)
 
-	_, err := c.CompileToGo(`nya(lower() ~> "x")`, "wrong.nyan")
+	_, err := c.CompileToGo(`nya(lower())`, "wrong.nyan")
 
 	if err == nil {
 		t.Fatal("got no error, want one about the number of arguments")
@@ -533,17 +551,18 @@ func TestABuiltinCalledWithTheWrongNumberOfArgumentsIsRefusedInMeowsWords(t *tes
 }
 
 // A pipe hands the builtin on its right the value on its left, so that value
-// counts: `|=| round` reaches round with one argument where it wants two. This
-// used to be `not enough arguments in call to meow.Round` for the same reason.
+// counts: `|=| replace` reaches replace with one argument where it wants three.
+// This used to be `not enough arguments in call to meow.Replace` for the same
+// reason.
 func TestAPipeIntoABuiltinWantingMoreIsRefused(t *testing.T) {
 	c := compiler.New(nil)
 
-	_, err := c.CompileToGo(`nya(3.14159 |=| round)`, "wrong.nyan")
+	_, err := c.CompileToGo(`nya("a-b" |=| replace)`, "wrong.nyan")
 
 	if err == nil {
 		t.Fatal("got no error, want one about the number of arguments")
 	}
-	if said := err.Error(); !strings.Contains(said, "round requires 2 argument(s), got 1") {
+	if said := err.Error(); !strings.Contains(said, "replace requires 3 argument(s), got 1") {
 		t.Errorf("says %q, want it to count the piped value", said)
 	}
 }

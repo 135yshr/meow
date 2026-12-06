@@ -12,7 +12,7 @@ import (
 // program's syntax errors still name them the way they always did.
 func TestSyntaxErrorsNameTokensAsMeowAlwaysHas(t *testing.T) {
 	for src, want := range map[string]string{
-		"trill nyan x = 1\n": "expected meow after trill but got NYAN",
+		"trill nyan x = 1\n": "functions are pure by default; remove trill (mark side effects with pounce instead)",
 		"nyan meow = 1\n":    "expected IDENT but got MEOW",
 		"nyan x = bring\n":   `unexpected token BRING ("bring")`,
 		"nyan x := 1\n":      `expected ASSIGN but got COLON_ASSIGN (":=")`,

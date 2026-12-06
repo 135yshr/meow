@@ -1,13 +1,13 @@
 // equivalent: examples/kitty_example.nyan
 
 type Cat struct {
-  name string
-  age int
+  name String
+  age Int
 }
 
 type Point struct {
-  x int
-  y int
+  x Int
+  y Int
 }
 
 nyantyu := Cat("Nyantyu", 3)
@@ -17,7 +17,7 @@ tyomusuke := Cat("Tyomusuke", 2)
 print(nyantyu)
 print(tyako)
 print(tyomusuke)
-print(nyantyu.name + " is " + string(nyantyu.age) + " years old")
+print(nyantyu.name + " is " + toString(nyantyu.age) + " years old")
 
 origin := Point(0, 0)
 p := Point(3, 4)

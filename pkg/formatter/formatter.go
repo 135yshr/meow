@@ -33,17 +33,59 @@ func FormatSource(source, filename string) string {
 // FormatSourceIn formats source code of the given dialect, in that dialect's
 // own syntax.
 func FormatSourceIn(d *dialect.Dialect, source, filename string) string {
-	l := lexer.NewWithDialect(source, filename, d)
+	return formatSource(d, source, filename, true)
+}
+
+// formatSource is FormatSourceIn; style says whether the rewrites of
+// deprecated style, such as dropping a `return`, are made.
+func formatSource(d *dialect.Dialect, source, filename string, style bool) string {
 	cfg := DefaultConfig()
 	cfg.Dialect = d
-	var toks []token.Token
-	for tok := range l.Tokens() {
-		toks = append(toks, tok)
-		if tok.Type == token.EOF {
-			break
+	lex := func(src string) []token.Token {
+		var toks []token.Token
+		for tok := range lexer.NewWithDialect(src, filename, d).Tokens() {
+			toks = append(toks, tok)
+			if tok.Type == token.EOF {
+				break
+			}
+		}
+		return toks
+	}
+	toks := lex(source)
+	// A marker that no longer means anything is a parse error, so it goes
+	// before anything reads the tree.
+	if dropped, ok := dropRetiredMarkers(d, toks); ok {
+		source = Format(slices.Values(dropped), cfg)
+		toks = lex(source)
+	}
+	formatted := Format(slices.Values(migrateNames(d, migrateSums(d, toks))), cfg)
+	if !style {
+		return formatted
+	}
+	// The rest reads the tree of what the first steps wrote.
+	toks = lex(formatted)
+	styled := migrateStyle(d, formatted, filename, toks)
+	if same(styled, toks) {
+		return formatted
+	}
+	out := Format(slices.Values(styled), cfg)
+	if parseSource(d, out, filename) == nil {
+		// A rewrite that the parser cannot read is a rewrite that is wrong.
+		return formatted
+	}
+	return out
+}
+
+func same(a, b []token.Token) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Type != b[i].Type || a[i].Literal != b[i].Literal {
+			return false
 		}
 	}
-	return Format(slices.Values(migrateResults(d, source, filename, toks)), cfg)
+	return true
 }
 
 // Format formats a token stream into normalized source.
@@ -71,7 +113,6 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 	if d.ShortBinding {
 		toks = rewriteBindings(toks)
 	}
-	toks = rewriteCatch(toks, d)
 
 	var buf strings.Builder
 	indent := 0
@@ -111,6 +152,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 	}
 
 	clauses, contractBraces := contractLayout(toks)
+	tuples := tupleSpaces(toks)
 	prevClause := false // the token before was a requires/ensures keyword
 
 	for i, tok := range toks {
@@ -124,7 +166,9 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 				continue
 			}
 			// Skip newlines between } and scratch
-			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.ELSE {
+			// (but not after a branch written on one line, where the else
+			// that follows on a line of its own is how a chain of them reads).
+			if prevMeaningful == token.RBRACE && nextMeaningful(i+1) == token.ELSE && !closesInlineBlock(toks, i) {
 				continue
 			}
 			if lineStart {
@@ -209,7 +253,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		}
 
 		// Handle "} scratch {" pattern: scratch after RBRACE stays on the same line
-		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE {
+		if tok.Type == token.ELSE && prevMeaningful == token.RBRACE && !lineStart {
 			buf.WriteString(" " + tok.Literal)
 			lineStart = false
 			blankCount = 0
@@ -259,7 +303,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		} else {
 			if afterUnaryMinus {
 				// No space after unary minus
-			} else if needsSpaceBefore(toks, i, prevMeaningful) {
+			} else if tuples[i] || needsSpaceBefore(toks, i, prevMeaningful) {
 				buf.WriteByte(' ')
 			}
 		}
@@ -308,7 +352,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary) || followsCatchOperator(toks, i)) {
+		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary)) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
@@ -362,6 +406,33 @@ func canInlineBlock(toks []token.Token, idx int) bool {
 	return false
 }
 
+// closesInlineBlock reports whether the brace before toks[idx] closed a block
+// that was written on one line, and the source went to a new line after it. An
+// else then stays on its own line, so a chain of one-line branches keeps its
+// shape instead of running together.
+func closesInlineBlock(toks []token.Token, idx int) bool {
+	j := idx - 1
+	for j >= 0 && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT) {
+		j--
+	}
+	if j < 0 || toks[j].Type != token.RBRACE {
+		return false
+	}
+	depth := 0
+	for k := j; k >= 0; k-- {
+		switch toks[k].Type {
+		case token.RBRACE:
+			depth++
+		case token.LBRACE:
+			depth--
+			if depth == 0 {
+				return canInlineBlock(toks, k)
+			}
+		}
+	}
+	return false
+}
+
 func previousNonTriviaType(toks []token.Token, idx int) token.TokenType {
 	for i := idx; i >= 0; i-- {
 		if toks[i].Type != token.NEWLINE && toks[i].Type != token.COMMENT {
@@ -375,7 +446,7 @@ func isExpressionEnd(t token.TokenType) bool {
 	switch t {
 	case token.IDENT, token.INT, token.FLOAT, token.STRING,
 		token.RPAREN, token.RBRACKET, token.RBRACE, token.QUESTION,
-		token.TRUE, token.FALSE, token.NIL:
+		token.TRUE, token.FALSE, token.NONE:
 		return true
 	}
 	return false
@@ -387,7 +458,7 @@ func isBinaryOp(t token.TokenType) bool {
 		token.ASSIGN, token.DEFINE, token.EQ, token.NEQ,
 		token.LT, token.GT, token.LTE, token.GTE,
 		token.AND, token.OR,
-		token.PIPE, token.TILDEARROW,
+		token.PIPE, token.COMPOSE_R, token.COMPOSE_L, token.TILDEARROW,
 		token.ARROW:
 		return true
 	}
@@ -411,60 +482,24 @@ func opensABasket(prev token.TokenType) bool {
 	return isBinaryOp(prev)
 }
 
-// opensALoopSubject reports whether the LPAREN at toks[idx] is the one holding
-// what a purr walks — `purr i (5)`, `purr i, x (xs)`.
-//
-// It reads as part of the loop's opening rather than as a call, so it keeps
-// the space the whole language is written with. Judged by the token just
-// before it, that token is the loop variable and the space was dropped, which
-// turned every `purr i (10)` in the repository into something that looked like
-// a call to `i`.
-func opensALoopSubject(toks []token.Token, idx int) bool {
-	// Back over the loop variable, and the index variable if there is one.
-	for i := idx - 1; i >= 0; i-- {
-		switch toks[i].Type {
-		case token.IDENT, token.COMMA:
-			continue
-		case token.FOR:
-			return true
-		default:
-			return false
-		}
-	}
-	return false
-}
-
 // isBlockKeyword returns true for keywords that take a paren-delimited condition/params
 // and where a space before ( is desired.
 func isBlockKeyword(t token.TokenType) bool {
 	switch t {
-	case token.IF, token.FOR:
+	case token.IF:
 		return true
 	}
 	return false
 }
 
-// opensAReceiver reports whether the LPAREN at toks[idx] opens a method's
-// receiver, `fn (u User) show()`, the shape the Whisker parser reads as a
-// method declaration. That is written with a space after fn; a lambda's
-// parameters, `fn(x)`, are not. Comments inside the receiver,
-// `fn (u /* receiver */ User)`, do not change the shape.
-func opensAReceiver(toks []token.Token, idx int, prev token.TokenType) bool {
-	if prev != token.FUNC {
-		return false
+// opensTryMap reports whether a token that follows a ? starts the f of the
+// infix `x ? f`: a name or a lambda.
+func opensTryMap(t token.TokenType) bool {
+	switch t {
+	case token.IDENT, token.LAMBDA, token.FUNC, token.EFFECT:
+		return true
 	}
-	want := []token.TokenType{token.IDENT, token.IDENT, token.RPAREN, token.IDENT}
-	for i := idx + 1; i < len(toks) && len(want) > 0; i++ {
-		switch toks[i].Type {
-		case token.COMMENT:
-			continue
-		case want[0]:
-			want = want[1:]
-		default:
-			return false
-		}
-	}
-	return len(want) == 0
+	return false
 }
 
 // needsSpaceBefore reports whether toks[idx] wants a space in front of it,
@@ -486,9 +521,10 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	if cur == token.COMMA {
 		return false
 	}
-	// A ? sits against what it follows: `parse(s)?`.
+	// A ? sits against what it follows: `parse(s)?`. The infix one, which a
+	// name or a lambda follows on the same line, is spaced: `parse(s) ? Wrap`.
 	if cur == token.QUESTION {
-		return false
+		return idx+1 < len(toks) && opensTryMap(toks[idx+1].Type)
 	}
 	// Space after comma
 	if prev == token.COMMA {
@@ -529,25 +565,26 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 		}
 		return !opensABasket(previousNonTriviaType(toks, brace-1))
 	}
-	// LPAREN: part of an opening rather than a call — `sniff (c)`, `purr (c)`,
-	// and the `purr i (5)` whose loop variable sits between the two — or the
+	// LPAREN: part of an opening rather than a call — `sniff (c)` — or the
 	// start of an expression after `bring`, which is never called. Pulled tight
 	// against bring, `bring (make()).name` read as a call of bring whose result
 	// had a member taken.
 	if cur == token.LPAREN || cur == token.LBRACKET {
-		if followsCatchOperator(toks, idx) {
-			return true
-		}
 	}
 	if cur == token.LPAREN {
-		return isBlockKeyword(prev) || prev == token.RETURN || opensALoopSubject(toks, idx) ||
-			opensAReceiver(toks, idx, prev)
+		// A tuple opens where an expression does, after a binding's `nyan` or
+		// Whisker's `match`; peek( is written tight, as a call is.
+		return isBlockKeyword(prev) || prev == token.RETURN || prev == token.LET ||
+			(prev == token.MATCH && precededBy(toks, idx, "match"))
 	}
 	// LBRACKET: an index reaches back into whatever it follows, so it sits
 	// tight against it — `resp["body"]`, not `resp ["body"]`. Opening a litter
 	// it is a value like any other and takes the spacing of what came before.
+	// After litter or basket it opens the type argument, `litter[int]`, which
+	// is as tight as the one after a name.
 	if cur == token.LBRACKET {
-		return !isExpressionEnd(prev)
+		return !isExpressionEnd(prev) && prev != token.TYPE_LIST && prev != token.TYPE_MAP &&
+			prev != token.TYPE_OPTION && prev != token.TYPE_RESULT
 	}
 	// NOT operator: no space after
 	if prev == token.NOT {
@@ -559,6 +596,17 @@ func needsSpaceBefore(toks []token.Token, idx int, prev token.TokenType) bool {
 	}
 	// Default: space between tokens
 	return true
+}
+
+// precededBy reports whether the token before toks[idx], past line breaks and
+// comments, is the word.
+func precededBy(toks []token.Token, idx int, word string) bool {
+	for i := idx - 1; i >= 0; i-- {
+		if toks[i].Type != token.NEWLINE && toks[i].Type != token.COMMENT {
+			return toks[i].Literal == word
+		}
+	}
+	return false
 }
 
 // isClauseWord reports whether a token is the word that opens a contract
@@ -595,7 +643,7 @@ func startsAClause(toks []token.Token, k int) bool {
 	return true
 }
 
-// contractLayout finds, in each function or method signature that has contract
+// contractLayout finds, in each function signature that has contract
 // clauses, the clause keywords and the brace that opens the body. The header
 // runs from `fn`/`meow` and the name to the first brace outside parentheses.
 // A function with no clause is not touched, so a name that happens to be
@@ -606,7 +654,7 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 		if tok.Type != token.FUNC {
 			continue
 		}
-		// A lambda's `fn(` has no name; a method's `fn (recv T) name` does.
+		// A lambda's `fn(` has no name; a function's `fn name(` does.
 		j := i + 1
 		for j < len(toks) && (toks[j].Type == token.NEWLINE || toks[j].Type == token.COMMENT) {
 			j++
@@ -614,16 +662,11 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 		if j >= len(toks) {
 			continue
 		}
-		if toks[j].Type == token.LPAREN && !opensAReceiver(toks, j, token.FUNC) {
+		if toks[j].Type == token.LPAREN {
 			continue
 		}
 		// Clauses can start only once the parameters are closed: before that a
-		// word like requires is the function's name or a parameter's. A method
-		// has the receiver's parentheses first.
-		groups := 1
-		if toks[j].Type == token.LPAREN {
-			groups = 2
-		}
+		// word like requires is the function's name or a parameter's.
 		depth, closed := 0, 0
 		var found []int
 		brace := -1
@@ -643,7 +686,7 @@ func contractLayout(toks []token.Token) (clauses, braces map[int]bool) {
 			case token.RBRACE, token.EOF:
 				k = len(toks) // no body: not a header after all
 			default:
-				if depth == 0 && closed >= groups && isClauseWord(toks[k]) && startsAClause(toks, k) {
+				if depth == 0 && closed >= 1 && isClauseWord(toks[k]) && startsAClause(toks, k) {
 					found = append(found, k)
 				}
 			}

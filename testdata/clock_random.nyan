@@ -10,12 +10,12 @@ nya(clock.nap(1))
 
 # roll stays inside its exclusive bound
 nyan in_range = yarn
-purr i (20) {
+prowl(pace(0, 20), paw(i) {
   nyan r = random.roll(6)
   sniff (r < 0 || r > 5) {
     nya("out of range:", r)
   }
-}
+})
 nya(in_range)
 
 nya(random.drift() >= 0.0 && random.drift() < 1.0)

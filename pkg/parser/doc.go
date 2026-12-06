@@ -23,7 +23,6 @@
 //	meow      function definition
 //	bring     return
 //	sniff     if / else if / else
-//	purr      while loop
 //
 // # Error Handling
 //

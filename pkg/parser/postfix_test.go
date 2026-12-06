@@ -19,8 +19,6 @@ func shape(e ast.Expr) string {
 		return fmt.Sprint(n.Value)
 	case *ast.StringLit:
 		return fmt.Sprintf("%q", n.Value)
-	case *ast.SelfExpr:
-		return "self"
 	case *ast.MemberExpr:
 		return fmt.Sprintf("Member(%s, %s)", shape(n.Object), n.Member)
 	case *ast.CallExpr:
@@ -90,7 +88,7 @@ func TestAPostfixFollowsAnyOperand(t *testing.T) {
 // Every chain that parsed before parses to the same tree. The backends key a
 // great deal off these shapes — a builtin is dispatched by the name a call is
 // made through, a nab'd package's member is recognized by its object being that
-// package's name, a groom method by the object's type — so the refactor is only
+// package's name, so the refactor is only
 // safe if none of them moves.
 func TestAPostfixThatParsedBeforeParsesTheSame(t *testing.T) {
 	tests := []struct {
@@ -145,19 +143,6 @@ func TestAPostfixDoesNotReachAcrossANewline(t *testing.T) {
 	}
 	if got := shape(prog.Stmts[0].(*ast.VarStmt).Value); got != "g" {
 		t.Errorf("the binding is %s, want g alone", got)
-	}
-}
-
-// `purr i (3)` names its loop variable and then its range: the `(` is the
-// statement's own, not a call of `i`.
-func TestAPurrRangeIsNotReadAsACall(t *testing.T) {
-	prog := parse(t, "purr i (3) {\n  nya(i)\n}")
-	r, ok := prog.Stmts[0].(*ast.RangeStmt)
-	if !ok {
-		t.Fatalf("expected a RangeStmt, got %T", prog.Stmts[0])
-	}
-	if r.Var != "i" {
-		t.Errorf("loop variable is %q, want i", r.Var)
 	}
 }
 

@@ -1,0 +1,28 @@
+# { u | age: 21 } is a copy of a kitty with some fields replaced; u is unchanged.
+kitty User { name: string, age: int }
+kitty Team { lead: User, size: int }
+
+meow birthday(u User) User {
+  { u | age: u.age + 1 }
+}
+
+nyan u = User("tama", 20)
+nyan u2 = { u | age: 21 }
+nyan u3 = { u | age: u.age + 1, name: "mike" }
+nya(u.name, u.age)
+nya(u2.name, u2.age)
+nya(u3.name, u3.age)
+nya(birthday(birthday(u)).age)
+
+# the base may be any expression, and the update a value like any other
+nyan t = Team(u, 3)
+nyan t2 = { t | lead: { t.lead | name: "kuro" }, size: 4 }
+nya(t.lead.name, t.size, t2.lead.name, t2.size)
+nya(lick([u, u2, u3], paw(x) { { x | age: x.age * 2 }.age }))
+
+# an update in a peek arm is parenthesised
+nya(peek (u.age) { 20 => ({ u | name: "twenty" }).name, _ => "other" })
+
+# a basket is still a basket
+nyan b = {"name": "tama"}
+nya(b["name"])

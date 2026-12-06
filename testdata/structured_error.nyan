@@ -1,6 +1,5 @@
-# hiss(V) with one value of a type you defined makes an error that carries V.
-# A handler takes it apart with peek, kind by kind. Any other hiss is a
-# message, and a message-only error falls to the _ arm.
+# An error is any value a program defines: the tumbled of a landing carries it, and
+# the caller takes it apart with peek, kind by kind.
 
 kitty ParseError {
   Empty
@@ -15,25 +14,37 @@ kitty ParseFailed {
 
 collar Code = int
 
-meow parse(s string) string | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit("x")) }
-  sniff (s == "at") { bring hiss(ParseFailed(3, 7)) }
-  sniff (s == "code") { bring hiss(Code(404)) }
-  sniff (s == "msg") { bring hiss("just words") }
-  sniff (s == "two") { bring hiss("two", "words") }
-  bring "ok " + s
+# Several kinds of error in one sum.
+kitty Problem {
+  Syntax(why: ParseError)
+  Located(where: ParseFailed)
+  Status(code: Code)
+  Words(text: string)
+}
+
+meow parse(s string) landing[string, Problem] {
+  sniff (s == "") { tumbled(Syntax(Empty)) } scratch {
+    sniff (s == "x") { tumbled(Syntax(BadDigit("x"))) } scratch {
+      sniff (s == "at") { tumbled(Located(ParseFailed(3, 7))) } scratch {
+        sniff (s == "code") { tumbled(Status(Code(404))) } scratch {
+          sniff (s == "msg") { tumbled(Words("just words")) } scratch {
+            landed("ok " + s)
+          }
+        }
+      }
+    }
+  }
 }
 
 meow kind(s string) string {
-  bring parse(s) ~> err {
-    peek(err) {
-      BadDigit(c) => "bad digit " + c,
-      ParseFailed(l, c) => "failed at " + to_string(l) + ":" + to_string(c),
-      Code(n) => "code " + to_string(n),
-      Empty => "empty",
-      _ => "other: " + to_string(err)
-    }
+  peek(parse(s)) {
+    landed(v) => v,
+    tumbled(Syntax(BadDigit(c))) => "bad digit " + c,
+    tumbled(Syntax(Empty)) => "empty",
+    tumbled(Located(ParseFailed(l, c))) => "failed at " + voice(l) + ":" + voice(c),
+    tumbled(Status(Code(n))) => "code " + voice(n),
+    tumbled(Words(t)) => "other: " + t,
+    tumbled(_) => "unknown"
   }
 }
 
@@ -42,20 +53,13 @@ nya(kind(""))
 nya(kind("at"))
 nya(kind("code"))
 nya(kind("msg"))
-nya(kind("two"))
 nya(kind("abc"))
 
 # The error reads as the value it carries.
-nya(parse("x") ~> err {
-  nya(err)
-  "unused"
-})
+nya(peek(parse("x")) { landed(v) => "fine", tumbled(e) => voice(e) })
 
-# What a handler is given still matches, whichever way it is written.
-nya(parse("x") ~> err { peek(err) { BadDigit(c) => c, _ => "no" } })
-
-# Hissing the error again keeps what it carries.
-meow again(s string) string | furball {
-  bring parse(s) ~> e { hiss(e) }
+# An error is passed on whole, and keeps what it carries.
+meow again(s string) landing[string, Problem] {
+  landed(parse(s)? + "!")
 }
-nya(again("at") ~> err { peek(err) { ParseFailed(l, c) => to_string(l * c), _ => "0" } })
+nya(peek(again("at")) { tumbled(Located(ParseFailed(l, c))) => voice(l * c), _ => "0" })

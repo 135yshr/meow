@@ -1,4 +1,4 @@
-# Control flow test (sniff/scratch, purr)
+# Control flow test (sniff/scratch, curl)
 
 meow if_true_result() int {
   sniff (yarn) { bring 1 }

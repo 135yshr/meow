@@ -190,8 +190,8 @@ nyan result = double(5)
 	}
 }
 
-func TestToIntReturnsInt(t *testing.T) {
-	info, errs := check(t, `nyan x = to_int(3.14)`)
+func TestClipReturnsInt(t *testing.T) {
+	info, errs := check(t, `nyan x = clip(3.14)`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -201,7 +201,7 @@ func TestToIntReturnsInt(t *testing.T) {
 }
 
 func TestToStringReturnsString(t *testing.T) {
-	info, errs := check(t, `nyan x = to_string(42)`)
+	info, errs := check(t, `nyan x = voice(42)`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -276,79 +276,6 @@ func TestIfNonBoolCondition(t *testing.T) {
 	_, errs := check(t, `sniff (42) {}`)
 	if len(errs) == 0 {
 		t.Fatal("expected error for non-bool if condition, got none")
-	}
-}
-
-func TestRangeLoopCountForm(t *testing.T) {
-	_, errs := check(t, `purr i (10) {
-  nya(i)
-}`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopRangeForm(t *testing.T) {
-	_, errs := check(t, `purr i (1..20) {
-  nya(i)
-}`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopNonIntBound(t *testing.T) {
-	_, errs := check(t, `purr i (yarn) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for non-int range bound, got none")
-	}
-}
-
-func TestRangeLoopStringFormDirect(t *testing.T) {
-	_, errs := check(t, `purr ch ("hello") {
-  nya(ch)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for direct string iteration, got none")
-	}
-}
-
-func TestRangeLoopWithToRunes(t *testing.T) {
-	_, errs := check(t, `purr ch (to_runes("hello")) {
-  nya(ch)
-}`)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopWithToRunesAndIndex(t *testing.T) {
-	_, errs := check(t, `purr i, ch (to_runes("hello")) {
-  nya(i)
-  nya(ch)
-}`)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-}
-
-func TestRangeLoopTwoVarNonList(t *testing.T) {
-	_, errs := check(t, `purr i, ch (10) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for two-variable form with non-list, got none")
-	}
-}
-
-func TestRangeLoopNonIntStart(t *testing.T) {
-	_, errs := check(t, `purr i (1.5..10) {
-  nya(i)
-}`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for non-int range start, got none")
 	}
 }
 
@@ -480,7 +407,7 @@ func TestListOfMixedThingsIsAListOfAnything(t *testing.T) {
 	inputs := []string{
 		`nyan xs = [1, "hello"]`,
 		`nyan xs = [1, yarn, "a", 2.5]`,
-		`nyan xs = [1, catnap]`,
+		`nyan xs = [1, ()]`,
 	}
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
@@ -514,9 +441,12 @@ func TestListOfOneKindKeepsIt(t *testing.T) {
 	}
 }
 
-func TestNotOnTruthyValue(t *testing.T) {
-	// NOT operates on truthiness, so it accepts any type and returns bool
-	info, errs := check(t, `nyan x = !123`)
+func TestNotNeedsABool(t *testing.T) {
+	// There is no truthiness: `!` negates a bool, and gives one.
+	if _, errs := check(t, `nyan x = !123`); len(errs) == 0 || !strings.Contains(errs[0].Message, "needs a bool") {
+		t.Fatalf("expected !123 to be refused, got %v", errs)
+	}
+	info, errs := check(t, `nyan x = !yarn`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -567,9 +497,8 @@ func TestBreedAliasInRange(t *testing.T) {
 	_, errs := check(t, `
 breed Count = int
 nyan n Count = 5
-purr i (n) {
-  nya(i)
-}
+nyan xs = pace(0, n)
+nya(xs)
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors for breed alias in range: %v", errs)
@@ -642,247 +571,59 @@ nyan v = w.value
 	}
 }
 
-func TestLearnUnknownType(t *testing.T) {
-	_, errs := check(t, `
-groom Unknown {
-    meow show() string {
-        bring "hello"
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for groom on unknown type, got none")
-	}
-}
-
-func TestLearnDuplicateMethod(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-    meow show() string {
-        bring self.name
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for duplicate method, got none")
-	}
-}
-
-func TestTrickSatisfaction(t *testing.T) {
-	// Cat has show() string, so it structurally satisfies Showable
-	info, errs := check(t, `
-pose Showable {
-    meow show() string
-}
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-}
-`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	// Verify pose type was registered
-	if _, ok := info.TrickTypes["Showable"]; !ok {
-		t.Error("expected Showable pose to be registered")
-	}
-	// Verify groom method was registered
-	if methods, ok := info.LearnImpls["Cat"]; !ok {
-		t.Error("expected Cat groom impls to be registered")
-	} else if _, ok := methods["show"]; !ok {
-		t.Error("expected show method in Cat groom impls")
-	}
-}
-
-func TestLearnMemberExprType(t *testing.T) {
-	info, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.show()
-`)
-	if len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if _, ok := info.VarTypes["s"].(types.StringType); !ok {
-		t.Errorf("expected string for s, got %v", info.VarTypes["s"])
-	}
-}
-
-func TestSelfOutsideLearn(t *testing.T) {
-	_, errs := check(t, `
-nyan x = self.name
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for self outside groom, got none")
-	}
-	found := false
-	for _, e := range errs {
-		if contains(e.Message, "self can only be used inside groom methods") {
-			found = true
+// A call written like a method on a value of a type the program declares is
+// the error that names the function to write, whatever the type is.
+func TestACallOnADeclaredTypeIsMethodsGone(t *testing.T) {
+	for name, src := range map[string]string{
+		"kitty":     "kitty Cat { name: string }\nnyan c = Cat(\"x\")\nnyan s = c.nonexistent()\n",
+		"collar":    "collar Label = string\nnyan l = Label(\"x\")\nnyan s = l.display()\n",
+		"sum":       "kitty Shape { Circle(r: float), Dot }\nnyan d = Dot\nnyan s = d.area()\n",
+		"in a fn":   "kitty Cat { name: string }\nmeow f(c Cat) string { c.shout() }\n",
+		"on a pipe": "kitty Cat { name: string }\nnyan c = Cat(\"x\")\nnyan s = 1 |=| c.add()\n",
+	} {
+		_, errs := check(t, src)
+		found := false
+		for _, e := range errs {
+			if contains(e.Message, "methods are gone: write a function that takes the value as its first argument, e.g. meow area(s Shape) float, and call it as area(s) or s |=| area") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: want the methods-are-gone error, got %v", name, errs)
 		}
 	}
-	if !found {
-		t.Errorf("expected 'self can only be used inside groom methods' error, got: %v", errs)
-	}
 }
 
-// A method read rather than called is that method, bound to what it was
-// reached through, and so has the method's own type. Writing one without
-// calling it used to be an error, which made a method the one thing in the
-// language that could not be piped into or handed to lick.
-func TestAMethodReadRatherThanCalledHasTheMethodsType(t *testing.T) {
-	info, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow older(by int) string {
-        bring self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan f = c.older
+// A field holding a function is still called with a dot: it is a field, not a
+// method.
+func TestAFieldHoldingAFunctionIsStillCalled(t *testing.T) {
+	_, errs := check(t, `
+kitty Handler { run: paw(int) int }
+nyan h = Handler(paw(x int) { x + 1 })
+nyan r = h.run(2)
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
-	ft, ok := info.VarTypes["f"].(types.FuncType)
-	if !ok {
-		t.Fatalf("expected a function for f, got %v", info.VarTypes["f"])
-	}
-	if len(ft.Params) != 1 {
-		t.Errorf("takes %d arguments, want the one the method takes", len(ft.Params))
-	}
-	if _, isString := ft.Return.(types.StringType); !isString {
-		t.Errorf("gives back %v, want what the method gives back", ft.Return)
-	}
 }
 
-// A member that is neither a field nor a method is still an error, and still
-// says so where it is written.
-func TestAMemberThatIsNeitherFieldNorMethod(t *testing.T) {
+// A member that is not a field is an error, and says so where it is written.
+func TestAMemberThatIsNotAFieldIsRefused(t *testing.T) {
 	_, errs := check(t, `
 kitty Cat {
     name: string
-}
-groom Cat {
-    meow show() string {
-        bring self.name
-    }
 }
 nyan c = Cat("Nyantyu")
 nyan f = c.purr
 `)
-	if len(errs) == 0 {
-		t.Fatal("expected an error for a member that is not there, got none")
-	}
 	found := false
 	for _, e := range errs {
-		if contains(e.Message, "has no field or method purr") {
+		if contains(e.Message, "Cat has no field purr") {
 			found = true
 		}
 	}
 	if !found {
 		t.Errorf("expected it to name the member, got: %v", errs)
-	}
-}
-
-func TestLearnMethodMissingParamType(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow greet(msg) string {
-        bring msg
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for missing param type in groom method, got none")
-	}
-}
-
-func TestLearnMethodMissingReturnType(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow show() {
-        bring self.name
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for missing return type in groom method with bring, got none")
-	}
-}
-
-func TestLearnMethodNotAllPathsReturn(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string,
-    age: int
-}
-groom Cat {
-    meow describe() string {
-        sniff (self.age < 1) {
-            bring "kitten"
-        }
-    }
-}
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for not returning on all paths in groom method, got none")
-	}
-}
-
-func TestLearnMethodCallArityMismatch(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-groom Cat {
-    meow greet(prefix string) string {
-        bring prefix + self.name
-    }
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.greet("Hi", "extra")
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for method arity mismatch, got none")
-	}
-}
-
-func TestLearnMethodCallUnknownMethod(t *testing.T) {
-	_, errs := check(t, `
-kitty Cat {
-    name: string
-}
-nyan c = Cat("Nyantyu")
-nyan s = c.nonexistent()
-`)
-	if len(errs) == 0 {
-		t.Fatal("expected error for unknown method call, got none")
 	}
 }
 
@@ -933,8 +674,8 @@ nyan file = 1
 
 func TestImportAliasAvoidCollision(t *testing.T) {
 	_, errs := check(t, `
-nab "file" tag f
-nyan file = 1
+nab "clock" tag f
+nyan clock = 1
 `)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: alias should avoid collision: %v", errs)
@@ -982,10 +723,10 @@ nab "http" tag f
 func TestImportBlockScopeNoCollision(t *testing.T) {
 	// Block-level variable should not collide with import
 	_, errs := check(t, `
-nab "file"
+nab "clock"
 meow test_fn() {
-  nyan file = 1
-  nya(file)
+  nyan clock = 1
+  nya(clock)
 }
 `)
 	if len(errs) > 0 {
@@ -998,7 +739,7 @@ meow test_fn() {
 // rule fired rather than an incidental parse/type error.
 func hasPurityError(errs []*checker.TypeError) bool {
 	for _, e := range errs {
-		if contains(e.Error(), "must not") {
+		if contains(e.Error(), "is pure, so it cannot") {
 			return true
 		}
 	}
@@ -1007,104 +748,71 @@ func hasPurityError(errs []*checker.TypeError) bool {
 
 func TestPureFuncCallsImpureBuiltin(t *testing.T) {
 	_, errs := check(t, `
-trill meow noisy(a int) int {
+meow noisy(a int) int {
   nya(a)
   bring a
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling nya, got: %v", errs)
+		t.Fatalf("expected an effect error for a function calling nya, got: %v", errs)
 	}
 }
 
-func TestPureFuncCallsHiss(t *testing.T) {
+// A failure is a value, so making one is pure.
+func TestPureFuncMakesAnErr(t *testing.T) {
 	_, errs := check(t, `
-trill meow boom(a int) int {
-  bring hiss("bad")
+meow boom(a int) landing[int, string] {
+  bring tumbled("bad")
 }
 `)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling hiss, got: %v", errs)
+	if hasPurityError(errs) || len(errs) > 0 {
+		t.Fatalf("a pure function may make an Err, got: %v", errs)
 	}
 }
 
 func TestPureFuncCallsNyaAsAnExpressionStatement(t *testing.T) {
 	_, errs := check(t, `
-trill meow loud(a int) int {
+meow loud(a int) int {
   nya(a)
   bring a
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling nya, got: %v", errs)
+		t.Fatalf("expected an effect error for a function calling nya, got: %v", errs)
 	}
 }
 
 func TestPureFuncCallsNonPureFunc(t *testing.T) {
 	_, errs := check(t, `
-meow helper(a int) int {
+pounce meow helper(a int) int {
+  nya(a)
   bring a + 1
 }
-trill meow user(a int) int {
+meow user(a int) int {
   bring helper(a)
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling non-pure function, got: %v", errs)
+		t.Fatalf("expected an effect error for a function calling an effect function, got: %v", errs)
 	}
 }
 
 func TestPureFuncCallsImportedPackage(t *testing.T) {
 	_, errs := check(t, `
 nab "http"
-trill meow grab(url string) furball {
+meow grab(url string) landing[any, string] {
   bring http.pounce(url)
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function using imported package, got: %v", errs)
-	}
-}
-
-func TestPureFuncReadsImportedPackageAsValue(t *testing.T) {
-	// Reading a package member as a value (not a call) is still impure.
-	_, errs := check(t, `
-nab "file"
-trill meow grab() furball {
-  bring file.snoop
-}
-`)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for reading imported package member, got: %v", errs)
-	}
-}
-
-func TestPureFuncCallsGroomMethod(t *testing.T) {
-	// groom methods are plain meow functions that may perform I/O, so calling
-	// one from a trill function must be rejected (transitive purity).
-	_, errs := check(t, `
-kitty Cat {
-  name: string
-}
-groom Cat {
-  meow noisy() int {
-    nya(self.name)
-    bring 1
-  }
-}
-trill meow f(c Cat) int {
-  bring c.noisy()
-}
-`)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for trill function calling groom method, got: %v", errs)
+		t.Fatalf("expected an effect error for a function using an imported package, got: %v", errs)
 	}
 }
 
 func TestPureFuncDefinesImpureNestedFunc(t *testing.T) {
-	// A function nested inside a trill body must itself be pure.
+	// A function nested inside a body is judged on its own.
 	_, errs := check(t, `
-trill meow f(x int) int {
+meow f(x int) int {
   meow noisy(y int) int {
     nya(y)
     bring y
@@ -1113,132 +821,122 @@ trill meow f(x int) int {
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for impure nested function, got: %v", errs)
-	}
-}
-
-func TestPureFuncDefinesImpureNestedGroom(t *testing.T) {
-	// A groom block nested in a trill body must also be pure.
-	_, errs := check(t, `
-kitty Cat {
-  name: string
-}
-trill meow f(x int) int {
-  groom Cat {
-    meow noisy() int {
-      nya(x)
-      bring 1
-    }
-  }
-  bring x
-}
-`)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for impure nested groom, got: %v", errs)
+		t.Fatalf("expected an effect error for a nested function that prints, got: %v", errs)
 	}
 }
 
 func TestPureFuncPassesImpureLambdaToLick(t *testing.T) {
 	_, errs := check(t, `
-trill meow shout(xs litter) litter {
+meow shout(xs litter) litter {
   bring lick(xs, paw(x int) { nya(x) })
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for impure lambda passed to lick, got: %v", errs)
+		t.Fatalf("expected an effect error for an effect lambda passed to lick, got: %v", errs)
 	}
 }
 
 func TestPureFuncCallsPureFuncAndBuiltins(t *testing.T) {
 	_, errs := check(t, `
-trill meow inc(a int) int {
+meow inc(a int) int {
   bring a + 1
 }
-trill meow twice(a int) int {
+meow twice(a int) int {
   bring inc(inc(a))
 }
-trill meow sized(xs litter) int {
+meow sized(xs litter) int {
   bring len(xs)
 }
 `)
 	if len(errs) > 0 {
-		t.Fatalf("unexpected errors for pure trill functions: %v", errs)
+		t.Fatalf("unexpected errors for pure functions: %v", errs)
 	}
 }
 
 func TestPureFuncFullyPure(t *testing.T) {
 	_, errs := check(t, `
-trill meow square(a int) int {
+meow square(a int) int {
   nyan r = a * a
   bring r
 }
 `)
 	if len(errs) > 0 {
-		t.Fatalf("unexpected errors for fully pure trill function: %v", errs)
+		t.Fatalf("unexpected errors for a fully pure function: %v", errs)
 	}
 }
 
-// --- step 2: non-pure functions referenced as bare values ---
+// --- effect functions named as values ---
 
-func TestPureFuncBindsNonPureFuncAsValue(t *testing.T) {
-	// Binding a non-pure function to a variable (without calling it) still lets
-	// the impure function escape the pure body, so it must be rejected.
+// Naming a function with effects is not calling it, so a pure function may
+// bind one; it may not call it through the binding.
+func TestPureFuncBindsEffectFuncAsValue(t *testing.T) {
 	_, errs := check(t, `
-meow helper(a int) int {
+pounce meow helper(a int) int {
   nya(a)
   bring a
 }
-trill meow user(a int) int {
+meow user(a int) int {
   nyan f = helper
   bring a
 }
 `)
+	if len(errs) > 0 {
+		t.Fatalf("naming an effect function is allowed, got: %v", errs)
+	}
+	_, errs = check(t, `
+pounce meow helper(a int) int {
+  nya(a)
+  bring a
+}
+meow user(a int) int {
+  nyan f = helper
+  bring f(a)
+}
+`)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for non-pure function bound as value, got: %v", errs)
+		t.Fatalf("expected an effect error for calling the effect function through a binding, got: %v", errs)
 	}
 }
 
-func TestPureFuncPassesNonPureFuncAsArg(t *testing.T) {
-	// Passing a non-pure function as an argument to a higher-order builtin is
-	// just as impure as calling it inline.
+func TestPureFuncPassesEffectFuncAsArg(t *testing.T) {
+	// Handing a function with effects to a higher-order builtin is an effect
+	// call of that builtin.
 	_, errs := check(t, `
-meow dbl(a int) int {
+pounce meow dbl(a int) int {
   nya(a)
   bring a * 2
 }
-trill meow user(xs litter) litter {
+meow user(xs litter) litter {
   bring lick(xs, dbl)
 }
 `)
 	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for non-pure function passed as argument, got: %v", errs)
+		t.Fatalf("expected an effect error for an effect function passed to lick, got: %v", errs)
 	}
 }
 
-func TestPureFuncReturnsNonPureFuncAsValue(t *testing.T) {
-	// Returning a non-pure function by name leaks impurity to the caller.
+func TestPureFuncReturnsEffectFuncAsValue(t *testing.T) {
+	// A function may hand out a function that has effects, if its type says so.
 	_, errs := check(t, `
-meow helper(a int) int {
+pounce meow helper(a int) int {
   nya(a)
   bring a
 }
-trill meow user() int {
+meow user() pounce paw(int) int {
   bring helper
 }
 `)
-	if !hasPurityError(errs) {
-		t.Fatalf("expected purity error for non-pure function returned as value, got: %v", errs)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
 	}
 }
 
 func TestPureFuncReferencesPureFuncAsValue(t *testing.T) {
-	// Referencing another pure function by name (as a value) is allowed — the
-	// transitive purity guarantee still holds.
 	_, errs := check(t, `
-trill meow inc(a int) int {
+meow inc(a int) int {
   bring a + 1
 }
-trill meow user(a int) int {
+meow user(a int) int {
   nyan f = inc
   bring a
 }
@@ -1255,7 +953,7 @@ trill meow user(a int) int {
 func TestImplicitReassignmentInBlockIsRejected(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
+sniff (yarn) {
   total = total + 1
 }
 nya(total)
@@ -1272,7 +970,7 @@ func TestImplicitReassignmentInsideFunctionIsRejected(t *testing.T) {
 	_, errs := check(t, `
 meow tally(n int) int {
   nyan total = 0
-  purr i (n) {
+  sniff (yarn) {
     total = total + 1
   }
   bring total
@@ -1287,7 +985,7 @@ meow tally(n int) int {
 func TestImplicitDeclarationOfNewNameIsAllowed(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
+sniff (yarn) {
   running = total + 1
   nya(running)
 }
@@ -1302,8 +1000,8 @@ purr i (5) {
 func TestExplicitShadowingIsAllowed(t *testing.T) {
 	_, errs := check(t, `
 nyan total = 0
-purr i (5) {
-  nyan total = i
+sniff (yarn) {
+  nyan total = 2
   nya(total)
 }
 `)
@@ -1312,23 +1010,28 @@ purr i (5) {
 	}
 }
 
-// Comparing against catnap asks "is this missing?", which any type may ask —
-// env.hunt and an absent map key both answer with it.
-func TestCompareAgainstNilIsAllowed(t *testing.T) {
-	sources := []string{
-		`nyan x = "cat"
-nyan missing = x == catnap`,
-		`nyan x = "cat"
-nyan missing = catnap == x`,
-		`nyan x = 42
-nyan present = x != catnap`,
-		`nyan x = catnap
-nyan same = x == catnap`,
-	}
-	for _, src := range sources {
-		_, errs := check(t, src)
-		if len(errs) > 0 {
+// () is the unit value and is not "missing": only a unit compares with it, and
+// a value Go or JSON handed back (of any type) may be asked.
+func TestCompareAgainstUnit(t *testing.T) {
+	for _, src := range []string{
+		`nyan x = ()
+nyan same = x == ()`,
+		`nab go "os"
+nyan x = os.Getenv("HOME")
+nyan same = x == ()`,
+	} {
+		if _, errs := check(t, src); len(errs) > 0 {
 			t.Errorf("unexpected errors for %q: %v", src, errs)
+		}
+	}
+	for _, src := range []string{
+		`nyan x = "cat"
+nyan missing = x == ()`,
+		`nyan x = 42
+nyan present = () != x`,
+	} {
+		if _, errs := check(t, src); !hasError(errs, "Cannot compare") {
+			t.Errorf("%q: expected Cannot compare, got %v", src, errs)
 		}
 	}
 }
@@ -1340,89 +1043,6 @@ func TestCompareMismatchedTypesStillErrors(t *testing.T) {
 	}
 	if !strings.Contains(errs[0].Error(), "Cannot compare") {
 		t.Errorf("expected a Cannot compare error, got %v", errs[0])
-	}
-}
-
-// Left to the compiler, a bolt with no loop around it became a Go break with
-// nothing to break out of — a message about generated code the reader never
-// wrote.
-func TestBoltAndSlinkNeedALoop(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"bolt at the top level", "bolt\n", "bolt used outside a purr loop"},
-		{"slink at the top level", "slink\n", "slink used outside a purr loop"},
-		{
-			// The lambda runs per element, wherever lick was called from, so
-			// the loop outside is not one it can leave.
-			"bolt inside a lambda in a loop",
-			"purr i (3) {\n  nyan f = lick([1], paw(v) { bolt })\n}\n",
-			"bolt used outside a purr loop",
-		},
-		{
-			"slink inside a function declared in a loop",
-			"purr i (3) {\n  meow inner(v int) int { slink }\n  nya(\"x\")\n}\n",
-			"slink used outside a purr loop",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, errs := check(t, tt.input)
-
-			if !hasError(errs, tt.want) {
-				t.Errorf("got %v, want an error saying %q", errs, tt.want)
-			}
-		})
-	}
-}
-
-func TestBoltAndSlinkInsideALoopAreFine(t *testing.T) {
-	inputs := []string{
-		"purr i (3) {\n  bolt\n}\n",
-		"purr x ([1, 2]) {\n  slink\n}\n",
-		"purr (yarn) {\n  bolt\n}\n",
-		// Nested: the inner one belongs to the inner loop.
-		"purr i (3) {\n  purr j (3) {\n    bolt\n  }\n}\n",
-	}
-	for _, input := range inputs {
-		t.Run(input, func(t *testing.T) {
-			if _, errs := check(t, input); len(errs) > 0 {
-				t.Errorf("got %v, want no errors", errs)
-			}
-		})
-	}
-}
-
-// A conditional purr is checked the same way sniff is. Without this the count
-// form's `purr i (n)` and the conditional form's `purr (n)` read alike but
-// meant different things, and inside a typed function the second one reached
-// the Go compiler as a loop over an integer.
-func TestPurrConditionMustBeBool(t *testing.T) {
-	_, errs := check(t, "meow f(n int) int {\n  purr (n) {\n    bolt\n  }\n  bring n\n}\nnya(f(3))\n")
-
-	if !hasError(errs, "Condition must be bool, got int") {
-		t.Errorf("got %v, want an error about a non-bool condition", errs)
-	}
-}
-
-// A bring anywhere in a function needs the return type written down, and the
-// conditional purr's body is no exception.
-func TestBringInsideAConditionalPurrNeedsAReturnType(t *testing.T) {
-	_, errs := check(t, "meow f() {\n  purr (yarn) {\n    bring 1\n  }\n}\nnya(f())\n")
-
-	if !hasError(errs, "no return type annotation") {
-		t.Errorf("got %v, want an error about the missing return type", errs)
-	}
-}
-
-// A trill function stays pure all the way down, including inside a loop body.
-func TestConditionalPurrBodyIsCheckedForPurity(t *testing.T) {
-	_, errs := check(t, "trill meow f() int {\n  purr (yarn) {\n    nya(\"side effect\")\n    bolt\n  }\n  bring 1\n}\nnya(f())\n")
-
-	if !hasError(errs, "nya") {
-		t.Errorf("got %v, want an error about the impure call", errs)
 	}
 }
 
@@ -1535,11 +1155,11 @@ nya(greet("x", "y"))
 // local of its own even where an impure function shares the name.
 func TestAPureBodyMayCallAPureLocalThatShadowsAnImpureFunction(t *testing.T) {
 	_, errs := check(t, `
-meow helper(x int) int {
+pounce meow helper(x int) int {
     nya("side effect")
     bring x + 1
 }
-trill meow adds(n int) int {
+meow adds(n int) int {
     nyan helper = paw(x) { bring x + 1 }
     bring helper(n)
 }
@@ -1550,32 +1170,27 @@ trill meow adds(n int) int {
 }
 
 // What the guard is for is untouched: an impure function reached by its own
-// name is still refused, wherever the walk can see it.
-//
-// A match pattern is the case worth naming. Patterns were not inferred, so no
-// resolution was recorded for a name written in one, and asking about a
-// recorded resolution would have let it through — the walk goes there, so the
-// inference has to as well.
+// name is still refused, wherever it is written. A name in a range pattern is
+// an expression like any other.
 func TestAPureBodyStillRefusesAnImpureFunction(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
 		says string
 	}{
-		{"called", "bring impure(n)", "must not call non-pure function impure"},
-		{"referenced as a value", "bring lick([n], impure)[0]", "must not reference non-pure function impure"},
-		{"named in a match pattern", "bring peek(n) {\n    impure => 1\n    _ => 0\n}", "must not reference non-pure function impure"},
-		{"called in a range pattern", "bring peek(n) {\n    1..impure(2) => 1\n    _ => 0\n}", "must not call non-pure function impure"},
-		{"inside a nested meow", "meow inner(k int) int { bring impure(k) }\n    bring inner(n)", "must not call non-pure function impure"},
+		{"called", "bring impure(n)", "cannot call impure, which has side effects"},
+		{"referenced as a value", "bring lick([n], impure)[0]", "cannot call lick with a function that has side effects"},
+		{"called in a range pattern", "bring peek(n) {\n    1..impure(2) => 1\n    _ => 0\n}", "cannot call impure, which has side effects"},
+		{"inside a nested meow", "meow inner(k int) int { bring impure(k) }\n    bring inner(n)", "function inner is pure, so it cannot call impure, which has side effects"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, errs := check(t, `
-meow impure(x int) int {
+pounce meow impure(x int) int {
     nya("side effect")
     bring x + 1
 }
-trill meow bad(n int) int {
+meow bad(n int) int {
     `+tt.body+`
 }
 `)
@@ -1629,30 +1244,26 @@ nya(lick(["a", "b"], upper))
 	}
 }
 
-// A bare reference to an impure builtin is the same escape a bare reference to
-// an impure function is: passed to lick rather than called directly, nya still
-// gets invoked wherever the resulting value is used, which can be well outside
-// the pure body that handed it out.
+// A bare reference to an impure builtin handed to lick is an effect call of
+// lick: nya still gets invoked.
 func TestAPureBodyRefusesAnImpureBuiltinReferencedAsAValue(t *testing.T) {
 	_, errs := check(t, `
-trill meow bad(xs litter) litter {
+meow bad(xs litter) litter {
     bring lick(xs, nya)
 }
 `)
 	if len(errs) == 0 {
 		t.Fatal("expected an error, got none")
 	}
-	if !strings.Contains(errs[0].Message, "must not reference non-pure function nya") &&
-		!strings.Contains(errs[0].Message, "must not reference impure builtin nya") {
+	if !strings.Contains(errs[0].Message, "cannot call lick with a function that has side effects") {
 		t.Errorf("got %q, want it to name nya as impure", errs[0].Message)
 	}
 }
 
-// A pure builtin named as a value is fine — pureBuiltins already says which
-// ones carry no side effect, and naming one is no different from calling it.
+// A pure builtin named as a value is fine.
 func TestAPureBodyMayReferenceAPureBuiltinAsAValue(t *testing.T) {
 	_, errs := check(t, `
-trill meow ok(xs litter) litter {
+meow ok(xs litter) litter {
     bring lick(xs, upper)
 }
 `)

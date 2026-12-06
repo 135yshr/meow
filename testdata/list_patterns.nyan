@@ -1,0 +1,66 @@
+# A peek takes a list apart by its length and its elements. `[]` is the empty
+# list, `[a, b]` a list of exactly two, and `[a, ..rest]` a list of at least
+# one whose remaining elements `rest` is bound to. `.._` ignores them.
+meow shape(xs litter[int]) string {
+  peek(xs) {
+    [] => "empty",
+    [0] => "zero",
+    [x] => "one",
+    [1, y] => "one then " + voice(y),
+    [a, b, ..rest] => "many, " + voice(len(rest)) + " after the first two"
+  }
+}
+
+nya(shape([]))
+nya(shape([0]))
+nya(shape([7]))
+nya(shape([1, 5]))
+nya(shape([2, 5, 6, 7]))
+
+# The rest is a list of the same type, and may be taken apart again.
+meow sum(xs litter[int]) int {
+  peek(xs) {
+    [] => 0,
+    [x, ..rest] => x + sum(rest)
+  }
+}
+
+nya(sum([1, 2, 3, 4]))
+
+# Element patterns nest: constructors, ranges and lists.
+meow pairs(xs litter[litter[int]]) string {
+  peek(xs) {
+    [] => "none",
+    [[], .._] => "starts empty",
+    [[1..9, .._], .._] => "starts with a digit",
+    [[a, ..more], ..others] => "starts with " + voice(a)
+  }
+}
+
+nya(pairs([]))
+nya(pairs([[], [1]]))
+nya(pairs([[5, 6]]))
+nya(pairs([[50]]))
+
+# A guard falls through to the next arm.
+meow sign(xs litter[int]) string {
+  peek(xs) {
+    [x, .._] sniff (x > 0) => "positive head",
+    [_, .._] => "other head",
+    [] => "empty"
+  }
+}
+
+nya(sign([3]))
+nya(sign([-3]))
+nya(sign([]))
+
+# A self tail call in a list-pattern arm is a loop, however long the list.
+meow total(xs litter[int], acc int) int {
+  peek(xs) {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+
+nya(total(pace(0, 1000000), 0))

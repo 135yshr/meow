@@ -1,22 +1,23 @@
 # Typed division and modulo by a nonzero value compute natively; a zero divisor
 # is a defect (it ends the program, uncatchably), so a function that can be given
-# one says so with a failure of its own.
+# one says so with an tumbled of its own.
 meow divt(a int, b int) int {
-  bring a / b
+  a / b
 }
 meow modt(a int, b int) int {
-  bring a % b
+  a % b
 }
 meow divf(a float, b float) float {
-  bring a / b
+  a / b
 }
-meow safe_div(a int, b int) int | furball {
+meow safe_div(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    bring hiss("Division by zero")
+    tumbled("Division by zero")
+  } scratch {
+    landed(divt(a, b))
   }
-  bring divt(a, b)
 }
 nya(divt(7, 2), modt(7, 2), divf(1.0, 4.0))
-nya(safe_div(1, 0) ~> err { err })
-nya(safe_div(8, 2) ~> err { err })
-nya(safe_div(1, 0) ~> "caught")
+nya(peek(safe_div(1, 0)) { landed(v) => voice(v), tumbled(e) => e })
+nya(peek(safe_div(8, 2)) { landed(v) => voice(v), tumbled(e) => e })
+nya(settle(safe_div(1, 0), -1))

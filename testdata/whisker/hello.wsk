@@ -1,8 +1,8 @@
 // equivalent: examples/hello.nyan
 name := "Nyantyu"
 
-fn greet(who string) string {
-  return "Hello, " + who + "!"
+fn greet(who String) String {
+  "Hello, " + who + "!"
 }
 
 print(greet(name))

@@ -19,13 +19,13 @@ func lines(r *leanexport.Result) []string {
 }
 
 func TestAFunctionThatIsNotPureIsSkipped(t *testing.T) {
-	r := export(t, `trill meow abs(x int) int
+	r := export(t, `meow abs(x int) int
   vow prey >= 0
 {
   sniff (x < 0) { bring 0 - x }
   bring x
 }
-meow impure(x int) int {
+pounce meow impure(x int) int {
   nya(x)
   bring x
 }
@@ -33,46 +33,23 @@ meow impure(x int) int {
 	if !slices.Equal(r.Exported, []string{"abs"}) {
 		t.Errorf("a pure function is still exported: %v", r.Exported)
 	}
-	if got, want := lines(r), []string{"impure (not pure)"}; !slices.Equal(got, want) {
+	if got, want := lines(r), []string{"impure (has side effects)"}; !slices.Equal(got, want) {
 		t.Errorf("skipped %q, want %q", got, want)
-	}
-}
-
-func TestAMethodIsSkippedWithItsType(t *testing.T) {
-	r := export(t, `kitty Cat { name: string }
-groom Cat {
-  meow show() string { bring self.name }
-  meow loud() string { bring self.name }
-}
-trill meow id(x int) int { bring x }
-`, leanexport.Options{})
-	want := []string{"Cat.show (a method)", "Cat.loud (a method)"}
-	if got := lines(r); !slices.Equal(got, want) {
-		t.Errorf("skipped %q, want %q", got, want)
-	}
-	if !slices.Equal(r.Exported, []string{"id"}) {
-		t.Errorf("exported %v", r.Exported)
 	}
 }
 
 func TestSkippedComeInTheOrderOfTheFile(t *testing.T) {
-	r := export(t, `meow first(x int) int { bring x }
-trill meow loopy(n int) int {
-  purr i (n) {
-    nyan t = i
-  }
+	r := export(t, `pounce meow first(x int) int { bring x }
+meow loopy(n int) int {
+  nyan t = voice(n)
   bring n
 }
-kitty Cat { name: string }
-groom Cat {
-  meow show() string { bring self.name }
-}
-trill meow ok(x int) int { bring x }
-meow last(x int) int { bring x }
+meow ok(x int) int { bring x }
+pounce meow last(x int) int { bring x }
 `, leanexport.Options{})
 	got := lines(r)
-	if len(got) != 4 || got[0] != "first (not pure)" || !strings.HasPrefix(got[1], "loopy (") ||
-		got[2] != "Cat.show (a method)" || got[3] != "last (not pure)" {
+	if len(got) != 3 || got[0] != "first (has side effects)" || !strings.HasPrefix(got[1], "loopy (") ||
+		got[2] != "last (has side effects)" {
 		t.Errorf("skipped %q", got)
 	}
 	if !slices.Equal(r.Exported, []string{"ok"}) {
@@ -81,15 +58,13 @@ meow last(x int) int { bring x }
 }
 
 func TestWhiskerSaysTheSameWords(t *testing.T) {
-	r := export(t, `type Cat struct { name string }
-fn (c Cat) show() string { return c.name }
-fn impure(x int) int {
+	r := export(t, `effect fn impure(x Int) Int {
   print(x)
   return x
 }
-pure fn id(x int) int { return x }
+fn id(x Int) Int { return x }
 `, leanexport.Options{})
-	want := []string{"Cat.show (a method)", "impure (not pure)"}
+	want := []string{"impure (has side effects)"}
 	if got := lines(r); !slices.Equal(got, want) {
 		t.Errorf("skipped %q, want %q", got, want)
 	}

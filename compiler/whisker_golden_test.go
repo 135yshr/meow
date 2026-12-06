@@ -63,15 +63,21 @@ func TestWhiskerGoldenFiles(t *testing.T) {
 	}
 }
 
-func TestSizedIntegerCompileErrors(t *testing.T) {
+// TestRemovedNumericTypesAreCompileErrors holds Whisker to one integer type
+// and one floating-point type: the sized ones are names of nothing, and the
+// error says which name to write.
+func TestRemovedNumericTypesAreCompileErrors(t *testing.T) {
 	for src, want := range map[string]string{
-		"b uint8 := 300\n":                           "300 overflows uint8",
-		"a int := 1\nb uint := 2\nprint(a + b)\n":    "mismatched types int and uint",
-		"a int8 := 1\nb int16 := 2\nprint(a < b)\n":  "mismatched types int8 and int16",
-		"x := 18446744073709551615\n":                "18446744073709551615 overflows int",
-		"print(uint8(300))\n":                        "300 overflows uint8",
-		"u uint := -1\n":                             "-1 overflows uint",
-		"fn f(a uint8) uint8 { return a }\nf(256)\n": "256 overflows uint8",
+		"b uint8 := 3\n":                   "Unknown type uint8; uint8 is gone: every integer is an Int",
+		"fn f(a int32) Int { return a }\n": "Unknown type int32; int32 is gone",
+		"r rune := 65\n":                   "Unknown type rune; rune is gone",
+		"x byte := 1\n":                    "Unknown type byte; byte is gone",
+		"f float32 := 1.5\n":               "Unknown type float32; float32 is gone: every floating-point number is a Float",
+		"f float64 := 1.5\n":               "Unknown type float64; float64 is gone: every floating-point number is a Float",
+		"print(uint8(3))\n":                "undefined variable uint8; uint8 is gone: every integer is an Int",
+		"print(int64(3))\n":                "undefined variable int64; int64 is gone",
+		"print(float64(3))\n":              "undefined variable float64; float64 is gone",
+		"print([1] |> map(uint16))\n":      "undefined variable uint16; uint16 is gone",
 	} {
 		err := compileWhisker(src)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -80,17 +86,26 @@ func TestSizedIntegerCompileErrors(t *testing.T) {
 	}
 }
 
-// TestMeowHasNoSizedIntegers holds meow to the integers it always had: a
-// sized type's name is not a type there.
-func TestMeowHasNoSizedIntegers(t *testing.T) {
-	c := compiler.New(nil)
-	_, err := c.CompileToGo("nyan x uint8 = 1\nnya(x)\n", "prog.nyan")
-	if err == nil || !strings.Contains(err.Error(), "Unknown type uint8") {
-		t.Errorf("got %v, want meow to say uint8 is an unknown type", err)
+// TestAnIntegerLiteralPastInt64IsACompileError: an int is 64 bits, so a
+// literal that does not fit is refused rather than wrapped.
+func TestAnIntegerLiteralPastInt64IsACompileError(t *testing.T) {
+	for src, want := range map[string]string{
+		"x := 9223372036854775808\n":       "9223372036854775808 overflows int",
+		"x := 18446744073709551615\n":      "18446744073709551615 overflows int",
+		"print(99999999999999999999999)\n": "99999999999999999999999 overflows int",
+	} {
+		err := compileWhisker(src)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want an error containing %q", src, err, want)
+		}
 	}
-	_, err = c.CompileToGo("nya(uint8(3))\n", "prog.nyan")
-	if err == nil || !strings.Contains(err.Error(), "undefined") {
-		t.Errorf("got %v, want meow to say uint8 is undefined", err)
+	c := compiler.New(nil)
+	_, err := c.CompileToGo("nya(9223372036854775808)\n", "prog.nyan")
+	if err == nil || !strings.Contains(err.Error(), "9223372036854775808 overflows int") {
+		t.Errorf("meow: got %v, want the literal refused", err)
+	}
+	if err := compileWhisker("x := 9223372036854775807\nprint(x)\n"); err != nil {
+		t.Errorf("the largest int is a literal: %v", err)
 	}
 }
 
@@ -98,8 +113,8 @@ func TestMeowHasNoSizedIntegers(t *testing.T) {
 // program names uint8 to being that, not the predeclared numeric type.
 func TestADeclaredTypeTakesANumericTypesName(t *testing.T) {
 	for _, src := range []string{
-		"type uint8 struct { v int }\nx := uint8(1)\nprint(x.v)\n",
-		"type uint8 string\nx := uint8(\"a\")\nprint(x.value)\n",
+		"type uint8 struct { v Int }\nx := uint8(1)\nprint(x.v)\n",
+		"type uint8 String\nx := uint8(\"a\")\nprint(x.value)\n",
 	} {
 		if err := compileWhisker(src); err != nil {
 			t.Errorf("%q: %v", src, err)

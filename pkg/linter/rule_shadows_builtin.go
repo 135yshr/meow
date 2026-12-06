@@ -106,20 +106,14 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 	case *ast.VarStmt:
 		s.note(n.Name, n.Token.Pos, "binding")
 		s.checkExpr(n.Value)
+	case *ast.DestructStmt:
+		for _, b := range ast.PatternBindings(n.Pattern) {
+			s.note(b.Name, b.Token.Pos, "binding")
+		}
+		s.checkExpr(n.Value)
 	case *ast.FuncStmt:
 		s.note(n.Name, n.Token.Pos, "function")
 		s.checkParams(n.Params)
-		s.checkBlock(n.Body)
-	case *ast.RangeStmt:
-		s.note(n.Var, n.VarPos, "loop variable")
-		if n.IndexVar != "" {
-			s.note(n.IndexVar, n.IndexPos, "loop variable")
-		}
-		s.checkExpr(n.Start)
-		s.checkExpr(n.End)
-		s.checkBlock(n.Body)
-	case *ast.WhileStmt:
-		s.checkExpr(n.Cond)
 		s.checkBlock(n.Body)
 	case *ast.IfStmt:
 		s.checkExpr(n.Condition)
@@ -129,14 +123,6 @@ func (s *shadowChecker) checkStmt(stmt ast.Stmt) {
 		s.checkExpr(n.Value)
 	case *ast.ExprStmt:
 		s.checkExpr(n.Expr)
-	case *ast.LearnStmt:
-		// A groomed method is a function of its own: its name belongs to the
-		// type rather than to the scope, but its parameters are bindings like
-		// any others.
-		for i := range n.Methods {
-			s.checkParams(n.Methods[i].Params)
-			s.checkBlock(n.Methods[i].Body)
-		}
 	}
 }
 
@@ -169,6 +155,10 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		for _, item := range e.Items {
 			s.checkExpr(item)
 		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
+			s.checkExpr(item)
+		}
 	case *ast.IndexExpr:
 		s.checkExpr(e.Left)
 		s.checkExpr(e.Index)
@@ -177,23 +167,11 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 		s.checkExpr(e.Right)
 	case *ast.TryExpr:
 		s.checkExpr(e.X)
-	case *ast.CatchExpr:
-		s.checkExpr(e.Left)
-		if h := e.Handler; h != nil {
-			// `catch err { ... }` names the failure it was given, and `err` is
-			// the word everyone uses for it: not an accident to warn of.
-			for _, p := range h.Params {
-				if p.Name != "err" {
-					s.note(p.Name, p.Pos, "parameter")
-				}
-			}
-			s.checkExpr(h.Body)
-			s.checkBlock(h.Block)
-			break
-		}
-		s.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		s.checkExpr(e.Subject)
+		if e.Try != nil {
+			break
+		}
 		for _, arm := range e.Arms {
 			for _, b := range ast.PatternBindings(arm.Pattern) {
 				s.note(b.Name, b.Token.Pos, "pattern binding")
@@ -203,11 +181,20 @@ func (s *shadowChecker) checkExpr(expr ast.Expr) {
 			}
 			s.checkExpr(arm.Body)
 		}
+	case *ast.IfStmt:
+		s.checkStmt(e)
+	case *ast.BlockExpr:
+		s.checkBlock(e.Stmts)
 	case *ast.MemberExpr:
 		s.checkExpr(e.Object)
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			s.checkExpr(v)
+		}
+	case *ast.UpdateExpr:
+		s.checkExpr(e.Base)
+		for _, f := range e.Fields {
+			s.checkExpr(f.Value)
 		}
 	}
 }

@@ -2,10 +2,7 @@ bad digit x
 empty
 failed at 3:7
 code 404
-other: error: just words
-other: error: two words
+other: just words
 ok abc
-error: BadDigit("x")
-unused
-x
+Syntax(BadDigit(x))
 21

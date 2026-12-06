@@ -61,7 +61,7 @@ func takesContext(t reflect.Type) bool { return t.NumIn() > 0 && t.In(0) == cont
 
 // letGoIfFailed ends a context once the call it was made for has failed.
 func letGoIfFailed(cancel context.CancelFunc, got Value) {
-	if _, failed := got.(*Furball); failed {
+	if IsErr(got) {
 		cancel()
 	}
 }
@@ -158,15 +158,31 @@ func callMethodOn(ctx context.Context, cancel context.CancelFunc, recv Value, ta
 	if cancel != nil {
 		letGoIfFailed(cancel, got)
 	}
-	if _, failed := got.(*Furball); failed || !givesNothingBack(m.Type()) {
+	if IsErr(got) || !givesNothingBack(m.Type()) || hasOut(args) {
 		return got
 	}
 	// The method ran on a copy when the copy is the one that can be addressed,
 	// and it is the copy that changed: the handle held still says what it did.
+	// A method that can fail answers an Ok of that.
+	var back Value
 	if readAs.CanAddr() {
-		return fromGo(readAs)
+		back = fromGo(readAs)
+	} else {
+		back = whatItWasCalledOn(recv, readAs)
 	}
-	return whatItWasCalledOn(recv, readAs)
+	if returnsError(m.Type()) {
+		return Ok(back)
+	}
+	return back
+}
+
+// returnsError reports whether a Go function's last result is an error: such a
+// call answers a Result[T, String], with the text of the error, err.Error(), as
+// the Err. A function that returns only an error answers a Result[Unit, String],
+// and a method that does answers an Ok of the receiver.
+func returnsError(t reflect.Type) bool {
+	n := t.NumOut()
+	return n > 0 && t.Out(n-1).Implements(errorType)
 }
 
 // givesNothingBack reports whether a method has no answer of its own, a
@@ -182,7 +198,7 @@ func givesNothingBack(t reflect.Type) bool {
 // whatItWasCalledOn is the answer to a method that has none of its own.
 //
 // Such a method was called to do something rather than to say something, and
-// what it did is to the thing it was called on. Handing back catnap says
+// what it did is to the thing it was called on. Handing back () says
 // nothing at all and leaves the doing with nowhere to show; handing back the
 // receiver, read afresh, is how a language whose values do not change says that
 // something happened — as a new value, next to the old one, which still says
@@ -218,13 +234,13 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		ctx, cancel := callContext()
 		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
 	case *Kitty:
+		if hasOut(args) {
+			return Defect("Hiss! _ marks a Go out-parameter, so it only goes in a call to a Go function, nya~")
+		}
 		// Reading a member and calling one are the same question asked twice,
-		// so they are answered in one place: a field holding a function, or a
-		// method groomed on, is called the same way either way.
+		// so they are answered in one place: a field holding a function is
+		// called the same way either way.
 		return Call(GetMember(v, name), args...)
-	case *Furball:
-		// A failure earlier in a chain is the answer to the whole chain.
-		return v
 	}
 	// What was read out of Go is still the Go value it was read out of, so what
 	// could be called on it there can be called on it here. Reading a url.URL
@@ -298,6 +314,7 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		return Defect("Hiss! %s wants %d arguments, got %d, nya~", what, wanted, len(args))
 	}
 
+	var targets []reflect.Value
 	for i, arg := range args {
 		pos := next + i
 		var pt reflect.Type
@@ -307,6 +324,15 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		default:
 			pt = t.In(pos)
 		}
+		if isOut(arg) {
+			gv, target, ok := outTarget(pt)
+			if !ok {
+				return Defect("Hiss! %s argument %d: _ marks where a Go function writes its result, so the parameter has to be a pointer or any; this one is %s, nya~", what, i+1, pt)
+			}
+			in = append(in, gv)
+			targets = append(targets, target)
+			continue
+		}
 		gv, err := toGo(arg, pt)
 		if err != nil {
 			return Defect("Hiss! %s argument %d: %s, nya~", what, i+1, err)
@@ -314,17 +340,19 @@ func callReflected(ctx context.Context, what string, fn reflect.Value, args []Va
 		in = append(in, gv)
 	}
 
-	return callAndRecover(what, fn, in)
+	return callAndRecover(what, fn, in, targets)
 }
 
-// callAndRecover makes the call, turning a panic into a Furball.
+// callAndRecover makes the call. A function whose last result is an error
+// answers a Result: Ok of what it returned, or Err of the text of the error. A panic is the
+// library's failure: an Err for such a function, and a defect for any other.
 //
 // What is being called is someone else's code, reached by reflection. A
 // library that panics, or an argument reflection will not take after all,
 // would otherwise end the Meow program rather than be handled like any other
 // failure. Only the program's own endings (a broken contract, a defect, a failed
 // assertion, a scram) pass through: they are not the library's failure.
-func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value) {
+func callAndRecover(what string, fn reflect.Value, in, targets []reflect.Value) (v Value) {
 	defer func() {
 		if r := recover(); r != nil {
 			// A Go library calling back into the program may be running a
@@ -334,27 +362,41 @@ func callAndRecover(what string, fn reflect.Value, in []reflect.Value) (v Value)
 			case *Violation, AssertionFailure, ScramSignal:
 				panic(r)
 			}
-			v = NewFurball("Hiss! %s came apart: %v, nya~", what, r)
+			if returnsError(fn.Type()) {
+				v = ErrOf("%s came apart: %v", what, r)
+				return
+			}
+			v = Defect("Hiss! %s came apart: %v, nya~", what, r)
 		}
 	}()
-	return resultOf(what, fn.Call(in))
+	out := fn.Call(in)
+	if len(targets) > 0 {
+		return withOuts(what, fn.Type(), out, targets)
+	}
+	return resultOf(what, fn.Type(), out)
 }
 
 // resultOf turns what a Go function returned into one Meow value.
 //
-// A trailing error is the failure itself rather than part of the answer, so it
-// becomes a Furball and the rest is dropped.
-func resultOf(what string, out []reflect.Value) Value {
-	if n := len(out); n > 0 && out[n-1].Type().Implements(errorType) {
-		last := out[n-1]
-		if !isNothing(last) {
-			return NewFurball("Hiss! %s: %s, nya~", what, last.Interface().(error))
-		}
-		out = out[:n-1]
+// A function whose last result is an error answers a Result: an Err of the text
+// of that error when it is not nil, and otherwise an Ok of the rest (nothing at
+// all, one value, or a list of them).
+func resultOf(what string, t reflect.Type, out []reflect.Value) Value {
+	if !returnsError(t) {
+		return valuesOf(out)
 	}
+	last := out[len(out)-1]
+	if !isNothing(last) {
+		return ErrOf("%s", last.Interface().(error).Error())
+	}
+	return Ok(valuesOf(out[:len(out)-1]))
+}
+
+// valuesOf is what a Go function returned, as one Meow value.
+func valuesOf(out []reflect.Value) Value {
 	switch len(out) {
 	case 0:
-		return NewNil()
+		return NewUnit()
 	case 1:
 		return fromGo(out[0])
 	default:
@@ -507,24 +549,24 @@ func keep(v Value, from any) {
 // readGo reads a Go value as a Meow one.
 func readGo(rv reflect.Value, w *walk) Value {
 	if !rv.IsValid() {
-		return NewNil()
+		return NewUnit()
 	}
 	// A Meow value that made the round trip is already what it should be.
 	if rv.Type().Implements(valueType) {
 		if isNothing(rv) {
-			return NewNil()
+			return NewUnit()
 		}
 		return rv.Interface().(Value)
 	}
 	switch rv.Kind() {
 	case reflect.Interface:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		return fromGoWalk(rv.Elem(), w)
 	case reflect.Pointer:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		// A handle is held rather than read, so what a constructor hands back
 		// can be what the next call is made on.
@@ -568,16 +610,13 @@ func readGo(rv reflect.Value, w *walk) Value {
 		return NewString(rv.String())
 	case reflect.Slice, reflect.Array:
 		if rv.Kind() == reflect.Slice && rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
-		// A run of bytes comes back as bytes, which is what to_bytes makes and
-		// what to_string reads, rather than as a list of plain numbers.
-		if rv.Type().Elem().Kind() == reflect.Uint8 {
-			items := make([]Value, rv.Len())
-			for i := range items {
-				items[i] = NewByte(byte(rv.Index(i).Uint()))
-			}
-			return NewList(items...)
+		// A run of bytes comes back as the text it spells, not as a list of
+		// numbers: os.readFile gives the file's text, and a program that wants
+		// the bytes of it can still ask for them as a litter of ints.
+		if rv.Type().Elem().Kind() == reflect.Uint8 && rv.Kind() == reflect.Slice {
+			return NewString(string(rv.Bytes()))
 		}
 		items := make([]Value, rv.Len())
 		for i := range items {
@@ -586,7 +625,7 @@ func readGo(rv reflect.Value, w *walk) Value {
 		return NewList(items...)
 	case reflect.Map:
 		if rv.IsNil() {
-			return NewNil()
+			return NewUnit()
 		}
 		items := make(map[string]Value, rv.Len())
 		for _, k := range rv.MapKeys() {
@@ -700,7 +739,7 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 	if t == valueType {
 		return reflect.ValueOf(v), nil
 	}
-	if _, isNil := v.(*NilValue); isNil {
+	if _, isNil := v.(*UnitValue); isNil {
 		switch t.Kind() {
 		case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map:
 			return reflect.Zero(t), nil
@@ -735,10 +774,6 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		switch n := v.(type) {
 		case *Int:
 			return wholeNumber(n.Val, t)
-		case *Byte:
-			// A byte is a number, and a list of them is what to_bytes makes,
-			// which is how a Meow program has a []byte to pass.
-			return wholeNumber(int64(n.Val), t)
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
 	case reflect.Float32, reflect.Float64:
@@ -756,6 +791,11 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		}
 		return reflect.ValueOf(s.Val).Convert(t), nil
 	case reflect.Slice:
+		// A String goes where Go wants a []byte: the bytes of the text, which is
+		// what os.WriteFile and the writers of the standard library take.
+		if s, isText := v.(*String); isText && t.Elem().Kind() == reflect.Uint8 {
+			return reflect.ValueOf([]byte(s.Val)).Convert(t), nil
+		}
 		l, ok := v.(*List)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("cannot read a %s as a %s", v.Type(), t)
@@ -868,30 +908,13 @@ func toAny(v Value) (any, error) {
 		return n.Val, nil
 	case *Int:
 		return n.Val, nil
-	case *Byte:
-		return n.Val, nil
 	case *Float:
 		return n.Val, nil
 	case *Bool:
 		return n.Val, nil
-	case *NilValue:
+	case *UnitValue:
 		return nil, nil
 	case *List:
-		// A run of bytes is bytes, which is what a call taking anything is
-		// reading for: Marshal writes them as text, Sprintf as text.
-		if len(n.Items) > 0 {
-			bytes := make([]byte, 0, len(n.Items))
-			for _, item := range n.Items {
-				b, ok := item.(*Byte)
-				if !ok {
-					break
-				}
-				bytes = append(bytes, b.Val)
-			}
-			if len(bytes) == len(n.Items) {
-				return bytes, nil
-			}
-		}
 		out := make([]any, len(n.Items))
 		for i, item := range n.Items {
 			each, err := toAny(item)
@@ -1064,8 +1087,8 @@ func snakeBefore(name string) string {
 
 // GetMember reads a member of a value without calling it.
 //
-// A field of a Meow object is what it holds. A member that is a method — one
-// groomed onto a kitty, or one belonging to something from Go — is that method
+// A field of a Meow object is what it holds. A member that is a method of something
+// from Go is that method
 // bound to what it was reached through, which is a function in its own right.
 // It can be piped into, handed to lick, or kept for later like any other.
 //
@@ -1077,18 +1100,9 @@ func snakeBefore(name string) string {
 // A member that is not there fails here rather than when the function it would
 // have been is called, so the failure names the place it was written.
 func GetMember(recv Value, name string) Value {
-	if f, failed := recv.(*Furball); failed {
-		// A failure earlier in a chain is the answer to the whole chain.
-		return f
-	}
 	if k, isKitty := recv.(*Kitty); isKitty {
 		if held, has := k.Fields[name]; has {
 			return held
-		}
-		if HasMethod(k, name) {
-			return NewFunc(name, func(args ...Value) Value {
-				return DispatchMethod(recv, name, args...)
-			})
 		}
 		return k.GetField(name)
 	}

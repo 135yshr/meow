@@ -9,7 +9,7 @@ import (
 
 func format(t *testing.T, input string) string {
 	t.Helper()
-	return FormatSource(input, "test.nyan")
+	return plain(input, "test.nyan")
 }
 
 func TestFormatBasicIndentation(t *testing.T) {
@@ -130,9 +130,7 @@ func TestFormatIdempotent(t *testing.T) {
   bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })
 `
 	first := format(t, input)
 	second := format(t, first)
@@ -318,41 +316,12 @@ func TestFormatPipeOperator(t *testing.T) {
 	}
 }
 
-// A purr's subject is part of the loop's opening, not a call. Judged by the
-// token right before the paren — the loop variable — the space was dropped,
-// and every `purr i (10)` in the repository came back looking like a call
-// to `i`.
-func TestFormatPurrKeepsTheSpaceBeforeItsSubject(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"count form", "purr i (5) {\n  nya(i)\n}\n", "purr i (5) {\n  nya(i)\n}\n"},
-		{"element form", "purr x (xs) {\n  nya(x)\n}\n", "purr x (xs) {\n  nya(x)\n}\n"},
-		{"with an index", "purr i, x (xs) {\n  nya(x)\n}\n", "purr i, x (xs) {\n  nya(x)\n}\n"},
-		{"over a basket", "purr k, v (m) {\n  nya(k)\n}\n", "purr k, v (m) {\n  nya(k)\n}\n"},
-		{"conditional form", "purr (ready) {\n  bolt\n}\n", "purr (ready) {\n  bolt\n}\n"},
-		// A call is still a call.
-		{"a call keeps none", "nya(f(1))\n", "nya(f(1))\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := format(t, tt.input); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // A range is one thing. Spaced out as though `..` were an operator between two
 // numbers, `1..5` came back as `1 .. 5`, a form in no document and no source
 // file here.
 func TestFormatRangeStaysTight(t *testing.T) {
 	tests := []struct{ input, want string }{
-		{"purr i (1..5) {\n  nya(i)\n}\n", "purr i (1..5) {\n  nya(i)\n}\n"},
 		{"nyan r = 1..10\n", "nyan r = 1..10\n"},
-		{"purr i (a..b) {\n  nya(i)\n}\n", "purr i (a..b) {\n  nya(i)\n}\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
@@ -374,7 +343,6 @@ func TestFormatBasketLiteralKeepsItsShape(t *testing.T) {
 		{"one line stays one line", "nyan m = {\"a\": 1, \"b\": 2}\n", "nyan m = {\"a\": 1, \"b\": 2}\n"},
 		{"empty", "nyan m = {}\n", "nyan m = {}\n"},
 		{"as an argument", "nya({\"a\": 1})\n", "nya({\"a\": 1})\n"},
-		{"as a loop subject", "purr k ({\"a\": 1}) {\n  nya(k)\n}\n", "purr k ({\"a\": 1}) {\n  nya(k)\n}\n"},
 		{"nested", "nyan m = {\"h\": {\"k\": \"v\"}}\n", "nyan m = {\"h\": {\"k\": \"v\"}}\n"},
 		// Spread over lines in the source, it keeps that shape and is indented.
 		{
@@ -404,7 +372,6 @@ func TestFormatKeepsAOneLineBody(t *testing.T) {
 		want  string
 	}{
 		{"a sniff", "sniff (n > 0) { bring 1 }\n", "sniff (n > 0) { bring 1 }\n"},
-		{"a purr", "purr i (3) { nya(i) }\n", "purr i (3) { nya(i) }\n"},
 		{"a paw, as before", "nyan g = paw(x int) { x * 2 }\n", "nyan g = paw(x int) { x * 2 }\n"},
 		{"a kitty", "kitty Cat { name: string }\n", "kitty Cat { name: string }\n"},
 		{"with a scratch", "sniff (c) { nya(\"a\") } scratch { nya(\"b\") }\n", "sniff (c) { nya(\"a\") } scratch { nya(\"b\") }\n"},
@@ -502,20 +469,124 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 	}
 }
 
-// TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver: `fn (u User) show()`
-// declares a method, and is written with a space after fn; a lambda's
-// parameters, `fn(x)`, sit tight against it.
-func TestFormatWhiskerKeepsTheSpaceBeforeAMethodReceiver(t *testing.T) {
-	input := "type U struct { n int }\nfn (u U) get() int { u.n }\nf := fn(x) { x }\nfn add(a int, b int) int { a + b }\n"
-	got := FormatSourceIn(dialect.Whisker, input, "test.wsk")
-	if got != input {
-		t.Errorf("formatted\n%s\nwant it unchanged:\n%s", got, input)
+// An if written as a value keeps the shape it was written in, on one line or
+// over several, and a chain of one-line branches keeps its else lines.
+func TestFormatIfExpressions(t *testing.T) {
+	cases := []struct {
+		name  string
+		d     *dialect.Dialect
+		input string
+		want  string
+	}{
+		{"whisker one line", dialect.Whisker,
+			"x := if c {1} else {2}\n",
+			"x := if c { 1 } else { 2 }\n"},
+		{"whisker an argument", dialect.Whisker,
+			"print(if c {1} else {2}, 3)\n",
+			"print(if c { 1 } else { 2 }, 3)\n"},
+		{"whisker opened out", dialect.Whisker,
+			"x := if c {\nprint(1)\n1\n} else {\n2\n}\n",
+			"x := if c {\n  print(1)\n  1\n} else {\n  2\n}\n"},
+		{"whisker a chain", dialect.Whisker,
+			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n",
+			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n"},
+		{"meow one line", dialect.Meow,
+			"nyan x = sniff (c) {1} scratch {2}\n",
+			"nyan x = sniff (c) { 1 } scratch { 2 }\n"},
+		{"meow a lambda body", dialect.Meow,
+			"nyan f = paw(c) { sniff (c) {1} scratch {2} }\n",
+			"nyan f = paw(c) { sniff (c) { 1 } scratch { 2 } }\n"},
 	}
-	if again := FormatSourceIn(dialect.Whisker, "fn(u U) get() int { u.n }\n", "test.wsk"); again != "fn (u U) get() int { u.n }\n" {
-		t.Errorf("formatted a tight receiver as %q, want %q", again, "fn (u U) get() int { u.n }\n")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := plainIn(tc.d, tc.input, "t")
+			if got != tc.want {
+				t.Errorf("formatted\n%s\nwant\n%s", got, tc.want)
+			}
+			if again := plainIn(tc.d, got, "t"); again != got {
+				t.Errorf("not idempotent:\n%s\nthen\n%s", got, again)
+			}
+		})
 	}
-	commented := "fn (u /* receiver */ U) get() int { u.n }\n"
-	if got := FormatSourceIn(dialect.Whisker, commented, "test.wsk"); got != commented {
-		t.Errorf("formatted a receiver holding a comment as %q, want it unchanged", got)
+}
+
+func TestFormatListPatterns(t *testing.T) {
+	input := `meow f(xs litter[int]) int {
+peek(xs) {
+[] => 0,
+[a,..rest] => a,
+[ 0 , .._ ] => 1
+}
+}
+`
+	want := `meow f(xs litter[int]) int {
+  peek(xs) {
+    [] => 0,
+    [a, ..rest] => a,
+    [0, .._] => 1
+  }
+}
+`
+	if got := format(t, input); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestFormatTuples(t *testing.T) {
+	input := `nyan   p=(1,"a")
+nyan (  a ,b)=p
+nyan ((x,y),_ )=((1,2),3)
+meow f(p (int,string), q litter[(int,int)]) (string,int) {
+peek(p) {
+(a,b)=>(b,a),
+}
+}
+nyan xs litter[(int,int)]=[(1,2)]
+nyan z (int,bool)=(1,yarn)
+`
+	want := `nyan p = (1, "a")
+nyan (a, b) = p
+nyan ((x, y), _) = ((1, 2), 3)
+meow f(p (int, string), q litter[(int, int)]) (string, int) {
+  peek(p) {
+    (a, b) => (b, a),
+  }
+}
+nyan xs litter[(int, int)] = [(1, 2)]
+nyan z (int, bool) = (1, yarn)
+`
+	got := format(t, input)
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if again := format(t, got); again != got {
+		t.Errorf("formatting is not stable:\n%s", again)
+	}
+}
+
+func TestFormatTuplesInWhisker(t *testing.T) {
+	input := `(oks,errs):=partition(xs)
+x (Int,Bool):=(1,true)
+type P struct { at (Int,Int), tag String }
+fn f(p (Int,String)) (String,Int) {
+  match (p, 1) {
+    ((a,b), n) => (b, a),
+  }
+}
+f(1, 2)
+`
+	want := `(oks, errs) := partition(xs)
+x (Int, Bool) := (1, true)
+type P struct { at (Int, Int), tag String }
+fn f(p (Int, String)) (String, Int) {
+  match (p, 1) {
+    ((a, b), n) => (b, a),
+  }
+}
+f(1, 2)
+`
+	got := FormatSourceIn(dialect.Whisker, input, "t.wsk")
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

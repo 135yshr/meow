@@ -1,47 +1,26 @@
-// Sized and unsigned integers (docs/whisker/spec.md, "Integers")
+// int is 64 bits and does not wrap around (docs/whisker/spec.md, "Integers")
+max := 9223372036854775807
+min := -max - 1
+print(max, min)
 
-// Overflow wraps around
-x uint8 := 255
-print(x + 1)
-y int8 := 127
-print(y + 1)
+// The edges of the range are ordinary numbers
+print(max - 1 + 1, min + 1 - 1, -max)
+print(max / 2, min / 2, max % 10, min % 10)
+print(max == max, min < max, max / -1)
 
-// A conversion of a value known at run time keeps the low bits
-big := 300
-print(uint8(big))
-n := 200
-print(int8(n))
-print(int(3.9))
+// Typed and untyped code give the same answers
+fn add(a Int, b Int) Int { a + b }
+twice := fn(x) { x * 2 }
+print(add(max - 1, 1), twice(4611686018427387903))
 
-// The whole range of uint64, typed and not
-max uint64 := 18446744073709551615
-print(max)
-copy := max
-print(copy)
+// An alias of int is int
+type Count = Int
+c Count := max
+print(c)
 
-// Constants take the type of where they are used
-w int8 := -128
-print(w)
-fn add(a uint16, b uint16) uint16 { return a + b }
-print(add(65535, 1))
-f float32 := 1.5
-print(f * 2.0)
-r rune := 65
-b byte := 255
-print(r, b + 1)
-print(x == 255, y < 0, uint32(n) % 7)
+// A conversion of a float truncates toward zero
+print(truncate(3.9), truncate(-3.9), toFloat(max) > 9000000000000000000.0)
 
-// A float past the largest int64 still converts to uint64
-huge := 18000000000000000000.0
-print(uint64(huge))
-
-// An alias of a sized type is that type
-type Small = int8
-s Small := 127
-print(s + 1)
-
-// A float32 NaN is unordered
-big32 float32 := 340000000000000000000000000000000000000.0
-inf := big32 * 10.0
-nan := inf - inf
-print(nan == nan, nan != nan, nan <= 0.0)
+// float is 64 bits
+f Float := 1.5
+print(f * 2.0, 0.1 + 0.2)

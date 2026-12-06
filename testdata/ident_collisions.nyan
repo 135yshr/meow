@@ -1,25 +1,26 @@
 # A source name is never confused with one the generator makes up.
 nyan __l = 7
 nyan __r = 8
-nyan f = paw(v) { v || __l }
-nya(f(catnap))
-nyan g = paw(v) { v && __r }
+nyan f = paw(v) { sniff (v == () || __l == 0) { __l } scratch { v } }
+nya(f(()))
+nyan g = paw(v) { sniff (v == yarn && __r == 8) { __r } scratch { v } }
 nya(g(yarn))
 nyan main = 1
 nyan meow_kw_main = 2
 nya(main, meow_kw_main)
 meow type(x int) int {
-  bring x
+  x
 }
 meow meow_kw_type(x int) int {
-  bring x + 10
+  x + 10
 }
 nya(type(1), meow_kw_type(1))
 nyan z = 4
-meow inverse(n int) int | furball {
+meow inverse(n int) landing[int, string] {
   sniff (n == 0) {
-    bring hiss("Division by zero")
+    tumbled("Division by zero")
+  } scratch {
+    landed(1 / n)
   }
-  bring 1 / n
 }
-nya(inverse(z - 4) ~> err { err })
+nya(peek(inverse(z - 4)) { landed(v) => voice(v), tumbled(e) => e })

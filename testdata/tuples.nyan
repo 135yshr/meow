@@ -1,0 +1,106 @@
+# A tuple holds a fixed number, two or more, of values of types of their own.
+# It is immutable, compares by value, and is taken apart by a pattern: there is
+# no .0. `()` is unit, the tuple of none, and `(a)` is only grouping.
+nyan pair = (1, "a")
+nya(pair)
+nya(pair == (1, "a"))
+nya(pair == (2, "a"))
+nya((1, 2, 3))
+
+# A binding takes a tuple apart: names, _ and nested tuples only.
+nyan (n, s) = pair
+nya(n)
+nya(s)
+nyan (x, (y, _)) = (1, (2, 3))
+nya(x + y)
+
+# Tuple types are written like the values, anywhere a type is.
+meow swap(p (int, string)) (string, int) {
+  peek(p) {
+    (a, b) => (b, a)
+  }
+}
+nya(swap(pair))
+
+meow divmod(a int, b int) (int, int) {
+  (a / b, a % b)
+}
+nyan (q, r) = divmod(17, 5)
+nya(q, r)
+
+# They are elements of lists and fields of records, and generic arguments.
+nyan pairs litter[(int, int)] = [(1, 2), (3, 4)]
+nya(pairs)
+nya(lick(pairs, paw(p) { peek(p) { (a, b) => a * b } }))
+
+kitty Point { at: (int, int), tag: string }
+nyan pt = Point((3, 4), "p")
+nya(pt.at == (3, 4))
+
+meow first_of[A, B](p (A, B)) A {
+  peek(p) {
+    (a, _) => a
+  }
+}
+nya(first_of((7, "x")))
+
+# A match on a tuple takes it apart by position. Literals, _, constructors and
+# list patterns can stand in it, and the arms are checked to cover every case.
+meow classify(p (int, int)) string {
+  peek(p) {
+    (0, 0) => "origin",
+    (0, _) => "on the y axis",
+    (_, 0) => "on the x axis",
+    (a, b) sniff (a == b) => "diagonal",
+    (_, _) => "elsewhere"
+  }
+}
+nya(classify((0, 0)))
+nya(classify((0, 5)))
+nya(classify((5, 0)))
+nya(classify((3, 3)))
+nya(classify((3, 4)))
+
+meow describe(p (hunt[int], litter[int])) string {
+  peek(p) {
+    (caught(n), [first, .._]) => voice(n) + " and " + voice(first),
+    (caught(n), []) => voice(n) + " alone",
+    (missed, [_, .._]) => "only a list",
+    (missed, []) => "nothing"
+  }
+}
+nya(describe((caught(1), [2, 3])))
+nya(describe((caught(1), [])))
+nya(describe((missed, [4])))
+nya(describe((missed, [])))
+
+# Patterns nest.
+meow nested(p ((int, int), string)) string {
+  peek(p) {
+    ((0, _), s) => "zero " + s,
+    ((a, b), s) => s + voice(a + b)
+  }
+}
+nya(nested(((0, 9), "x")))
+nya(nested(((1, 2), "y")))
+
+# A self tail call in a tuple-pattern arm is a loop, however deep.
+meow count(p (int, int)) int {
+  peek(p) {
+    (0, acc) => acc,
+    (n, acc) => count((n - 1, acc + 1))
+  }
+}
+nya(count((200000, 0)))
+
+# ? stops at the first failure, inside a tuple as anywhere.
+meow length_of(s string) landing[int, string] {
+  sniff (s == "") { tumbled("empty") } scratch { landed(len(s)) }
+}
+
+meow lengths(a string, b string) landing[(int, int), string] {
+  nyan (x, y) = (length_of(a)?, length_of(b)?)
+  landed((x, y))
+}
+nya(lengths("ab", "c"))
+nya(lengths("", "c"))

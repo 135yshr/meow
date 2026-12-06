@@ -1,0 +1,12 @@
+// equivalent: testdata/iteration.nyan
+xs := range(0, 5)
+print(xs)
+print(range(3, 3))
+print(range(5, 2))
+
+pairs := flatMap(range(1, 4), fn(x Int) { [x, x * 10] })
+print(pairs)
+
+each(range(0, 3), fn(i Int) { print(i * i) })
+
+print(fold(range(1, 5), 0, fn(acc Int, x Int) { acc + x }))

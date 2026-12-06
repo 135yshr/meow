@@ -1,0 +1,11 @@
+nyan xs = pace(0, 5)
+nya(xs)
+nya(pace(3, 3))
+nya(pace(5, 2))
+
+nyan pairs = knead(pace(1, 4), paw(x int) { [x, x * 10] })
+nya(pairs)
+
+prowl(pace(0, 3), paw(i int) { nya(i * i) })
+
+nya(curl(pace(1, 5), 0, paw(acc int, x int) { acc + x }))

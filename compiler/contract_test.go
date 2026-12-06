@@ -36,7 +36,7 @@ meow first(xs litter) int
   beg len(xs) < 3
   vow prey > 0
 {
-  bring head(xs)
+  bring settle(head(xs), 0)
 }
 
 meow fact(n int) int
@@ -96,17 +96,15 @@ nya(betray(paw() { f(1, 0) }).clause)
 	}
 }
 
-func TestContractOnAMethodAndANestedFunction(t *testing.T) {
+func TestContractOnAFunctionOverARecordAndANestedFunction(t *testing.T) {
 	got := bothAgree(t, `
 kitty Counter { n: int }
 
-groom Counter {
-  meow take(k int) int
-    beg k <= self.n
-    vow prey >= 0
-  {
-    bring self.n - k
-  }
+meow take(c Counter, k int) int
+  beg k <= c.n
+  vow prey >= 0
+{
+  bring c.n - k
 }
 
 meow outer(x int) int {
@@ -119,12 +117,12 @@ meow outer(x int) int {
 }
 
 nyan c = Counter(3)
-nya(c.take(2))
-nya(betray(paw() { c.take(5) }).clause)
+nya(take(c, 2))
+nya(betray(paw() { take(c, 5) }).clause)
 nya(outer(4))
 nya(betray(paw() { outer(0) }).function)
 `)
-	want := "1\nk <= self.n\n8\ninner\n"
+	want := "1\nk <= c.n\n8\ninner\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -135,7 +133,7 @@ nya(betray(paw() { outer(0) }).function)
 func TestAContractThatFailsItselfIsADefect(t *testing.T) {
 	src := `
 meow f(xs litter) int
-  beg head(xs) > 0
+  beg 1 / len(xs) > 0
 {
   bring 1
 }

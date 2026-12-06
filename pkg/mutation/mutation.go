@@ -18,7 +18,6 @@ const (
 	StringEmpty                       // ""→"mutant", non-empty→""
 	ConditionNegate                   // if(c)→if(!c)
 	ReturnNil                         // bring x→bring catnap
-	CatchRemove                       // expr ~> fallback → expr
 	PipeRemove                        // xs |=| f → xs
 )
 

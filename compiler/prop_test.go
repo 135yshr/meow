@@ -16,7 +16,7 @@ import (
 // equivalent generate the same Go.
 func TestPropWhiskerAndMeowGenerateTheSameGo(t *testing.T) {
 	meowSrc := "meow prop_a(x int, s string) {\n  seed(1, \"a\")\n  judge(x == x)\n}\n"
-	wskSrc := "fn prop_a(x int, s string) {\n  seed(1, \"a\")\n  assert(x == x)\n}\n"
+	wskSrc := "fn propA(x Int, s String) {\n  seed(1, \"a\")\n  assert(x == x)\n}\n"
 	m, err := compiler.New(nil).CompileTestToGo(meowSrc, "p_test.nyan")
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestPropWhiskerAndMeowGenerateTheSameGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m != g {
+	if sameWords(m) != sameWords(g) {
 		t.Errorf("meow and Whisker differ:\n%s\n---\n%s", m, g)
 	}
 }
@@ -56,8 +56,8 @@ func runProps(t *testing.T, src string, env ...string) (out string, failed bool)
 
 func TestPropPassesAndReportsTheCaseCount(t *testing.T) {
 	out, failed := runProps(t, `
-meow prop_add_commutative(a int, b int) {
-  judge(a + b == b + a)
+meow prop_order_is_symmetric(a int, b int) {
+  judge((a < b) == (b > a))
 }
 meow test_plain() {
   judge(1 == 1)
@@ -66,7 +66,7 @@ meow test_plain() {
 	if failed {
 		t.Fatalf("should pass:\n%s", out)
 	}
-	for _, want := range []string{"PASS: prop_add_commutative (100 cases)", "PASS: test_plain", "All 2 tests passed"} {
+	for _, want := range []string{"PASS: prop_order_is_symmetric (100 cases)", "PASS: test_plain", "All 2 tests passed"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
@@ -130,22 +130,22 @@ meow prop_example(x int) {
 	}
 }
 
-func TestPropHandledFurballIsNotAFailure(t *testing.T) {
+func TestPropHandledErrIsNotAFailure(t *testing.T) {
 	out, failed := runProps(t, `
-meow refuse_zero(x int) int | furball {
+meow refuse_zero(x int) landing[int, string] {
   sniff (x == 0) {
-    bring hiss("zero")
+    bring tumbled("zero")
   }
-  bring x
+  bring landed(x)
 }
 
 meow prop_recovered(x int) {
-  nyan r = refuse_zero(0) ~> 0
+  nyan r = settle(refuse_zero(0), 0)
   judge(r == 0)
 }
 `)
 	if failed {
-		t.Errorf("a recovered Furball is not a failure:\n%s", out)
+		t.Errorf("a recovered Err is not a failure:\n%s", out)
 	}
 }
 

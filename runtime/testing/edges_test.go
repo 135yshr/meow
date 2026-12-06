@@ -32,7 +32,7 @@ func TestEdgeValuesAreNotPairedWithThemselves(t *testing.T) {
 			if first == nil {
 				first = []string{args[0].String(), args[1].String()}
 			}
-			return meowrt.NewNil()
+			return meowrt.NewUnit()
 		}, 1, 1, "")
 	if len(first) != 2 || first[0] == first[1] {
 		t.Errorf("the first case paired %v", first)

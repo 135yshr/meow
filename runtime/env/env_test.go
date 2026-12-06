@@ -27,17 +27,17 @@ func TestHunt(t *testing.T) {
 	}
 }
 
-// An unset variable reads as catnap, so a caller can tell it apart from one set
+// An unset variable reads as (), so a caller can tell it apart from one set
 // to the empty string.
-func TestHuntUnsetIsNil(t *testing.T) {
+func TestHuntUnsetIsUnit(t *testing.T) {
 	unset(t, "MEOW_DEFINITELY_UNSET")
 
 	got := env.Hunt(meowrt.NewString("MEOW_DEFINITELY_UNSET"))
 	if _, ok := got.(*meowrt.Furball); ok {
-		t.Fatalf("expected catnap, got a Furball: %s", got.String())
+		t.Fatalf("expected (), got a Furball: %s", got.String())
 	}
-	if got.String() != "catnap" {
-		t.Errorf("got %q, want %q", got.String(), "catnap")
+	if got.String() != "()" {
+		t.Errorf("got %q, want %q", got.String(), "()")
 	}
 }
 

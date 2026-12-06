@@ -60,21 +60,13 @@ func (e *enumerator) enumStmt(stmt ast.Stmt) {
 		for _, body := range s.ElseBody {
 			e.enumStmt(body)
 		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			e.enumExpr(s.Start)
-		}
-		e.enumExpr(s.End)
-		for _, body := range s.Body {
-			e.enumStmt(body)
-		}
 	case *ast.ReturnStmt:
 		if s.Value != nil {
 			origValue := s.Value
 			e.add(
 				fmt.Sprintf("replace return with nil at %s", s.Pos()),
 				s.Pos(), ReturnNil,
-				func() { s.Value = &ast.NilLit{Token: s.Token} },
+				func() { s.Value = &ast.UnitLit{Token: s.Token} },
 				func() { s.Value = origValue },
 			)
 			e.enumExpr(s.Value)
@@ -165,25 +157,27 @@ func (e *enumerator) enumExpr(expr ast.Expr) {
 		)
 		e.enumExpr(ex.Left)
 		e.enumExpr(ex.Right)
-	case *ast.TryExpr:
-		e.enumExpr(ex.X)
-	case *ast.CatchExpr:
-		origRight, origHandler := ex.Right, ex.Handler
-		e.add(
-			fmt.Sprintf("remove catch at %s", ex.Pos()),
-			ex.Pos(), CatchRemove,
-			func() { ex.Right, ex.Handler = nil, nil },
-			func() { ex.Right, ex.Handler = origRight, origHandler },
-		)
-		e.enumExpr(ex.Left)
-		e.enumExpr(ex.Fallback())
 	case *ast.MapLit:
 		for _, v := range ex.Vals {
 			e.enumExpr(v)
 		}
+	case *ast.UpdateExpr:
+		e.enumExpr(ex.Base)
+		for _, f := range ex.Fields {
+			e.enumExpr(f.Value)
+		}
+	case *ast.BlockExpr:
+		for _, stmt := range ex.Stmts {
+			e.enumStmt(stmt)
+		}
 	case *ast.MatchExpr:
 		e.enumExpr(ex.Subject)
-		for _, arm := range ex.Arms {
+		for i, arm := range ex.Arms {
+			if ex.Try != nil && i != 0 {
+				// The Err arm of a `?` is the one the desugar pass wrote; the Ok
+				// arm holds the rest of the block, which is the program's.
+				continue
+			}
 			if arm.Guard != nil {
 				e.enumExpr(arm.Guard)
 			}

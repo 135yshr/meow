@@ -31,7 +31,7 @@ func parseMeow(t *testing.T, src string) *ast.Program {
 }
 
 func TestExtractOutputsByPrefix(t *testing.T) {
-	src := `fn example_greeting() {
+	src := `fn exampleGreeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!
@@ -43,26 +43,26 @@ fn catwalk_old() {
   // old
 }`
 	toks := lexer.NewWithDialect(src, "x.wsk", dialect.Whisker).Tokens()
-	co := codegen.ExtractOutputs(toks, "example_", "//")
-	if got := co["example_greeting"]; got != "Hello, Tama!\n" {
-		t.Errorf("example_greeting: got %q", got)
+	co := codegen.ExtractOutputs(toks, "example", "//")
+	if got := co["exampleGreeting"]; got != "Hello, Tama!\n" {
+		t.Errorf("exampleGreeting: got %q", got)
 	}
 	if _, ok := co["catwalk_old"]; ok {
-		t.Error("catwalk_old is not an output test under the example_ prefix")
+		t.Error("catwalk_old is not an output test under the example prefix")
 	}
 }
 
 func TestWhiskerExampleFunctionIsAnOutputTest(t *testing.T) {
-	prog := parseWhisker(t, "fn example_greeting() {\n  print(\"Hello, Tama!\")\n  // Output:\n  // Hello, Tama!\n}\n")
+	prog := parseWhisker(t, "fn exampleGreeting() {\n  print(\"Hello, Tama!\")\n  // Output:\n  // Hello, Tama!\n}\n")
 	g := codegen.NewTest()
 	g.SetDialect(dialect.Whisker)
-	g.SetCatwalkOutput(codegen.CatwalkOutput{"example_greeting": "Hello, Tama!\n"})
+	g.SetCatwalkOutput(codegen.CatwalkOutput{"exampleGreeting": "Hello, Tama!\n"})
 	code, err := g.GenerateTest(prog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(code, `meow_testing.Catwalk(meow.NewString("example_greeting")`) {
-		t.Errorf("example_greeting should be run as an output test:\n%s", code)
+	if !strings.Contains(code, `meow_testing.Catwalk(meow.NewString("exampleGreeting")`) {
+		t.Errorf("exampleGreeting should be run as an output test:\n%s", code)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestWhiskerCatwalkFunctionIsRefusedWithARename(t *testing.T) {
 		t.Fatal("want an error for a catwalk_ function in Whisker")
 	}
 	msg := dialect.Whisker.Say(err.Error())
-	for _, want := range []string{"catwalk_greeting", "example_greeting", "rename"} {
+	for _, want := range []string{"catwalk_greeting", "exampleGreeting", "rename"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error %q should mention %q", msg, want)
 		}
@@ -88,15 +88,15 @@ func TestWhiskerCatwalkFunctionIsRefusedWithARename(t *testing.T) {
 }
 
 func TestWhiskerExampleWithoutOutputBlockIsAnError(t *testing.T) {
-	prog := parseWhisker(t, "fn example_silent() {\n  print(\"hi\")\n}\n")
+	prog := parseWhisker(t, "fn exampleSilent() {\n  print(\"hi\")\n}\n")
 	g := codegen.NewTest()
 	g.SetDialect(dialect.Whisker)
 	g.SetCatwalkOutput(codegen.CatwalkOutput{})
 	_, err := g.GenerateTest(prog)
 	if err == nil {
-		t.Fatal("want an error for an example_ function with no Output block")
+		t.Fatal("want an error for an example function with no Output block")
 	}
-	for _, want := range []string{"example_silent", "// Output:"} {
+	for _, want := range []string{"exampleSilent", "// Output:"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should mention %q", err, want)
 		}
@@ -107,12 +107,12 @@ func TestWhiskerExampleWithoutOutputBlockIsAnError(t *testing.T) {
 }
 
 func TestWhiskerExampleWithParametersIsAnError(t *testing.T) {
-	prog := parseWhisker(t, "fn example_x(a int) {\n  print(a)\n}\n")
+	prog := parseWhisker(t, "fn exampleX(a Int) {\n  print(a)\n}\n")
 	g := codegen.NewTest()
 	g.SetDialect(dialect.Whisker)
 	_, err := g.GenerateTest(prog)
-	if err == nil || !strings.Contains(err.Error(), "example_x") || strings.Contains(err.Error(), "catwalk") {
-		t.Errorf("got %v, want an error naming example_x and not catwalk", err)
+	if err == nil || !strings.Contains(err.Error(), "exampleX") || strings.Contains(err.Error(), "catwalk") {
+		t.Errorf("got %v, want an error naming exampleX and not catwalk", err)
 	}
 }
 
@@ -140,5 +140,20 @@ func TestMeowCatwalkFunctionStillCompares(t *testing.T) {
 	}
 	if !strings.Contains(code, `meow_testing.Catwalk(meow.NewString("catwalk_greeting")`) {
 		t.Errorf("catwalk_greeting should be run as an output test:\n%s", code)
+	}
+}
+
+// The snake_case prefixes Whisker used to have are refused with the camelCase
+// name, so that a test is not silently left unrun.
+func TestWhiskerSnakeCaseTestPrefixesAreRefusedWithARename(t *testing.T) {
+	for old, want := range map[string]string{"test_add_one": "testAddOne", "prop_sym": "propSym", "example_hi": "exampleHi"} {
+		prog := parseWhisker(t, "fn "+old+"() {\n  print(\"hi\")\n}\n")
+		g := codegen.NewTest()
+		g.SetDialect(dialect.Whisker)
+		g.SetCatwalkOutput(codegen.CatwalkOutput{})
+		_, err := g.GenerateTest(prog)
+		if err == nil || !strings.Contains(err.Error(), old) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want an error naming %s", old, err, want)
+		}
 	}
 }

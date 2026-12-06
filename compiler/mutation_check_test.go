@@ -32,34 +32,28 @@ func captureStdout(t *testing.T, f func()) string {
 }
 
 // `meow test -mutate` generates code from a program that no checker has seen
-// unless it is run: a value returned from a function that may fail, of a type
-// with a mew() method, is only a failure once the checker has rewritten it
-// (#254). Without the checker `bring Oops` is a success, the baseline fails
-// every test, and every mutant looks killed.
-func TestMutationRunsTheCheckerSoAReturnedErrorFails(t *testing.T) {
+// unless it is run: a `?` is only a match once the checker has desugared it.
+// Without the checker the generated code has no `?` to run.
+func TestMutationRunsTheCheckerSoATryIsDesugared(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "guard.nyan")
 	test := filepath.Join(dir, "guard_test.nyan")
-	if err := os.WriteFile(src, []byte(`kitty Bad {
-  Oops
-}
-groom Bad {
-  meow mew() string {
-    bring "oops"
-  }
-}
-meow check(x int) int | furball {
+	if err := os.WriteFile(src, []byte(`meow check(x int) landing[int, string] {
   sniff (x < 0) {
-    bring Oops
+    bring tumbled("negative")
   }
-  bring 7
+  bring landed(7)
+}
+meow twice(x int) landing[int, string] {
+  nyan v = check(x)?
+  bring landed(v * 2)
 }
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(test, []byte(`meow test_check() {
-  expect(check(1), 7)
-  expect(check(-5) ~> 99, 99)
+	if err := os.WriteFile(test, []byte(`meow test_twice() {
+  expect(settle(twice(1), 0), 14)
+  expect(settle(twice(-5), 99), 99)
 }
 `), 0o644); err != nil {
 		t.Fatal(err)
@@ -71,11 +65,12 @@ meow check(x int) int | furball {
 	if runErr != nil {
 		t.Fatalf("RunMutationTest: %v\n%s", runErr, out)
 	}
-	if strings.Contains(out, "Survived: 0") {
-		t.Errorf("every mutant was killed, which is what a baseline that fails looks like:\n%s", out)
-	}
 	if !strings.Contains(out, "Survived:") {
 		t.Errorf("no report:\n%s", out)
+	}
+	// The rest of the block after a ? is the program's own, so it is mutated.
+	if strings.Contains(out, "Total mutants: 0") {
+		t.Errorf("no mutants were made of the code after a ?:\n%s", out)
 	}
 }
 
@@ -113,14 +108,14 @@ func TestMutationKillsMutantsInATypedFunction(t *testing.T) {
 	}
 }
 
-// A returned error of a type with a mew() method is a failure, and the test
-// that expects it kills the mutants that change it.
-func TestMutationKillsMutantsAroundAReturnedError(t *testing.T) {
-	out := runMutation(t, "kitty Bad {\n  Oops\n}\ngroom Bad {\n  meow mew() string {\n    bring \"oops\"\n  }\n}\n"+
-		"meow check(x int) int | furball {\n  sniff (x < 0) {\n    bring Oops\n  }\n  bring x + 1\n}\n",
-		"meow test_check() {\n  expect(check(1), 2)\n  expect(check(-5) ~> 99, 99)\n  expect(check(0), 1)\n}\n")
-	if !strings.Contains(out, "Total mutants: 7") || !strings.Contains(out, "Killed: 7") {
-		t.Errorf("want 7 of 7 mutants killed:\n%s", out)
+// A returned Err is an ordinary value, and the test that expects it kills the
+// mutants that change it.
+func TestMutationKillsMutantsAroundAReturnedErr(t *testing.T) {
+	out := runMutation(t,
+		"meow check(x int) landing[int, string] {\n  sniff (x < 0) {\n    bring tumbled(\"neg\")\n  }\n  bring landed(x + 1)\n}\n",
+		"meow test_check() {\n  expect(check(1), landed(2))\n  expect(check(-5), tumbled(\"neg\"))\n  expect(check(0), landed(1))\n}\n")
+	if !strings.Contains(out, "Survived: 0") {
+		t.Errorf("want every mutant killed:\n%s", out)
 	}
 }
 

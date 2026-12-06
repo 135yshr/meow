@@ -28,12 +28,11 @@ A dialect is a `*dialect.Dialect` in `pkg/dialect`:
 | `LineComment` | what opens a comment to the end of the line | `#` | `//` |
 | `BlockOpen`, `BlockClose` | what delimits a block comment | `-~` `~-` | `/*` `*/` |
 | `Pipe` | how the pipe operator is written | `\|=\|` | `\|>` |
-| `Catch` | the contextual word that spells the catch operator, or none when it is written with the tail `~>` | none: `x ~> 0`, `x ~> err { ... }` | `catch`: `x catch 0`, `x catch err { ... }` |
 | `ShortBinding` | whether a binding is written `name := value` (and `name T := value`) instead of with a keyword | no: `nyan x = 1`, or a bare `x = 1` | yes |
-| `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test_`, `prop_`, `fuzz_`, `example_` |
-| `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example_` |
+| `Prefixes` | the name prefixes that mark a test function (see below) | `test_`, `prop_`, `fuzz_`, `catwalk_` | `test`, `prop`, `fuzz`, `example` |
+| `RetiredPrefixes` | a prefix the dialect no longer reads → the one that replaced it | none | `catwalk_`→`example`, `test_`→`test`, `prop_`→`prop`, `fuzz_`→`fuzz`, `example_`→`example` |
 | tokenNames | how an error message names a token type | `LET` is named `NYAN` | `LET` is named `let`, and `DEFINE` is named `:=` |
-| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | none: each word is its own | `bring`→`return`, `basket`→`dict`, `groom`→`method`, ... |
+| terms | the dialect's word for a meow word in the checker's messages (`Dialect.Term`) | meow's words for the built-in sums: `Option`→`hunt`, `Result`→`landing`, `Some`→`caught`, `None`→`missed`, `Ok`→`landed`, `Err`→`tumbled` | `bring`→`return`, `basket`→`dict`, `kitty`→`struct`, ... |
 | `Ext` | the source file extension | `.nyan` | `.wsk` |
 
 ### Token types are neutral
@@ -50,7 +49,7 @@ those messages as they were.
 
 ### Error messages speak the program's dialect
 
-The checker writes its messages in meow's words — `bring`, `purr`, `basket`,
+The checker writes its messages in meow's words — `bring`, `basket`,
 `paw(int) int` — and a checker made with `checker.NewWithDialect` puts each
 through `Dialect.Term`, so a Whisker program reads `return used outside
 function` and `assigned fn(int) int`. Where a sentence takes a different shape
@@ -64,14 +63,14 @@ zero` where meow says `Hiss! Division by zero, nya~`. Messages are still
 written in meow's voice and keep it inside, since some code tells a failure
 apart by its words; `Dialect.Say` and
 `meowrt.Say` put a message in the dialect's voice where it is printed: a
-`Furball`'s `String`, an uncaught error, the test runner's lines, the `whisker`
+an uncaught error, the test runner's lines, the `whisker`
 tool's own messages and the playground's.
 
 A broken contract is not an error and has a voice of its own, the `Yowl!`
 term: meow opens its report with `Yowl!` and closes it with `nya~` (`Yowl! abs
 broke its vow: prey >= 0, nya~`), and Whisker says `contract violated:` and
 names the clause (`contract violated: abs ensures result >= 0`). The report
-is not a `Furball`, so it is built in the runtime's voice, from the terms
+is not an error value, so it is built in the runtime's voice, from the terms
 `Yowl!`, `beg`, `vow` and `prey`, rather than put through `Say`; the clause
 is quoted in the program's own words (`prey` or `result`).
 
@@ -83,8 +82,7 @@ The runtime's messages go through a word table too, `meowrt.Word`, set with
 `meowrt.UseWords` from `Dialect.RuntimeWords`: each builtin the dialect
 renames, and its terms. A Whisker program's `map` on a non-list says
 `map requires a List`, not `lick`; a function value prints as `<fn name>`;
-an error value's type is `Error`, not `Furball`; and `nil` prints as `nil`,
-not `catnap`. A compiled program gets the
+the built-in sums print as `Some(1)` or `caught(1)`. A compiled program gets the
 table from a `dialect_words.go` the compiler writes beside `main.go` — a file
 of its own, so a Whisker program and its meow equivalent still transpile to
 the same Go. The interpreter installs its own dialect's table at the start of every run, so a meow interpreter never speaks the last Whisker one's words.
@@ -97,7 +95,7 @@ the same Go. The interpreter installs its own dialect's table at the start of ev
 - its arity;
 - the Go function generated code calls (`meow.Nya`);
 - the same function, for the interpreter to run;
-- whether a pure (`trill`) function may call it.
+- whether it has side effects, which a pure function may not call.
 
 The checker, codegen and the interpreter all read that table, so a builtin is
 added once. A dialect may write a builtin under another name; its builtin table
@@ -115,24 +113,27 @@ table and none writes one as a string:
 
 | Field | Marks | meow | Whisker |
 |---|---|---|---|
-| `Test` | an assertion test | `test_` | `test_` |
-| `Prop` | a property, run on generated inputs | `prop_` | `prop_` |
-| `Fuzz` | a fuzz target, and the prefix of a fuzz file | `fuzz_` | `fuzz_` |
-| `Output` | a function whose printed output is compared with its trailing `Output:` comment block, as Go's `Example` functions are | `catwalk_` | `example_` |
+| `Test` | an assertion test | `test_` | `test` |
+| `Prop` | a property, run on generated inputs | `prop_` | `prop` |
+| `Fuzz` | a fuzz target, and the prefix of a fuzz file | `fuzz_` | `fuzz` |
+| `Output` | a function whose printed output is compared with its trailing `Output:` comment block, as Go's `Example` functions are | `catwalk_` | `example` |
 
-Only `Output` differs: `catwalk_` is a cat word, so Whisker spells it
-`example_`, after Go's name for the same thing. The comment that opens the
+Whisker's prefixes carry no underscore, because its names are camelCase: the
+prefix is followed by a capital (`testParse`, `exampleGreeting`), and
+`testimony` is not a test. `catwalk_` is a cat word, so Whisker spells it
+`example`, after Go's name for the same thing. The comment that opens the
 block is the dialect's own line comment, `# Output:` in meow and
 `// Output:` in Whisker. The mapping is by position in the table, not by
-name: a meow `catwalk_greeting` and a Whisker `example_greeting` are the same
+name: a meow `catwalk_greeting` and a Whisker `exampleGreeting` are the same
 test.
 
 A prefix belongs only to the dialect whose table holds it. In meow,
 `example_greeting` is an ordinary function, never run as a test; in Whisker,
 `catwalk_greeting` is not read as one either. Whisker keeps no migration
-period: its `RetiredPrefixes` names `catwalk_`, and `whisker test` stops with
-an error that says what to rename the function to (`catwalk_greeting` to
-`example_greeting`) rather than leave it unrun.
+period: its `RetiredPrefixes` names `catwalk_`, `test_`, `prop_`, `fuzz_` and
+`example_`, and `whisker test` stops with an error that says what to rename the
+function to (`catwalk_greeting` to `exampleGreeting`, `test_add` to `testAdd`)
+rather than leave it unrun.
 
 ### Binding is spelled by the dialect
 
@@ -168,67 +169,32 @@ the top level is not reported.
   names through `d` and rewrites each name that reaches a builtin to the
   canonical one.
 
-## Sized integers
+## Numbers
 
-Whisker has integers of a given width and signedness (`int8` … `uint64`,
-`uint`) and `float32`; meow has only `int` and `float`. The types are shared
-code — `types.NumType` in the checker, `meowrt.Sized` at run time — but only
-Whisker's parser writes their names, so a meow program never meets one: in
-meow, `uint8` is an unknown type and `uint8(x)` an undefined name.
+Both dialects have exactly two numeric types: `int`, 64-bit signed, and
+`float`, IEEE 754 binary64. Whisker's parser does not know `int8` … `uint64`,
+`uint`, `byte`, `rune`, `float32` or `float64` as type names; they reach the
+checker as unknown names, and `removedNumericHint` adds what to write instead.
 
-### In the checker
+An `int` does not wrap around. An operation that leaves the range — `+`, `-`,
+`*`, unary `-` of the smallest `int`, and `/` or `%` of it by `-1` — is a
+defect, as a division by zero is, and ends the program with status 3. A
+literal past `9223372036854775807` is a parse error.
 
-- A sized type is `types.NumType{Kind}`. Two sized types meet in an operation
-  only when they are the same kind; anything else is `mismatched types`.
-  `int` and `float` keep meow's own rules.
-- An integer literal is an `int` until something gives it a type. Used beside
-  a sized value — the other side of `+`, a binding's annotation, a parameter, a
-  return type, a field — it takes that value's type, as an untyped constant
-  does in Go (`adaptConst`). A literal that does not fit is an error then and
-  there. A literal too large for `int` must be given `uint64` (or `uint`), or
-  it is an error once checking is done.
-- A call of a numeric type's name, `uint8(x)`, is a conversion, recorded in
-  `TypeInfo.Conversions` by the type converted to. Converting a literal that
-  does not fit is an error, as in Go.
-- `TypeInfo.Sized` says whether a program uses any of this at all.
+All three backends share one set of checked helpers in `runtime/meowrt`
+(`AddInt`, `SubInt`, `MulInt`, `DivInt`, `ModInt`, `NegInt`):
 
-### In generated code
-
-A value whose sized type is known is a native Go value: `uint8`, `int16`, …
-(`int64` and `uint` share Go's `int64` and `uint64`). Arithmetic on it is Go's,
-so it wraps around as Go's does. A constant is written with its type and its
-sign inside the conversion — `int8(-128)` — so Go accepts it. A conversion of
-a native number is Go's conversion; a float converted to an integer goes
-through `int64` first, so the truncation is a defined one.
-
-Where a sized value has to be a `meow.Value` it is boxed as
-`meow.NewSized(kind, v)`, and read back with `meow.AsSized[T]`. Division and
-remainder go through the runtime unless the divisor is a nonzero literal, so
-that a zero divisor is a defect with a report rather than a Go panic.
-
-### At run time
-
-`meowrt.Sized` holds a kind and the value's bits, truncated to the kind's
-width; a float32 holds `math.Float32bits`. The operators handle it in the
-branch they reach only when neither operand is an `Int`, `Float`, `Byte` or
-`String` pair, so meow's own arithmetic takes exactly the path it always did.
-A plain `Int` met beside a `Sized` value takes its kind — it is a constant
-written in an unannotated context — and two different kinds are a defect.
-
-### In the interpreter
-
-The interpreter reads the same `TypeInfo`: a literal the checker gave a sized
-type evaluates to a `Sized` value, a conversion calls the runtime's
-`Convert`, and a top-level function's sized parameters and result are held to
-their type as the compiled program's native signature holds them. When
-`TypeInfo.Sized` is false none of this is asked, so a meow program runs as it
-did. `BenchmarkIntOnlyMeow` measures that path.
+- The boxed operators (`meow.Add` …) call them on two `Int` values.
+- Typed codegen, where both operands are native `int64`, writes the call
+  (`meow.AddInt(a, b)`) in place of Go's operator. `float` arithmetic stays
+  Go's own.
+- The interpreter uses the boxed operators, so it needs nothing of its own.
 
 ## How Whisker corresponds to meow
 
 Whisker's own documents (`docs/whisker/`) describe it without reference to
 meow. This table is for the maintainers of both: every one of meow's 37
-keywords, and what it is in Whisker. **Reserved** means a Whisker reserved
+keywords, and what it is in Whisker, except the three loop words (`purr`, `bolt` and `slink`) that are reserved only so the parser can refuse them. **Reserved** means a Whisker reserved
 word; **contextual**, a contextual keyword; **predeclared**, a predeclared
 identifier; **syntax**, a form written without a word of its own; **removed**,
 no counterpart.
@@ -240,105 +206,88 @@ no counterpart.
 | `bring` | `return` | reserved |
 | `sniff` | `if` | reserved |
 | `scratch` | `else` | reserved |
-| `purr` | `for` | reserved |
-| `bolt` | `break` | reserved |
-| `slink` | `continue` | reserved |
 | `peek` | `match` | reserved |
 | `nab` | `import` | reserved |
 | `paw` | `fn(…) { … }` | syntax |
 | `nya` | `print` | predeclared |
 | `lick` | `map` | predeclared |
 | `picky` | `filter` | predeclared |
-| `curl` | `reduce` | predeclared |
-| `hiss` | `err` | predeclared |
-| `catnap` | `nil` | predeclared |
+| `curl` | `fold` | predeclared |
 | `yarn` | `true` | predeclared |
 | `hairball` | `false` | predeclared |
 | `int` | `int` | predeclared |
 | `float` | `float` | predeclared |
 | `string` | `string` | predeclared |
 | `bool` | `bool` | predeclared |
-| `furball` | `error` | predeclared |
 | `litter` | `list` | predeclared |
 | `basket` | `dict` | predeclared |
 | `kitty` | `type X struct { … }` | contextual (`struct`) |
-| `pose` | `type X interface { … }` | contextual (`interface`) |
-| `trill` | `pure fn` | contextual (`pure`) |
+| `pose` | `type X interface { … }` | retired in both: an error says what to write |
+| `pounce` | `effect fn` | contextual (`effect`) |
 | `beg` | `requires` | contextual (`requires`) |
 | `vow` | `ensures` | contextual (`ensures`) |
 | `prey` | `result` | contextual (`result`) |
 | `breed` | `type X = T` | syntax |
 | `collar` | `type X T` | syntax |
-| `groom` | `fn (x X) m() { … }` | syntax |
+| `groom` | `fn (x X) m() { … }` | retired in both: an error says what to write |
 | `self` | the receiver's name | removed |
 | `flaunt` | — | removed |
 
-The output-comparing test function is `catwalk_*` in meow and `example_*` in
-Whisker (`Prefixes.Output`; the other test prefixes are the same).
+The output-comparing test function is `catwalk_*` in meow and `exampleXxx` in
+Whisker (`Prefixes.Output`); Whisker's other test prefixes are `testXxx`,
+`propXxx` and `fuzzXxx`.
 
 meow's operators `|=|` (pipe) and its comments `#` and `-~ … ~-` are written
-`|>`, `//` and `/* … */` in Whisker. Every other operator is the same, except
-the tail `~>`, which Whisker spells `catch` (below). meow's keywords are
+`|>`, `//` and `/* … */` in Whisker. Every other operator is the same. meow's keywords are
 ordinary names in Whisker: `nyan := 1` is valid there.
 
-### `catch` and `~>` are one construct
+### The built-in sums: one type, two spellings
 
-`x ~> 0` and `x ~> err { ... }` in meow, `x catch 0` and `x catch err { ... }`
-in Whisker, are one node in the shared AST, `ast.CatchExpr`, spelled two ways.
-The node has a default value (`Right`) or a handler (`Handler`, a lambda of one
-parameter, the error), never both; a handler is told from a default value by
-the name and block it is written with, not by what the value turns out to be at
-run time. A function written as a default value is returned, never called.
+`hunt[T]` with `caught(x)` and `missed`, and `landing[T, E]` with `landed(v)`
+and `tumbled(e)`, are `Option[T]` with `Some(x)` and `None`, and `Result[T, E]`
+with `Ok(v)` and `Err(e)`, in Whisker. They are one pair of types, defined once
+in `pkg/prelude`, and held under the internal names `__Option`, `__Some`,
+`__None`, `__Result`, `__Ok` and `__Err` (`prelude.Option` and the rest). A
+user cannot write a name that starts with `__`, so a program may declare its own
+`Option` or `Result` without touching them.
 
-The Whisker dialect's `Catch` field holds the word. It is contextual: the
-Whisker parser reads it as an operator after an operand (the lowest precedence
-there is) and leaves it an ordinary name everywhere else, so `catch := 1` is a
-binding. Whisker refuses `~>`, and meow has no word for it.
+Each dialect gives a word to the shared name (`dialect.SumPrefix`,
+`Dialect.SpellSum`): meow's parser turns the keyword tokens `hunt`, `caught`,
+`missed`, `landing`, `landed` and `tumbled` into the internal names when it
+reads them, and Whisker's records the names it reads (`Option`, `Some`, ...)
+and renames them at the end of the parse unless the program declares the name
+itself. Messages, `String()` of a value and the checker's types go back through
+`SpellSum`, so each dialect sees its own words. A name the user declared is
+never respelled.
 
-Both parsers keep reading the forms they retired, so that the checker can
-refuse them with a pointer to the new spelling and the formatter can rewrite
-them: Whisker's `recover(x, v)` and `x |> recover(v)` (marked `Recover` on the
-node), and meow's `x ~> paw(err) { ... }` (a lambda in `Right`). The formatter
-leaves a `recover` whose fallback may be a function as written, since `catch`
-returns a function where `recover` called it. A dialect with
-parentheses around every header's subject, as meow has, needs no rule about a
-brace after a name; Whisker's parser reads `x catch name {` in an `if`, `for`
-or `match` header as a default value, and the brace as the body.
+There is no built-in error type, so no type word for one: `furball` and `Error`
+are refused where a type is written, with a message that names the choices (a
+type of the program's own, `string` for a message, or `hunt` or `Option` when
+no reason is needed).
 
-### `int | error` and `int | furball` are one signature
+### `x ? f` and `x?` are one node
 
-A function that can fail says so in its result type: `fn parse(s string) int |
-error` in Whisker, `meow parse(s string) int | furball` in meow. The two read
-into one node, `ast.ResultType`, with the type returned on success in `Value`
-and the type on the right of the bar in `Err`. The bar is its own token,
-`token.BAR`, in both dialects, and neither names it any other way. `error` and
-`furball` are the same type word (the table above), so the right of the bar is
-a `BasicType` named `furball` in both ASTs. Anything else there, such as
-`int | ParseError`, is a compile error that points at the one form: the kind of
-a failure is not part of the type.
-
-A result of `error` or `furball` alone is not a `ResultType` but the same
-`BasicType`: the checker reads it as a function that returns no value on
-success and may fail. Only that one type word is special; `fn make()
-ParseError` returns a value.
-
-The checker keeps what a function declares in `types.FuncType.MayFail`
-(and `NoValue` for `error` alone), apart from `Return`, so that codegen and the
-interpreter, which read `Return`, are not told anything new. A call of such a
-function has the type `types.ResultType`. Messages that name the signature are
-spelled by the dialect: `int | error` and `err` in Whisker, `int | furball` and
-`hiss` in meow, and `x?` is the same in both.
+`x?` and `x ? f` are one node in the shared AST, `ast.TryExpr`, with an
+optional `Map` for the `f`. The two dialects write it the same way, and the
+parser decides which form it has from what follows the `?` on the same line
+(`pkg/parser.parseTry`, `pkg/whisker.parseTry`). The desugar pass turns it into
+a match (see `pkg/desugar`), `f(e)` in the arm that passes an `Err` on, and the
+checker retargets the arms for an `Option`.
 
 The builtins Whisker renames are those in its builtin table in
-`pkg/dialect/whisker.go`: `nya`→`print`, `hiss`→`err`,
+`pkg/dialect/whisker.go`: `nya`→`print`,
 `scram`→`exit`, `lick`→`map`, `picky`→`filter`,
-`curl`→`reduce`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
+`curl`→`fold`, `whiff`→`contains`, `track`→`index_of`, `shred`→`split`,
 `tangle`→`join`, `nibble`→`slice`, `judge`→`assert`, `expect`→`assert_eq`,
-`refuse`→`assert_not`, and `to_int`/`to_float`/`to_string`→`int`/`float`/`string`.
-The others keep their names.
+`refuse`→`assert_not`, `settle`→`unwrapOr`, `knead`→`flatMap`, `pace`→`range`,
+`prowl`→`each`, `scent`→`keys`, `snag`→`get`, `stalk`→`find`, and the five
+conversions `chew_int`→`parseInt`, `chew_float`→`parseFloat`, `voice`→`toString`,
+`fluff`→`toFloat` and `clip`→`truncate`. The others keep their names.
 
-meow's own packages (`file`, `http`, `env`, `clock`, `random`, `json` and
-`testing`) have no counterpart in Whisker. A dialect with a `GoInstead` table
+meow's own packages (`env`, `clock`, `random` and `testing`) have no
+counterpart in Whisker. (`file`, `http` and `json` are gone from meow too: both
+dialects reach Go's `os`, `net/http` and `encoding/json` with `nab go` /
+`import go`.) A dialect with a `GoInstead` table
 (`pkg/dialect/dialect.go`) refuses every import written without `go`, including
 one that happens to be a Go path, such as `import "strings"`; an import written
 with `go` is never refused. The checker's error names what to write instead:

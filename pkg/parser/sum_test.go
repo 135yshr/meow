@@ -53,10 +53,10 @@ kitty Empty {}`)
 
 func TestConstructorPatternWithGuard(t *testing.T) {
 	prog := parse(t, `nya(peek(o) {
-  Some(Pair(x, _)) sniff (x > 0) => x,
-  Some(0) => 0,
+  caught(Pair(x, _)) sniff (x > 0) => x,
+  caught(0) => 0,
   limit(3) => 1,
-  None => 2
+  missed => 2
 })`)
 	call := prog.Stmts[0].(*ast.ExprStmt).Expr.(*ast.CallExpr)
 	m := call.Args[0].(*ast.MatchExpr)
@@ -65,7 +65,7 @@ func TestConstructorPatternWithGuard(t *testing.T) {
 	}
 
 	first, ok := m.Arms[0].Pattern.(*ast.ConstructorPattern)
-	if !ok || first.Name != "Some" || len(first.Args) != 1 {
+	if !ok || first.Name != "__Some" || len(first.Args) != 1 {
 		t.Fatalf("arm 0: expected Some(...), got %#v", m.Arms[0].Pattern)
 	}
 	inner, ok := first.Args[0].(*ast.ConstructorPattern)

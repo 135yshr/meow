@@ -12,12 +12,10 @@ kitty User {
   name: string
 }
 
-groom User {
-  meow greet() string {
-    bring "Hi, " + self.name
-  }
+meow greet(u User) string {
+  bring "Hi, " + u.name
 }
 
 nya(double(4))
 nya(total([1, -2, 3]))
-nya(User("Hoge").greet())
+nya(User("Hoge") |=| greet)

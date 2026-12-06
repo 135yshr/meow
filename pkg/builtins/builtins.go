@@ -25,15 +25,13 @@ import (
 // handed; `judge` takes a condition and an optional message.
 const Variadic = -1
 
-// Purity says whether a builtin may be called from a pure (trill) function.
+// Purity says whether a builtin has side effects: a pure function may call
+// only the builtins rated Pure.
 type Purity int
 
 const (
-	// Unrated builtins are neither listed as pure nor as impure: a pure
-	// function that calls one is told it may not, like any other call.
-	Unrated Purity = iota
 	// Pure builtins have no side effects.
-	Pure
+	Pure Purity = iota
 	// Impure builtins perform I/O or leave by a route other than returning.
 	Impure
 )
@@ -80,38 +78,58 @@ func ternary(name, goName string, fn func(a, b, c meow.Value) meow.Value, p Puri
 // by the same helper as the count, so it cannot take a different number.
 var table = index(
 	variadic("nya", "meow.Nya", meow.Nya, Impure),
-	variadic("hiss", "meow.Hiss", meow.Hiss, Impure),
 	variadic("scram", "meow.Scram", meow.Scram, Impure),
 	// seed marks one entry of a fuzz corpus. `meow test -fuzz` reads the calls
 	// off the AST before a body is generated and everywhere else compiles one
 	// to catnap, so nothing here ever counts its arguments.
-	variadic("seed", "meow.Seed", meow.Seed, Unrated),
+	variadic("seed", "meow.Seed", meow.Seed, Impure),
 	// The assertions take a condition (or a pair of values) and an optional
 	// message, so the count is theirs to judge rather than ours.
-	variadic("judge", "meow_testing.Judge", meowtest.Judge, Unrated),
-	variadic("expect", "meow_testing.Expect", meowtest.Expect, Unrated),
-	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Unrated),
+	variadic("judge", "meow_testing.Judge", meowtest.Judge, Impure),
+	variadic("expect", "meow_testing.Expect", meowtest.Expect, Impure),
+	variadic("refuse", "meow_testing.Refuse", meowtest.Refuse, Impure),
 	// betray runs a function and passes when it breaks a contract, answering
 	// with the report of the break. It is the one way a program looks at a
 	// defect, which nothing else can catch, so it belongs to tests; it is not
 	// refused elsewhere, the way judge is not.
-	unary("betray", "meow_testing.Betray", meowtest.Betray, Unrated),
+	unary("betray", "meow_testing.Betray", meowtest.Betray, Impure),
 
 	unary("len", "meow.Len", meow.Len, Pure),
 	unary("head", "meow.Head", meow.Head, Pure),
 	unary("tail", "meow.Tail", meow.Tail, Pure),
-	unary("to_int", "meow.ToInt", meow.ToInt, Pure),
-	unary("to_float", "meow.ToFloat", meow.ToFloat, Pure),
-	unary("to_string", "meow.ToString", meow.ToString, Pure),
-	unary("to_bytes", "meow.ToBytes", meow.ToBytes, Pure),
-	unary("to_runes", "meow.ToRunes", meow.ToRunes, Pure),
+	unary("fluff", "meow.ToFloat", meow.ToFloat, Pure),
+	unary("voice", "meow.ToString", meow.ToString, Pure),
+	// voice, fluff, chew_int, chew_float and clip are meow's spellings of
+	// Whisker's five conversions (toString, toFloat, parseInt, parseFloat,
+	// truncate).
+	unary("chew_int", "meow.ParseInt", meow.ParseInt, Pure),
+	unary("chew_float", "meow.ParseFloat", meow.ParseFloat, Pure),
+	unary("clip", "meow.Truncate", meow.Truncate, Pure),
 	unary("upper", "meow.Upper", meow.Upper, Pure),
 	unary("lower", "meow.Lower", meow.Lower, Pure),
 	unary("trim", "meow.Trim", meow.Trim, Pure),
 	unary("sort", "meow.Sort", meow.Sort, Pure),
 	unary("reverse", "meow.Reverse", meow.Reverse, Pure),
+	// scent lists a basket's keys in sorted order, the one way to walk a basket.
+	unary("scent", "meow.Keys", meow.Keys, Pure),
 
 	binary("append", "meow.Append", meow.Append, Pure),
+	// stalk is head with a condition: Some of the first element the function
+	// answers true for, or None.
+	binary("stalk", "meow.Find", meow.Find, Pure),
+	// settle takes the value out of an Option, or of a Result, or the default
+	// for None and for Err.
+	// snag reads a basket by key as an Option: Some(value), or None when the
+	// key is absent. Indexing an absent key is a defect.
+	binary("snag", "meow.Get", meow.Get, Pure),
+	binary("settle", "meow.UnwrapOr", meow.UnwrapOr, Pure),
+	binary("pace", "meow.Range", meow.Range, Pure),
+	// prowl exists to run effects: a call of it is never dropped or reordered.
+	binary("prowl", "meow.Each", meow.Each, Impure),
+	binary("knead", "meow.FlatMap", meow.FlatMap, Pure),
+	// sift splits a litter of landing values into the values of the landed ones
+	// and the errors of the tumbled ones, in order: a tuple of two litters.
+	unary("sift", "meow.Sift", meow.Sift, Pure),
 	binary("lick", "meow.Lick", meow.Lick, Pure),
 	binary("picky", "meow.Picky", meow.Picky, Pure),
 	binary("whiff", "meow.Whiff", meow.Whiff, Pure),
@@ -119,7 +137,6 @@ var table = index(
 	binary("shred", "meow.Shred", meow.Shred, Pure),
 	binary("tangle", "meow.Tangle", meow.Tangle, Pure),
 	binary("pad", "meow.Pad", meow.Pad, Pure),
-	binary("round", "meow.Round", meow.Round, Pure),
 
 	ternary("curl", "meow.Curl", meow.Curl, Pure),
 	ternary("nibble", "meow.Nibble", meow.Nibble, Pure),

@@ -12,7 +12,7 @@ import (
 
 // A binding is `x := 1`, and `x int := 1` with a type (#242).
 func TestAColonEqualsBindsAName(t *testing.T) {
-	prog, errs := whisker.Parse("x := 1\nsize uint8 := 255\nf fn(int) int := fn(x) { x * 2 }\n", "p.wsk")
+	prog, errs := whisker.Parse("x := 1\nsize Int := 255\nf fn(Int) Int := fn(x) { x * 2 }\n", "p.wsk")
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
@@ -36,28 +36,19 @@ func TestAColonEqualsBindsAName(t *testing.T) {
 func TestTheRetiredBindingsPointAtColonEquals(t *testing.T) {
 	for src, want := range map[string]string{
 		"let x = 1\n":                            "x := ...",
-		"let x int = 1\n":                        "x int := ...",
+		"let x Int = 1\n":                        "x Int := ...",
 		"x = 1\n":                                "x := ...",
-		"x int = 1\n":                            "x int := ...",
-		"fn f() int {\n  y = 2\n  return y\n}\n": "y := ...",
+		"x Int = 1\n":                            "x Int := ...",
+		"fn f() Int {\n  y = 2\n  return y\n}\n": "y := ...",
 	} {
 		_, errs := whisker.Parse(src, "p.wsk")
 		if len(errs) == 0 {
-			t.Errorf("%q: accepted, want an error pointing at :=", src)
+			t.Errorf("%q: accepted, want an Error pointing at :=", src)
 			continue
 		}
 		if got := errs[0].Message; !strings.Contains(got, want) {
 			t.Errorf("%q: says %q, want it to contain %q", src, got, want)
 		}
-	}
-}
-
-// A method's receiver is bound like a parameter: assigning to it is not
-// called a missing binding (#242).
-func TestAssigningToAReceiverIsNotAMissingBinding(t *testing.T) {
-	src := "type Box struct {\n  n int\n}\nfn (b Box) get() int {\n  b = 3\n  return 1\n}\n"
-	if _, errs := whisker.Parse(src, "p.wsk"); len(errs) > 0 {
-		t.Errorf("parse: %v", errs)
 	}
 }
 
@@ -98,7 +89,7 @@ func TestLetIsStillReserved(t *testing.T) {
 // An assignment to a name that is already bound is still read as one, and
 // refused by the checker, which points at := (#242).
 func TestAssigningABoundNameIsRefusedAndPointsAtColonEquals(t *testing.T) {
-	src := "total := 0\nfor i in [1, 2, 3] {\n  total = total + i\n}\n"
+	src := "total := 0\nif true {\n  total = total + 1\n}\n"
 	prog, errs := whisker.Parse(src, "p.wsk")
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
@@ -129,7 +120,7 @@ func TestBindingTwiceInOneScopeIsStillRefused(t *testing.T) {
 func TestAColonEqualsInAFunctionHidesTheOuterName(t *testing.T) {
 	got := interpret(t, dialect.Whisker, `count := 0
 
-fn f() int {
+fn f() Int {
   count := 5
   return count
 }
@@ -143,7 +134,7 @@ print(count)
 }
 
 func TestTypedColonEqualsRunsOnTheInterpreter(t *testing.T) {
-	got := interpret(t, dialect.Whisker, "size uint8 := 255\ndouble fn(int) int := fn(x) { x * 2 }\nprint(size)\nprint(double(4))\n")
+	got := interpret(t, dialect.Whisker, "size Int := 255\ndouble fn(Int) Int := fn(x) { x * 2 }\nprint(size)\nprint(double(4))\n")
 	if got != "255\n8\n" {
 		t.Errorf("printed %q", got)
 	}

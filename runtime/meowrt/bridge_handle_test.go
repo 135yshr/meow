@@ -12,7 +12,7 @@ import (
 // landed on a copy and the hash stayed that of nothing.
 func TestAHashIsAHandleWhoseWritesTakeEffect(t *testing.T) {
 	h := meowrt.CallGo("new64a", func() any { return fnv.New64a() })
-	meowrt.CallMember(h, "write", meowrt.NewList(meowrt.NewByte('n'), meowrt.NewByte('y'), meowrt.NewByte('a'), meowrt.NewByte('n')))
+	meowrt.CallMember(h, "write", meowrt.NewList(meowrt.NewInt(110), meowrt.NewInt(121), meowrt.NewInt(97), meowrt.NewInt(110)))
 
 	want := fnv.New64a()
 	want.Write([]byte("nyan"))

@@ -41,16 +41,16 @@ nya(len)`), "shadows-builtin")
 }
 
 // A parameter is a binding too, and the one most likely to be written without
-// noticing: `round`, `len` and `sort` are ordinary names for an argument.
+// noticing: `track`, `len` and `sort` are ordinary names for an argument.
 func TestAParameterOverABuiltinIsReported(t *testing.T) {
-	diags := only(lint(t, `meow summary(round int, xs litter) string {
-  bring to_string(round)
+	diags := only(lint(t, `meow summary(track int, xs litter) string {
+  bring voice(track)
 }
 nya(summary(1, [1, 2]))`), "shadows-builtin")
 	if len(diags) != 1 {
 		t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
 	}
-	if got := diags[0].Message; !strings.Contains(got, `parameter "round" shadows the builtin round`) {
+	if got := diags[0].Message; !strings.Contains(got, `parameter "track" shadows the builtin track`) {
 		t.Errorf("says %q, want it to name the parameter", got)
 	}
 }
@@ -63,18 +63,6 @@ nya(f(1))`), "shadows-builtin")
 	}
 	if got := diags[0].Message; !strings.Contains(got, `parameter "sort"`) {
 		t.Errorf("says %q, want it to name the lambda's parameter", got)
-	}
-}
-
-func TestALoopVariableOverABuiltinIsReported(t *testing.T) {
-	diags := only(lint(t, `purr head (3) {
-  nya(head)
-}`), "shadows-builtin")
-	if len(diags) != 1 {
-		t.Fatalf("expected one diagnostic, got %d: %v", len(diags), diags)
-	}
-	if got := diags[0].Message; !strings.Contains(got, `loop variable "head"`) {
-		t.Errorf("says %q, want it to name the loop variable", got)
 	}
 }
 
@@ -153,28 +141,22 @@ nya(sort(1, 2))`), "shadows-builtin")
 // The warning points at the identifier that takes the name, not at the start
 // of the statement that declares it.
 func TestShadowWarningPointsAtTheIdentifier(t *testing.T) {
-	diags := only(lint(t, "meow shadow(len int) int {\n  yeet len\n}\npurr head (1..2) {\n  nya(head)\n}\nnya(shadow(1))"), "shadows-builtin")
+	diags := only(lint(t, "meow shadow(len int) int {\n  yeet len\n}\nnyan g = paw(head) { head }\nnya(shadow(1))"), "shadows-builtin")
 	if len(diags) < 2 {
 		t.Fatalf("expected two diagnostics, got %v", diags)
 	}
 	if p := diags[0].Pos; p.Line != 1 || p.Column != 13 {
 		t.Errorf("parameter reported at %d:%d, want 1:13", p.Line, p.Column)
 	}
-	if p := diags[1].Pos; p.Line != 4 || p.Column != 6 {
-		t.Errorf("loop variable reported at %d:%d, want 4:6", p.Line, p.Column)
+	if p := diags[1].Pos; p.Line != 4 || p.Column != 14 {
+		t.Errorf("lambda parameter reported at %d:%d, want 4:14", p.Line, p.Column)
 	}
 }
 
-// err is Whisker's builtin for making a failure, and `catch err { ... }` is the
-// way everyone names the failure a handler is given: that is not an accident.
-func TestACatchHandlersErrIsNotReportedAsShadowingErr(t *testing.T) {
-	src := "fn f() int | error {\n  return err(\"x\")\n}\nn := f() catch err { 0 }\nprint(n)\n"
+// err is no builtin any more, so a name bound as err shadows nothing.
+func TestAnErrNameShadowsNothing(t *testing.T) {
+	src := "fn g(err Int) Int {\n  return err\n}\n"
 	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 0 {
 		t.Errorf("unexpected diagnostics: %v", diags)
-	}
-	// A parameter of a function that takes the name is still reported.
-	src = "fn g(err int) int {\n  return err\n}\n"
-	if diags := only(lintWhisker(t, src), "shadows-builtin"); len(diags) != 1 {
-		t.Errorf("want one diagnostic for a parameter named err, got %v", diags)
 	}
 }

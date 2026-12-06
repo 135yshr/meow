@@ -55,7 +55,7 @@ func Prop(name string, names, typeNames []string, examples [][]meowrt.Value, fn 
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	}
 	return runProp(name, names, typeNames, examples, fn, seed, count, "")
 }
@@ -73,7 +73,7 @@ func ContractProp(fnName string, names, typeNames []string, fn func(args ...meow
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		exitFn(2)
-		return meowrt.NewNil()
+		return meowrt.NewUnit()
 	}
 	return runProp("contract of "+fnName, names, typeNames, nil, fn, seed, count, fnName)
 }
@@ -247,7 +247,7 @@ func formatValue(v meowrt.Value) string {
 func recordSkip(name, detail string) meowrt.Value {
 	fmt.Fprintf(output, "  SKIP: %s - %s\n", name, meowrt.Say(detail))
 	results = append(results, testResult{name: name, skipped: true, msg: detail})
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // recordProp prints the line for a prop_ function and records its result for

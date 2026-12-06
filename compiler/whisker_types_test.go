@@ -1,10 +1,6 @@
 package compiler_test
 
 import (
-	"bytes"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,62 +16,59 @@ func compileWhisker(source string) error {
 }
 
 func TestANewTypeIsNotTheTypeItWraps(t *testing.T) {
-	err := compileWhisker("type Age int\nfn years(n int) int { return n }\na := Age(3)\nyears(a)\n")
+	err := compileWhisker("type Age Int\nfn years(n Int) Int { return n }\na := Age(3)\nprint(years(a))\n")
 	if err == nil {
 		t.Fatal("passing an Age where an int is wanted compiled, want a type error")
 	}
 }
 
 func TestAnAliasIsTheTypeItNames(t *testing.T) {
-	if err := compileWhisker("type Age = int\nfn years(n int) int { return n }\na Age := 3\nyears(a)\n"); err != nil {
+	if err := compileWhisker("type Age = Int\nfn years(n Int) Int { return n }\na Age := 3\nprint(years(a))\n"); err != nil {
 		t.Fatalf("passing an alias of int as an int: %v", err)
 	}
 }
 
 func TestAPureFunctionMayNotPrint(t *testing.T) {
-	err := compileWhisker("pure fn f() { print(1) }\n")
-	if err == nil || !strings.Contains(err.Error(), "pure function f must not call impure builtin print") {
-		t.Fatalf("got %v, want the purity error trill gives", err)
+	err := compileWhisker("fn f() { print(1) }\n")
+	if err == nil || !strings.Contains(err.Error(), "function f is pure, so it cannot call print") {
+		t.Fatalf("got %v, want the effect error", err)
 	}
 }
 
-// TestAMethodReceivesItsReceiver builds and runs a method on a new type, and
-// checks the receiver's name reaches the value the method was called on.
-func TestAMethodReceivesItsReceiver(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "recv.wsk")
-	program := `type X int
-
-fn (x X) show() {
-  print(x.value)
+// A member call on a value from a Go package is a call into Go and stays: only
+// a call on a value of a type the program declares is refused. Compiled
+// programs only: the playground has no Go.
+func TestAMemberCallOnAGoValueStillWorks(t *testing.T) {
+	for _, tt := range []struct {
+		d   *dialect.Dialect
+		src string
+	}{
+		{dialect.Meow, "nab go \"strings\"\nnyan r = strings.new_replacer(\"a\", \"b\")\nnya(r.replace(\"aaa\"))\nnya(\"aca\" |=| r.replace)\n"},
+		{dialect.Whisker, "import go \"strings\"\nr := strings.newReplacer(\"a\", \"b\")\nprint(r.replace(\"aaa\"))\nprint(\"aca\" |> r.replace)\n"},
+	} {
+		got := runBinary(t, tt.d, tt.src)
+		if got.status != 0 || got.stdout != "bbb\nbcb\n" {
+			t.Errorf("%s: status %d, stdout %q, stderr %q", tt.d.Name, got.status, got.stdout, got.stderr)
+		}
+	}
 }
 
-fn (x X) shadowed() {
-  x := "inner"
-  print(x)
-}
-
-x := X(7)
-x.show()
-X(8).show()
-x.shadowed()
-`
-	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(dir, "recv")
-	c := compiler.New(nil)
-	c.SetDialect(dialect.Whisker)
-	if err := c.Build(src, bin); err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	var out bytes.Buffer
-	cmd := exec.Command(bin)
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	if got, want := out.String(), "7\n8\ninner\n"; got != want {
-		t.Errorf("printed %q, want %q", got, want)
+// A call that looks like a method on a value of a declared type is the error
+// that says what to write, in each dialect's own words.
+func TestAMethodCallOnADeclaredTypeIsRefused(t *testing.T) {
+	for _, tt := range []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Meow, "kitty Cat { name: string }\nnya(Cat(\"x\").shout())\n", "e.g. meow area(s Shape) float, and call it as area(s) or s |=| area"},
+		{dialect.Whisker, "type Cat struct { name String }\nprint(Cat(\"x\").shout())\n", "e.g. fn area(s Shape) Float, and call it as area(s) or s |> area"},
+	} {
+		c := compiler.New(nil)
+		c.SetDialect(tt.d)
+		_, err := c.CompileToGo(tt.src, "prog"+tt.d.Ext)
+		if err == nil || !strings.Contains(err.Error(), "methods are gone") || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: got %v, want an error containing %q", tt.d.Name, err, tt.want)
+		}
 	}
 }

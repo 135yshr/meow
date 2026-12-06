@@ -7,17 +7,17 @@ import (
 	"strings"
 )
 
-// Seed states one entry of a fuzz corpus, and answers with catnap.
+// Seed states one entry of a fuzz corpus, and answers with ().
 //
 // Only `meow test -fuzz` has anything to do with a seed call: it reads the
 // calls out of a fuzz target's body before that body is generated. Everywhere
 // else the call is this, which exists so that the arguments are arguments —
 // evaluated where they are written, the way Meow evaluates every other call's.
-// Codegen used to answer a seed call with the catnap alone and splice the
+// Codegen used to answer a seed call with the () alone and splice the
 // argument expressions into nothing, so a side effect written in one never
 // happened, while the playground's interpreter ran it (#151).
 func Seed(args ...Value) Value {
-	return NewNil()
+	return NewUnit()
 }
 
 // Nya prints its arguments (the Meow print function). An error value prints as
@@ -34,35 +34,7 @@ func Nya(args ...Value) Value {
 		fmt.Print(p)
 	}
 	fmt.Println()
-	return NewNil()
-}
-
-// Hiss raises an error with the given message, returning a Furball value
-// that propagates through the runtime as a value (no panic).
-//
-// A single argument that is a user-defined value (a variant, a struct or a
-// collar) makes a structured error: the error carries that value, and a
-// constructor pattern in match is tried against it. Failing with an error that
-// carries a value fails again with the same value. Every other call joins its
-// arguments into a message.
-func Hiss(args ...Value) Value {
-	if len(args) == 1 {
-		switch v := args[0].(type) {
-		case *Kitty:
-			return &Furball{Raised: true, Payload: v}
-		case *Furball:
-			// Failing with an error fails again with the same error.
-			return &Furball{Message: v.Message, Raised: true, Payload: v.Payload}
-		}
-	}
-	parts := make([]string, len(args))
-	for i, v := range args {
-		parts[i] = v.String()
-	}
-	if len(parts) == 0 {
-		return &Furball{Message: "Hiss!", Raised: true}
-	}
-	return &Furball{Message: "Hiss! " + strings.Join(parts, " "), Raised: true}
+	return NewUnit()
 }
 
 // Call invokes a function value with the given arguments.
@@ -70,7 +42,7 @@ func Hiss(args ...Value) Value {
 // it returns a partially applied function. Calling a failure is a defect.
 func Call(fn Value, args ...Value) Value {
 	if e, ok := fn.(*Furball); ok {
-		return Defect("Hiss! a failure is not callable (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+		return Defect("Hiss! an error is not callable (it said: %s), nya~", e.Msg())
 	}
 	f, ok := fn.(*Func)
 	if !ok {
@@ -112,16 +84,15 @@ func Len(v Value) Value {
 	}
 }
 
-// ToInt converts a value to an integer. Text that is not a whole number is a
-// failure the caller can handle: it came from outside the program. A value of
-// any other kind that has no integer to give is a defect.
+// ToInt converts a value to an integer. Text that is not a whole number gives
+// None, since it came from outside the program and may well not be one; text
+// that is gives Some of the number. A value of any other kind that has no
+// integer to give is a defect.
 func ToInt(v Value) Value {
 	refuseFailure(v)
 	switch v := v.(type) {
 	case *Int:
 		return v
-	case *Sized, *Byte:
-		return ConvertInt(v)
 	case *Float:
 		// Converting NaN, an infinity or an out-of-range float to int64 is
 		// implementation-defined in Go; refuse instead of returning garbage.
@@ -140,9 +111,9 @@ func ToInt(v Value) Value {
 		// to get a number into a program at all.
 		n, err := strconv.ParseInt(strings.TrimSpace(v.Val), 10, 64)
 		if err != nil {
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as an Int, nya~", v.Val)}
+			return None()
 		}
-		return NewInt(n)
+		return Some(NewInt(n))
 	default:
 		return Defect("Hiss! Cannot convert %s to Int, nya~", v.Type())
 	}
@@ -154,8 +125,6 @@ func ToFloat(v Value) Value {
 	switch v := v.(type) {
 	case *Float:
 		return v
-	case *Sized, *Byte:
-		return ConvertFloat(v)
 	case *Int:
 		return NewFloat(float64(v.Val))
 	case *String:
@@ -166,78 +135,56 @@ func ToFloat(v Value) Value {
 		// that reads such text should hear that it is not a number, rather
 		// than be handed one it cannot convert later.
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || strings.ContainsAny(text, "_xXpP") {
-			return &Furball{Message: fmt.Sprintf("Hiss! Cannot read %q as a Float, nya~", v.Val)}
+			return None()
 		}
-		return NewFloat(f)
+		return Some(NewFloat(f))
 	default:
 		return Defect("Hiss! Cannot convert %s to Float, nya~", v.Type())
 	}
 }
 
+// ParseInt reads text as an integer: Some(n), or None when it is not a number. Text is the one thing it takes, since text is what arrives from
+// outside the program; handing it anything else is a defect.
+func ParseInt(v Value) Value {
+	refuseFailure(v)
+	s, ok := v.(*String)
+	if !ok {
+		return Defect("Hiss! Cannot parse %s as an Int, nya~", v.Type())
+	}
+	return ToInt(s)
+}
+
+// ParseFloat reads text as a float: Some(x), or None when it is not a number. It takes text and nothing else.
+func ParseFloat(v Value) Value {
+	refuseFailure(v)
+	s, ok := v.(*String)
+	if !ok {
+		return Defect("Hiss! Cannot parse %s as a Float, nya~", v.Type())
+	}
+	return ToFloat(s)
+}
+
+// Truncate drops the fraction of a float: the integer nearest zero. A float
+// with no integer to give (NaN, an infinity, or one that does not fit) is a
+// defect.
+func Truncate(v Value) Value {
+	refuseFailure(v)
+	f, ok := v.(*Float)
+	if !ok {
+		return Defect("Hiss! Cannot truncate %s, only a Float, nya~", v.Type())
+	}
+	return ToInt(f)
+}
+
 // ToString converts a value to a string.
 func ToString(v Value) Value {
-	// A list of Byte values is what to_bytes produces, and Byte is not produced
-	// by anything else, so reassembling it here is unambiguous and makes
-	// to_string the inverse of to_bytes. Any other list keeps its display form.
-	if l, ok := v.(*List); ok {
-		if s, ok := bytesToString(l); ok {
-			return NewString(s)
-		}
-	}
 	return NewString(v.String())
-}
-
-// bytesToString reassembles a list of Byte values into a string. It reports
-// false for an empty list, or one holding anything other than Bytes.
-func bytesToString(l *List) (string, bool) {
-	if l.Len() == 0 {
-		return "", false
-	}
-	bytes := make([]byte, 0, l.Len())
-	for v := range l.Iter() {
-		b, ok := v.(*Byte)
-		if !ok {
-			return "", false
-		}
-		bytes = append(bytes, b.Val)
-	}
-	return string(bytes), true
-}
-
-// ToBytes converts a string value to a list of Byte values.
-func ToBytes(v Value) Value {
-	refuseFailure(v)
-	s, ok := v.(*String)
-	if !ok {
-		return Defect("Hiss! Cannot convert %s to bytes, nya~", v.Type())
-	}
-	bytes := []byte(s.Val)
-	elems := make([]Value, len(bytes))
-	for i, b := range bytes {
-		elems[i] = NewByte(b)
-	}
-	return NewList(elems...)
-}
-
-// ToRunes converts a string value to a list of single-character strings.
-func ToRunes(v Value) Value {
-	refuseFailure(v)
-	s, ok := v.(*String)
-	if !ok {
-		return Defect("Hiss! Cannot convert %s to runes, nya~", v.Type())
-	}
-	runes := []rune(s.Val)
-	elems := make([]Value, len(runes))
-	for i, r := range runes {
-		elems[i] = NewString(string(r))
-	}
-	return NewList(elems...)
 }
 
 // refuseFailure ends the program when a builtin is handed a failure: the
 // failure was not handled where it arose, and a builtin cannot answer for it.
 func refuseFailure(v Value) {
 	if e, ok := v.(*Furball); ok {
-		Defect("Hiss! a failure was handed to a builtin (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+		Defect("Hiss! an error was handed to a builtin (it said: %s), nya~", e.Msg())
 	}
 }

@@ -11,16 +11,15 @@ These eleven words cannot be used as names.
 | Word | Meaning | Example |
 |------|---------|---------|
 | `let` | Reserved, but binds nothing: write `x := 42` | `x := 42` |
-| `fn` | Function, method or lambda | `fn add(a int, b int) int { a + b }` |
-| `return` | Return a value | `return x + 1` |
+| `fn` | Function or lambda | `fn add(a Int, b Int) Int { a + b }` |
+| `return` | Return a value (deprecated: make the value the last expression) | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
-| `for` | Loop (condition, range, list, dict, or forever) | `for i in 1..10 { ... }` |
-| `break` | Leave the loop | `if found { break }` |
-| `continue` | On to the next turn | `if empty { continue }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
-| `type` | Declare a type | `type Point struct { x int, y int }` |
+| `type` | Declare a type | `type Point struct { x Int, y Int }` |
 | `import` | Import a Go package | `import go "net/http"` |
+
+`for`, `break` and `continue` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead.
 
 ## Contextual Keywords
 
@@ -28,12 +27,11 @@ Ordinary names everywhere except where this table says.
 
 | Word | Meaning there | Example |
 |------|---------------|---------|
-| `struct` | After `type Name`: a struct or sum type | `type User struct { name string }` |
-| `interface` | After `type Name`: an interface | `type Showable interface { show() string }` |
-| `pure` | Before `fn`: a pure function | `pure fn square(x int) int { x * x }` |
-| `catch` | After an operand: catch its failure | `parse(s) catch 0`, `parse(s) catch err { 0 }` |
-| `in` | In `for`: the loop's subject | `for x in xs { ... }` |
+| `struct` | After `type Name`: a struct or sum type | `type User struct { name String }` |
+| `interface` | After `type Name`: retired, an error that says what to write instead | --- |
+| `effect` | Before `fn`: a function that has side effects | `effect fn show(x Int) { print(x) }` |
 | `go` | After `import`: a Go package | `import go "strings"` |
+| `comparable`, `ordered` | After a type parameter's name: its constraint | `fn maxOf[T ordered](a T, b T) T { ... }` |
 
 ## Predeclared Names
 
@@ -42,79 +40,78 @@ Bound before the program starts, and bindable again.
 | Name | Meaning |
 |------|---------|
 | `true`, `false` | Booleans |
-| `nil` | No value |
-| `print`, `err`, `map`, `filter`, `reduce`, ... | [Built-in functions](stdlib.md) |
-| `int`, `uint8`, `string`, `list`, ... | [Types](#types) |
+| `()` | The unit value: no value to give |
+| `print`, `map`, `filter`, `fold`, ... | [Built-in functions](stdlib.md) |
+| `Int`, `Float`, `String`, `list`, ... | [Types](#types) |
+| `Option`, `Result` and their variants `Some`, `None`, `Ok`, `Err` | The [prelude](#prelude) types, declared for every program |
 
 ## Types
 
 | Type | Meaning | Example |
 |------|---------|---------|
-| `int` | 64-bit signed integer, the default | `x int := 42` |
-| `int8` `int16` `int32` `int64` | Signed integers | `t int8 := -5` |
-| `uint` `uint8` `uint16` `uint32` `uint64` | Unsigned integers (`uint` is 64-bit) | `b uint8 := 255` |
-| `byte` | Same type as `uint8` | `c byte := 65` |
-| `rune` | Same type as `int32` | `r rune := 97` |
-| `float`, `float64` | 64-bit floating point | `pi float := 3.14` |
-| `float32` | 32-bit floating point | `f float32 := 1.5` |
-| `string` | UTF-8 string | `name string := "Hoge"` |
-| `bool` | Boolean | `ok bool := true` |
-| `error` | Error value; after a `\|` in a signature, "may fail" | `fn(err error) { ... }`, `fn f() int \| error` |
-| `list` | List of values | `nums list := [1, 2, 3]` |
-| `dict` | Map from string keys to values | `ages dict := {"hoge": 3}` |
-| `fn(T, ...) R` | Function | `f fn(int) int := fn(x) { x * 2 }` |
+| `Int` | 64-bit signed integer, the only integer type | `x Int := 42` |
+| `Float` | 64-bit floating point, the only floating-point type | `pi Float := 3.14` |
+| `String` | UTF-8 string | `name String := "Hoge"` |
+| `Bool` | Boolean | `ok Bool := true` |
+| `Unit` | What has no value: the type of `print(...)`, of an `if` with no `else`, and of a function declared `Unit` | `effect fn log(s String) Unit { print(s) }` |
+| `list`, `List[T]` | List of values, optionally of one type | `nums List[Int] := [1, 2, 3]` |
+| `dict`, `Dict[V]` | Map from string keys to values | `ages Dict[Int] := {"hoge": 3}` |
+| `Name[T, ...]` | A generic type with its type arguments | `o Option[Int] := Some(1)` |
+| `Option[T]` | A value that may be missing: `Some(value)` or `None`; predeclared | `o Option[Int] := head(xs)` |
+| `Result[T, E]` | `Ok(value)` or `Err(error)`; predeclared | `r Result[Int, String] := Ok(1)` |
+| `fn(T, ...) R` | Function | `f fn(Int) Int := fn(x) { x * 2 }` |
 
 Annotations are optional on bindings and lambda parameters. A named function's
 parameters need a type, and so does its result when it returns a value.
-`fn add(a, b int)` gives both parameters `int`. A function with a result type
+`fn add(a, b Int)` gives both parameters `Int`. A function with a result type
 whose body is one expression returns it without `return`.
 
-A function that can fail says so with `| error` after its result type. The
-right of `|` is `error` and nothing else: the kind of a failure is not part of
-the type (`int | ParseError` is a compile error that points at `int | error`).
-`error` written alone is a function that returns no value and may fail:
+A function that can fail says so in its result type: `Result[T, E]` is a `T` or an `E`, and `Option[T]` is a `T` or `None`. There is no built-in error type: `E` is a `String` for a message, or a type of your own with a variant for each way the call can fail (`Int | Error` and `Error` are compile errors that say so).
 
 ```whisker
-fn divide(a int, b int) int | error {
-  if b == 0 { return err("division by zero") }
-  return a / b
+fn divide(a Int, b Int) Result[Int, String] {
+  if b == 0 { Err("division by zero") } else {
+    Ok(a / b)
+  }
 }
 
-fn validate(x int) error {
-  if x < 0 { return err("negative") }
+fn show(r Result[Int, String]) String {
+  match r {
+    Ok(v) => toString(v),
+    Err(why) => "failed: " + why,
+  }
 }
 ```
 
-A call of a function that may fail is a value that holds either its result or
-the failure. Handle it where it is used: `divide(10, 2)?` passes a failure on to
-the caller, and `divide(10, 0) catch 0` turns it into a value. A function with a
-result type that makes an error with `err`, or passes one on with `?`, must
-itself be declared `| error`. See the [spec](spec.md#result-types).
+A failure is handled where it is used: `match` takes it apart, `unwrapOr(r, 0)` takes the value or gives the fallback, and `?` passes it on to the caller. See the [spec](spec.md#result-types).
 
 ### Integers
 
 ```whisker
-x uint8 := 255
-print(x + 1)            // 0 — overflow wraps around
-big := 300
-print(uint8(big))       // 44 — a conversion keeps the low bits
-z uint := 0
-print(x - 255)         // 0
+x := 9223372036854775807
+print(x - 1)            // 9223372036854775806
+print(x + 1)            // ends here: Integer overflow, status 3
 ```
 
-Two different integer types never meet in one operation: convert one of them.
-A literal that does not fit its type is a compile error.
+An integer is 64 bits and does not wrap around: a result that does not fit in
+an `Int` is a defect, like division by zero, and ends the program with status
+3. A literal that does not fit an `Int` is a compile error. There are no
+`int8`, `uint8`, `byte`, `rune`, `float32` or the like: writing one says to
+write `Int` (or `Float`).
 
 ### Conversions
 
-A conversion is the target type's name, called with the value:
+The core has exactly five conversions: `parseInt` and `parseFloat` read text
+and give an `Option`, `toString` writes any value as text, `toFloat` widens an
+`Int`, and `truncate` drops the fraction of a `Float`. `int(v)`, `float(v)` and
+`string(v)` are compile errors that name the one to write.
 
 ```whisker
-print(string(42) + "!")   // 42!
-print(int("42")? + 1)     // 43
-print(float(2))           // 2
-print(int(3.9))           // 3
-print(int("cat") catch 0) // 0 — text that is not a number is an error to handle
+print(toString(42) + "!")                // 42!
+print(unwrapOr(parseInt("42"), 0) + 1)   // 43
+print(toFloat(2))                        // 2
+print(truncate(3.9))                     // 3
+print(unwrapOr(parseInt("cat"), 0))      // 0, text that is not a number is a None
 ```
 
 ## Operators
@@ -125,14 +122,18 @@ print(int("cat") catch 0) // 0 — text that is not a number is an error to hand
 | `==` `!=` `<` `>` `<=` `>=` | Comparison |
 | `&&` `\|\|` `!` | Logic |
 | `\|>` | Pipe: `x \|> f(y)` is `f(x, y)` |
-| `..` | Inclusive range in `for` and in patterns |
+| `>>` `<<` | Compose functions: `f >> g` is `fn(x) { g(f(x)) }`, `f << g` is `fn(x) { f(g(x)) }` |
+| `{ v \| f: x }` | Record update: a copy of the struct `v` with field `f` replaced: `{ u \| age: 21 }` |
+| `..` | Inclusive range in patterns |
 | `=>` | Match arm |
 | `.` | Member access |
-| `?` | Pass a failure on to the caller (postfix): `divide(a, b)?` |
-| `\|` | Separates a result type from `error`, which says it may fail: `int \| error` |
+| `?` | Pass a failure on to the caller (postfix): `divide(a, b)?`; or turn it into the error the function gives: `parseInt(s) ? fn() { Bad(s) }` |
 
 Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
-`|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes, members and `?`.
+`>>` `<<`, `|>`, `+` `-`, `*` `/` `%`, unary `!` `-`, then calls, indexes, members and `?`.
+
+A record update in a `match` arm is written in parentheses, `=> ({ u | age: 2 })`,
+since a `{` after `=>` opens a block.
 
 ## Comments
 
@@ -148,7 +149,7 @@ Precedence, loosest first: `||`, `&&`, `==` `!=`, `<` `>` `<=` `>=`,
 
 ```whisker
 x := 42
-name string := "Hoge"
+name String := "Hoge"
 ```
 
 A binding cannot be rebound; `:=` in an inner scope makes a new one. `let` is
@@ -157,15 +158,15 @@ reserved, but it no longer binds anything.
 ### Functions and Lambdas
 
 ```whisker
-fn greet(name string) string {
-  return "Hello, " + name + "!"
+fn greet(name String) String {
+  "Hello, " + name + "!"
 }
-fn square(x int) int { x * x }            // one expression: return may be left out
+fn square(x Int) Int { x * x } // one expression: return may be left out
 
 double := fn(x) { x * 2 }
-add := fn(a int, b int) { a + b }
-add5 := add(5)                         // partial application
-print(add5(3), double(4))                 // 8 8
+add := fn(a Int, b Int) { a + b }
+add5 := add(5) // partial application
+print(add5(3), double(4)) // 8 8
 ```
 
 ### Conditionals
@@ -181,17 +182,52 @@ if n % 15 == 0 {
 }
 ```
 
-### Loops
+`if` is also an expression: it is the value of the branch it takes, and a block is worth its last expression. Both branches are needed when a value is wanted; an `if` with no `else` has no value (its type is `Unit`).
 
 ```whisker
-for i in 5 { print(i) }                  // 0, 1, 2, 3, 4
-for i in 1..5 { print(i) }               // 1 to 5
-for w in ["a", "b"] { print(w) }         // each element
-for i, w in ["a", "b"] { print(i, w) }   // index and element
-for k, v in {"a": 1} { print(k, v) }     // key and value
-ready := true
-for ready { break }                      // while ready holds
-for { break }                            // until break
+size := if n > 10 { "big" } else { "small" }
+
+fn classify(n Int) String {
+  if n % 15 == 0 { "FizzBuzz" }
+  else if n % 3 == 0 { "Fizz" }
+  else { toString(n) }
+}
+```
+
+A function that declares a result type returns the last expression of its body, so `return` may be left out; a path that ends in `return` still returns.
+
+```whisker
+effect fn shout(name String) String {
+  print("shouting at", name)
+  upper(name) + "!"
+}
+```
+
+### Iteration
+
+Whisker has no loops. `each` calls a function on each element of a list, and `range` makes the list of integers from a start up to, but not including, an end:
+
+```whisker
+each(range(0, 5), fn(i) { print(i) })     // 0, 1, 2, 3, 4
+each(range(1, 6), fn(i) { print(i) })     // 1 to 5
+each(["a", "b"], fn(w) { print(w) })      // each element
+ws := ["a", "b"]
+each(range(0, len(ws)), fn(i) { print(i, ws[i]) })   // index and element
+d := {"a": 1}
+each(keys(d), fn(k) { print(k, d[k]) })   // key and value
+```
+
+Repeating while a condition holds is a function that calls itself:
+
+```whisker
+effect fn countdown(n Int) {
+  if n > 0 {
+    print(n)
+    countdown(n - 1)
+  }
+}
+
+countdown(3)   // 3, 2, 1
 ```
 
 ### Pattern Matching
@@ -208,64 +244,119 @@ size := fn(n) {
 print(size(5), size(-3), size(42))   // small negative large
 ```
 
-### Error Handling
+Every `match` must cover what it is given, or it does not compile: a sum type
+needs an arm for every variant, a `Bool` needs `true` and `false`, and anything
+else (an `Int`, a `String`, a value of no known type) needs a `_` arm. A list
+needs list patterns that take every length between them, such as `[]` and
+`[_, .._]`. A guarded arm covers nothing for certain. `whisker lint` reports an arm written
+after the arms that already cover everything (`unreachable-arm`).
 
-A call of a function that may fail is a value that holds its result or the
-failure, and nothing happens until it is handled. `x?` passes the failure on:
-the enclosing function returns it to its caller, and at the top of a program it
-ends the program with exit status 1. `x catch fallback` is `x`, or `fallback`
-when `x` fails. A function after `catch` is a value and is not called.
-`x catch err { ... }` runs the block with the error in `err`, and the block's
-value is the result. `catch` takes everything on its left.
+A tuple is written `(1, "a")` and has the type `(Int, String)`; it is taken apart in a binding, `(q, r) := divmod(17, 5)`, which takes only names, `_` and tuples of them, or by a pattern in `match`: `(Ok(x), Err(e)) => ...`. A `match` of a tuple has to cover every combination of its elements, and the error names the one that is missing, such as `(Err(_), Err(_))`. `partition(results)` splits a list of `Result`s into `(values, errors)`.
+
+A list is taken apart by its length and elements. `[]` is the empty list,
+`[a, b]` a list of exactly two, and `[a, ..rest]` a list of at least one whose
+other elements `rest` is bound to; `.._` ignores them. The rest goes last, and
+elements are any pattern:
 
 ```whisker
-fn divide(a int, b int) int | error {
-  if b == 0 {
-    return err("division by zero")
+fn sum(xs List[Int], acc Int) Int {
+  match xs {
+    [] => acc,
+    [x, ..rest] => sum(rest, acc + x)
   }
-  return a / b
 }
-
-fn twice(a int, b int) int | error {
-  return divide(a, b)? * 2
-}
-
-safe := divide(10, 0) catch 0                    // 0
-handled := divide(10, 0) catch err { 42 }        // 42
-piped := (divide(10, 0) catch 0) |> string()     // 0
-print(twice(8, 2) catch -1)                      // 8
-print(twice(8, 0) catch -1)                      // -1
+print(sum([1, 2, 3], 0))   // 6
 ```
 
-A mistake in the program itself is not an error: a division by zero, an index
-out of range, a builtin used wrongly. It is a defect, which `catch` does not
-take; the program ends with exit status 3 (see the [spec](spec.md#defects)).
+An arm's body is an expression, or a block worth its last expression. A `{`
+after `=>` opens a block, unless it starts a dict literal (`{}` or
+`{ "key": ... }`):
 
-`err` takes a value of a type you defined as well as a message. An error that
-carries one is taken apart by kind with `match`; a message-only error, and any
-error the runtime makes, falls to `_`:
+```whisker
+v := match found {
+  Some(x) => {
+    y := x + 1
+    y * 2
+  },
+  None => 0
+}
+```
+
+A `match` that ends a function is in tail position: a call an arm ends in to
+the function itself is a loop, however many turns it takes.
+
+A condition is a `Bool`: there is no truthiness, so `if n { ... }` for an `Int`
+is an error, and the same goes for a guard and the operands of `!`, `&&` and
+`||`. Write the comparison (`n != 0`).
+
+### Error Handling
+
+A function that can fail returns a `Result[T, E]`: `Ok(v)` when it succeeds and `Err(e)` when it does not. `e` is a `String`, or a type of your own. A function with nothing to give returns an `Option[T]`: `Some(v)` or `None`.
+
+```whisker
+fn divide(a Int, b Int) Result[Int, String] {
+  if b == 0 {
+    Err("division by zero")
+  } else {
+    Ok(a / b)
+  }
+}
+```
+
+`?` stops at the first failure; a `match` of a tuple, `match (a, b) { ... }`, looks at a fixed number of results; `partition(results)` looks at a list of results and gives `(values, errors)`, so no error is lost.
+
+A call of a function that may fail is a value, and nothing happens until it is handled. `match` takes it apart and has to cover both variants, and `unwrapOr(r, fallback)` takes the value out or gives the fallback:
+
+```whisker
+print(unwrapOr(divide(10, 0), 0)) // 0
+print(match divide(10, 0) { Ok(n) => toString(n), Err(why) => "no: " + why })
+// no: division by zero
+```
+
+`x?` passes the failure on: the enclosing function gives it back to its caller, and at the top of a program it ends the program with exit status 1:
+
+```whisker
+fn twice(a Int, b Int) Result[Int, String] {
+  h := divide(a, b)?
+  Ok(h * 2)
+}
+
+print(unwrapOr(twice(8, 2), -1)) // 8
+print(twice(8, 0)?) // nothing handles it, so the program ends with
+// main.wsk:3:7: error: division by zero
+```
+
+`x ? f` turns the failure into the error the function gives: `f` is a function literal, a function name or a constructor. For an `Option`, which holds no error, `f` takes no arguments. The forms, by what the enclosing function returns:
+
+| The function returns | Form | A failure gives |
+|----------------------|------|-----------------|
+| `Result[T, E]` | `r?` | `Err(e)`, as it is |
+| `Result[T, E]` | `r ? f` | `Err(f(e))` |
+| `Result[T, E]` | `o ? f` for an `Option` | `Err(f())` |
+| `Option[T]` | `o?` | `None` |
 
 ```whisker
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
-fn parse(s string) int | error {
-  if s == "" { return err(Empty) }
-  if s == "x" { return err(BadDigit(s)) }
-  return len(s)
+fn parse(s String) Result[Int, ParseError] {
+  n := parseInt(s) ? fn() { BadDigit(s) }
+  if s == "" { Err(Empty) } else { Ok(n) }
 }
 
-kind := parse("x") catch err {
-  match err {
-    BadDigit(c) => 1,
-    Empty => 2,
-    _ => 3
-  }
+kind := match parse("x") {
+  Ok(n) => 0,
+  Err(BadDigit(c)) => 1,
+  Err(Empty) => 2
 }
-print(kind)   // 1
+print(kind) // 1
 ```
+
+An error of a type of your own is taken apart by kind with `match`, which checks that every kind is handled. Reading text as a number (`parseInt`, `parseFloat`) gives an `Option`, and a Go function that returns an `error` gives a `Result[T, String]` that holds its text.
+
+A mistake in the program itself is not an error: a division by zero, an index out of range, a builtin used wrongly. It is a defect, which nothing takes; the program ends with exit status 3 (see the [spec](spec.md#defects)).
 
 ### Lists and the Pipe
 
@@ -274,44 +365,116 @@ nums := [1, 2, 3, 4]
 total := nums
   |> filter(fn(x) { x % 2 == 0 })
   |> map(fn(x) { x * x })
-  |> reduce(0, fn(acc, x) { acc + x })
+  |> fold(0, fn(acc, x) { acc + x })
 print(total)   // 20
+```
+
+### Composition and Record Update
+
+```whisker
+incThenDouble := inc >> double      // fn(x) { double(inc(x)) }
+doubleThenInc := inc << double      // fn(x) { inc(double(x)) }
+
+u2 := { u | age: 21 }               // a copy of u with age replaced; u is unchanged
+u3 := { u | age: u.age + 1, name: "mike" }
 ```
 
 ### Types
 
 ```whisker
-type Nickname = string            // alias: the same type as string
-type UserId int                   // new type: distinct from int
+type Nickname = String            // alias: the same type as string
+type UserId Int                   // new type: distinct from int
 id := UserId(42)
 print(id.value)                   // 42
 
 type Point struct {
-  x int
-  y int
+  x Int
+  y Int
 }
 p := Point(3, 4)
 print(p.x)                        // 3
 
 type Shape struct {               // a sum type: one of the variants
-  Circle(radius float)
-  Rect(w float, h float)
+  Circle(radius Float)
+  Rect(w Float, h Float)
   Dot
-}
-
-type Showable interface {
-  show() string
 }
 ```
 
-### Methods
+### Generics
 
 ```whisker
-type User struct { name string, age int }
+fn id[T](x T) T { x }                           // T is inferred at each call
+fn maxOf[T ordered](a T, b T) T { if a > b { a } else { b } }
+fn same[T comparable](a T, b T) Bool { a == b }
 
-fn (u User) show() string { u.name + " (age " + string(u.age) + ")" }
+type Option[T] struct {                         // a generic sum type
+  Some(value T)
+  None
+}
+type Pair[A, B] struct { first A, second B }
+type Pred[T] = fn(T) Bool                       // a generic alias
 
-print(User("Hoge", 3).show())
+fn mapOption[A, B](o Option[A], f fn(A) B) Option[B] {
+  match o {
+    Some(x) => Some(f(x)),
+    None => None,
+  }
+}
+
+print(mapOption(Some(1), fn(x) { x + 1 }))     // Some(2)
+```
+
+Type arguments are always inferred (`f[Int](x)` is not syntax). A type parameter
+has no operators unless it is `comparable` (`==`, `!=`) or `ordered` (also `<`,
+`>`, `<=`, `>=`; `Int` and `Float`). See the [spec](spec.md#generics).
+
+### Prelude
+
+`Option[T]` and `Result[T, E]` are declared for every program, as if it began
+with these two types. A program that declares a type of the same name (or a
+variant of one of the names `Some` `None` `Ok` `Err`) uses its own: the built-in
+ones are held under names a program cannot write, so the two never meet.
+
+```whisker
+type Option[T] struct { Some(value T), None }
+type Result[T, E] struct { Ok(value T), Err(error E) }
+
+print(head([4, 5]))                       // Some(4)
+print(unwrapOr(find([1, 3], fn(x) { x % 2 == 0 }), 0))   // 0
+```
+
+`head(list)` and `find(list, fn)` give an `Option`, and `unwrapOr(opt, default)`
+takes the value out of one. `Result` is an ordinary sum that `match` takes apart,
+and `?` passes an `Err` on. See the [spec](spec.md#prelude).
+
+### No methods or interfaces
+
+There are no methods and no interfaces: everything is a function that takes the
+value as its first argument. `x.field` reads a field, and a field that holds a
+function is called with a dot. A method declaration or an `interface` is a
+compile error that says what to write:
+
+```text
+methods are gone: write a function that takes the value as its first argument, e.g. fn area(s Shape) Float, and call it as area(s) or s |> area
+interfaces are gone: use a sum type for a closed set of cases, or pass the function itself (a parameter of type fn(T) R)
+```
+
+```whisker
+type User struct { name String, age Int }
+
+fn show(u User) String { u.name + " (age " + toString(u.age) + ")" }
+
+print(show(User("Hoge", 3)))
+print(User("Hoge", 3) |> show)
+
+// A sum type for a closed set of cases.
+type Shape struct { Circle(r Float), Rect(w Float, h Float) }
+fn area(s Shape) Float { match s { Circle(r) => 3.14 * r * r, Rect(w, h) => w * h } }
+
+// The function itself, when the behaviour is the caller's to choose.
+fn describe(label fn(User) String, u User) String { label(u) }
+print(describe(show, User("Hoge", 3)))
 ```
 
 ### Imports
@@ -324,19 +487,18 @@ import go yml "gopkg.in/yaml.v3"  // renamed
 
 ### Contracts
 
-A named function or method may say what it needs (`requires`) and what it
+A named function may say what it needs (`requires`) and what it
 promises (`ensures`) between its signature and its body. Inside an `ensures`,
 `result` is the value returned. Every clause is checked each time the function
-runs. A clause that does not hold is a *defect*, not an error: `catch`
-does not take it, and the program stops with a report and exit status 3:
+runs. A clause that does not hold is a *defect*, not an error: nothing
+takes it, and the program stops with a report and exit status 3:
 
 ```whisker
-pure fn abs(x int) int
+fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
-  if x < 0 { return -x }
-  return x
+  if x < 0 { -x } else { x }
 }
 ```
 
@@ -349,37 +511,37 @@ main.wsk:20:7: contract violated: clamp requires lo <= hi
 The report names the `kind` (`requires` or `ensures`), the `function`, the
 `clause`, the `values` of the names in it, and the `position` of whoever is
 answerable: the call for a `requires`, the function for an `ensures`. A
-condition that depends on input from outside is not a contract: check it and make an error with
-`err` where it comes in, and guard what is inside with the contract. A test
-looks at a violation with `assert_violates(fn() { ... })`, which passes when the
+condition that depends on input from outside is not a contract: check it and give an `Err`
+where it comes in, and guard what is inside with the contract. A test
+looks at a violation with `assertViolates(fn() { ... })`, which passes when the
 call breaks a contract and returns the report.
 
-`whisker test` tries the contract of each `pure fn` in the file under test on
+`whisker test` tries the contract of each pure function in the file under test on
 generated inputs, and `whisker verify` proves it with z3. `whisker export lean`
 writes the pure functions as Lean definitions and each `ensures` as a theorem
 with `sorry` for its proof, to be proved there (see the
 [specification](spec.md#contracts)).
-A function that is not pure is reported on standard error as
-`skipped: f (not pure)`, and a method as `skipped: T.m (a method)`, along with
-any `pure fn` that cannot be written, in the order they appear in the file; none
+A function marked `effect` is reported on standard error as
+`skipped: f (has side effects)`, along with
+any pure function that cannot be written, in the order they appear in the file; none
 of them changes the exit status.
 
 ### Tests
 
 A file named `foo_test.wsk` is run by `whisker test`, with `foo.wsk` read
-alongside it. Functions named `test_*` are tests; `example_*` functions
+alongside it. Functions named `testXxx` are tests; `exampleXxx` functions
 compare what they print with the `// Output:` comment at their end.
-Functions named `prop_*` are properties: `whisker test` runs each on 100
+Functions named `propXxx` are properties: `whisker test` runs each on 100
 generated inputs (`-prop-count <n>`; `-seed <n>` fixes the inputs) and shrinks
-a failing input. Their parameters need type annotations: `int`, `float`,
-`bool`, `string` or `list`.
+a failing input. Their parameters need type annotations: `Int`, `Float`,
+`Bool`, `String` or `list`.
 
 ```whisker
-fn test_add() {
-  assert_eq(add(1, 2), 3)
+fn testAdd() {
+  assertEq(add(1, 2), 3)
 }
 
-fn example_hello() {
+fn exampleHello() {
   print("Hello!")
   // Output:
   // Hello!
@@ -396,7 +558,7 @@ fn example_hello() {
 | `whisker test [files...]` | Run `_test.wsk` files |
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
-| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of `pure fn`s with z3 |
-| `whisker export lean <file> [-o out.lean]` | Write `pure fn`s and their contracts as Lean 4 |
+| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of pure functions with z3 |
+| `whisker export lean <file> [-o out.lean]` | Write pure functions and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |

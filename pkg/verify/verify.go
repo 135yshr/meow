@@ -3,15 +3,19 @@
 // The question put to a solver is the negation of what the function promises:
 // is there an input that satisfies every `requires` and still breaks an
 // `ensures`? If not, the contract holds for every input, which no number of
-// test runs can say. Integers are bit vectors of their own width, so what
-// overflows wraps around as it does in the compiled program.
+// test runs can say. Integers are 64-bit vectors that wrap around on overflow.
+// A program's int does not wrap — an overflow is a defect — so a proof here is
+// about the inputs for which nothing overflows: where arithmetic overflows,
+// the program stops with a defect rather than breaking the contract, and the
+// solver's wrapped value is not one it can produce. No overflow side condition
+// is generated yet.
 //
 // Only a small, exact part of the language is translated: integers and bools,
 // arithmetic and comparison, `if`, `peek` over literals and ranges, early
 // `return`, and calls to other pure functions — which are not expanded but
 // replaced by their contracts: the callee's `requires` becomes something to
 // prove at the call, and its `ensures` something to assume of what it returns.
-// Anything else (loops, recursion, floats, strings, lists, baskets) is reported
+// Anything else (recursion, floats, strings, lists, baskets) is reported
 // as out of scope, with the reason, and no script is produced. This package
 // calls no solver.
 package verify
@@ -94,17 +98,12 @@ func sortOf(t types.Type) (s sort, reason string) {
 	switch t := types.Unwrap(t).(type) {
 	case types.IntType:
 		return sort{bits: 64, signed: true}, ""
-	case types.ByteType:
-		return sort{bits: 8}, ""
 	case types.BoolType:
 		return boolSort, ""
-	case types.NumType:
-		if t.Kind.IsFloat() {
-			return sort{}, "the type float32 is not supported"
-		}
-		return sort{bits: t.Kind.Bits(), signed: t.Kind.Signed()}, ""
 	case nil:
 		return sort{}, "a type is unknown"
+	case types.TupleType:
+		return sort{}, fmt.Sprintf("the type %s is not supported: tuples are not something a contract can say", t)
 	default:
 		return sort{}, fmt.Sprintf("the type %s is not supported (only integers and bools are)", t)
 	}
@@ -237,8 +236,11 @@ func (t *translator) fresh(base string) string {
 
 func (t *translator) translate() (*Verification, error) {
 	fn := t.fn
-	if !fn.Pure {
-		return nil, unsup("it is not a pure function (trill / pure fn)")
+	if fn.Effect {
+		return nil, unsup("it has side effects, so it is not a pure function")
+	}
+	if len(fn.TypeParams) > 0 {
+		return nil, unsup("it is generic, and a proof is about one type at a time")
 	}
 	ft, ok := t.info.FuncTypes[fn.Name]
 	if !ok {
@@ -485,8 +487,8 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 			if _, err := t.expr(s.Expr, env, nil); err != nil {
 				return val{}, err
 			}
-		case *ast.RangeStmt, *ast.WhileStmt:
-			return val{}, unsup("it has a loop (purr)")
+		case *ast.DestructStmt:
+			return val{}, unsup("a tuple binding is not supported: tuples are not something a contract can say")
 		default:
 			return val{}, unsup("it has a statement (%T) that is not supported", stmt)
 		}
@@ -713,8 +715,8 @@ func (t *translator) call(e *ast.CallExpr, env scope) (val, error) {
 	if callee == t.fn {
 		return val{}, unsup("it calls itself (recursion)")
 	}
-	if !callee.Pure {
-		return val{}, unsup("it calls %s, which is not pure", id.Name)
+	if callee.Effect {
+		return val{}, unsup("it calls %s, which has side effects", id.Name)
 	}
 	ft, ok := t.info.FuncTypes[callee.Name]
 	if !ok || len(e.Args) != len(callee.Params) {
@@ -793,13 +795,10 @@ func fits(e ast.Expr, s sort) bool {
 	neg := false
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return false
-		}
 		v = e.Value
 	case *ast.UnaryExpr:
 		lit, ok := e.Right.(*ast.IntLit)
-		if !ok || e.Op != token.MINUS || lit.Big {
+		if !ok || e.Op != token.MINUS {
 			// -(-128) is 128 at run time and -128 in eight bits.
 			return s.isBool
 		}
@@ -817,7 +816,7 @@ func fits(e ast.Expr, s sort) bool {
 		return s.bits == 64 || v <= int64(1)<<(s.bits-1)
 	}
 	if s.bits == 64 {
-		return !s.signed || v >= 0 // a signed 64-bit literal is never Big
+		return !s.signed || v >= 0
 	}
 	if s.signed {
 		return v < int64(1)<<(s.bits-1)
@@ -874,6 +873,8 @@ func (t *translator) match(e *ast.MatchExpr, env scope, hint *sort) (val, error)
 				ge, le = "bvsge", "bvsle"
 			}
 			cond = fmt.Sprintf("(and (%s %s %s) (%s %s %s))", ge, subj.term, lo.term, le, subj.term, hi.term)
+		case *ast.TuplePattern:
+			return val{}, unsup("a tuple pattern is not supported: tuples are not something a contract can say")
 		default:
 			return val{}, unsup("a peek pattern (%T) that is not a literal, a range or _ is not supported", a.Pattern)
 		}

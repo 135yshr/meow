@@ -1,25 +1,24 @@
-# Go reserved words, `_`, `main` and `init` are ordinary names in Meow.
+# Go reserved words, `main` and `init` are ordinary names in Meow.
 nyan type = 7
 nyan range = 10
 nyan map = [1, 2, 3]
 nyan default = "d"
-nyan _ = 4
-nya(type + 1, range, map, default, _)
+nya(type + 1, range, map, default)
 
 meow go(n int) int {
-  bring n * 2
+  n * 2
 }
 meow main() int {
-  bring 1
+  1
 }
 meow init(x int) int {
-  bring x
+  x
 }
 meow add(type int, var int) int {
-  bring type + var
+  type + var
 }
 meow useGlobal() int {
-  bring type + range
+  type + range
 }
 
 nya(go(4), main(), init(3), add(1, 2), useGlobal())
@@ -30,17 +29,14 @@ nya(f(1))
 nyan twice = go
 nya(twice(5))
 
-purr select (1..2) {
-  nya(select)
-}
-purr case (map) {
-  nya(case * 2)
-}
+# `range` is a binding here, so the list is written out rather than built.
+prowl([1, 2], paw(select) { nya(select) })
+prowl(map, paw(case) { nya(case * 2) })
 
 meow outer() int {
   meow struct(x int) int {
-    bring x + 100
+    x + 100
   }
-  bring struct(1)
+  struct(1)
 }
 nya(outer())

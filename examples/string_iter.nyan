@@ -1,32 +1,26 @@
 # String iteration example
-# Use to_runes() to convert a string to a list of characters,
-# then iterate with purr.
+# Use shred(s, "") to split a string to a list of characters,
+# then walk it with each (or lick, to build a new list).
 
 nyan greeting = "Hello, Nyantyu!"
 
-# Basic form: purr ch (to_runes(string_expr))
+# Basic form: prowl(shred(string_expr, ""), paw(ch) { ... })
 # ch receives each character as a one-char String.
 nya("=== Each character ===")
-purr ch (to_runes(greeting)) {
-  nya(ch)
-}
+prowl(shred(greeting, ""), paw(ch) { nya(ch) })
 
-# Two-variable form: purr i, ch (to_runes(string_expr))
-# i receives the index (Int), ch receives the character (String).
+# With an index: walk pace(0, len(chars)) and look the character up.
+# i receives the index (Int), chars[i] the character (String).
 nya("=== With index ===")
-purr i, ch (to_runes("meow")) {
-  nya(to_string(i) + ": " + ch)
-}
+nyan letters = shred("meow", "")
+prowl(pace(0, len(letters)), paw(i) { nya(voice(i) + ": " + letters[i]) })
 
 # Works with multibyte characters (rune-based, not byte-based).
 nya("=== Multibyte ===")
-purr i, ch (to_runes("にゃん")) {
-  nya(to_string(i) + ": " + ch)
-}
+nyan kana = shred("にゃん", "")
+prowl(pace(0, len(kana)), paw(i) { nya(voice(i) + ": " + kana[i]) })
 
 # Iterating over a variable.
 nya("=== Variable ===")
 nyan word = "cat"
-purr ch (to_runes(word)) {
-  nya(ch)
-}
+prowl(shred(word, ""), paw(ch) { nya(ch) })

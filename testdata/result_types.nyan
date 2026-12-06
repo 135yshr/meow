@@ -1,6 +1,7 @@
-# A function that may fail says so in its result type: `int | furball`, whatever
-# kind of failure it holds. `furball` alone is a function that returns no value
-# on success and may fail.
+# A function that may fail says so in its result type: landing[int, string],
+# whatever kind of failure it holds. landing is an ordinary sum: landed(v) holds the
+# value and tumbled(e) holds the error, and nothing is lifted into one for you.
+# A function with no value on success returns landing[unit, E].
 
 kitty ParseError {
   Empty
@@ -11,66 +12,78 @@ kitty LookupError {
   NotFound
 }
 
-meow divide(a int, b int) int | furball {
-  sniff (b == 0) { bring hiss("division by zero") }
-  bring a / b
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch {
+    landed(a / b)
+  }
 }
 
-# A failure the call does not handle is passed on with ?, to a caller that says
-# it may fail.
-meow half_of_ratio(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+# An tumbled the call does not handle is passed on with ?, to a caller that says it
+# may fail.
+meow half_of_ratio(a int, b int) landing[int, string] {
+  landed(divide(a, b)? / 2)
 }
 
-meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit(s)) }
-  bring len(s)
+meow parse(s string) landing[int, ParseError] {
+  sniff (s == "") { tumbled(Empty) } scratch {
+    sniff (s == "x") { tumbled(BadDigit(s)) } scratch {
+      landed(len(s))
+    }
+  }
 }
 
-meow lookup(s string) string | furball {
-  sniff (s == "") { bring hiss(NotFound) }
-  bring s
+meow lookup(s string) landing[string, LookupError] {
+  sniff (s == "") { tumbled(NotFound) } scratch {
+    landed(s)
+  }
 }
 
-# Another failure is converted on the way: the handler gives a stand-in and the
-# function fails with its own.
-meow parse_key(s string) int | furball {
-  nyan key = lookup(s) ~> e { "" }
-  sniff (key == "") { bring hiss(Empty) }
-  bring parse(key)?
+# Another failure is converted on the way: the function takes the tumbled apart and
+# fails with its own.
+meow parse_key(s string) landing[int, ParseError] {
+  nyan key = settle(lookup(s), "")
+  sniff (key == "") { tumbled(Empty) } scratch {
+    parse(key)
+  }
 }
 
 # No value on success.
-meow validate(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
+meow validate(x int) landing[unit, string] {
+  sniff (x < 0) { tumbled("negative") } scratch { landed(()) }
 }
 
-# Returning an error fails with it.
-meow settle(a int, b int) int | furball {
-  nyan r = divide(a, b) ~> err { err }
-  bring r
+# An tumbled comes back as it is, with no change of type.
+meow pass_on(a int, b int) landing[int, string] {
+  nyan r = divide(a, b)
+  r
 }
 
-# Only furball is special: another type is an ordinary value.
+# An error type of the program's own is an ordinary value.
 meow make() ParseError {
-  bring Empty
+  Empty
+}
+
+meow show(e ParseError) string {
+  peek(e) { Empty => "empty", BadDigit(c) => c }
+}
+
+meow said(r landing[int, ParseError]) string {
+  peek(r) { landed(n) => voice(n), tumbled(e) => show(e) }
 }
 
 nya(divide(10, 2)?)
-nya(divide(10, 0) ~> 0)
+nya(settle(divide(10, 0), 0))
 nya(half_of_ratio(10, 2)?)
-nya(half_of_ratio(10, 0) ~> err { to_string(err) })
+nya(peek(half_of_ratio(10, 0)) { landed(n) => "ok", tumbled(e) => e })
 nya(parse("abc")?)
-nya(parse("") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse("x") ~> err { peek(err) { Empty => "empty", BadDigit(c) => c, _ => "other" } })
-nya(parse_key("") ~> err { peek(err) { Empty => "converted", _ => "other" } })
+nya(said(parse("")))
+nya(said(parse("x")))
+nya(said(parse_key("")))
 nya(parse_key("hello")?)
-validate(1) ~> e { nya("failed") }
-validate(-1) ~> e { nya("failed") }
-nya(settle(8, 2)?)
-nya(settle(8, 0) ~> "settled")
-nya(settle(8, 0) ~> "failed")
+nya(peek(validate(1)) { landed(u) => "fine", tumbled(e) => "failed" })
+nya(peek(validate(-1)) { landed(u) => "fine", tumbled(e) => "failed" })
+nya(pass_on(8, 2)?)
+nya(settle(pass_on(8, 0), -1))
 nya(peek(make()) { Empty => "plain value", _ => "other" })
-nyan n int = divide(1, 0) ~> -1
+nyan n int = settle(divide(1, 0), -1)
 nya(n)

@@ -1,5 +1,5 @@
-caught: error: division by zero
-ok: 5
+caught: division by zero
+ok: ok: 5
 safe: 0
 normal: 5
 handled: 42

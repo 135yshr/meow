@@ -17,7 +17,7 @@ func checkErrors(t *testing.T, src string) string {
 }
 
 // A name the program never bound used to reach the Go compiler untouched, so a
-// misspelled builtin surfaced as `undefined: keys` — generated Go leaking
+// misspelled builtin surfaced as `undefined: values` — generated Go leaking
 // through, with no Meow source position and no mention of the Meow name.
 func TestUndefinedNamesAreReported(t *testing.T) {
 	tests := []struct {
@@ -26,7 +26,7 @@ func TestUndefinedNamesAreReported(t *testing.T) {
 		want string
 	}{
 		{"unknown variable", `nya(nosuchvar)`, "undefined variable nosuchvar"},
-		{"unknown function", `nya(keys({"a": 1}))`, "undefined variable keys"},
+		{"unknown function", `nya(values({"a": 1}))`, "undefined variable values"},
 		{"a Go builtin is not a Meow one", `nya(min(1, 2))`, "undefined variable min"},
 		{"misspelled builtin", `nya(lenn("ab"))`, "undefined variable lenn"},
 		{"unknown name inside a function", `meow f(n int) int { bring n + missing }
@@ -75,13 +75,13 @@ nya(outer(5))`},
 nya(outer(3))`},
 		{"lambda parameter", `nyan double = paw(n int) { n * 2 }
 nya(double(5))`},
-		{"loop variable", `purr w (["a"]) { nya(w) }`},
+		{"each parameter", `prowl(["a"], paw(w) { nya(w) })`},
 		{"imported package", `nab "clock"
 nya(clock.now() > 0)`},
 		// A function may be written above a binding it reads and still be called
 		// after that binding runs — the compiler hoists top-level bindings to
 		// package scope, and the interpreter runs the declarations first.
-		{"a global bound after the function that reads it", `meow f() int { bring to_int(x) }
+		{"a global bound after the function that reads it", `meow f() int { bring clip(x) }
 nyan x = 1
 nya(f())`},
 		// Functions written side by side can call each other in either order.

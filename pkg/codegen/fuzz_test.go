@@ -69,10 +69,10 @@ func TestFuzzBodyIsAFunctionOfItsOwn(t *testing.T) {
 func TestAFuzzFailureIsRaisedOnTheTestingT(t *testing.T) {
 	_, tests := generateFuzz(t, fuzzSource)
 
-	if !strings.Contains(tests, "meow.AsFurball(fuzz_half_round_trip(x))") {
+	if !strings.Contains(tests, "meow.IsErr(__f)") {
 		t.Errorf("expected the closure to call the body and inspect its answer, got:\n%s", tests)
 	}
-	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, __f.Msg())`) {
+	if !strings.Contains(tests, `__t.Fatalf("Hiss! fuzz_half_round_trip(x=%#v) failed, nya~: %s", x_raw, meow.TryError(__f).String())`) {
 		t.Errorf("expected a failure naming the target, the input and the message, got:\n%s", tests)
 	}
 }
@@ -140,19 +140,19 @@ func TestAFuzzTargetWithoutParametersIsRefused(t *testing.T) {
 // file that holds the bodies, and by no other: an import the test file never
 // mentions would not compile.
 func TestAPackageUsedOnlyByAFuzzBodyIsImportedWhereTheBodyIs(t *testing.T) {
-	helpers, tests := generateFuzz(t, `nab "file"
+	helpers, tests := generateFuzz(t, `nab "env"
 
 meow fuzz_reads(name string) {
   seed("nope")
-  nyan text = file.snoop(name) ~> "fallback"
+  nyan text = env.hunt(name, "fallback")
   judge(len(text) >= 0)
 }
 `)
 
-	if !strings.Contains(helpers, `meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Errorf("expected the file package to be imported beside the body, got:\n%s", helpers)
+	if !strings.Contains(helpers, `meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Errorf("expected the env package to be imported beside the body, got:\n%s", helpers)
 	}
-	if strings.Contains(tests, "meow_file") {
-		t.Errorf("the test file neither uses nor should import the file package, got:\n%s", tests)
+	if strings.Contains(tests, "meow_env") {
+		t.Errorf("the test file neither uses nor should import the env package, got:\n%s", tests)
 	}
 }

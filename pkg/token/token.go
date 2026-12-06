@@ -36,6 +36,8 @@ const (
 	OR         // ||
 	NOT        // !
 	PIPE       // |=|
+	COMPOSE_R  // >> (f >> g is g after f)
+	COMPOSE_L  // << (f << g is f after g)
 	TILDEARROW // ~>
 	DOT        // .
 	DOTDOT     // ..
@@ -62,33 +64,27 @@ const (
 	// pkg/dialect — meow spells LET `nyan` and Whisker spells it `let`, which
 	// it keeps reserved though a binding there is `:=` (DEFINE).
 	keywordsStart
-	LET       // binding (meow: nyan, whisker: let, reserved only to refuse it)
-	FUNC      // function (meow: meow, whisker: fn)
-	RETURN    // return (meow: bring, whisker: return)
-	IF        // if (meow: sniff, whisker: if)
-	ELSE      // else (meow: scratch, whisker: else)
-	FOR       // loop (meow: purr, whisker: for)
-	LAMBDA    // lambda (meow: paw; whisker writes fn)
-	PRINT     // print (meow: nya)
-	MAP       // map (meow: lick)
-	FILTER    // filter (meow: picky)
-	REDUCE    // reduce (meow: curl)
-	MATCH     // match (meow: peek, whisker: match)
-	FAIL      // raise an error (meow: hiss)
-	IMPORT    // import (meow: nab, whisker: import)
-	EXPORT    // export, reserved (meow: flaunt)
-	NIL       // nil literal (meow: catnap)
-	TRUE      // true literal (meow: yarn)
-	FALSE     // false literal (meow: hairball)
-	STRUCT    // struct (meow: kitty)
-	ALIAS     // type alias (meow: breed)
-	NEWTYPE   // newtype (meow: collar)
-	INTERFACE // interface (meow: pose)
-	IMPL      // method impl (meow: groom)
-	SELF      // self reference (meow: self)
-	BREAK     // leave the loop (meow: bolt, whisker: break)
-	CONTINUE  // on to the next turn (meow: slink, whisker: continue)
-	TYPE      // type declaration (whisker: type)
+	LET     // binding (meow: nyan, whisker: let, reserved only to refuse it)
+	FUNC    // function (meow: meow, whisker: fn)
+	RETURN  // return (meow: bring, whisker: return)
+	IF      // if (meow: sniff, whisker: if)
+	ELSE    // else (meow: scratch, whisker: else)
+	LAMBDA  // lambda (meow: paw; whisker writes fn)
+	PRINT   // print (meow: nya)
+	MAP     // map (meow: lick)
+	FILTER  // filter (meow: picky)
+	REDUCE  // reduce (meow: curl)
+	MATCH   // match (meow: peek, whisker: match)
+	FAIL    // raise an error (meow: hiss)
+	IMPORT  // import (meow: nab, whisker: import)
+	EXPORT  // export, reserved (meow: flaunt)
+	TRUE    // true literal (meow: yarn)
+	FALSE   // false literal (meow: hairball)
+	STRUCT  // struct (meow: kitty)
+	ALIAS   // type alias (meow: breed)
+	NEWTYPE // newtype (meow: collar)
+	RETIRED // a word whose construct was removed, kept reserved so the parser can say so (meow: purr, bolt, slink, trill, pose, groom; whisker: for, break, continue)
+	TYPE    // type declaration (whisker: type)
 
 	// Type keywords
 	TYPE_INT    // int
@@ -98,9 +94,24 @@ const (
 	TYPE_ERROR  // error value type (meow: furball)
 	TYPE_LIST   // list type (meow: litter)
 	TYPE_MAP    // map type (meow: basket)
+	TYPE_UNIT   // unit: the type of what has no value
+
+	// The built-in sum types and their constructors. Only meow reserves a word
+	// for each (hunt, landing, caught, missed, landed, tumbled); Whisker writes
+	// Option, Result, Some, None, Ok and Err as ordinary names. The parser
+	// reads each as the name the sum has in the shared AST.
+	TYPE_OPTION // Option[T] (meow: hunt)
+	TYPE_RESULT // Result[T, E] (meow: landing)
+	SOME        // Some(x) (meow: caught)
+	NONE        // None (meow: missed)
+	OK          // Ok(v) (meow: landed)
+	ERR         // Err(e) (meow: tumbled)
 
 	// Function modifiers
-	PURE // pure-function modifier (meow: trill)
+	// EFFECT marks a function, method, lambda or function type as one that may
+	// have side effects (meow: pounce). Whisker reads `effect` as a contextual
+	// word before `fn`, so only meow's lexer makes this token.
+	EFFECT
 
 	// Contract clauses, written between a signature and its body. Whisker
 	// reads requires, ensures and result as contextual words, so only meow's

@@ -1,16 +1,19 @@
 # List helper functions
 
-meow find_max(nums litter) int | furball {
+meow find_max(nums litter) landing[int, string] {
   sniff (len(nums) == 0) {
-    bring hiss("find_max: empty litter")
+    tumbled("find_max: empty litter")
+  } scratch {
+    nyan first = settle(head(nums), 0)
+    sniff (len(nums) == 1) {
+      landed(first)
+    } scratch {
+      nyan rest_max = find_max(tail(nums))?
+      sniff (first > rest_max) {
+        landed(first)
+      } scratch {
+        landed(rest_max)
+      }
+    }
   }
-  sniff (len(nums) == 1) {
-    bring head(nums)
-  }
-  nyan first = head(nums)
-  nyan rest_max = find_max(tail(nums))?
-  sniff (first > rest_max) {
-    bring first
-  }
-  bring rest_max
 }

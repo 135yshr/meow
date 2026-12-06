@@ -8,15 +8,15 @@
 nyan limit = 5
 nyan greeting = "hi"
 
-meow under(n int) bool { bring n < limit }
-meow greet(name string) string { bring greeting + " " + name }
+meow under(n int) bool { n < limit }
+meow greet(name string) string { greeting + " " + name }
 
 nya(under(3))
 nya(under(9))
 nya(greet("nyantyu"))
 
 # A parameter of the same name shadows the global, as it does everywhere else.
-meow shadow(limit int) int { bring limit }
+meow shadow(limit int) int { limit }
 nya(shadow(99))
 
 # Assignment keeps the order it was written in, so a later binding can be
@@ -31,16 +31,16 @@ sniff (yarn) {
   nya(inner)
 }
 
-purr i (2) {
-  nyan each = "turn " + to_string(i)
-  nya(each)
-}
+prowl(pace(0, 2), paw(i) {
+  nyan prowl = "turn " + voice(i)
+  nya(prowl)
+})
 
 # A global holding a litter is walked like any other.
 nyan hosts = ["h1", "h2"]
-meow list_hosts() int {
-  purr h (hosts) { nya(h) }
-  bring len(hosts)
+pounce meow list_hosts() int {
+  prowl(hosts, paw(h) { nya(h) })
+  len(hosts)
 }
 nya(list_hosts())
 
@@ -52,6 +52,6 @@ nya(main)
 # A function may be written above a binding it reads, so long as the binding
 # runs before the call does. The bindings are hoisted to package scope and
 # assigned in order, so by the time this is called the name holds its value.
-meow doubled_limit() int { bring later * 2 }
+meow doubled_limit() int { later * 2 }
 nyan later = 21
 nya(doubled_limit())

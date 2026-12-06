@@ -39,11 +39,11 @@ func TestAClauseNamesBuiltinsInTheDialectsSpelling(t *testing.T) {
 		src  string
 		want string
 	}{
-		{dialect.Whisker, "fn f(xs list) int\n  requires len(filter(xs, fn(x) { x > 0 })) > 1\n{\n  return 1\n}\n",
+		{dialect.Whisker, "fn f(xs List) Int\n  requires len(filter(xs, fn(x) { x > 0 })) > 1\n{\n  return 1\n}\n",
 			"len(filter(xs, …)) > 1"},
-		{dialect.Whisker, "fn f(xs list) int\n  requires contains(xs, 1) && len(map(xs, fn(x) { x })) > 0\n{\n  return 1\n}\n",
+		{dialect.Whisker, "fn f(xs List) Int\n  requires contains(xs, 1) && len(map(xs, fn(x) { x })) > 0\n{\n  return 1\n}\n",
 			"contains(xs, 1) && len(map(xs, …)) > 0"},
-		{dialect.Whisker, "fn f(xs list) int\n  requires xs |> len > 0\n{\n  return 1\n}\n",
+		{dialect.Whisker, "fn f(xs List) Int\n  requires xs |> len > 0\n{\n  return 1\n}\n",
 			"(xs |> len) > 0"},
 		{dialect.Meow, "meow f(xs litter) int\n  beg len(picky(xs, paw(x) { x > 0 })) > 1\n{\n  bring 1\n}\n",
 			"len(picky(xs, …)) > 1"},

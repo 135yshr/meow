@@ -19,19 +19,9 @@ nya(drain([1, 2, 3], 300000))
 # a list walked head to tail
 meow sum_list(xs litter, acc int) int {
   sniff (len(xs) == 0) { bring acc }
-  bring sum_list(tail(xs), acc + head(xs))
+  bring sum_list(tail(xs), acc + settle(head(xs), 0))
 }
 nya(sum_list([1, 2, 3, 4, 5], 0))
-
-# tail call inside purr reaches the function, not the loop
-meow find(n int) int {
-  purr i (3) {
-    sniff (n > 1000000) { bring n }
-    bring find(n * 2 + i)
-  }
-  bring -1
-}
-nya(find(1))
 
 # arguments see the current turn: swap
 meow gcd(a int, b int) int {
@@ -48,7 +38,7 @@ meow collect(n int, fs litter) litter {
 nya(lick(collect(3, []), paw(f) { f() }))
 
 # a tail call in one branch, a plain return in the other
-meow countdown(n int) string {
+pounce meow countdown(n int) string {
   sniff (n > 0) {
     nya(n)
     bring countdown(n - 1)
@@ -66,11 +56,11 @@ nya(fact(10))
 
 
 # A function of no arguments can call itself in tail position too.
-meow settle() int {
+meow rest() int {
   sniff (yarn) { bring 7 }
-  bring settle()
+  bring rest()
 }
-nya(settle())
+nya(rest())
 
 # A parameter may have any name, even one the generated loop uses for itself.
 meow shadow(n int, __tail_n int) int {

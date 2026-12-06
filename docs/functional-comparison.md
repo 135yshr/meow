@@ -7,16 +7,16 @@ Meow の関数型プログラミング機能を Haskell / Elm と比較し、現
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
 | 型推論 (Hindley-Milner) | 完全な型推論。型注釈なしでもコンパイル可 | 部分的。段階的型付け (Gradual Typing)。型注釈付き関数はネイティブ Go コードを生成 |
-| ジェネリクス（多相型） | `map :: (a -> b) -> [a] -> [b]` | なし。全て `meowrt.Value` でボクシング |
-| 関数型 | `Int -> Int` | `paw(int) int`。引数・戻り値・束縛・kitty のフィールド・pose・`breed` に書ける。型が分かっている非関数値の呼び出しはコンパイルエラー |
-| 型クラス / トレイト | `class Eq a where (==) :: a -> a -> Bool` | `pose`（インターフェース定義）+ `groom`（メソッド実装）。構造的型付け。デフォルト実装・ジェネリクスは未対応 |
-| 代数的データ型 (ADT) | `data Maybe a = Nothing \| Just a` | `kitty` の直積型に加え、バリアントを並べた Sum 型（`kitty Option { Some(value), None }`）。型パラメータは未対応 |
+| ジェネリクス（多相型） | `map :: (a -> b) -> [a] -> [b]` | あり。`meow id[T](x T) T { x }`、`kitty Pair[A, B]`、`breed Pred[T]`。制約は `comparable` と `ordered`。呼び出しごとに検査され、実行時には消える |
+| 関数型 | `Int -> Int` | `paw(int) int`。引数・戻り値・束縛・kitty のフィールド・`breed` に書ける。型が分かっている非関数値の呼び出しはコンパイルエラー |
+| 型クラス / トレイト | `class Eq a where (==) :: a -> a -> Bool` | なし。メソッドもインターフェースもない。値を第一引数に取る普通の関数、閉じた場合分けは sum kitty、振る舞いを呼び出し側が選ぶ場合は関数引数（`paw(T) R`）を使う |
+| 代数的データ型 (ADT) | `data Maybe a = Nothing \| Just a` | `kitty` の直積型に加え、バリアントを並べた Sum 型（`kitty Option[T] { Some(value: T), None }`）。型パラメータに対応。組み込みの Sum 型は `hunt[T]`（`caught(x)` / `missed`）と `landing[T, E]`（`landed(v)` / `tumbled(e)`） |
 | 型エイリアス | `type Name = String` | `breed Name = string`（透過的エイリアス。前方参照・チェーン可） |
 | Newtype | `newtype Age = Age Int` | `collar Age = int`（名前的型付け。コンストラクタ `Age(42)` と `.value` アクセサ） |
 
 ### breed / collar の詳細
 
-**breed（型エイリアス）** は Haskell の `type` に対応する透過的エイリアス。基底型と完全に互換で、条件式 (`sniff`)、ループ (`purr`)、算術演算、単項演算のすべてで基底型として振る舞う。前方参照やチェーン（`breed A = B` / `breed B = int`）にも対応。
+**breed（型エイリアス）** は Haskell の `type` に対応する透過的エイリアス。基底型と完全に互換で、条件式 (`sniff`)、算術演算、単項演算のすべてで基底型として振る舞う。前方参照やチェーン（`breed A = B` / `breed B = int`）にも対応。
 
 ```meow
 breed Score = int
@@ -39,54 +39,28 @@ nyan b = UserId(1)
 judge(a == b, "same collar, same value")
 ```
 
-### pose / groom の詳細
+### メソッドとインターフェースはない
 
-**pose（インターフェース）** は Haskell の `class` / Go の `interface` に対応する。メソッドシグネチャの集合を定義する。型が pose を満たすかは構造的に判定される（明示的な宣言は不要）。
-
-```meow
-pose Showable {
-    meow show() string
-}
-```
-
-**groom（メソッド実装）** は Haskell の `instance` / Go のメソッドレシーバに対応する。`kitty` や `collar` 型にメソッドを追加する。メソッド本体では `self` で自身のインスタンスを参照する。
+Meow にメソッド（`groom`）とインターフェース（`pose`）はない。書くとコンパイルエラーになり、何を書くべきかが示される。値の振る舞いは、その値を第一引数に取る普通の関数で書く。
 
 ```meow
 kitty Cat { name: string, age: int }
 
-groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+meow show(c Cat) string {
+  c.name + " (age " + voice(c.age) + ")"
+}
+meow is_kitten(c Cat) bool {
+  c.age < 1
 }
 
 nyan c = Cat("Nyantyu", 3)
-nya(c.show())       # => Nyantyu (age 3)
-nya(c.is_kitten())  # => false
+nya(show(c)) # => Nyantyu (age 3)
+nya(c |=| is_kitten) # => false
 ```
 
-`collar` 型にもメソッドを追加できる。内部値には `self.value` でアクセスする。
-
-```meow
-collar Label = string
-
-groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
-}
-
-nyan tag = Label("important")
-nya(tag.display())   # => [ important ]
-```
-
-Haskell の型クラスとの主な違い：
-- **構造的型付け**: Haskell は `instance Eq Cat where ...` と明示的に宣言するが、Meow は必要なメソッドを `groom` で定義すれば自動的に pose を満たす
-- **デフォルト実装なし**: Haskell の `class` ではデフォルト実装を定義できるが、Meow の `pose` はシグネチャのみ
-- **ジェネリクスなし**: `pose Functor f where fmap :: (a -> b) -> f a -> f b` のような型パラメータ付き pose は未対応
+Haskell の型クラスが担う役割は次のように置き換える：
+- **閉じた場合分け**: 実装が既知の有限個なら sum kitty にして `peek` で分解する
+- **振る舞いを呼び出し側が選ぶ場合**: 関数そのものを引数に渡す（`paw(T) R` 型の引数）
 
 ### 型付き関数とネイティブコード生成
 
@@ -95,7 +69,7 @@ Haskell の型クラスとの主な違い：
 ```meow
 # ネイティブ int64 演算にコンパイルされる
 meow add(a int, b int) int {
-    bring a + b
+  a + b
 }
 ```
 
@@ -103,14 +77,14 @@ meow add(a int, b int) int {
 
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
-| 構造の分解 | `case list of (x:xs) -> ...` | バリアント・`kitty`・`collar` を `Some(x)` / `Point(x, y)` で分解できる。リストの分解は不可 |
-| ネストパターン | `Just (Left x) -> ...` | `Some(Some(x))` のように入れ子にできる |
-| ガード条件 | `f x \| x > 0 = ...` | `Some(n) sniff (n > 0) => ...` |
-| 網羅性チェック | `-Wincomplete-patterns` | Sum 型を分解する `peek` が全バリアントを覆わないとコンパイルエラー |
+| 構造の分解 | `case list of (x:xs) -> ...` | バリアント・`kitty`・`collar` を `caught(x)` / `Point(x, y)` で分解できる。リスト（`[]`、`[a, b]`、`[x, ..rest]`）とタプル（`(a, b)`）も分解できる |
+| ネストパターン | `Just (Left x) -> ...` | `caught(caught(x))`、`[[a, ..more], ..others]`、`((0, _), s)` のように入れ子にできる |
+| ガード条件 | `f x \| x > 0 = ...` | `caught(n) sniff (n > 0) => ...` |
+| 網羅性チェック | `-Wincomplete-patterns` | すべての `peek` が対象の全値を覆う必要がある。覆わないとコンパイルエラー（`int` や `string` には `_` の腕が要る） |
 | OR パターン | Elm: `Red \| Blue -> "color"` | なし |
 | as パターン | `node@(Node l r) -> ...` | なし |
 
-Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`) に加え、コンストラクタパターンによる分解とガード (`sniff`) に対応している。Sum 型を分解する `peek` は全バリアントを覆う必要がある。
+Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`) に加え、コンストラクタパターンによる分解、リストパターン、タプルパターン、ガード (`sniff`) に対応している。`peek` は常に網羅的でなければならない。
 
 ## 3. 関数型プログラミングの中核機能
 
@@ -118,22 +92,26 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
 |------|-------------|-------------|
 | カリー化 | デフォルトで全関数がカリー化 | 引数が足りない呼び出しは自動で部分適用になる（`add(5)`） |
 | 部分適用 | `add 1` で 1 引数関数を生成 | `add(1)` で 1 引数関数を生成 |
-| 関数合成 | `f . g` や `f >> g` | `\|=\|` パイプのみ（合成演算子なし） |
+| 関数合成 | `f . g` や `f >> g` | `f >> g`（f の後に g）と `f << g`（g の後に f）。`\|=\|` パイプもある |
 | ポイントフリースタイル | `sum = foldr (+) 0` | 不可 |
 | リスト内包表記 | `[x*2 \| x <- [1..10], even x]` | なし（`lick` + `picky` で代替） |
 | 遅延評価 | Haskell: デフォルトで遅延評価 | なし（全て正格評価） |
-| 末尾呼び出し最適化 | 末尾再帰は定数スタックで動く | 自己末尾呼び出し（`bring f(...)` で自分自身を全引数で呼ぶ）はループに変換され、定数スタックで動く。相互再帰は未対応 |
+| 末尾呼び出し最適化 | 末尾再帰は定数スタックで動く | 自己末尾呼び出し（本体の最後の式として `f(...)` で自分自身を呼ぶ。`sniff` / `scratch` や `peek` の腕の中でもよい）はループに変換され、定数スタックで動く。相互再帰は未対応 |
 
 ### Meow が対応済みの関数型機能
 
 - `lick` (map) / `picky` (filter) / `curl` (reduce) — 高階関数
-- `paw` — ラムダ式（型注釈付きパラメータが必須）
+- `paw` — ラムダ式（パラメータの型注釈は省略できる）
 - `|=|` — パイプ演算子（左辺の値を右辺の関数の第1引数に渡す）
-- `~>` — エラー回復演算子（左辺が失敗した場合に右辺の既定値、または `~> err { ... }` のハンドラの結果を使う）
-- `?` — 失敗を呼び出し元に渡す後置演算子（`f(x)?` は成功なら値、失敗ならその失敗を関数から返す。Rust の `?` に近い）
-- `hiss` — エラーを作る（`"Hiss! "` プレフィックス付き）。失敗は値で、`bring hiss(...)` で関数を失敗させる。`hiss(V)` に自分で定義した型の値を渡すと、値を持つエラーになる
-- `int | furball` — 失敗しうる関数をシグネチャに書く。呼び出しは「成功した値か失敗」を持つ値で、`?` か `~>` で処理し忘れるとチェッカーが指摘する
-- `beg` / `vow` — 契約。違反はエラーではなく欠陥として扱い、`~>` では捕まらず、`Yowl!` の報告を出して終了コード 3 で終わる
+- `landing[T, E]` — 失敗しうる関数をシグネチャに書く（Haskell の `Either E T`、Elm の `Result E T`）。`landed(v)` が成功、`tumbled(e)` が失敗で、`E` は自分で定義した sum kitty か `string`。組み込みのエラー型はなく、例外もない。唯一の失敗の仕組みである
+- `hunt[T]` — 値がないかもしれないことを表す（Haskell / Elm の `Maybe`）。`caught(x)` / `missed`。`chew_int` / `chew_float`（文字列から数を読む）は `hunt` を返す
+- `?` — 失敗を呼び出し元に渡す後置演算子（`f(x)?` は成功なら値、失敗ならその失敗を関数から返す。Rust の `?` に近い）。`r ? f` は失敗の中身を `f` で自分の型に変えてから渡す（Elm の `Result.mapError` に近い）。`hunt` に `o ? f` と書くと `landing` の失敗になる
+- `settle(x, 既定値)` と `peek` — 失敗をその場で処理する。`peek` は全バリアントを覆う必要がある
+- `sift` — `landing` のリストを成功した値のリストと失敗のリストに分ける（Haskell の `partitionEithers`）。`?` が最初の失敗で止まるのに対し、すべての失敗を集められる
+- `beg` / `vow` — 契約。違反はエラーではなく欠陥として扱い、何にも捕まらず、`Yowl!` の報告を出して終了コード 3 で終わる
+- `{ u | age: 21 }` — レコード更新。`u` は変わらず、フィールドを置き換えたコピーができる
+- `(a, b)` — タプル。`nyan (q, r) = f()` や `peek` のタプルパターンで分解する
+- 式がすべて — 関数は最後の式の値を返す。`bring` は非推奨（`meow lint` が警告し、`meow fmt` が書き換える）
 
 ## 4. モジュール・名前空間
 
@@ -147,20 +125,20 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
 
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
-| 参照透過性の保証 | コンパイラが副作用を追跡 | なし。副作用の追跡なし |
-| 純粋関数の強制 | Haskell: IO モナドで分離 / Elm: Cmd/Sub | `trill` によるオプトイン強制。`trill meow` の本体では他の `trill` 関数と副作用のない組み込みのみ呼び出せる（`nya`/`hiss`/`gag`・インポートパッケージ・非 `trill` 関数の呼び出しはコンパイルエラー） |
+| 参照透過性の保証 | コンパイラが副作用を追跡 | 関数は既定で純粋。副作用は `pounce`（Whisker: `effect`）で明示し、コンパイラが追跡する |
+| 純粋関数の強制 | Haskell: IO モナドで分離 / Elm: Cmd/Sub | 既定で強制。`pounce` の付かない関数の本体では、副作用のない関数と組み込みのみ呼び出せる（`nya`・`scram`・`prowl`・アサーション・インポートパッケージ・`pounce` 付き関数の呼び出しはコンパイルエラー。`tumbled` は値を作るだけなので純粋）。トップレベルとテスト関数は効果文脈。`lick`/`picky`/`curl`/`knead` は渡された関数の効果を引き継ぐ |
 | 不変変数の宣言 | 全変数がデフォルト不変 | 全変数がデフォルト不変（同一スコープでの再宣言はエラー。内側スコープでのシャドーイングは可） |
 
-> **`trill` の既知の限界（ステップ1）**: 非純粋関数を「呼び出さず、第一級の値として渡す（裸の識別子）」ケースは検出しない。ここは将来拡張とする。
+> **既知の限界**: 型が分からない値（段階的型付けの `any`）の呼び出しは検査しない。
 
 ## 6. 高度な型システム機能
 
 | 機能 | Haskell/Elm | Meow の現状 |
 |------|-------------|-------------|
-| モナド | `Maybe`, `Either`, `IO` など | 型クラスとしてのモナドはなし。`Option` は Sum 型で定義できる。`Result` 相当は言語に組み込まれていて、`int | furball` が `Result<int, Furball>` に近く、`?` と `~>` で扱う |
+| モナド | `Maybe`, `Either`, `IO` など | 型クラスとしてのモナドはなし。`Maybe` に当たる `hunt[T]` と `Either` に当たる `landing[T, E]` は言語に組み込まれていて、`?` と `settle`、`peek` で扱う。`IO` に当たるのが `pounce`（効果）の印 |
 | ファンクタ / Applicative | `fmap`, `<*>` | なし |
 | 高カインド型 | `Functor f => f a -> f b` | なし |
-| レコード更新構文 | Elm: `{ model \| count = 1 }` | なし |
+| レコード更新構文 | Elm: `{ model \| count = 1 }` | あり。`{ u \| count: 1 }`（`kitty` のフィールドを置き換えたコピー） |
 | Phantom Type | `data Tagged tag a = Tagged a` | なし |
 
 ## 7. その他
@@ -169,7 +147,7 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
 |------|-------------|-------------|
 | where / let ... in | ローカルスコープの定義 | なし |
 | do 記法 | モナドの糖衣構文 | なし |
-| タプル | `(1, "hello", True)` | なし（`kitty` で名前付きフィールドのみ） |
+| タプル | `(1, "hello", True)` | あり。`(1, "hello", yarn)`。値で比較され、パターンで分解する（`.0` のようなアクセスはない） |
 | カスタム演算子定義 | Haskell: `(+++) a b = ...` | なし |
 | テストフレームワーク | 外部ライブラリ (HUnit, QuickCheck) | 組み込み。`judge`/`expect`/`refuse` + `test_` / `catwalk_` 規約 |
 
@@ -179,21 +157,22 @@ Meow の `peek` はリテラル、範囲 (`1..10`)、ワイルドカード (`_`)
         ┌───────────────────────────────────────────────────────┐
         │                  Meow 型システム                        │
         ├──────────────┬──────────────┬────────────┬────────────┤
-        │ プリミティブ  │ ユーザー定義  │ 型修飾子    │ 型クラス    │
-        │ int          │ kitty(構造体)│ breed(透過) │ pose(IF)   │
-        │ float        │              │ collar(名前)│ groom(実装) │
-        │ string       │              │            │ self(参照)  │
+        │ プリミティブ  │ ユーザー定義  │ 型修飾子    │ 関数型      │
+        │ int          │ kitty(構造体)│ breed(透過) │ paw(T) R   │
+        │ float        │              │ collar(名前)│            │
+        │ string       │              │            │            │
         │ bool         │              │            │            │
         │ litter       │              │            │            │
-        │ furball      │              │            │            │
+        │ hunt[T]      │              │            │            │
+        │ landing[T,E] │              │            │            │
         └──────────────┴──────────────┴────────────┴────────────┘
                 │               │               │
                 ▼               ▼               ▼
         ┌───────────────┐ ┌──────────────┐ ┌──────────────────┐
-        │ 型注釈あり     │ │ 前方参照      │ │ 構造的型付け      │
-        │ → ネイティブ   │ │ チェーン解決   │ │ pose のメソッドを  │
-        │   Go コード生成│ │ breed A = B   │ │ groom で全て定義  │
-        │ 型注釈なし     │ │ breed B = int │ │ すれば自動的に満足 │
+        │ 型注釈あり     │ │ 前方参照      │ │ 関数も値          │
+        │ → ネイティブ   │ │ チェーン解決   │ │ 引数・戻り値・     │
+        │   Go コード生成│ │ breed A = B   │ │ フィールドに書ける │
+        │ 型注釈なし     │ │ breed B = int │ │                  │
         │ → meow.Value  │ │ → A は int    │ │                  │
         │   ボクシング   │ │   と互換      │ │                  │
         └───────────────┘ └──────────────┘ └──────────────────┘
@@ -205,49 +184,37 @@ Meow の関数型機能を強化する場合、以下の 3 つが最もインパ
 
 ### 1. 代数的データ型 (ADT) — Sum 型の導入（実装済み）
 
-`kitty` の本体にフィールドではなくバリアントを並べると Sum 型になる。各バリアントがそのままコンストラクタになり、フィールドのないバリアントは値になる。
+`kitty` の本体にフィールドではなくバリアントを並べると Sum 型になる。各バリアントがそのままコンストラクタになり、フィールドのないバリアントは値になる。型パラメータも取れる。
 
 ```meow
-kitty Option {
-  Some(value)
-  None
+kitty Maybe[T] {
+  Just(value: T)
+  Nothing
 }
 ```
 
-残る課題は型パラメータで、`Option` の中身の型を `Option[int]` のように書くことはまだできない。
+### 2. ジェネリクス（パラメトリック多相）（実装済み）
 
-### 2. ジェネリクス（パラメトリック多相）
-
-型安全な汎用関数が書けず、全て `Value` 型に頼っている。ジェネリクスを導入すると `lick` / `picky` / `curl` などの高階関数や `pose` のメソッドシグネチャを型安全に記述できる。
+型パラメータは `meow`、`kitty`、`breed` に付けられる。呼び出しごとに検査され、実行時には消える。
 
 ```meow
-# 構想例
-meow identity(x T) T { bring x }
-
-# ジェネリクス付き pose
-pose Functor F {
-    meow fmap(f paw(a) { b }, fa F) F
-}
+meow id[T](x T) T { x }
+nya(id(42))
 ```
 
 ### 3. 高度なパターンマッチング（実装済み）
 
-`peek` はコンストラクタパターンによる分解、入れ子のパターン、`sniff` によるガード、Sum 型の網羅性チェックに対応した。
+`peek` はコンストラクタパターンによる分解、入れ子のパターン、リストパターン、タプルパターン、`sniff` によるガード、網羅性チェックに対応した。
 
 ```meow
-peek (option) {
-  Some(x) sniff (x > 0) => nya(x),
-  Some(_) => nya("not positive"),
-  None => nya("nothing"),
+meow describe(p (hunt[int], litter[int])) string {
+  peek(p) {
+    (caught(n), [first, .._]) => voice(n) + " and " + voice(first),
+    (caught(n), []) => voice(n) + " alone",
+    (missed, [_, .._]) => "only a list",
+    (missed, []) => "nothing"
+  }
 }
 ```
 
-リストの分解（`[x, ...rest]`）や OR パターンは未対応。
-
-### 4. pose の拡張
-
-現在の `pose` / `groom` は基本的な構造的型付けのみ。以下の拡張で Haskell の型クラスに近づく。
-
-- **デフォルト実装**: pose 内でメソッドのデフォルト本体を定義可能にする
-- **pose 継承**: `pose Ord extends Eq { ... }` のような pose 間の継承
-- **プリミティブ型への groom**: `groom int { ... }` で組み込み型にもメソッドを追加
+OR パターンと as パターンは未対応。

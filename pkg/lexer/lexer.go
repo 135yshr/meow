@@ -252,6 +252,8 @@ var twoCharOperators = map[string]token.TokenType{
 	"!=": token.NEQ,
 	"<=": token.LTE,
 	">=": token.GTE,
+	">>": token.COMPOSE_R,
+	"<<": token.COMPOSE_L,
 	"&&": token.AND,
 	"||": token.OR,
 	"..": token.DOTDOT,

@@ -1,0 +1,76 @@
+# hunt[T] and landing[T, E] are predeclared: a program uses them without
+# declaring them, as it would the sum kitties
+#
+#   kitty hunt[T]    { caught(value: T), missed }
+#   kitty landing[T, E] { landed(value: T), tumbled(error: E) }
+#
+# A program that declares a type of its own with one of those names keeps its
+# own (see generics.nyan).
+
+# head and find answer with an hunt; settle takes the value out of one,
+# and out of a landing as well.
+meow first_even(xs litter[int]) hunt[int] {
+  stalk(xs, paw(x) { x % 2 == 0 })
+}
+
+meow label(o hunt[int]) string {
+  peek(o) {
+    caught(n) sniff (n > 10) => "a big even number: " + voice(n),
+    caught(n) => "an even number: " + voice(n),
+    missed => "no even number"
+  }
+}
+
+nya(label(first_even([1, 3, 12])))
+nya(label(first_even([1, 4])))
+nya(label(first_even([1, 3])))
+nya(settle(head([7, 8]), 0))
+nya(settle(head([]), 0))
+nya(head([1, 2]))
+nya(head([]))
+
+# landing is an ordinary sum. landed(v) holds a value, tumbled(e) holds an error, and
+# peek takes the result apart with the same two patterns.
+meow safe_div(a int, b int) landing[int, string] {
+  sniff (b == 0) { tumbled("division by zero") } scratch {
+    landed(a / b)
+  }
+}
+
+meow describe(r landing[int, string]) string {
+  peek(r) {
+    landed(v) sniff (v > 10) => "big " + voice(v),
+    landed(v) => "ok " + voice(v),
+    tumbled(e) => "failed: " + e
+  }
+}
+
+nya(describe(safe_div(84, 2)))
+nya(describe(safe_div(8, 2)))
+nya(describe(safe_div(1, 0)))
+
+# ? passes an tumbled on to the caller, and gives the value of an landed.
+meow twice(a int, b int) landing[int, string] {
+  landed(safe_div(a, b)? * 2)
+}
+
+nya(describe(twice(6, 2)))
+nya(describe(twice(6, 0)))
+nya(settle(safe_div(1, 0), 0))
+
+# Any type will do for the error, and a sum of its own says which failure it was.
+meow parse_age(s string) landing[int, string] {
+  sniff (s == "") { tumbled("empty") } scratch {
+    landed(len(s))
+  }
+}
+
+meow age_text(r landing[int, string]) string {
+  peek(r) {
+    landed(n) => "age " + voice(n),
+    tumbled(why) => "no age: " + why
+  }
+}
+
+nya(age_text(parse_age("abc")))
+nya(age_text(parse_age("")))

@@ -47,9 +47,6 @@ type IntLit struct {
 	Token token.Token
 	// Value is the parsed integer value.
 	Value int64
-	// Big marks a literal too large for int64 — one only uint64 holds. Value
-	// then holds its bits. Only Whisker writes such literals.
-	Big bool
 }
 
 func (n *IntLit) Pos() token.Position { return n.Token.Pos }
@@ -92,15 +89,15 @@ func (n *BoolLit) Pos() token.Position { return n.Token.Pos }
 func (n *BoolLit) nodeTag()            {}
 func (n *BoolLit) exprTag()            {}
 
-// NilLit represents a nil literal (catnap).
-type NilLit struct {
+// UnitLit represents a nil literal (catnap).
+type UnitLit struct {
 	// Token is the source token.
 	Token token.Token
 }
 
-func (n *NilLit) Pos() token.Position { return n.Token.Pos }
-func (n *NilLit) nodeTag()            {}
-func (n *NilLit) exprTag()            {}
+func (n *UnitLit) Pos() token.Position { return n.Token.Pos }
+func (n *UnitLit) nodeTag()            {}
+func (n *UnitLit) exprTag()            {}
 
 // Ident represents an identifier.
 type Ident struct {
@@ -182,6 +179,10 @@ type LambdaExpr struct {
 	// single-expression form yields its value; otherwise the lambda returns
 	// what `bring` returns, or catnap.
 	Block []Stmt
+	// Effect is true when the lambda was written with the effect marker
+	// (meow: pounce paw, whisker: effect fn). A lambda without it is judged
+	// from its body when effects are checked.
+	Effect bool
 }
 
 func (n *LambdaExpr) Pos() token.Position { return n.Token.Pos }
@@ -199,6 +200,21 @@ type ListLit struct {
 func (n *ListLit) Pos() token.Position { return n.Token.Pos }
 func (n *ListLit) nodeTag()            {}
 func (n *ListLit) exprTag()            {}
+
+// TupleLit represents a tuple value: two or more expressions in parentheses,
+// (a, b). Unit, written (), is the tuple of none and is a UnitLit; a
+// parenthesised single expression is only grouping, so there is no tuple of
+// one. A tuple is immutable and is taken apart by a pattern, never by index.
+type TupleLit struct {
+	// Token is the opening parenthesis token.
+	Token token.Token
+	// Elems are the element expressions, at least two.
+	Elems []Expr
+}
+
+func (n *TupleLit) Pos() token.Position { return n.Token.Pos }
+func (n *TupleLit) nodeTag()            {}
+func (n *TupleLit) exprTag()            {}
 
 // IndexExpr represents an index access (e.g. list[0]).
 type IndexExpr struct {
@@ -228,44 +244,6 @@ func (n *PipeExpr) Pos() token.Position { return n.Token.Pos }
 func (n *PipeExpr) nodeTag()            {}
 func (n *PipeExpr) exprTag()            {}
 
-// CatchExpr represents an error-handling expression: `expr ~> fallback` and
-// `expr ~> err { ... }` in meow, `expr catch fallback` and
-// `expr catch err { ... }` in Whisker. It is one construct in two spellings.
-//
-// It has two forms. With a default value, Right is the value: it is the result
-// as it stands, even when it is a function, and is never called. With a
-// handler, Handler is a one-parameter lambda that is called with the error and
-// whose value is the result, and Right is nil.
-type CatchExpr struct {
-	// Token is the ~> operator token, or the catch word.
-	Token token.Token
-	// Left is the expression that may fail.
-	Left Expr
-	// Right is the default value; nil when Handler is set.
-	Right Expr
-	// Handler is the handler block, a lambda whose one parameter is bound to
-	// the error; nil for the default-value form.
-	Handler *LambdaExpr
-	// Recover is set when the expression was written as Whisker's retired
-	// recover(x, fallback) or x |> recover(fallback). The parsers still read
-	// the form so that the checker can refuse it with a pointer to catch and
-	// the formatter can rewrite it.
-	Recover bool
-}
-
-// Fallback returns what stands in for a failed Left: the handler when there is
-// one, otherwise the default value (nil once a mutation has removed it).
-func (n *CatchExpr) Fallback() Expr {
-	if n.Handler != nil {
-		return n.Handler
-	}
-	return n.Right
-}
-
-func (n *CatchExpr) Pos() token.Position { return n.Token.Pos }
-func (n *CatchExpr) nodeTag()            {}
-func (n *CatchExpr) exprTag()            {}
-
 // SplitTries takes the `?` written after a pipe stage off it: `f()?` is the
 // call and one try, `f??` the name and two. A stage with none is itself.
 func SplitTries(e Expr) (Expr, []*TryExpr) {
@@ -283,19 +261,28 @@ func SplitTries(e Expr) (Expr, []*TryExpr) {
 // WrapTries puts back the tries SplitTries took off, around something else.
 func WrapTries(e Expr, tries []*TryExpr) Expr {
 	for i := len(tries) - 1; i >= 0; i-- {
-		e = &TryExpr{Token: tries[i].Token, X: e}
+		e = &TryExpr{Token: tries[i].Token, X: e, Map: tries[i].Map}
 	}
 	return e
 }
 
-// TryExpr represents the postfix `expr?`: the value of X when it succeeds, and
-// when X is a failure, the enclosing function returns that failure in its
-// place. It is spelled the same in both dialects.
+// TryExpr represents the postfix `expr?` and the infix `expr ? f`: the value
+// of X when X is an Ok (or a Some), and when X is an Err (or a None), the
+// enclosing function returns the failure in its place, with Map applied to the
+// error when there is one. It is spelled the same in both dialects. It is
+// sugar: the parsers produce it, and the desugaring pass (pkg/desugar) rewrites
+// it to a match before anything is checked, so the checker, the code generator
+// and the interpreter never see it.
 type TryExpr struct {
 	// Token is the ? token.
 	Token token.Token
 	// X is the expression whose failure is passed on.
 	X Expr
+	// Map is the f of `x ? f`: a lambda, a function name or a constructor that
+	// turns the error into the one the function returns (for a None, which
+	// has none, it is called with no arguments and makes it). Nil for a
+	// postfix `x?`.
+	Map Expr
 }
 
 func (n *TryExpr) Pos() token.Position { return n.Token.Pos }
@@ -310,11 +297,44 @@ type MatchExpr struct {
 	Subject Expr
 	// Arms is the list of match arms.
 	Arms []MatchArm
+	// Try is set on a match that is the desugaring of `x?`; see TryOrigin.
+	Try *TryOrigin
+	// Tail is set when the match is the value a function returns, so that
+	// each arm's Tail statements, which return it, stand in for its Body. A
+	// match written in a function's last position is read this way, so that
+	// a call an arm ends with is a tail call like any other.
+	Tail bool
 }
 
 func (n *MatchExpr) Pos() token.Position { return n.Token.Pos }
 func (n *MatchExpr) nodeTag()            {}
 func (n *MatchExpr) exprTag()            {}
+
+// TryOrigin marks a match as the desugaring of `x?`:
+//
+//	match x { Ok(v) => v, Err(e) => return Err(e) }
+//
+// Code generation writes such a match as the steps it is made of, since Go has
+// no way to return from the middle of an expression, and the checker words
+// what it finds wrong in terms of the `?` the program wrote.
+type TryOrigin struct {
+	// Token is the ? token.
+	Token token.Token
+	// Exit is set where there is no function to return from: the top level of
+	// a program, and a test. The Err arm then ends the program (or the test)
+	// with the error reported, by a call of a runtime helper, and not by a
+	// return.
+	Exit bool
+	// Map is the f of `x ? f`, or nil: the function that makes the failure
+	// the function returns from the error (see TryExpr). It is kept here so
+	// that the checker can make the failure arm again when what `?` was
+	// applied to turns out to be an Option.
+	Map Expr
+	// Option is set by the checker once it has made the arms for an Option:
+	// Some(v) and None, in place of the Ok(v) and Err(e) the desugaring wrote
+	// before it knew what x was.
+	Option bool
+}
 
 // MatchArm represents a single arm in a peek expression.
 type MatchArm struct {
@@ -324,9 +344,28 @@ type MatchArm struct {
 	// none. It is tested once the pattern has matched, with the pattern's
 	// bindings in scope, and the arm is taken only when it holds.
 	Guard Expr
-	// Body is the expression to evaluate when matched.
+	// Body is the expression to evaluate when matched. It is a BlockExpr when
+	// the arm is written as a block.
 	Body Expr
+	// Tail is the arm as statements that return its value, set only on the
+	// arms of a match whose Tail is set. It holds what Body holds, so the
+	// two are one arm, read in one of two ways.
+	Tail []Stmt
 }
+
+// BlockExpr is a braced block written where a value is wanted: the arm of a
+// match. It runs its statements and is worth the last of them, which is an
+// expression.
+type BlockExpr struct {
+	// Token is the opening brace.
+	Token token.Token
+	// Stmts is the block's statements; the last is the expression it gives.
+	Stmts []Stmt
+}
+
+func (n *BlockExpr) Pos() token.Position { return n.Token.Pos }
+func (n *BlockExpr) nodeTag()            {}
+func (n *BlockExpr) exprTag()            {}
 
 // Pattern is the interface for match patterns.
 type Pattern interface {
@@ -387,9 +426,44 @@ func (n *ConstructorPattern) Pos() token.Position { return n.Token.Pos }
 func (n *ConstructorPattern) nodeTag()            {}
 func (n *ConstructorPattern) patternTag()         {}
 
+// ListPattern matches a list by its length and its elements: [] is the empty
+// list, [a, b] a list of exactly two, and [a, ..rest] a list of at least one
+// whose remaining elements rest is bound to. The rest is the last thing in the
+// brackets, and a rest nobody reads is written .._.
+type ListPattern struct {
+	// Token is the opening bracket.
+	Token token.Token
+	// Elems holds one pattern per element it names, from the front.
+	Elems []Pattern
+	// Rest is what the elements after Elems are bound to: a BindPattern for
+	// ..name, a WildcardPattern for .._, and nil when the pattern has no rest
+	// and so matches a list of exactly len(Elems).
+	Rest Pattern
+}
+
+func (n *ListPattern) Pos() token.Position { return n.Token.Pos }
+func (n *ListPattern) nodeTag()            {}
+func (n *ListPattern) patternTag()         {}
+
+// TuplePattern matches a tuple of exactly len(Elems) elements and matches each
+// element against the pattern written in its position: (x, y), (Ok(a), _),
+// ((a, b), c). A binding (DestructStmt) takes one too, where every element
+// must be a name, _ or a tuple of them.
+type TuplePattern struct {
+	// Token is the opening parenthesis.
+	Token token.Token
+	// Elems holds one pattern per element, at least two.
+	Elems []Pattern
+}
+
+func (n *TuplePattern) Pos() token.Position { return n.Token.Pos }
+func (n *TuplePattern) nodeTag()            {}
+func (n *TuplePattern) patternTag()         {}
+
 // BindPattern matches any value and binds it to a name for the guard and the
-// body of its arm. It appears only inside a ConstructorPattern: a bare name at
-// the top of an arm is still compared by value.
+// body of its arm. It appears only inside a ConstructorPattern, a ListPattern
+// or a TuplePattern: a bare name at the top of an arm is still compared by
+// value.
 type BindPattern struct {
 	// Token is the identifier token.
 	Token token.Token
@@ -414,6 +488,17 @@ func PatternBindings(p Pattern) []*BindPattern {
 			for _, a := range q.Args {
 				visit(a)
 			}
+		case *ListPattern:
+			for _, a := range q.Elems {
+				visit(a)
+			}
+			if q.Rest != nil {
+				visit(q.Rest)
+			}
+		case *TuplePattern:
+			for _, a := range q.Elems {
+				visit(a)
+			}
 		}
 	}
 	visit(p)
@@ -434,6 +519,31 @@ func (n *MapLit) Pos() token.Position { return n.Token.Pos }
 func (n *MapLit) nodeTag()            {}
 func (n *MapLit) exprTag()            {}
 
+// FieldInit is one `name: value` of an UpdateExpr.
+type FieldInit struct {
+	// Name is the field being replaced.
+	Name string
+	// Pos is where the name is written.
+	Pos token.Position
+	// Value is the new value of the field.
+	Value Expr
+}
+
+// UpdateExpr is the non-destructive update of a struct value: a copy of Base
+// with the named fields replaced (e.g. { u | age: 21 }). Base is unchanged.
+type UpdateExpr struct {
+	// Token is the opening brace token.
+	Token token.Token
+	// Base is the value copied.
+	Base Expr
+	// Fields are the replaced fields, in the order they are written.
+	Fields []FieldInit
+}
+
+func (n *UpdateExpr) Pos() token.Position { return n.Token.Pos }
+func (n *UpdateExpr) nodeTag()            {}
+func (n *UpdateExpr) exprTag()            {}
+
 // MemberExpr represents member access (e.g. file.snoop).
 type MemberExpr struct {
 	// Token is the DOT token.
@@ -450,7 +560,7 @@ func (n *MemberExpr) exprTag()            {}
 
 // --- Statements ---
 
-// FetchStmt represents a package import (nab "file" or nab "file" tag f).
+// FetchStmt represents a package import (nab "clock" or nab "clock" tag c).
 type FetchStmt struct {
 	// Token is the nab keyword token.
 	Token token.Token
@@ -573,20 +683,43 @@ func (n *VarStmt) Pos() token.Position { return n.Token.Pos }
 func (n *VarStmt) nodeTag()            {}
 func (n *VarStmt) stmtTag()            {}
 
+// DestructStmt represents a binding that takes a tuple apart:
+// `nyan (oks, errs) = sift(xs)` in meow, `(oks, errs) := partition(xs)` in
+// Whisker. The pattern is irrefutable: names, _ and nested tuples only; the
+// parser refuses anything else and points to peek.
+type DestructStmt struct {
+	// Token is the nyan keyword token, or the opening parenthesis where the
+	// dialect binds with `:=`.
+	Token token.Token
+	// Pattern is the tuple pattern the value is taken apart by.
+	Pattern *TuplePattern
+	// Value is the expression whose value is taken apart.
+	Value Expr
+}
+
+func (n *DestructStmt) Pos() token.Position { return n.Token.Pos }
+func (n *DestructStmt) nodeTag()            {}
+func (n *DestructStmt) stmtTag()            {}
+
 // FuncStmt represents a function definition (meow f(x) { ... } or meow f(x int) int { ... }).
 type FuncStmt struct {
 	// Token is the meow keyword token.
 	Token token.Token
 	// Name is the function name.
 	Name string
+	// TypeParams are the type parameters of a generic function, `[A, B]`;
+	// empty for an ordinary one. A method has none of its own.
+	TypeParams []TypeParam
 	// Params is the list of parameters with optional type annotations.
 	Params []Param
 	// ReturnType is the optional return type annotation (nil if absent).
 	ReturnType TypeExpr
 	// Body is the list of statements in the function body.
 	Body []Stmt
-	// Pure is true when the function was declared with the trill modifier.
-	Pure bool
+	// Effect is true when the function or method was declared with the effect
+	// marker (meow: pounce meow, whisker: effect fn): it may have side
+	// effects. Without it the function is pure when effects are checked.
+	Effect bool
 	// Requires holds the preconditions written between the signature and the
 	// body (meow: beg, whisker: requires), in the order they were written.
 	Requires []Expr
@@ -603,6 +736,9 @@ func (n *FuncStmt) stmtTag()            {}
 type ReturnStmt struct {
 	// Token is the bring keyword token.
 	Token token.Token
+	// Synthetic is set on a return the desugaring made: the
+	// program did not write it, so a rule about writing one does not apply.
+	Synthetic bool
 	// Value is the return value expression, or nil for bare return.
 	Value Expr
 }
@@ -611,7 +747,14 @@ func (n *ReturnStmt) Pos() token.Position { return n.Token.Pos }
 func (n *ReturnStmt) nodeTag()            {}
 func (n *ReturnStmt) stmtTag()            {}
 
-// IfStmt represents a conditional statement (sniff/scratch).
+// IfStmt represents a conditional (sniff/scratch, whisker: if/else).
+//
+// It is both a statement and an expression. Written where a statement is, it
+// runs for what it does; written where a value is wanted (a binding, an
+// argument, a lambda body, a return value, a branch of another if) it is the
+// value of the branch taken, which is the value of that branch's last
+// expression. Parsers wrap an if that ends a block whose value is wanted in an
+// ExprStmt, so that the block's last statement is the expression it gives.
 type IfStmt struct {
 	// Token is the sniff keyword token.
 	Token token.Token
@@ -626,83 +769,7 @@ type IfStmt struct {
 func (n *IfStmt) Pos() token.Position { return n.Token.Pos }
 func (n *IfStmt) nodeTag()            {}
 func (n *IfStmt) stmtTag()            {}
-
-// RangeStmt represents a range-based loop.
-//
-// Four forms are supported:
-//
-//	purr i (n)        — count form: i = 0, 1, …, n-1 (n iterations)
-//	purr i (a..b)     — range form: i = a, a+1, …, b  (inclusive)
-//	purr ch (str)     — string form: ch iterates over each rune as a one-char string
-//	purr i, ch (str)  — string form with index: i is rune index, ch is the character
-//
-// In the count form, Start is nil and Inclusive is false.
-// In the string forms, Start is nil, Inclusive is false, and End holds the string expression.
-// The string form is distinguished at type-check time by the type of End.
-type RangeStmt struct {
-	// Token is the purr keyword token.
-	Token token.Token
-	// Var is the loop variable name (character in string form, counter in numeric forms).
-	Var string
-	// VarPos is the position of the loop variable identifier.
-	VarPos token.Position
-	// IndexVar is the optional index variable name for the two-variable string form.
-	// Empty string means no index variable was specified.
-	IndexVar string
-	// IndexPos is the position of the index variable identifier (zero when IndexVar is empty).
-	IndexPos token.Position
-	// Start is the range start expression, or nil for the count/string form.
-	Start Expr
-	// End is the upper bound expression (numeric forms) or the string expression (string form).
-	End Expr
-	// Inclusive is true for the a..b form (closed interval).
-	Inclusive bool
-	// Body is the list of statements in the loop body.
-	Body []Stmt
-}
-
-func (n *RangeStmt) Pos() token.Position { return n.Token.Pos }
-
-// WhileStmt represents the conditional form of purr: purr (cond) { ... }.
-//
-// It is a purr rather than a keyword of its own because purr already means
-// "loop"; what changes is what it loops on. Bindings are immutable, so the
-// condition is about something outside the loop — a reply that has not arrived
-// yet, a file that is not there yet — rather than a counter the body advances.
-type WhileStmt struct {
-	// Token is the purr keyword token.
-	Token token.Token
-	// Cond is the condition, tested before each turn.
-	Cond Expr
-	// Body is the list of statements in the loop body.
-	Body []Stmt
-}
-
-func (n *WhileStmt) Pos() token.Position { return n.Token.Pos }
-func (n *WhileStmt) nodeTag()            {}
-func (n *WhileStmt) stmtTag()            {}
-
-// BoltStmt represents bolt: leave the loop.
-type BoltStmt struct {
-	// Token is the bolt keyword token.
-	Token token.Token
-}
-
-func (n *BoltStmt) Pos() token.Position { return n.Token.Pos }
-func (n *BoltStmt) nodeTag()            {}
-func (n *BoltStmt) stmtTag()            {}
-
-// SlinkStmt represents slink: on to the next turn of the loop.
-type SlinkStmt struct {
-	// Token is the slink keyword token.
-	Token token.Token
-}
-
-func (n *SlinkStmt) Pos() token.Position { return n.Token.Pos }
-func (n *SlinkStmt) nodeTag()            {}
-func (n *SlinkStmt) stmtTag()            {}
-func (n *RangeStmt) nodeTag()            {}
-func (n *RangeStmt) stmtTag()            {}
+func (n *IfStmt) exprTag()            {}
 
 // KittyField represents a field in a kitty (struct) definition.
 type KittyField struct {
@@ -730,10 +797,16 @@ type KittyStmt struct {
 	Token token.Token
 	// Name is the struct type name.
 	Name string
+	// TypeParams are the type parameters of a generic type, `Option[T]`.
+	TypeParams []TypeParam
 	// Fields is the list of fields. Empty for a sum kitty.
 	Fields []KittyField
 	// Variants is the list of alternatives of a sum kitty, nil for a struct.
 	Variants []KittyVariant
+	// Prelude is set on the declarations the language predeclares (Option and
+	// Result, see pkg/prelude): the checker puts them before the program, and
+	// no one reads them back from source.
+	Prelude bool
 }
 
 // IsSum reports whether the kitty is a sum type, one of several variants.
@@ -760,6 +833,8 @@ type BreedStmt struct {
 	Token token.Token
 	// Name is the alias name.
 	Name string
+	// TypeParams are the type parameters of a generic alias, `Pred[T]`.
+	TypeParams []TypeParam
 	// Original is the original type.
 	Original TypeExpr
 }
@@ -781,51 +856,6 @@ type CollarStmt struct {
 func (n *CollarStmt) Pos() token.Position { return n.Token.Pos }
 func (n *CollarStmt) nodeTag()            {}
 func (n *CollarStmt) stmtTag()            {}
-
-// TrickMethod represents a single method signature in a pose definition.
-type TrickMethod struct {
-	Name       string
-	Params     []Param
-	ReturnType TypeExpr
-}
-
-// TrickStmt represents a pose (interface) definition.
-type TrickStmt struct {
-	// Token is the pose keyword token.
-	Token token.Token
-	// Name is the pose name.
-	Name string
-	// Methods is the list of method signatures.
-	Methods []TrickMethod
-}
-
-func (n *TrickStmt) Pos() token.Position { return n.Token.Pos }
-func (n *TrickStmt) nodeTag()            {}
-func (n *TrickStmt) stmtTag()            {}
-
-// LearnStmt represents a method implementation block for a type.
-type LearnStmt struct {
-	// Token is the groom keyword token.
-	Token token.Token
-	// TypeName is the target type name (kitty/collar).
-	TypeName string
-	// Methods is the list of method definitions.
-	Methods []FuncStmt
-}
-
-func (n *LearnStmt) Pos() token.Position { return n.Token.Pos }
-func (n *LearnStmt) nodeTag()            {}
-func (n *LearnStmt) stmtTag()            {}
-
-// SelfExpr represents a self reference expression.
-type SelfExpr struct {
-	// Token is the self keyword token.
-	Token token.Token
-}
-
-func (n *SelfExpr) Pos() token.Position { return n.Token.Pos }
-func (n *SelfExpr) nodeTag()            {}
-func (n *SelfExpr) exprTag()            {}
 
 // ResultExpr is the value a function returns, written in one of its ensures
 // clauses (meow: prey, whisker: result). It is a node of its own, and not an

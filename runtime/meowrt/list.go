@@ -2,7 +2,37 @@ package meowrt
 
 import (
 	"iter"
+	"sort"
 )
+
+// sortedKeys returns a basket's keys in order.
+//
+// Go randomizes map iteration, so walking a basket in its own order would make
+// a program's output differ run to run. Sorting costs a little and buys a
+// program that can be tested.
+func sortedKeys(m *Map) []string {
+	keys := make([]string, 0, len(m.Items))
+	for k := range m.Items {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Keys lists a basket's keys as strings, in sorted order, so that a program
+// walks a basket the same way twice. The value of a key is one lookup away.
+func Keys(v Value) Value {
+	m, ok := v.(*Map)
+	if !ok {
+		return defectF("Hiss! %s requires a Basket, got %s, nya~", Word("scent"), v.Type())
+	}
+	keys := sortedKeys(m)
+	out := make([]Value, len(keys))
+	for i, k := range keys {
+		out[i] = NewString(k)
+	}
+	return NewList(out...)
+}
 
 // Iter returns an iterator over the list items.
 func (l *List) Iter() iter.Seq[Value] {
@@ -69,9 +99,72 @@ func Picky(lst, fn Value) Value {
 		if rf, ok := r.(*Furball); ok {
 			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("picky"), rf.Msg())
 		}
-		if r.IsTruthy() {
+		if Cond(r) {
 			result = append(result, v)
 		}
+	}
+	return NewList(result...)
+}
+
+// FlatMap maps a function that answers a list over a list and joins the
+// answers, in order.
+func FlatMap(lst, fn Value) Value {
+	l, fb := requireList("knead", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("knead", fn)
+	if fb != nil {
+		return fb
+	}
+	result := make([]Value, 0, l.Len())
+	for v := range l.Iter() {
+		r := callWithArity("knead", f, v)
+		rl, ok := r.(*List)
+		if !ok {
+			return Defect("Hiss! %s needs the function to answer a List, got %s, nya~", Word("knead"), r.Type())
+		}
+		for x := range rl.Iter() {
+			result = append(result, x)
+		}
+	}
+	return NewList(result...)
+}
+
+// Each calls a function on every element of a list, in order, for what the
+// function does. It gives back nil.
+func Each(lst, fn Value) Value {
+	l, fb := requireList("prowl", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("prowl", fn)
+	if fb != nil {
+		return fb
+	}
+	for v := range l.Iter() {
+		callWithArity("prowl", f, v)
+	}
+	return NewUnit()
+}
+
+// Range lists the integers from start up to, but not including, end. It is
+// empty when end is not above start.
+func Range(start, end Value) Value {
+	s, ok := start.(*Int)
+	if !ok {
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("pace"), start.Type())
+	}
+	e, ok := end.(*Int)
+	if !ok {
+		return defectF("Hiss! %s requires an Int, got %s, nya~", Word("pace"), end.Type())
+	}
+	if e.Val <= s.Val {
+		return NewList()
+	}
+	result := make([]Value, 0, min(uint64(e.Val)-uint64(s.Val), 1<<16))
+	for i := s.Val; i < e.Val; i++ {
+		result = append(result, NewInt(i))
 	}
 	return NewList(result...)
 }
@@ -105,16 +198,40 @@ func Append(lst, v Value) Value {
 	return NewList(items...)
 }
 
-// Head returns the first element of a list.
+// Head returns the first element of a list as an Option: Some(first), or None
+// for an empty list.
 func Head(lst Value) Value {
 	l, fb := requireList("head", lst)
 	if fb != nil {
 		return fb
 	}
 	if l.Len() == 0 {
-		return NewNil()
+		return None()
 	}
-	return l.Items[0]
+	return Some(l.Items[0])
+}
+
+// Find returns the first element of a list the function answers true for, as
+// an Option: Some(element), or None when there is none.
+func Find(lst, fn Value) Value {
+	l, fb := requireList("stalk", lst)
+	if fb != nil {
+		return fb
+	}
+	f, fb := requireFunc("stalk", fn)
+	if fb != nil {
+		return fb
+	}
+	for v := range l.Iter() {
+		r := callWithArity("stalk", f, v)
+		if rf, ok := r.(*Furball); ok {
+			return Defect("Hiss! %s needs the function to answer true or false, but it failed with: %s", Word("stalk"), rf.Msg())
+		}
+		if Cond(r) {
+			return Some(v)
+		}
+	}
+	return None()
 }
 
 // Tail returns all elements except the first.

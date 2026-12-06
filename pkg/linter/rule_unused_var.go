@@ -94,6 +94,11 @@ func (c *unusedChecker) checkStmt(stmt ast.Stmt) {
 	case *ast.VarStmt:
 		c.checkExpr(s.Value)
 		c.define(s.Name, s.Token.Pos)
+	case *ast.DestructStmt:
+		c.checkExpr(s.Value)
+		for _, b := range ast.PatternBindings(s.Pattern) {
+			c.define(b.Name, b.Token.Pos)
+		}
 	case *ast.FuncStmt:
 		c.pushScope()
 		// Parameters are not checked for unused (caller provides them)
@@ -122,19 +127,6 @@ func (c *unusedChecker) checkStmt(stmt ast.Stmt) {
 			c.reportUnused()
 			c.popScope()
 		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			c.checkExpr(s.Start)
-		}
-		c.checkExpr(s.End)
-		c.pushScope()
-		c.define(s.Var, s.Token.Pos)
-		c.markUsed(s.Var)
-		for _, stmt := range s.Body {
-			c.checkStmt(stmt)
-		}
-		c.reportUnused()
-		c.popScope()
 	case *ast.ReturnStmt:
 		if s.Value != nil {
 			c.checkExpr(s.Value)
@@ -181,6 +173,10 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		for _, item := range e.Items {
 			c.checkExpr(item)
 		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
+			c.checkExpr(item)
+		}
 	case *ast.IndexExpr:
 		c.checkExpr(e.Left)
 		c.checkExpr(e.Index)
@@ -189,11 +185,11 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 		c.checkExpr(e.Right)
 	case *ast.TryExpr:
 		c.checkExpr(e.X)
-	case *ast.CatchExpr:
-		c.checkExpr(e.Left)
-		c.checkExpr(e.Fallback())
 	case *ast.MatchExpr:
 		c.checkExpr(e.Subject)
+		if e.Try != nil {
+			break
+		}
 		for _, arm := range e.Arms {
 			// An arm's bindings are its own: a guard or body naming one does
 			// not use a variable of that name outside. They are not reported
@@ -206,8 +202,23 @@ func (c *unusedChecker) checkExpr(expr ast.Expr) {
 			c.checkExpr(arm.Body)
 			c.popScope()
 		}
+	case *ast.IfStmt:
+		// An if written as a value is the same if.
+		c.checkStmt(e)
+	case *ast.BlockExpr:
+		c.pushScope()
+		for _, stmt := range e.Stmts {
+			c.checkStmt(stmt)
+		}
+		c.reportUnused()
+		c.popScope()
 	case *ast.MemberExpr:
 		c.checkExpr(e.Object)
+	case *ast.UpdateExpr:
+		c.checkExpr(e.Base)
+		for _, f := range e.Fields {
+			c.checkExpr(f.Value)
+		}
 	case *ast.MapLit:
 		for _, k := range e.Keys {
 			c.checkExpr(k)
@@ -234,6 +245,17 @@ func (c *unusedChecker) checkPattern(p ast.Pattern) {
 		c.checkExpr(q.High)
 	case *ast.ConstructorPattern:
 		for _, a := range q.Args {
+			c.checkPattern(a)
+		}
+	case *ast.ListPattern:
+		for _, a := range q.Elems {
+			c.checkPattern(a)
+		}
+		if q.Rest != nil {
+			c.checkPattern(q.Rest)
+		}
+	case *ast.TuplePattern:
+		for _, a := range q.Elems {
 			c.checkPattern(a)
 		}
 	}

@@ -191,14 +191,13 @@ func TestEmptyBlockRule_EmptyElseOk(t *testing.T) {
 func TestLintCleanCode(t *testing.T) {
 	diags := lint(t, `meow fib(n int) int {
   sniff (n <= 1) {
-    bring n
+    n
+  } scratch {
+    fib(n - 1) + fib(n - 2)
   }
-  bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}`)
+prowl(pace(0, 10), paw(i int) { nya(fib(i)) })`)
 	if len(diags) != 0 {
 		for _, d := range diags {
 			t.Log(d)
@@ -263,5 +262,25 @@ nya(f(P(1, 1)))`)
 		if d.Rule == "unused-var" {
 			t.Errorf("the outer x is used by same(x), got %v", d)
 		}
+	}
+}
+
+func TestTupleBindingsAreLinted(t *testing.T) {
+	got := findByRule(lint(t, "meow f() int {\n  nyan (a, b) = (1, 2)\n  bring a\n}\n"), "unused-var")
+	if len(got) != 1 || !strings.Contains(got[0].Message, `"b"`) {
+		t.Errorf("want b reported unused, got %v", got)
+	}
+	if got := findByRule(lint(t, "meow f() int {\n  nyan (a, _) = (1, 2)\n  bring a\n}\n"), "unused-var"); len(got) != 0 {
+		t.Errorf("_ is for what is not wanted, got %v", got)
+	}
+	if got := findByRule(lint(t, "nyan (oneThing, b) = (1, 2)\nnya(oneThing, b)\n"), "snake-case"); len(got) != 1 {
+		t.Errorf("want oneThing flagged, got %v", got)
+	}
+}
+
+func TestSnakeCaseRule_WhiskerCamelCase(t *testing.T) {
+	diags := lintWhisker(t, "fn checkedClamp(someValue Int) Int {\n  innerName := someValue\n  innerName\n}\nfn testAbsOfANegative() {\n  assert(true)\n}\n")
+	if found := findByRule(diags, "snake-case"); len(found) != 0 {
+		t.Fatalf("snake-case flagged Whisker camelCase names: %v", found)
 	}
 }

@@ -21,7 +21,7 @@ func lintWhisker(t *testing.T, src string) []Diagnostic {
 // function is reported by default: the outer one is out of reach for the rest
 // of the block, and a reader is likely to take the two for one (#242).
 func TestAColonEqualsHidingAnOuterBlocksNameIsReported(t *testing.T) {
-	diags := only(lintWhisker(t, `fn f(n int) int {
+	diags := only(lintWhisker(t, `fn f(n Int) Int {
   total := 0
   if n > 0 {
     total := n
@@ -44,17 +44,15 @@ func TestAColonEqualsHidingAnOuterBlocksNameIsReported(t *testing.T) {
 	}
 }
 
-func TestAColonEqualsHidingAParameterOrLoopVariableIsReported(t *testing.T) {
-	diags := only(lintWhisker(t, `fn f(n int, xs list) int {
-  for x in xs {
+func TestAColonEqualsHidingAParameterIsReported(t *testing.T) {
+	diags := only(lintWhisker(t, `fn f(n Int, x Int) Int {
+  if x > 0 {
     n := x
     print(n)
   }
-  for i in xs {
-    if i > 0 {
-      i := 1
-      print(i)
-    }
+  if x > 1 {
+    x := 1
+    print(x)
   }
   return 0
 }
@@ -70,13 +68,13 @@ func TestAColonEqualsHidingAParameterOrLoopVariableIsReported(t *testing.T) {
 func TestAColonEqualsHidingATopLevelNameIsNotReported(t *testing.T) {
 	diags := only(lintWhisker(t, `count := 0
 
-fn f() int {
+fn f() Int {
   count := 5
   return count
 }
 
-for i in [1, 2] {
-  count := i
+if true {
+  count := 1
   print(count)
 }
 print(count)
@@ -88,7 +86,7 @@ print(count)
 
 // Names in sibling blocks do not meet.
 func TestAColonEqualsInSiblingBlocksIsNotReported(t *testing.T) {
-	diags := only(lintWhisker(t, `fn f(n int) int {
+	diags := only(lintWhisker(t, `fn f(n Int) Int {
   if n > 0 {
     a := 1
     print(a)
@@ -107,9 +105,9 @@ func TestAColonEqualsInSiblingBlocksIsNotReported(t *testing.T) {
 // A lambda in a function is part of it: its block can hide the function's
 // names.
 func TestAColonEqualsInALambdaHidingTheFunctionsNameIsReported(t *testing.T) {
-	diags := only(lintWhisker(t, `fn f(n int) int {
+	diags := only(lintWhisker(t, `fn f(n Int) Int {
   base := n
-  g := fn(x int) {
+  g := fn(x Int) {
     base := x
     print(base)
   }

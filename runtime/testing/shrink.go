@@ -95,14 +95,3 @@ func shrinkInt64(x int64) []int64 {
 	}
 	return out
 }
-
-func shrinkUint64(x uint64) []uint64 {
-	if x == 0 {
-		return nil
-	}
-	out := []uint64{0}
-	for d := x / 2; d != 0; d /= 2 {
-		out = append(out, x-d)
-	}
-	return out
-}

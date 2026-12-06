@@ -92,13 +92,13 @@ func TestAPipeSuppliesAnArgumentToTheCallOnItsRight(t *testing.T) {
 
 // And a pipe into a builtin that wants more than the one value it is handed is
 // still the wrong count. This is the form that used to reach `go build` as
-// "not enough arguments in call to meow.Round".
+// "not enough arguments in call to meow.Replace".
 func TestAPipeIntoABuiltinWantingMoreIsStillWrong(t *testing.T) {
-	_, errs := check(t, `nya(3.14159 |=| round)`)
+	_, errs := check(t, `nya("a-b" |=| replace)`)
 	if len(errs) != 1 {
 		t.Fatalf("expected one error, got %d: %v", len(errs), errs)
 	}
-	want := "round requires 2 argument(s), got 1"
+	want := "replace requires 3 argument(s), got 1"
 	if !strings.Contains(errs[0].Message, want) {
 		t.Errorf("expected %q, got %q", want, errs[0].Message)
 	}
@@ -124,31 +124,25 @@ nya(f(1, 2))`
 // count reported per walk would say the same thing twice about one call.
 func TestAWrongCountIsReportedOncePerCall(t *testing.T) {
 	src := `meow inAFunction() string { bring lower() }
-trill meow inAPureFunction() int { bring len() }
+meow inAPureFunction() int { bring len() }
 nyan inALambda = paw() { bring upper() }
-meow inALoop() int {
-  purr i (3) {
-    nya(trim())
-  }
+pounce meow inAnEffect() int {
+  nya(trim())
   bring 1
-}
-kitty Cat { name: string }
-groom Cat {
-  meow inAMethod() litter { bring reverse() }
 }
 nyan inAnArm = peek(1) {
   1 => sort(),
   _ => []
 }`
 	_, errs := check(t, src)
-	if len(errs) != 6 {
-		t.Fatalf("expected one error for each of the six calls, got %d: %v", len(errs), errs)
+	if len(errs) != 5 {
+		t.Fatalf("expected one error for each of the five calls, got %d: %v", len(errs), errs)
 	}
 	seen := make(map[string]int)
 	for _, e := range errs {
 		seen[e.Message]++
 	}
-	for _, name := range []string{"lower", "len", "upper", "trim", "reverse", "sort"} {
+	for _, name := range []string{"lower", "len", "upper", "trim", "sort"} {
 		want := name + " requires 1 argument(s), got 0"
 		if seen[want] != 1 {
 			t.Errorf("%q reported %d times, want once (all: %v)", want, seen[want], errs)

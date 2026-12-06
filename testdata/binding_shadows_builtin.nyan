@@ -15,7 +15,7 @@ nya(held("hi"))
 # A binding made inside a body takes the name only there.
 meow scoped(s string) string {
   nyan trim = paw(x) { bring "mine:" + x }
-  bring trim(s)
+  trim(s)
 }
 nya(scoped(" a "))
 nya(trim(" a "))
@@ -32,8 +32,8 @@ nya(Age(7))
 nya(3 |=| Point)
 
 # A parameter is a binding too, so it takes the name for the body it names.
-meow describe(round int, xs litter) string {
-  bring to_string(round) + "/" + to_string(len(xs))
+meow describe(track int, xs litter) string {
+  voice(track) + "/" + voice(len(xs))
 }
 nya(describe(1, [1, 2]))
 
@@ -50,6 +50,6 @@ nya([3, 1, 2] |=| sort)
 meow typed_context() string {
   nyan upper = paw(s) { "unboxed" }
   nyan answer string = upper("hi")
-  bring answer
+  answer
 }
 nya(typed_context())

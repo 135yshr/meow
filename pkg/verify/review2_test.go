@@ -1,17 +1,14 @@
 package verify_test
 
 import (
-	"errors"
 	"os/exec"
 	"strings"
 	"testing"
-
-	"github.com/135yshr/meow/pkg/verify"
 )
 
 // A parameter the program calls __result is its own, not the returned value.
 func TestAParameterCalledUnderscoreResultIsNotTheReturnedValue(t *testing.T) {
-	v, err := translate(t, "pure fn f(__result int) int\n  requires __result == 1\n  ensures result == __result\n{\n  return 0\n}\n", "f")
+	v, err := translate(t, "fn f(__result Int) Int\n  requires __result == 1\n  ensures result == __result\n{\n  return 0\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +21,7 @@ func TestAParameterCalledUnderscoreResultIsNotTheReturnedValue(t *testing.T) {
 // an if without a return comes before it in the same branch.
 func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
 	for name, src := range map[string]string{
-		"return alone": `pure fn f(x int) int
+		"return alone": `fn f(x Int) Int
   ensures result == 0
 {
   if x == 0 {
@@ -33,7 +30,7 @@ func TestANestedReturnKeepsItsPathFromTheContinuation(t *testing.T) {
   return 0 / x
 }
 `,
-		"after an if without a return": `pure fn f(x int) int
+		"after an if without a return": `fn f(x Int) Int
   ensures result == 0
 {
   if x == 0 {
@@ -74,12 +71,4 @@ func checkDivisorHolds(t *testing.T, src string) {
 		return
 	}
 	t.Error("no divisor obligation")
-}
-
-// -(-128) is 128 at run time, which an int8 cannot hold.
-func TestANegatedPatternThatIsNotALiteralIsRefused(t *testing.T) {
-	_, err := translate(t, "pure fn f(x int8) int\n  ensures result == 1\n{\n  return match x {\n    -(-128) => 1,\n    _ => 0\n  }\n}\n", "f")
-	if _, ok := errors.AsType[*verify.Unsupported](err); !ok {
-		t.Errorf("want a refusal, got %v", err)
-	}
 }

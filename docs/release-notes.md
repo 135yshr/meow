@@ -4,6 +4,140 @@ A summary of features and changes by release, organized from newest to oldest.
 
 ---
 
+## Unreleased: a purely functional language
+
+Meow and Whisker are now purely functional. Everything is an expression, a
+function gives its last expression, functions are pure unless marked as having
+effects, and a failure is a `Result` and nothing else. Most of what was removed
+is a compile error whose message says what to write, and `meow fmt` and
+`whisker fmt` rewrite the mechanical part. **Several of these changes break
+existing programs.**
+
+### Breaking changes
+
+**Removed**
+
+- **Loops and reassignment.** `for`, `break`, `continue` (meow: `purr`, `bolt`,
+  `slink`) and assigning to a name again. Iterate with `map`, `filter`, `fold`,
+  `each`, `range` and recursion (meow: `lick`, `picky`, `curl`, `prowl`,
+  `pace`). A function whose last act is to call itself runs as a loop.
+- **Sized integers.** `int8` … `uint64`, `byte`, `rune` and `float32`. `Int`
+  (meow: `int`) is 64-bit and signed, and an overflow is a defect.
+- **The built-in error type.** `T | error` (meow: `T | furball`), `catch`
+  (meow: `~>`), `err` (meow: `hiss`) and the types `Error` and `furball`.
+- **Methods and interfaces.** `groom` and `pose` in meow, `fn (x T) m()` and
+  `interface` in Whisker. Write a function that takes the value first, a sum
+  type for a closed set of cases, or a function parameter.
+- **The `file`, `http` and `json` modules.** Use Go's `os`, `net/http` and
+  `encoding/json` with `import go` (meow: `nab go`).
+- **Conversions.** `int()`, `float()`, `string()`, `to_int`, `to_bytes`,
+  `to_runes` and `round`. What is left is `parseInt`, `parseFloat`, `toString`,
+  `toFloat` and `truncate` (meow: `chew_int`, `chew_float`, `voice`, `fluff`,
+  `clip`).
+
+**Changed**
+
+- **Everything is an expression.** A function gives its last expression, and
+  `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) still
+  works but is **deprecated**: `lint` warns (`no-return`), and its removal is
+  planned for a later release.
+- **Pure by default.** A function that prints, reads the clock or calls Go has to
+  be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
+  top level, may call one.
+- **`match` / `peek` must be exhaustive**, and conditions must be `Bool`.
+- **An unused non-unit value is a compile error.** Discard one on purpose with
+  `_ := f()` (meow: `nyan _ = f()`).
+- **`Result` is the only way to fail.** Whisker has `Result[T, E]` with
+  `Ok`/`Err` and `Option[T]` with `Some`/`None`; meow has `landing[T, E]` with
+  `landed`/`tumbled` and `hunt[T]` with `caught`/`missed`. `E` is a type of your
+  own, a `String`, or nothing at all (`Option`).
+- **`?` has four forms**: `r?`, `r ? f` (map the error, then stop), `o ? f`
+  (an `Option` becomes an `Err`) and `o?` (in a function that returns an
+  `Option`).
+- **Text and Go.** `parseInt` and `parseFloat` (meow: `chew_int`, `chew_float`)
+  give an `Option`. A Go call whose last result is an `error` gives a
+  `Result[T, String]`, so `os.readFile(path)` is `os.readFile(path)?` or a
+  `match`. A Go out-parameter is written `_`: `json.unmarshal(text, _)`.
+- **Names.** Whisker's functions, bindings, parameters and fields are camelCase
+  (`unwrapOr`, `parseAge`, `testAdd`), its types PascalCase (`Int`, `String`,
+  `List[T]`, `Dict[V]`, `Unit`), and Go members start in lower case
+  (`strings.toUpper`). Meow's built-in functions are cat words, and its
+  built-in sum types and constructors are keywords.
+- **Contracts are unchanged**: `requires` / `ensures` / `result`
+  (meow: `beg` / `vow` / `prey`).
+
+**Added**
+
+- Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
+- Generics, with `comparable` and `ordered` constraints.
+- List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple
+  patterns and destructuring.
+- `sift` (Whisker: `partition`), which splits a list of results into values and
+  errors.
+
+### Updating a program
+
+1. **Run the formatter once** over every source file, tests included:
+
+   ```sh
+   whisker fmt -w *.wsk
+   meow fmt -w *.nyan
+   ```
+
+   It rewrites what can be moved without a change of meaning:
+
+   - Whisker names: snake_case to camelCase (`unwrap_or` to `unwrapOr`), `int`
+     to `Int`, `list[int]` to `List[Int]`, `string(v)` to `toString(v)`,
+     `reduce` to `fold`, and Go members to a lowercase first letter
+     (`strings.ToUpper` to `strings.toUpper`);
+   - meow names: `Option` `Result` `Some` `None` `Ok` `Err` to `hunt` `landing`
+     `caught` `missed` `landed` `tumbled`, and the old builtin names
+     (`range`, `each`, `flat_map`, `keys`, `get`, `find`, `unwrap_or`,
+     `parse_int`, `parse_float`, `to_string`, `to_float`, `truncate`) to
+     `pace`, `prowl`, `knead`, `scent`, `snag`, `stalk`, `settle`, `chew_int`,
+     `chew_float`, `voice`, `fluff`, `clip`;
+   - the markers `pure` (before `fn`) and `trill`, which are gone;
+   - the `return` / `bring` that can go: one that ends a body, one in each branch
+     of a trailing `if`/`else` or `match`, and an early exit followed by the
+     rest of the body. A function with a contract is left as written.
+
+   It leaves a source that does not parse as it is.
+
+2. **Follow the compiler's messages**, each of which says what to write:
+
+   - a loop or `purr`/`bolt`/`slink`: use `map` / `filter` / `fold` / `each` or
+     recursion (meow: `lick` / `picky` / `curl` / `prowl`);
+   - `T | error`, `catch`, `err`: declare `Result[T, E]` with an `E` of your own,
+     and handle the result with `match`, `unwrapOr` or `?` (meow:
+     `landing[T, E]`, `peek`, `settle`);
+   - `int(v)`, `float(v)`: `parseInt` or `truncate` for `int(v)`, `parseFloat`
+     or `toFloat` for `float(v)`, depending on the type of `v`;
+   - a method or an interface: a plain function, a sum type, or a function
+     parameter;
+   - a call into `os`, `net/http` or `encoding/json`: add `?` or a `match`,
+     since it now gives a `Result`;
+   - a value that is computed and never used: use it, or bind it to `_`.
+
+3. **Mark side effects.** A function the checker says is pure but prints or
+   reads the outside world is an `effect fn` (meow: `pounce meow`).
+
+4. **Do the rest by hand**: the `return` / `bring` that `fmt` could not remove
+   (it still works, and `lint` lists each one), and the functions that were
+   written with a counter that the loop body assigns to, which become a fold or
+   a function that calls itself.
+
+5. **Compile and test.** `whisker run`, `whisker lint`, `whisker test` (meow:
+   `meow run`, `meow lint`, `meow test`) name whatever is left.
+
+### Known gaps
+
+- `verify`, `export lean` and `mutation` do not handle list patterns or tuples.
+- How to read JSON into your own types with decoders, as Elm does, is undecided;
+  for now use `json.unmarshal(text, _)` from Go's `encoding/json`.
+- `return` / `bring` is deprecated, not yet removed.
+
+---
+
 ## v0.42.0: a failure is a value — `?`, `err`, and defects — #253
 
 A call of a function that can fail is now a value: the result it returns, or
@@ -276,14 +410,14 @@ A function that can fail says so in its result type. In Whisker it is
 `int | error`, in meow `int | furball`; the two mean the same:
 
 ```whisker
-fn divide(a int, b int) int | error {
+fn divide(a Int, b Int) Int | Error {
   if b == 0 { fail("division by zero") }
   return a / b
 }
 
-fn parse(s string) int | ParseError { ... }
+fn parse(s String) Int | ParseError { ... }
 
-fn validate(x int) error {           // returns no value, and may fail
+fn validate(x Int) Error {           // returns no value, and may fail
   if x < 0 { fail("negative") }
 }
 ```
@@ -347,10 +481,10 @@ constructor patterns, kind by kind:
 ```whisker
 type ParseError struct {
   Empty
-  BadDigit(ch string)
+  BadDigit(ch String)
 }
 
-fn parse(s string) int | error {
+fn parse(s String) Int | Error {
   if s == "" { fail(Empty) }
   if s == "x" { fail(BadDigit(s)) }
   return len(s)
@@ -446,7 +580,7 @@ and nothing handles it: a program that caught a violation with `~>`, `catch`,
   in with `fail` (meow: `hiss`), and guard what is inside with the contract:
 
   ```whisker
-  fn clamp_input(x int, lo int, hi int) int | error {
+  fn clampInput(x Int, lo Int, hi Int) Int | Error {
     if lo > hi { fail("lo is above hi") }
     return clamp(x, lo, hi)
   }
@@ -462,9 +596,9 @@ parameter `x int` has. `let` is gone, and so is a bare `x = 1` as a binding.
 ```whisker
 count := 0
 size uint8 := 255
-f fn(int) int := fn(x) { x * 2 }
+f fn(Int) Int := fn(x) { x * 2 }
 
-fn shadow() int {
+fn shadow() Int {
   count := 5   // a new binding; the outer count is still 0
   return count
 }
@@ -492,7 +626,7 @@ comment at the end of its body is now named `example_*`, after Go's `Example`
 functions. meow keeps `catwalk_*`.
 
 ```whisker
-fn example_greeting() {
+fn exampleGreeting() {
   print("Hello, Tama!")
   // Output:
   // Hello, Tama!

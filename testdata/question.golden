@@ -1,0 +1,8 @@
+landed(3)
+tumbled(Bad(odd))
+landed(7)
+tumbled(Bad(not a number: seven))
+landed(5)
+tumbled(Gone)
+caught(20)
+missed

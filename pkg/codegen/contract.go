@@ -189,8 +189,7 @@ func (g *Generator) typedCondition(e ast.Expr) string {
 }
 
 // boxedRequires writes the precondition checks of a function whose values are
-// boxed. A clause that is itself a Furball — one it called failed — is the
-// result, as it would be anywhere else.
+// boxed.
 func (g *Generator) boxedRequires(fn *ast.FuncStmt) string {
 	var b strings.Builder
 	if len(fn.Requires) > 0 {
@@ -198,25 +197,22 @@ func (g *Generator) boxedRequires(fn *ast.FuncStmt) string {
 	}
 	for _, e := range fn.Requires {
 		fmt.Fprintf(&b, "\t{\n\t\t__c := %s\n", g.genExpr(e))
-		b.WriteString("\t\tif __f, __ok := meow.AsFurball(__c); __ok {\n\t\t\treturn __f\n\t\t}\n")
-		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, false))
+		fmt.Fprintf(&b, "\t\tif !meow.Cond(__c) {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, false))
 	}
 	return b.String()
 }
 
 // boxedEnsures writes the postcondition checks, to run once `result` holds
-// what the body returned. A Furball the body returned is passed on as it is.
+// what the body returned.
 func (g *Generator) boxedEnsures(fn *ast.FuncStmt) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\t_ = %s\n", resultVar)
 	if len(fn.Ensures) == 0 {
 		return b.String()
 	}
-	fmt.Fprintf(&b, "\tif __f, __ok := meow.AsFurball(%s); __ok {\n\t\treturn __f\n\t}\n", resultVar)
 	for _, e := range fn.Ensures {
 		fmt.Fprintf(&b, "\t{\n\t\t__c := %s\n", g.genExpr(e))
-		b.WriteString("\t\tif __f, __ok := meow.AsFurball(__c); __ok {\n\t\t\treturn __f\n\t\t}\n")
-		fmt.Fprintf(&b, "\t\tif !__c.IsTruthy() {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, true))
+		fmt.Fprintf(&b, "\t\tif !meow.Cond(__c) {\n\t\t\t%s\n\t\t}\n\t}\n", g.violated(fn, e, true))
 	}
 	return b.String()
 }

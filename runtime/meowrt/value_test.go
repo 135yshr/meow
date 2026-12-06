@@ -45,7 +45,7 @@ func TestToJSONBool(t *testing.T) {
 }
 
 func TestToJSONNil(t *testing.T) {
-	got := meowrt.ToJSON(meowrt.NewNil())
+	got := meowrt.ToJSON(meowrt.NewUnit())
 	if got != "null" {
 		t.Errorf("expected %q, got %q", "null", got)
 	}
@@ -159,7 +159,7 @@ func TestAsBoolSuccess(t *testing.T) {
 func TestToJSONUnsupportedType(t *testing.T) {
 	// Unsupported types now serialize to a JSON-encoded Hiss error message
 	// instead of panicking. This keeps ToJSON total over Value.
-	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value { return meowrt.NewNil() })
+	fn := meowrt.NewFunc("test", func(args ...meowrt.Value) meowrt.Value { return meowrt.NewUnit() })
 	got := meowrt.ToJSON(fn)
 	if !strings.Contains(got, "Hiss!") || !strings.Contains(got, "Func") {
 		t.Errorf("expected JSON-quoted Hiss error about Func, got %q", got)

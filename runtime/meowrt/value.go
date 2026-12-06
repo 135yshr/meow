@@ -55,15 +55,6 @@ func (i *Int) Type() string   { return "Int" }
 func (i *Int) String() string { return fmt.Sprintf("%d", i.Val) }
 func (i *Int) IsTruthy() bool { return i.Val != 0 }
 
-// Byte represents a byte value.
-type Byte struct{ Val byte }
-
-// NewByte creates a new Byte value.
-func NewByte(v byte) *Byte     { return &Byte{Val: v} }
-func (b *Byte) Type() string   { return "Byte" }
-func (b *Byte) String() string { return fmt.Sprintf("%d", b.Val) }
-func (b *Byte) IsTruthy() bool { return b.Val != 0 }
-
 // Float represents a floating-point value.
 type Float struct {
 	Val float64
@@ -100,14 +91,16 @@ func (b *Bool) Type() string   { return "Bool" }
 func (b *Bool) String() string { return fmt.Sprintf("%t", b.Val) }
 func (b *Bool) IsTruthy() bool { return b.Val }
 
-// NilValue represents a nil/catnap value.
-type NilValue struct{}
+// UnitValue is the unit value, written (): what a call that has nothing to say
+// answers with, and what a Go nil or a JSON null arrives as. There is one
+// value of the type, and it prints as ().
+type UnitValue struct{}
 
-// NewNil creates a new NilValue.
-func NewNil() *NilValue            { return &NilValue{} }
-func (n *NilValue) Type() string   { return "Nil" }
-func (n *NilValue) String() string { return Word("catnap") }
-func (n *NilValue) IsTruthy() bool { return false }
+// NewUnit creates a new UnitValue.
+func NewUnit() *UnitValue           { return &UnitValue{} }
+func (n *UnitValue) Type() string   { return "Unit" }
+func (n *UnitValue) String() string { return "()" }
+func (n *UnitValue) IsTruthy() bool { return false }
 
 // Func represents a function value.
 type Func struct {
@@ -167,54 +160,25 @@ func (f *Func) Call(args ...Value) Value {
 	return f.Fn(args...)
 }
 
-// Furball represents an error value. Errors raised by hiss(), failed runtime
-// helpers, and propagated values all use *Furball.
-//
-// It is a value like any other: nothing passes one on by itself, `?` does.
+// Furball is an error value: what comes from Go and from meow's own packages as
+// the error of a Result[T, error], and what a runtime helper reports a failure
+// with. A program cannot make one. It is a value like any other: it fails
+// nothing by being held.
 type Furball struct {
 	Message string
-	// Raised marks a Furball the program raised itself (fail): its message is
-	// the program's own words after the runtime's "Hiss!", so only that
-	// "Hiss!" is put in the dialect's voice when it prints.
-	Raised bool
-	// Payload is the user-defined value (a variant, a struct or a collar) the
-	// program failed with: fail(BadDigit("x")). A constructor pattern in match
-	// is tried against it, so a handler can tell one kind of error from
-	// another. It is nil for an error that carries only a message, which is
-	// every error the runtime raises itself. Message is empty for such an
-	// error until Msg writes it.
-	Payload Value
 }
 
 func (e *Furball) Type() string   { return Word("Furball") }
-func (e *Furball) String() string { return e.said(e.Msg()) }
+func (e *Furball) String() string { return Say(e.Message) }
 
 // Msg is the message of e, which is what it prints and what an unhandled one
 // reports.
-//
-// A structured error has no message until one is asked for: its Message is
-// empty and the message is written from the value it carries, so an error that
-// is caught and never printed costs no formatting of a value that may be large.
-// Read Msg, not Message, wherever a message is needed.
-func (e *Furball) Msg() string {
-	if e.Message == "" && e.Payload != nil {
-		return structuredMessage(e.Payload)
-	}
-	return e.Message
-}
+func (e *Furball) Msg() string { return e.Message }
 
-// said is text, a message of e's, in the program's dialect's voice.
-func (e *Furball) said(text string) string {
-	if e.Raised {
-		return sayRaised(text)
-	}
-	return Say(text)
-}
-
-// IsTruthy is a defect: a failure is neither true nor false, so a program that
-// tests one has not handled it. Handle it with ? or ~> before it is a condition.
+// IsTruthy is a defect: an error is neither true nor false, so a program that
+// tests one has used it as something it is not.
 func (e *Furball) IsTruthy() bool {
-	Defect("Hiss! a failure cannot be used as a condition (it said: %s); handle it with ? or ~> first, nya~", e.Msg())
+	Defect("Hiss! an error cannot be used as a condition (it said: %s), nya~", e.Msg())
 	return false
 }
 
@@ -271,8 +235,8 @@ func (k *Kitty) isCollar() bool {
 }
 
 // NewKitty creates a new Kitty value, returning a Value that is either
-// the constructed Kitty or a Furball if the argument count does not match
-// the field count (or if any argument is itself a Furball).
+// the constructed Kitty; an argument count that does not match the field count
+// is a defect.
 func NewKitty(typeName string, fieldNames []string, args ...Value) Value {
 	if len(args) != len(fieldNames) {
 		return Defect("Hiss! %s expects %d fields but got %d, nya~", typeName, len(fieldNames), len(args))
@@ -295,25 +259,75 @@ func NewVariant(sum, variant string, fieldNames []string, args ...Value) Value {
 	return v
 }
 
-func (k *Kitty) Type() string   { return k.TypeName }
+// UpdateKitty is the non-destructive update { base | name: value, ... }: a copy
+// of base with the named fields replaced. base is left as it was. A field the
+// value does not have is a defect, as is a base that is not a kitty. A failure
+// as the base is handed on, as a member read does.
+func UpdateKitty(base Value, names []string, vals ...Value) Value {
+	if f, failed := base.(*Furball); failed {
+		return f
+	}
+	k, ok := base.(*Kitty)
+	if !ok {
+		return Defect("Hiss! Cannot update a field of a %s, nya~", base.Type())
+	}
+	fields := make(map[string]Value, len(k.Fields))
+	for name, v := range k.Fields {
+		fields[name] = v
+	}
+	for i, name := range names {
+		if _, has := fields[name]; !has {
+			return Defect("Hiss! %s has no field %s, nya~", k.TypeName, name)
+		}
+		fields[name] = vals[i]
+	}
+	return &Kitty{TypeName: k.TypeName, FieldNames: k.FieldNames, Fields: fields, Sum: k.Sum}
+}
+
+// Compose is `first >> second`: a function of one argument that gives
+// second(first(x)). A failure that first gives is the answer, as the first
+// stage of a pipe's would be. Both have to be functions, which is a defect to
+// say otherwise.
+func Compose(first, second Value) Value {
+	for _, f := range []Value{first, second} {
+		if fail, failed := f.(*Furball); failed {
+			return fail
+		}
+		if _, ok := f.(*Func); !ok {
+			return Defect("Hiss! Cannot compose a %s, only functions, nya~", f.Type())
+		}
+	}
+	return NewFuncWithArity("composed", 1, func(args ...Value) Value {
+		mid := Call(first, args...)
+		if f, failed := mid.(*Furball); failed {
+			return f
+		}
+		return Call(second, mid)
+	})
+}
+
+func (k *Kitty) Type() string   { return displayName(k.TypeName) }
 func (k *Kitty) IsTruthy() bool { return true }
 func (k *Kitty) String() string {
 	if k.Sum != "" {
-		// A variant reads the way it is written: Some(3), None.
+		// A variant reads the way it is written: Some(3), None, and in meow
+		// caught(3), missed. The predeclared ones are spelled in the program's
+		// dialect.
+		name := displayName(k.TypeName)
 		if len(k.FieldNames) == 0 {
-			return k.TypeName
+			return name
 		}
 		parts := make([]string, len(k.FieldNames))
-		for i, name := range k.FieldNames {
-			parts[i] = k.Fields[name].String()
+		for i, field := range k.FieldNames {
+			parts[i] = k.Fields[field].String()
 		}
-		return k.TypeName + "(" + strings.Join(parts, ", ") + ")"
+		return name + "(" + strings.Join(parts, ", ") + ")"
 	}
 	parts := make([]string, len(k.FieldNames))
 	for i, name := range k.FieldNames {
 		parts[i] = name + ": " + k.Fields[name].String()
 	}
-	return k.TypeName + "{" + strings.Join(parts, ", ") + "}"
+	return displayName(k.TypeName) + "{" + strings.Join(parts, ", ") + "}"
 }
 
 // GetField returns the value of a field by name. Returns a Furball if the
@@ -390,11 +404,17 @@ func ToJSON(v Value) string {
 			return "true"
 		}
 		return "false"
-	case *NilValue:
+	case *UnitValue:
 		return "null"
 	case *List:
 		parts := make([]string, len(val.Items))
 		for i, item := range val.Items {
+			parts[i] = ToJSON(item)
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case *Tuple:
+		parts := make([]string, len(val.Elems))
+		for i, item := range val.Elems {
 			parts[i] = ToJSON(item)
 		}
 		return "[" + strings.Join(parts, ",") + "]"
@@ -438,20 +458,6 @@ func TryAsInt(v Value) (int64, *Furball) {
 		return 0, &Furball{Message: "Hiss! expected int but got nil, nya~"}
 	}
 	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected int but got %s, nya~", v.Type())}
-}
-
-// TryAsByte extracts a byte from a Value, returning a Furball on type mismatch.
-func TryAsByte(v Value) (byte, *Furball) {
-	if f, ok := v.(*Furball); ok {
-		return 0, f
-	}
-	if b, ok := v.(*Byte); ok {
-		return b.Val, nil
-	}
-	if v == nil {
-		return 0, &Furball{Message: "Hiss! expected byte but got nil, nya~"}
-	}
-	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected byte but got %s, nya~", v.Type())}
 }
 
 // TryAsFloat extracts a float64 from a Value, returning a Furball on type mismatch.
@@ -515,16 +521,6 @@ func TryAsBool(v Value) (bool, *Furball) {
 // zero value.
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
-	if f != nil {
-		panicWith(f)
-	}
-	return n
-}
-
-// AsByte extracts a byte from a Value. A Furball or a type mismatch is a
-// defect (see AsInt for the rationale).
-func AsByte(v Value) byte {
-	n, f := TryAsByte(v)
 	if f != nil {
 		panicWith(f)
 	}

@@ -1,15 +1,17 @@
 # Error handling functions
 
-meow divide(a int, b int) int | furball {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    tumbled("division by zero")
+  } scratch {
+    landed(a / b)
   }
-  bring a / b
 }
 
-meow risky_chain(x int) int | furball {
+meow risky_chain(x int) landing[int, string] {
   sniff (x < 0) {
-    bring hiss("negative input")
+    tumbled("negative input")
+  } scratch {
+    landed(x * 2)
   }
-  bring x * 2
 }

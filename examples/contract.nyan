@@ -1,50 +1,48 @@
 # Contracts: what a function needs (beg) and what it promises (vow).
 # prey is the value it returns, inside a vow.
 # Run:    meow run examples/contract.nyan
-# Test:   meow test examples/contract_test.nyan   (tries each trill function's vow)
+# Test:   meow test examples/contract_test.nyan   (tries each function's vow)
 # Prove:  meow verify examples/contract.nyan      (needs z3)
 
 # Always passes: 0 - x cannot overflow once the smallest int is excluded.
-trill meow abs(x int) int
+meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
-  sniff (x < 0) { bring 0 - x }
-  bring x
+  sniff (x < 0) { 0 - x } scratch { x }
 }
 
 # Two vows: the result lies between the bounds.
-trill meow clamp(x int, lo int, hi int) int
+meow clamp(x int, lo int, hi int) int
   beg lo <= hi
   vow prey >= lo
   vow prey <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo } scratch sniff (x > hi) { hi } scratch { x }
 }
 
-# A function that is not trill may carry a contract too; it is checked as it runs.
-meow report(x int) int
+# A function with side effects may carry a contract too; it is checked as it runs.
+pounce meow report(x int) int
   beg x >= 0
 {
   nya("report: ", x)
-  bring x
+  x
 }
 
 nya(abs(0 - 5))
 nya(clamp(15, 0, 10))
-report(3)
+nyan _ = report(3)
 
-# A broken contract is a defect, not an error: ~> and gag do not catch it, and
-# the program ends with a report and status 3. So a condition that depends on
-# what comes from outside (a number a user typed, a file's contents) is not a
-# contract. Check it where it comes in with hiss, and let the inside lean on the
-# contract.
-meow checked_clamp(x int, lo int, hi int) int | furball {
-  sniff (lo > hi) { bring hiss("lo is above hi") }
-  bring clamp(x, lo, hi)
+# A broken contract is a defect, not an error: nothing can handle it, and the
+# program ends with a report and status 3. So a condition that depends on what
+# comes from outside (a number a user typed, a file's contents) is not a
+# contract. Check it where it comes in with an tumbled, and let the inside lean on
+# the contract.
+meow checked_clamp(x int, lo int, hi int) landing[int, string] {
+  sniff (lo > hi) { tumbled("lo is above hi") } scratch {
+    landed(clamp(x, lo, hi))
+  }
 }
 
 nya(checked_clamp(15, 0, 10)?)
-nya(checked_clamp(1, 5, 2) ~> "caught: lo is above hi")
+nya(peek(checked_clamp(1, 5, 2)) { landed(n) => voice(n), tumbled(e) => "caught: " + e })

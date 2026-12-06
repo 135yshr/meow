@@ -1,0 +1,60 @@
+# landing[T, E] is one ordinary sum, landed(value) or tumbled(error), and the one way a
+# function says it may fail. landed and tumbled are plain constructors: nothing is
+# lifted into a landing for you, and ? is only a shorthand for a peek on the two.
+
+meow half(n int) landing[int, string] {
+  sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled("odd") }
+}
+
+# e? binds the rest of the block to the landed:
+#   peek(e) { landed(v) => { REST }, tumbled(x) => tumbled(x) }
+meow quarter(n int) landing[int, string] {
+  nyan h = half(n)?
+  half(h)
+}
+
+# An error type of its own is just another type.
+kitty Oops {
+  TooBig(limit: int)
+  Odd
+}
+
+meow bounded(n int) landing[int, Oops] {
+  sniff (n > 100) { tumbled(TooBig(100)) } scratch {
+    sniff (n % 2 == 1) { tumbled(Odd) } scratch { landed(n) }
+  }
+}
+
+meow why(e Oops) string {
+  peek(e) {
+    TooBig(limit) => "over " + voice(limit),
+    Odd => "odd"
+  }
+}
+
+meow describe(r landing[int, Oops]) string {
+  peek(r) {
+    landed(n) => "ok " + voice(n),
+    tumbled(e) => why(e)
+  }
+}
+
+nya(quarter(8))
+nya(quarter(6))
+nya(quarter(3))
+nya(describe(bounded(50)))
+nya(describe(bounded(500)))
+nya(describe(bounded(7)))
+
+# Reading text as a number gives a hunt, and so does a map over a function
+# that gives one: a list of hunts.
+nya(chew_int("12"))
+nya(lick(["1", "x", "3"], chew_int))
+nya(settle(chew_int("x"), -1))
+
+# settle takes the value out of a hunt or a landing.
+nya(settle(caught(4), 0), settle(missed, 0))
+nya(settle(quarter(8), 0), settle(quarter(3), 0))
+
+# At the top of a program, ? ends it when it meets an tumbled. This one does not.
+nya(quarter(16)?)

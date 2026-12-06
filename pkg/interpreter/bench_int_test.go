@@ -17,10 +17,7 @@ const intOnly = `meow fib(n int) int {
 }
 
 meow sum_to(n int) int {
-  nyan total = curl(tail([0, 1]), 0, paw(a int, x int) { a + x })
-  purr i (n) {
-    nyan sq = i * i % 7
-  }
+  nyan total = curl(pace(0, n), 0, paw(a int, x int) { a + x * x % 7 })
   bring total
 }
 

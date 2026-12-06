@@ -2,19 +2,19 @@
 # piped into, or mapped over a list like any other value.
 
 meow double(n int) int {
-  bring n * 2
+  n * 2
 }
 
 meow join(a string, b string) string {
-  bring a + "-" + b
+  a + "-" + b
 }
 
-meow shout(s string) {
+pounce meow shout(s string) {
   nya("!" + s)
 }
 
 meow seven() int {
-  bring 7
+  7
 }
 
 # Kept, then called.
@@ -43,24 +43,24 @@ nya(double)
 # told apart by where each was written.
 meow shadowed_by_a_function() litter {
   nyan double = paw(x) { bring x + 100 }
-  bring lick([1, 2], double)
+  lick([1, 2], double)
 }
 nya(shadowed_by_a_function())
 
 meow shadowed_by_text() string {
   nyan double = "text"
-  bring double
+  double
 }
 nya(shadowed_by_text())
 
 meow shadowed_by_a_parameter(double int) int {
-  bring double + 1
+  double + 1
 }
 nya(shadowed_by_a_parameter(5))
 
 meow shadowed_by_a_nested_meow() litter {
-  meow double(x int) int { bring x + 1000 }
-  bring lick([1, 2], double)
+  meow double(x int) int { x + 1000 }
+  lick([1, 2], double)
 }
 nya(shadowed_by_a_nested_meow())
 
@@ -71,13 +71,13 @@ nya(lick([1, 2], double))
 # against what the local is rather than against the function it shadows.
 meow called_through_a_local() string {
   nyan double = paw(a, b) { bring a + "/" + b }
-  bring double("x", "y")
+  double("x", "y")
 }
 nya(called_through_a_local())
 
 meow called_through_a_nested_meow() int {
-  meow double(n int) int { bring n + 1000 }
-  bring double(1)
+  meow double(n int) int { n + 1000 }
+  double(1)
 }
 nya(called_through_a_nested_meow())
 

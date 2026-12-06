@@ -11,10 +11,10 @@ import (
 // it: here it divides by what may be zero, so the caller is not proved.
 func TestACallerOfACalleeWithNoContractIsNotProvedWhenTheCalleeFails(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Whisker, `pure fn helper(x int) int {
+	out, code := verifyFile(t, dialect.Whisker, `fn helper(x Int) Int {
   return 10 / x
 }
-pure fn f(x int) int
+fn f(x Int) Int
   ensures result == 0
 {
   y := helper(x)

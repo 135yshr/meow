@@ -40,7 +40,7 @@ nya(twice(5, 1))`, "expected paw(int) int but got int"},
 		{"return type", `meow app(f paw(int) int) string { bring f(1) }`, "expected string but got int"},
 		{"too many arguments", `meow app(f paw(int) int) int { bring f(1, 2) }`, "expects at most 1 arguments"},
 		{"returned function", `meow mk() paw(int) int { bring paw(s string) { s } }`, "expected paw(int) int but got paw(string) string"},
-		{"calling a furball", `meow app(f furball, x int) int { bring f(x) }`, "f is furball, not a function"},
+		{"calling a string", `meow app(f string, x int) int { bring f(x) }`, "not a function"},
 		{"calling a litter", `meow app(f litter, x int) int { bring f(x) }`, "not a function"},
 		{"calling a non-function field", "kitty H { run: int }\nnyan h = H(1)\nnya(h.run(2))", "H.run is int, not a function"},
 		{"calling a value", `nya([1, 2][0](3))`, "cannot call a value of type int"},
@@ -58,15 +58,14 @@ nya(twice(5, 1))`, "expected paw(int) int but got int"},
 	}
 }
 
-func TestFunctionFieldsAndPoses(t *testing.T) {
+func TestFunctionFieldsAndFunctionParameters(t *testing.T) {
 	_, errs := check(t, `kitty Handler { run: paw(string) string }
 nyan h = Handler(paw(s string) { upper(s) })
 nyan out string = h.run("x")
-pose Mapper { meow map_all(f paw(int) int) litter }
 kitty Nums { items: litter }
-groom Nums { meow map_all(f paw(int) int) litter { bring lick(self.items, f) } }
-meow use(m Mapper) litter { bring m.map_all(paw(x) { x }) }
-nya(use(Nums([1])))`)
+meow map_all(n Nums, f paw(int) int) litter { bring lick(n.items, f) }
+meow use(m paw(paw(int) int) litter) litter { bring m(paw(x) { x }) }
+nya(use(paw(f paw(int) int) { map_all(Nums([1]), f) }))`)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -84,22 +83,22 @@ nya(use(age))`)
 }
 
 func TestPipedValueIsTheFirstArgument(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
 nyan a = "x" |=| tag(2)
 nyan f paw(string, int) string = tag
 nyan b = "y" |=| f(3)
 kitty Labeler { make: paw(string, int) string }
 nyan c = "z" |=| Labeler(tag).make(4)
 kitty Counter { start: int }
-groom Counter { meow plus(a int, b int) int { bring self.start + a + b } }
-nyan d = 1 |=| Counter(10).plus(2)`)
+meow plus(c Counter, a int, b int) int { bring c.start + a + b }
+nyan d = Counter(10) |=| plus(1, 2)`)
 	if len(errs) > 0 {
 		t.Fatalf("a piped value is the call's first argument: %v", errs)
 	}
 }
 
 func TestPipedValueIsChecked(t *testing.T) {
-	_, errs := check(t, `meow tag(s string, n int) string { bring s + to_string(n) }
+	_, errs := check(t, `meow tag(s string, n int) string { bring s + voice(n) }
 nya(1 |=| tag(2))`)
 	if len(errs) == 0 || !strings.Contains(errs[0].Message, "Argument 1: expected string but got int") {
 		t.Fatalf("expected the piped int to be checked against string, got %v", errs)

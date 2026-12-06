@@ -63,10 +63,10 @@ func New() *Linter {
 			&SnakeCaseRule{},
 			&UnusedVarRule{},
 			&UnreachableCodeRule{},
+			&UnreachableArmRule{},
 			&EmptyBlockRule{},
 			&ShadowsBuiltinRule{},
-			&CatchFunctionRule{},
-			&CatchContractRule{},
+			&NoReturnRule{},
 		},
 	}
 }
@@ -75,15 +75,24 @@ func New() *Linter {
 // whose builtins it knows by the names that dialect gives them.
 func NewWithDialect(d *dialect.Dialect) *Linter {
 	l := New()
+	// Whisker names are camelCase, which its checker already enforces, so the
+	// snake_case rule has nothing to say there.
+	if d != dialect.Meow {
+		kept := l.rules[:0]
+		for _, r := range l.rules {
+			if _, snake := r.(*SnakeCaseRule); !snake {
+				kept = append(kept, r)
+			}
+		}
+		l.rules = kept
+	}
 	if d != dialect.Meow {
 		for i, r := range l.rules {
 			switch r.(type) {
 			case *ShadowsBuiltinRule:
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
-			case *CatchFunctionRule:
-				l.rules[i] = &CatchFunctionRule{Dialect: d}
-			case *CatchContractRule:
-				l.rules[i] = &CatchContractRule{Dialect: d}
+			case *NoReturnRule:
+				l.rules[i] = &NoReturnRule{Dialect: d}
 			}
 		}
 	}

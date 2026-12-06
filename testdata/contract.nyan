@@ -1,5 +1,5 @@
 # Contracts: beg is a precondition, vow a postcondition, prey the returned value.
-# A violation is a defect, not an error: ~> and gag let it past and the program
+# A violation is a defect, not an error: nothing can handle it, and the program
 # ends. betray is how a test looks at one, so it is how this file does.
 
 # Every type is native, so the check is written in native Go.
@@ -7,29 +7,27 @@ meow f(x int) int
   beg x > 0
   vow prey >= 0
 {
-  sniff (x == 5) { bring 0 - 3 }
-  bring x
+  sniff (x == 5) { 0 - 3 } scratch { x }
 }
 
 # A litter is not a native type, so this one is boxed.
-meow first(xs litter) int
+meow first(xs litter[int]) int
   beg len(xs) > 0
   beg len(xs) < 3
   vow prey > 0
 {
-  bring head(xs)
+  settle(head(xs), 0)
 }
 
 # A recursive call is checked too.
 meow fact(n int) int
   beg n >= 0
 {
-  sniff (n <= 1) { bring 1 }
-  bring n * fact(n - 1)
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }
 
 meow no_contract(x int) int {
-  bring x + 1
+  x + 1
 }
 
 nya(f(2))

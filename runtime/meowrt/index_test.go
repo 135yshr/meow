@@ -72,17 +72,14 @@ func TestIndexMap(t *testing.T) {
 	}
 }
 
-// A missing key is a lookup miss, not an error: it reads as catnap so callers
-// can test for it without needing to recover from a Furball.
-func TestIndexMapMissingKeyIsNil(t *testing.T) {
+// A missing key is a defect, as an index out of range is; get is how a program
+// asks whether a key is there.
+func TestIndexMapMissingKeyIsADefect(t *testing.T) {
 	m := meowrt.NewMap(map[string]meowrt.Value{"name": meowrt.NewString("Nyantyu")})
 
 	got := defectAsFurball(func() meowrt.Value { return meowrt.Index(m, meowrt.NewString("collar")) })
-	if _, ok := got.(*meowrt.Furball); ok {
-		t.Fatalf("expected a Nil value, got a Furball: %s", got.String())
-	}
-	if got.String() != "catnap" {
-		t.Errorf("expected %q, got %q", "catnap", got.String())
+	if _, ok := got.(*meowrt.Furball); !ok {
+		t.Fatalf("expected a defect, got %s", got.String())
 	}
 }
 
@@ -113,7 +110,7 @@ func TestIndexUnindexable(t *testing.T) {
 	}{
 		{"int", meowrt.NewInt(1)},
 		{"string", meowrt.NewString("hi")},
-		{"nil value", meowrt.NewNil()},
+		{"nil value", meowrt.NewUnit()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

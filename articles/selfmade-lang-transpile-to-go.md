@@ -695,7 +695,7 @@ func __meow_main() meow.Value {
 	if __f, __ok := meow.AsFurball(meow.Nya(meow.NewInt(add(int64(3), int64(7))))); __ok {
 		return __f
 	}
-	return meow.NewNil()
+	return meow.NewUnit()
 }
 
 func main() {
@@ -747,7 +747,7 @@ func __meow_main() meow.Value {
 	if __f, __ok := meow.AsFurball(meow.Nya(total(meow.NewList(meow.NewInt(1), meow.NewInt(2), meow.NewInt(3), meow.NewInt(4), meow.NewInt(5))))); __ok {
 		return __f
 	}
-	return meow.NewNil()
+	return meow.NewUnit()
 }
 
 func main() {
@@ -848,7 +848,7 @@ func __meow_main() meow.Value {
 	}), meow.NewInt(0)))); __ok {
 		return __f
 	}
-	return meow.NewNil()
+	return meow.NewUnit()
 }
 ```
 

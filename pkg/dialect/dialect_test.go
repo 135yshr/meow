@@ -10,13 +10,21 @@ import (
 
 func TestMeowReservesItsCatWordsUnderNeutralTokens(t *testing.T) {
 	for word, want := range map[string]token.TokenType{
-		"nyan":  token.LET,
-		"meow":  token.FUNC,
-		"bring": token.RETURN,
-		"purr":  token.FOR,
-		"paw":   token.LAMBDA,
-		"trill": token.PURE,
-		"int":   token.TYPE_INT,
+		"nyan":   token.LET,
+		"meow":   token.FUNC,
+		"bring":  token.RETURN,
+		"purr":   token.RETIRED,
+		"paw":    token.LAMBDA,
+		"trill":  token.RETIRED,
+		"pounce": token.EFFECT,
+		"int":    token.TYPE_INT,
+		// The built-in sum types and their constructors.
+		"hunt":    token.TYPE_OPTION,
+		"landing": token.TYPE_RESULT,
+		"caught":  token.SOME,
+		"missed":  token.NONE,
+		"landed":  token.OK,
+		"tumbled": token.ERR,
 	} {
 		if got := dialect.Meow.Lookup(word); got != want {
 			t.Errorf("Lookup(%q) = %v, want %v", word, got, want)
@@ -32,9 +40,9 @@ func TestMeowDoesNotReserveOtherDialectsWords(t *testing.T) {
 	}
 }
 
-func TestMeowHasThirtyFourKeywords(t *testing.T) {
-	if got := len(dialect.Meow.Keywords()); got != 37 {
-		t.Errorf("meow reserves %d words, want 37", got)
+func TestMeowHasFortyFourKeywords(t *testing.T) {
+	if got := len(dialect.Meow.Keywords()); got != 44 {
+		t.Errorf("meow reserves %d words, want 44", got)
 	}
 }
 
@@ -96,21 +104,30 @@ func TestWhiskerReservesElevenWords(t *testing.T) {
 
 func TestWhiskerWritesCatNamedBuiltinsInPlainWords(t *testing.T) {
 	for name, canonical := range map[string]string{
-		"print": "nya", "err": "hiss", "map": "lick", "filter": "picky",
-		"reduce": "curl", "len": "len", "assert_eq": "expect",
+		"print": "nya", "map": "lick", "filter": "picky",
+		"fold": "curl", "len": "len", "assertEq": "expect", "unwrapOr": "settle",
+		"flatMap": "knead", "indexOf": "track", "parseInt": "chew_int", "parseFloat": "chew_float",
+		"toString": "voice", "toFloat": "fluff", "truncate": "clip",
+		"range": "pace", "each": "prowl", "keys": "scent", "get": "snag", "find": "stalk",
 	} {
 		got, ok := dialect.Whisker.Builtin(name)
 		if !ok || got != canonical {
 			t.Errorf("Builtin(%q) = %q, %v; want %q", name, got, ok, canonical)
 		}
 	}
-	for _, name := range []string{"nya", "lick", "hiss", "judge", "fail", "try", "is_error", "gag", "is_furball"} {
+	for _, name := range []string{"nya", "lick", "hiss", "judge", "fail", "try", "is_error", "gag", "is_furball",
+		// snake_case is not how Whisker spells a builtin, and a conversion that
+		// is not one of the five is not there at all.
+		"assert_eq", "unwrap_or", "flat_map", "index_of", "to_string", "to_int", "to_float", "to_bytes", "to_runes", "int", "float", "string"} {
 		if _, ok := dialect.Whisker.Builtin(name); ok {
 			t.Errorf("%s reaches a builtin in Whisker, want it left to the program", name)
 		}
 	}
-	if len(dialect.Whisker.BuiltinNames()) != len(builtins.Names()) {
-		t.Error("Whisker does not name every builtin")
+	// Every builtin is named.
+	for _, canonical := range builtins.Names() {
+		if _, ok := dialect.Whisker.BuiltinName(canonical); !ok {
+			t.Errorf("Whisker does not name %s", canonical)
+		}
 	}
 }
 
@@ -122,7 +139,7 @@ func TestTestFunctionPrefixes(t *testing.T) {
 		want dialect.Prefixes
 	}{
 		{dialect.Meow, dialect.Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "catwalk_"}},
-		{dialect.Whisker, dialect.Prefixes{Test: "test_", Prop: "prop_", Fuzz: "fuzz_", Output: "example_"}},
+		{dialect.Whisker, dialect.Prefixes{Test: "test", Prop: "prop", Fuzz: "fuzz", Output: "example"}},
 	} {
 		if tc.d.Prefixes != tc.want {
 			t.Errorf("%s: Prefixes = %+v, want %+v", tc.d.Name, tc.d.Prefixes, tc.want)
@@ -130,19 +147,62 @@ func TestTestFunctionPrefixes(t *testing.T) {
 	}
 }
 
-// Whisker has no migration period: the prefix it dropped is named so that a
-// function still written with it can be refused with a rename.
+// Whisker has no migration period: the prefixes it dropped are named so that a
+// function still written with one can be refused with a rename, in camelCase.
 func TestRetiredPrefixes(t *testing.T) {
-	if got, ok := dialect.Whisker.RenamedPrefix("catwalk_greeting"); !ok || got != "example_greeting" {
-		t.Errorf("Whisker.RenamedPrefix(catwalk_greeting) = %q, %v; want example_greeting, true", got, ok)
+	for old, want := range map[string]string{
+		"catwalk_greeting":  "exampleGreeting",
+		"example_greeting":  "exampleGreeting",
+		"test_add_numbers":  "testAddNumbers",
+		"prop_is_symmetric": "propIsSymmetric",
+		"fuzz_parse":        "fuzzParse",
+	} {
+		if got, ok := dialect.Whisker.RenamedPrefix(old); !ok || got != want {
+			t.Errorf("Whisker.RenamedPrefix(%s) = %q, %v; want %s, true", old, got, ok, want)
+		}
 	}
-	if got, ok := dialect.Whisker.RenamedPrefix("example_greeting"); ok {
-		t.Errorf("Whisker.RenamedPrefix(example_greeting) = %q, true; want false", got)
+	for _, name := range []string{"exampleGreeting", "testAdd", "testimony"} {
+		if got, ok := dialect.Whisker.RenamedPrefix(name); ok {
+			t.Errorf("Whisker.RenamedPrefix(%s) = %q, true; want false", name, got)
+		}
 	}
 	// meow has retired nothing; example_ is an ordinary name there.
 	for _, name := range []string{"catwalk_greeting", "example_greeting"} {
 		if got, ok := dialect.Meow.RenamedPrefix(name); ok {
 			t.Errorf("Meow.RenamedPrefix(%s) = %q, true; want false", name, got)
 		}
+	}
+}
+
+// A Whisker test is testXxx: the prefix is followed by a capital or a digit, so
+// that testimony is no test. meow's prefixes end in an underscore.
+func TestHasPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		name, prefix string
+		want         bool
+	}{
+		{"testAdd", "test", true},
+		{"test1", "test", true},
+		{"test", "test", false},
+		{"testimony", "test", false},
+		{"attest", "test", false},
+		{"test_add", "test_", true},
+		{"test_", "test_", true},
+		{"testadd", "test_", false},
+	} {
+		if got := dialect.HasPrefix(tc.name, tc.prefix); got != tc.want {
+			t.Errorf("HasPrefix(%q, %q) = %v, want %v", tc.name, tc.prefix, got, tc.want)
+		}
+	}
+}
+
+func TestCamelAndPascal(t *testing.T) {
+	for in, want := range map[string]string{"read_file": "readFile", "a": "a", "x_1": "x1", "alreadyCamel": "alreadyCamel", "_hidden": "hidden"} {
+		if got := dialect.Camel(in); got != want {
+			t.Errorf("Camel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := dialect.Pascal("add_numbers"); got != "AddNumbers" {
+		t.Errorf("Pascal(add_numbers) = %q", got)
 	}
 }

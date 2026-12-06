@@ -20,45 +20,7 @@ nya(42)                  # => 42
 nya([1, 2, 3])           # => [1, 2, 3]
 ```
 
-Returns `catnap`.
-
-### `hiss(args...)`
-
-Make an error. Arguments are joined with spaces and prefixed with `"Hiss! "`. It makes the error and gives it back as a value; it does not fail anything by itself, so `bring hiss(...)` is how a function fails.
-
-```meow
-meow check(x int) int | furball {
-  sniff (x < 0) { bring hiss("bad value:", x) }
-  bring x
-}
-
-nya(check(-3) ~> err { to_string(err) })
-# => Hiss! bad value: -3
-```
-
-Calling `hiss` alone as a statement is a compile error, since its result would be thrown away. A function that declares a return type and makes an error must declare `| furball` after it (see [Error Model](spec.md#error-model)).
-
-With exactly one argument whose value is of a type the program defined (a variant of a sum kitty, a kitty, or a collar), `hiss(V)` makes an error that carries `V`, and `peek` takes it apart with constructor patterns. The error prints as `Hiss! ` followed by `V` written out with its type's name and its fields, a string in quotes: `BadDigit("x")` for a variant, `P{line: 3, col: 7}` for a kitty, `Code(404)` for a collar. With two or more arguments, or arguments that are only strings, numbers and the like, it is a message as above, and `peek` sends it to the `_` arm.
-
-```meow
-kitty ParseError {
-  Empty
-  BadDigit(ch: string)
-}
-
-meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss(Empty) }
-  sniff (s == "x") { bring hiss(BadDigit(s)) }
-  bring len(s)
-}
-
-nya(parse("x") ~> err {
-  peek(err) { BadDigit(c) => len(c), _ => 0 }
-})                                    # => 1
-nya(parse("x") ~> err { to_string(err) })   # => Hiss! BadDigit("x")
-```
-
-To pass an error on, write `?` after the call that made it (see [Try Expression](spec.md#try-expression)); to turn it into a value, write `~>` (see [Catch Expression](spec.md#catch-expression)). `err.mew()` gives the text of an error, as `to_string(err)` does.
+Returns `()`.
 
 ### `scram([status])`
 
@@ -74,7 +36,7 @@ so in words that nothing downstream reads.
 
 ```meow
 sniff (down > 0) {
-  nya(to_string(down) + " endpoint(s) down")
+  nya(voice(down) + " endpoint(s) down")
   scram(1)
 }
 scram()          # the same as scram(0): finished, nothing wrong
@@ -85,9 +47,7 @@ shell would see only the low eight bits, and `scram(256)` would arrive as 0 — 
 program asking to fail would be read as having succeeded.
 
 On a status a process can report, nothing after `scram` runs: the program is
-over. As with `hiss`, a typed function that ends in `scram` still needs a
-`bring` after it, since the checker reads the function as having a path with no
-return.
+over.
 
 In the playground there is no process to end, so the run simply stops where
 `scram` was called and keeps whatever it printed on the way.
@@ -107,14 +67,49 @@ Anything else is a defect.
 
 ### `head(list)`
 
-Return the first element of a list.
+Return the first element of a list as a `hunt`: `caught(first)`, or `missed`
+for an empty list. `hunt` is predeclared (see the [spec](spec.md#prelude)).
 
 ```meow
-nya(head([10, 20, 30]))   # => 10
-nya(head([]))             # => catnap
+nya(head([10, 20, 30]))   # => caught(10)
+nya(head([]))             # => missed
+nya(peek(head([10, 20])) { caught(x) => x, missed => 0 })   # => 10
 ```
 
-An empty list gives `catnap`; it does not panic.
+An empty list gives `missed`; it does not panic.
+
+### `stalk(list, fn)`
+
+Return the first element for which `fn` answers `yarn`, as a `hunt`:
+`caught(element)`, or `missed` when there is none. `fn` answers a `bool`; any other
+answer is a defect, and a `fn` that may fail is a compile error.
+
+```meow
+nya(stalk([1, 3, 4, 6], paw(x) { x % 2 == 0 }))   # => caught(4)
+nya(stalk([1, 3], paw(x) { x % 2 == 0 }))         # => missed
+```
+
+### `snag(basket, key)`
+
+Return the value under `key` as a `hunt`: `caught(value)`, or `missed` when the
+key is not there. Indexing a key that is not there, `m["key"]`, is a defect, so
+`snag` is how a program asks.
+
+```meow
+nyan m = {"a": 1}
+nya(snag(m, "a"))   # => caught(1)
+nya(snag(m, "b"))   # => missed
+```
+
+### `settle(option, default)`
+
+Return the value inside `caught(value)`, or `default` for `missed`. Anything that
+is not a `hunt` is a defect. The result has the type the `hunt` holds.
+
+```meow
+nya(settle(head([10, 20]), 0))   # => 10
+nya(settle(head([]), 0))         # => 0
+```
 
 ### `tail(list)`
 
@@ -147,7 +142,7 @@ nya(doubled)   # => [2, 4, 6]
 
 ### `picky(list, fn)`
 
-Filter: return a new list containing only elements where `fn` returns a truthy value.
+Filter: return a new list containing only elements where `fn` returns `yarn`. `fn` answers a `bool`; any other answer is a defect.
 
 ```meow
 nyan evens = picky([1, 2, 3, 4, 5], paw(x) { x % 2 == 0 })
@@ -165,106 +160,100 @@ nya(sum)   # => 15
 
 `fn` receives two arguments: the accumulator and the current element.
 
-### `to_int(v)`
+### `pace(start, end)`
 
-Convert a value to an integer.
-
-- `int` → returns as-is
-- `float` → truncates to int
-- `bool` → `yarn` is `1`, `hairball` is `0`
-- `string` → reads a whole number out of it, ignoring surrounding space; this is a result, since the text may not be one (see below)
-- Other types → a defect
+The integers from `start` up to, but not including, `end`. Empty when `end` is not above `start`; a defect when either is not an Int.
 
 ```meow
-nya(to_int(3.7))      # => 3
-nya(to_int(yarn))     # => 1
-nya(to_int("42")?)    # => 42
+nya(pace(0, 4))   # => [0, 1, 2, 3]
 ```
 
-Everything a program takes from outside itself — the environment, a file, an
-HTTP body — arrives as text, so reading a string is how a number gets in:
+### `prowl(list, fn)`
+
+Call `fn` on every element, in order, for what it does (printing, for example). It is the one iteration builtin that has side effects, so it is called from a function marked `pounce`, the top level or a test, and it gives back `()`. `lick`, `picky`, `curl` and `knead` take the effect of the function they are given.
 
 ```meow
+prowl(pace(0, 3), paw(i) { nya(i) })
+```
+
+### `knead(list, fn)`
+
+Map, then join: `fn` must answer a list for each element, and the lists are concatenated in order. A defect when `fn` answers anything else.
+
+```meow
+nya(knead([1, 2], paw(x) { [x, x * 10] }))   # => [1, 10, 2, 20]
+```
+
+### `scent(dict)`
+
+The keys of a `basket`, sorted, so that a walk over them gives the same order on every run.
+
+```meow
+prowl(scent({"b": 2, "a": 1}), paw(k) { nya(k) })   # a, b
+```
+
+### `chew_int(s)` / `chew_float(s)`
+
+Read a number out of a string, ignoring surrounding space. These are the way a
+number gets into a program: everything it takes from outside itself — the
+environment, a file, an HTTP body — arrives as text.
+
+- **s** (string): The text to read. `chew_int` wants a whole number; `chew_float` a plain decimal number.
+- **Returns**: A `hunt`: `caught(n)` when the text spells a number, `missed` when it does not. Text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`) is `missed` for `chew_float`.
+- Anything but a string is refused when the program is checked.
+
+```meow
+nya(chew_int("42"))                    # => caught(42)
+nya(settle(chew_int("forty two"), 0))   # => 0
+nya(chew_float("3.5"))                 # => caught(3.5)
+
 nab "env"
-nyan budget = to_int(env.hunt("BUDGET_MS", "15000"))?
+nyan budget = settle(chew_int(env.hunt("BUDGET_MS", "15000")), 15000)
 ```
 
-Text that does not spell a number is a failure rather than a wrong answer, so
-a conversion of text is a result: pass it on with `?` or turn it into a value
-with `~>`. A conversion of something known to be a number, `to_int(3.7)`, cannot
-fail and is not a result.
+Text that does not spell a number is `missed` rather than a wrong answer: take
+it apart with `peek`, take the value with `settle`, or pass it on with `?`
+(`chew_int(s) ? paw() { reason }` in a function that returns a `landing`,
+`chew_int(s)?` in one that returns a `hunt`).
+
+### `clip(x)`
+
+The integer part of a float: the fraction is dropped, towards zero.
+
+- **x** (float): The number to clip.
+- **Returns**: An `int`. A float with no integer to give (NaN, infinite, too large) is a defect.
 
 ```meow
-nya(to_int("forty two") ~> 0)   # => 0
+nya(clip(3.7))      # => 3
+nya(clip(-2.7))     # => -2
 ```
 
-### `to_float(v)`
+Rounding to the nearest whole number is Go's: `nab go "math"`, then
+`math.round(x)`.
+
+### `fluff(v)`
 
 Convert a value to a float.
 
 - `float` → returns as-is
 - `int` → widens to float
-- `string` → reads a decimal number out of it, ignoring surrounding space; a result, as for `to_int`
+- `string` → reads a decimal number out of it, ignoring surrounding space; a `hunt[float]`, as for `chew_int`
 - Other types → a defect
 
 ```meow
-nya(to_float(42))       # => 42
-nya(to_float("3.5")?)   # => 3.5
+nya(fluff(42))       # => 42
+nya(fluff("3.5"))   # => caught(3.5)
 ```
 
-As with `to_int`, unreadable text is a failure to handle. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
+As with `chew_int`, unreadable text is `missed`. So is text that is not a plain decimal number (`"NaN"`, `"Inf"`, `"0x1p3"`).
 
-### `to_string(v)`
+### `voice(v)`
 
 Convert any value to its string representation.
 
-A non-empty list whose elements are all byte values — which is what `to_bytes`
-produces, and nothing else does — is reassembled into the original string, so
-`to_string` inverts `to_bytes`. Any other list yields its display form, and an
-empty list is ambiguous rather than empty text, so `to_string(to_bytes(""))` is
-`"[]"` rather than `""`.
-
 ```meow
-nya(to_string(42))          # => 42
-nya(to_string([1, 2, 3]))   # => [1, 2, 3]
-
-nya(to_string(to_bytes("hello")))   # => hello
-```
-
-### `to_bytes(s)`
-
-Convert a string to a list of its UTF-8 bytes.
-
-- **s** (string): The string to convert.
-- **Returns**: A list of byte values, which print like integers.
-- **A defect**: If the argument is not a string.
-
-The elements are byte values, a type nothing else produces — a list you write
-out yourself, such as `[65]`, holds ints instead. That is what lets `to_string`
-tell a byte list apart from any other list and reassemble it, so `[65]` prints
-as `[65]` while `to_bytes("A")` round-trips back to `"A"`.
-
-```meow
-nya(to_bytes("ABC"))    # => [65, 66, 67]
-nya(to_bytes("あ"))     # => [227, 129, 130]
-nya(to_bytes(""))       # => []
-```
-
-### `to_runes(s)`
-
-Convert a string to a list of single-character strings, split on characters
-rather than bytes.
-
-- **s** (string): The string to convert.
-- **Returns**: A list of one-character strings.
-- **A defect**: If the argument is not a string.
-
-To go back the other way, join the list with `tangle(runes, "")`.
-
-```meow
-nya(to_runes("ABC"))              # => [A, B, C]
-nya(to_runes("にゃん"))            # => [に, ゃ, ん]
-nya(tangle(to_runes("にゃん"), ""))  # => にゃん
+nya(voice(42))          # => 42
+nya(voice([1, 2, 3]))   # => [1, 2, 3]
 ```
 
 ### `upper(s)` / `lower(s)`
@@ -328,6 +317,16 @@ nya(sort([3, 1, 2]))              # => [1, 2, 3]
 nya(sort(["pear", "apple"]))      # => [apple, pear]
 ```
 
+### `sift(list)`
+
+Split a litter of `landing`s into a tuple of two litters: the values of every `landed`, and the errors of every `tumbled`, each in the order they came in. `litter[landing[T, E]]` gives `(litter[T], litter[E])`. It is the way to keep every failure of a list of results, where `?` stops at the first. A defect when an element is not a `landing`.
+
+```meow
+nyan (oks, errs) = sift([landed(1), tumbled("a"), landed(2)])
+nya(oks)    # => [1, 2]
+nya(errs)   # => [a]
+```
+
 ### `reverse(list)`
 
 Return a litter with its elements in the opposite order. The litter passed in is
@@ -335,19 +334,6 @@ left alone.
 
 ```meow
 nya(reverse([1, 2, 3]))   # => [3, 2, 1]
-```
-
-### `round(x, places)`
-
-Return the number rounded to the given number of decimal places, 0 to 15.
-
-Rounding is half away from zero, the arithmetic convention, rather than Go's
-half-to-even — a reader expects `2.5` to print as `3`. An `int` is already
-rounded and comes back as one, so it does not start printing as `42.0`.
-
-```meow
-nya(round(3.14159, 2))   # => 3.14
-nya(round(2.5, 0))       # => 3
 ```
 
 ### `whiff(s, sub)`
@@ -423,201 +409,90 @@ nya(nibble("にゃんこ", 1, 3))         # => ゃん
 
 ---
 
-## file Package
+## Files, HTTP and JSON
 
-Import with `nab "file"`. Provides file I/O operations.
+Meow has no package of its own for files, HTTP or JSON. Go's are used, through
+`nab go` (see [Importing a Go package](spec.md#importing-a-go-package)), in
+`pounce` code, since every member of a Go package has effects. Writing
+`nab "file"`, `nab "http"` or `nab "json"` is a compile error that names the Go
+package to use.
 
-### `file.snoop(path)`
+A Go function that can fail gives a `landing[T, string]` holding the text of
+Go's error, to be handled with `peek`, `settle` or `?`. A `string` goes where
+Go wants a `[]byte`, as its bytes, and a `[]byte` that Go hands back is the
+`string` it spells. Go names are spelled the way Meow writes names:
+`os.ReadFile` is `os.read_file`.
 
-Read the entire contents of a file as a string. Trailing `\r\n` is stripped.
+| Was | Now |
+|-----|-----|
+| `file.snoop(path)` | `os.read_file(path)` |
+| `file.stalk(path)` | `os.read_file(path)`, then `shred(trim(text), "\n")` |
+| `http.pounce(url)` | `http.get(url)`, then `resp.status_code`, and `io.read_all(resp.body)` for the body |
+| `http.toss(url, body)` | `http.post(url, "application/json", strings.new_reader(body))` |
+| `json.wind(value)` | `json.marshal(value)` from `encoding/json` |
+| `json.unravel(text)` | `json.unmarshal(text, _)`, which gives the basket or litter the text spells (see [JSON](#json)) |
 
-- **path** (string): File path to read.
-- **Returns**: String with file contents, as a result (see [Result Types](spec.md#result-types)): a failure if the file cannot be read, to handle with `?` or `~>`.
-- **A defect**: If `path` is not a string.
+### Files
 
 ```meow
-nab "file"
+nab go "os"
 
-nyan content = file.snoop("data.txt") ~> "(no such file)"
-nya(content)
+pounce meow save(path string, text string) landing[unit, string] {
+  os.write_file(path, text, 420)     # 420 is 0644, the permission bits
+}
+
+nya(settle(os.read_file("data.txt"), "(no such file)"))
 ```
 
-### `file.stalk(path)`
+`os.read_file` of a file that is not there is a `tumbled` holding
+`open data.txt: no such file or directory`.
 
-Read a file line by line and return a list of strings.
-
-- **path** (string): File path to read.
-- **Returns**: List of strings, one per line, as a result: a failure if the file cannot be read, or if a line is longer than 1 MiB.
-- **A defect**: If `path` is not a string.
+### HTTP
 
 ```meow
-nab "file"
+nab go "net/http"
+nab go "io"
 
-nyan lines = file.stalk("data.txt") ~> []
-lines |=| lick(paw(line) { "=> " + line }) |=| nya
-```
-
-Maximum line length: 1 MiB.
-
----
-
-## http Package
-
-Import with `nab "http"`. Provides HTTP client operations.
-
-The functions named after a verb — `pounce`, `toss`, `knead`, `swat`, `prowl` —
-return the response body as a string, and fail with an **error naming the status**
-when the response is 4xx or 5xx. Every call of `http` is a result (see [Result
-Types](spec.md#result-types)): handle it with `?` or `~>`, so a failed request
-is never mistaken for a successful one. A call made wrongly (the wrong number
-of arguments, a body or options of the wrong kind, an unknown option) is a
-defect, not a failure to handle.
-
-To read a status code instead of failing on it, use
-[`http.chase`](#httpchasemethod-url--body--options), which returns the whole
-response.
-
-**Default settings:**
-- Timeout: 10 seconds
-- Max response body: 1 MiB
-- User-Agent: `meow-http-client/2.0`
-
-### Options Map
-
-GET/DELETE/OPTIONS functions accept an optional `options` map as the last argument. POST/PUT functions accept it as the third argument.
-
-```meow
-nyan opts = {
-  "maxBodyBytes": 2097152,
-  "headers": {
-    "Authorization": "Bearer my_token",
-    "Accept": "application/json"
-  }
+pounce meow fetch(url string) landing[string, string] {
+  nyan resp = http.get(url)?
+  nyan body = io.read_all(resp.body)?
+  nyan _ = resp.body.close()
+  landed(body)
 }
 ```
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `"maxBodyBytes"` | int | 1048576 (1 MiB) | Maximum response body size |
-| `"headers"` | map | (none) | Custom HTTP headers |
+Go's `http.get` reports a 404 or a 503 as a response, not as a failure: read
+`resp.status_code` to tell them apart. A `tumbled` means the request could not
+be made. `examples/healthcheck.nyan` is a complete program.
 
-### `http.pounce(url [, options])`
-
-HTTP GET request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
+### JSON
 
 ```meow
-nab "http"
+nab go "encoding/json" tag j
 
-nyan body = http.pounce("https://httpbin.org/get")?
-nya(body)
+pounce meow body(name string) landing[string, string] {
+  j.marshal({"name": name, "paws": 4})
+}
 ```
 
-With custom headers:
+Reading JSON is `json.unmarshal(text, _)`. Go's `Unmarshal` writes what it
+reads into a place the caller made, and the `_` has the bridge make that place
+and hand back what was written (see
+[Out-parameters](spec.md#out-parameters-_)). An object is a `basket`, an array a
+`litter`, and every number is a `float`, as Go reads them. A basket is read with
+brackets, `cat["name"]`. Text that is not JSON is a `tumbled` holding Go's
+message.
 
 ```meow
-nyan body = http.pounce("https://api.example.com/data", {
-  "headers": { "Authorization": "Bearer token123" }
-})?
-```
+nab go "encoding/json"
 
-### `http.toss(url, body [, options])`
+pounce meow tag_count(text string) landing[int, string] {
+  nyan cat = json.unmarshal(text, _)?
+  landed(len(cat["tags"]))
+}
 
-HTTP POST request.
-
-- **url** (string): Request URL.
-- **body** (string or map): Request body. Maps are automatically serialized to JSON with `Content-Type: application/json`.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-
-# POST with JSON body (map → auto-JSON)
-http.toss("https://httpbin.org/post", {"name": "Nyantyu", "age": 3})?
-
-# POST with raw string body
-http.toss("https://httpbin.org/post", "raw data")?
-```
-
-### `http.knead(url, body [, options])`
-
-HTTP PUT request. Same arguments as `toss`.
-
-```meow
-nab "http"
-http.knead("https://httpbin.org/put", {"name": "Tyako"})?
-```
-
-### `http.swat(url [, options])`
-
-HTTP DELETE request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-http.swat("https://httpbin.org/delete")?
-```
-
-### `http.prowl(url [, options])`
-
-HTTP OPTIONS request.
-
-- **url** (string): Request URL.
-- **options** (map, optional): Options map.
-- **Returns**: Response body as string.
-
-```meow
-nab "http"
-http.prowl("https://httpbin.org/get")?
-```
-
-### `http.chase(method, url [, body [, options]])`
-
-Perform a request with any method and return the whole response, rather than
-just its body. This is how to inspect a status code: the verb functions answer
-"give me the body, and fail if it did not work", while `chase` answers "tell me
-what happened" — which is what a reachability or health check needs.
-
-- **method** (string): HTTP method, case-insensitive.
-- **url** (string): Request URL.
-- **body** (map, string or `catnap`, optional): A map is sent as JSON with
-  `Content-Type: application/json`; a string is sent as-is. Pass `catnap` to
-  send no body. The body is positional rather than trailing so it can never be
-  confused with the options map.
-- **options** (map, optional): Options map.
-- **Returns**: A map describing the response.
-
-| Key | Type | Description |
-|-----|------|-------------|
-| `"status"` | int | HTTP status code |
-| `"ok"` | bool | `yarn` when the status is 2xx |
-| `"body"` | string | Response body |
-| `"headers"` | map | Response headers |
-
-A non-2xx status is reported in the map rather than as an error; an error is
-still the result when the request itself could not be made.
-
-```meow
-nab "http"
-
-nyan resp = http.chase("GET", "https://httpbin.org/status/401")?
-nya(resp["status"])   # => 401
-nya(resp["ok"])       # => false
-
-# With a JSON body
-http.chase("POST", "https://httpbin.org/post", {"name": "Nyantyu"})?
-
-# With no body, but custom headers
-http.chase("GET", "https://httpbin.org/get", catnap, {
-  "headers": {"Authorization": "Bearer my_token"}
-})?
+nya(tag_count("{\"name\": \"Tama\", \"tags\": [\"calico\", \"loaf\"]}"))   # => landed(2)
+nya(tag_count("{\"name\": "))                                              # => tumbled(unexpected end of JSON input)
 ```
 
 ---
@@ -634,20 +509,21 @@ Read an environment variable.
 
 - **name** (string): Variable name.
 - **fallback** (any, optional): Returned when the variable is unset.
-- **Returns**: The value as a string, or `catnap` when unset and no fallback was
+- **Returns**: The value as a string, or `()` when unset and no fallback was
   given.
 - **A defect**: If `name` is not a non-empty string.
 
-An unset variable reads as `catnap` rather than `""`, so it can be told apart
+An unset variable reads as `()` rather than `""`, so it can be told apart
 from one set to the empty string.
 
 ```meow
 nab "env"
 
-meow need_token() string | furball {
+pounce meow need_token() landing[string, string] {
   nyan token = env.hunt("API_TOKEN")
-  sniff (token == catnap) { bring hiss("API_TOKEN is not set") }
-  bring token
+  sniff (token == ()) { tumbled("API_TOKEN is not set") } scratch {
+    landed(token)
+  }
 }
 
 nyan level = env.hunt("LOG_LEVEL", "info")
@@ -684,7 +560,7 @@ sniff (len(given) == 0) {
   nya("usage: check <targets file>")
   scram(2)
 }
-nyan targets = head(given)
+nyan targets = settle(head(given), "")
 ```
 
 Everything typed after the `.nyan` file belongs to the program, so
@@ -755,7 +631,7 @@ nya(clock.stamp())   # => 2025-08-15T14:00:00Z
 Pause for the given number of milliseconds.
 
 - **milliseconds** (int): How long to pause. Zero is allowed.
-- **Returns**: `catnap`.
+- **Returns**: `()`.
 - **A defect**: If the argument is not a non-negative int. A negative
   delay is refused rather than treated as zero, since it almost always means
   the caller computed it wrongly.
@@ -833,10 +709,10 @@ library, with [`nab go`](reference.md#import-nab):
 nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg
 nab go "github.com/aws/aws-sdk-go-v2/service/sts"
 
-nyan conf = cfg.load_default_config()
+nyan conf = cfg.load_default_config()?
 nyan client = sts.new_from_config(conf)
 
-# A failure from the SDK is a result: `?` ends the program here, with the
+# A failure from the SDK is a `landing`: `?` ends the program here, with the
 # SDK's own words and exit status 1, when there are no credentials.
 nyan me = client.get_caller_identity({})?
 nya(me["account"])
@@ -874,36 +750,38 @@ or empty — page while more results remain, so one call is not enough. Follow
 nab go "github.com/aws/aws-sdk-go-v2/config" tag cfg
 nab go "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs" tag logs
 
-nyan conf = cfg.load_default_config()
+nyan conf = cfg.load_default_config()?
 nyan client = logs.new_from_config(conf)
 
 # The API takes at most 10000 events per page, so a larger want is asked for
 # across several pages rather than in one request it would refuse.
 meow page_size(want int) int {
   sniff (want > 10000) {
-    bring 10000
+    10000
+  } scratch {
+    want
   }
-  bring want
 }
 
 meow ask_for(group string, pattern string, want int, token string) basket {
   sniff (token == "") {
-    bring {
+    {
       "log_group_name": group,
       "filter_pattern": pattern,
       "limit": page_size(want)
     }
-  }
-  bring {
-    "log_group_name": group,
-    "filter_pattern": pattern,
-    "limit": page_size(want),
-    "next_token": token
+  } scratch {
+    {
+      "log_group_name": group,
+      "filter_pattern": pattern,
+      "limit": page_size(want),
+      "next_token": token
+    }
   }
 }
 
 meow as_event(e basket) basket {
-  bring {
+  {
     "timestamp": e["timestamp"],
     "message": e["message"],
     "stream": e["log_stream_name"]
@@ -911,60 +789,65 @@ meow as_event(e basket) basket {
 }
 
 # An empty page is still a page. CloudWatch can hand back nothing at all and
-# still supply a token, and a Go slice that is nil arrives as catnap rather
+# still supply a token, and a Go slice that is nil arrives as () rather
 # than as an empty litter — which curl will not read.
 meow events_of(page basket) litter {
   nyan events = page["events"]
-  sniff (events == catnap) {
-    bring []
+  sniff (events == ()) {
+    []
+  } scratch {
+    events
   }
-  bring events
 }
 
 # Only as many as were asked for. "limit" is what the API takes per page, not a
 # total, so a page can hold more than is left to take.
 meow take_events(events litter, found litter, room int) litter {
   sniff (room <= 0 || len(events) == 0) {
-    bring found
+    found
+  } scratch {
+    take_events(tail(events), append(found, as_event(settle(head(events), {}))), room - 1)
   }
-  bring take_events(tail(events), append(found, as_event(head(events))), room - 1)
 }
 
 # pages bounds the walk. The token is the server's to hand out, and a run of
 # empty pages leaves want where it was, so nothing else here has to end.
-meow read_page(group string, pattern string, want int, token string, found litter, pages int) litter | furball {
+meow read_page(group string, pattern string, want int, token string, found litter, pages int) landing[litter, string] {
   sniff (want <= 0) {
-    bring found
+    landed(found)
+  } scratch {
+    # Running out of pages is not the same as running out of events. There is a
+    # token still outstanding here, so handing back what arrived would be the
+    # partial answer the failure below refuses to give.
+    sniff (pages <= 0) {
+      tumbled("gave up with pages still unread in " + group)
+    } scratch {
+      # The failure is the answer. Handing back the pages that did arrive would
+      # say "these are the events" when the truth is "some of them, maybe" — and
+      # for a check asking whether a marker arrived, that reads as a confident no.
+      # `?` passes the failure on to the caller instead.
+      nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
+      nyan more = take_events(events_of(page), found, want)
+      nyan next = voice(page["next_token"])
+      sniff (next == "()" || next == "") {
+        landed(more)
+      } scratch {
+        read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
+      }
+    }
   }
-  # Running out of pages is not the same as running out of events. There is a
-  # token still outstanding here, so handing back what arrived would be the
-  # partial answer the failure below refuses to give.
-  sniff (pages <= 0) {
-    bring hiss("gave up with pages still unread in", group)
-  }
-  # The failure is the answer. Handing back the pages that did arrive would
-  # say "these are the events" when the truth is "some of them, maybe" — and
-  # for a check asking whether a marker arrived, that reads as a confident no.
-  # `?` passes the failure on to the caller instead.
-  nyan page = client.filter_log_events(ask_for(group, pattern, want, token))?
-  nyan more = take_events(events_of(page), found, want)
-  nyan next = to_string(page["next_token"])
-  sniff (next == "catnap" || next == "") {
-    bring more
-  }
-  bring read_page(group, pattern, want - (len(more) - len(found)), next, more, pages - 1)
 }
 ```
 
-Bindings are immutable, so this is written as recursion rather than as a loop
-with an accumulator. Three things in it are worth keeping in a program of your
+Bindings are immutable, so this is written as recursion, passing the accumulator on from one page
+to the next. Three things in it are worth keeping in a program of your
 own, all of which `aws.dig` did for you:
 
 - **A failure is passed on, not swallowed.** `?` hands it to the caller, so the
   pages that did arrive are never mistaken for the whole answer, and whatever
   reads the exit status sees the failure.
 - **An empty page is still a page.** CloudWatch can hand back nothing and still
-  supply a token, and a nil Go slice arrives as `catnap` rather than an empty
+  supply a token, and a nil Go slice arrives as `()` rather than an empty
   litter, which `curl` will not read.
 - **The walk is bounded, and running out of pages is a failure.** The token is
   the server's to hand out, and a run of empty pages leaves `want` where it
@@ -997,70 +880,6 @@ which is why the program above asks for it a page at a time.
 
 ---
 
----
-
-## json Package
-
-Import with `nab "json"`. Reads JSON text into Meow values and writes it back.
-
-A program that talks to an HTTP API can otherwise only match replies as text,
-and deciding "did the record arrive" by searching a body for a word answers yes
-when the word appears somewhere else in the payload.
-
-### `json.unravel(text)`
-
-Read JSON text.
-
-- **text** (string): The document to read.
-- **Returns**: An object as a `basket`, an array as a `litter`, `null` as
-  `catnap`, and strings, numbers and booleans as themselves.
-- Text that is not JSON is a failure, so `json.unravel` of text from outside is something to handle with `?` or `~>`.
-
-```meow
-nab "json"
-
-nyan doc = json.unravel("{\"hits\": [{\"marker\": \"m1\"}], \"count\": 1}")
-nya(doc["count"])            # => 1
-nya(len(doc["hits"]))        # => 1
-purr hit (doc["hits"]) {
-  nya(hit["marker"])         # => m1
-}
-
-nya(json.unravel("<html>") ~> "not json")   # => not json
-```
-
-JSON has one number type and Meow has two, so a whole value comes back as an
-`int` and anything else as a `float` — an id or a count does not arrive
-reading `42.0`. Whole values are read exactly, including ones past 2^53 that a
-float could not hold; past `int64` there is nothing exact left to offer, so
-those read as floats rather than being refused.
-
-### `json.wind(value)`
-
-Write a value as JSON text.
-
-- **value**: A `basket`, `litter`, string, number, boolean or `catnap`.
-- **Returns**: The JSON text as a string.
-- A value JSON has no shape for — a failure, a `kitty`, a function — is a
-  **defect**, rather than text that would read back as something else.
-
-```meow
-nya(json.wind({"a": 1, "b": [1, 2, 3]}))   # => {"a":1,"b":[1,2,3]}
-```
-
-A round trip keeps what JSON has a shape for, but two things do not survive it.
-Keys lose the order they were written in — a `basket` has no order, so they come
-back sorted, while a `litter` keeps its order, being a sequence. And a whole
-`float` comes back an `int`: JSON has no way to write "the float one", so `1.0`
-is written `1` and read as a whole value, by the rule above.
-
-```meow
-nya(json.wind(1.0))                  # => 1
-nya(json.unravel(json.wind(1.0)))    # => 1, an int now
-```
-
----
-
 ## testing Package
 
 Import with `nab "testing"`. Provides test assertions and test execution.
@@ -1071,11 +890,11 @@ Import with `nab "testing"`. Provides test assertions and test execution.
 - Functions named `catwalk_*` are output verification tests — they capture stdout and compare it to an expected string.
 - Functions named `prop_*` are property tests: `meow test` runs each on 100 generated inputs (`-prop-count <n>` changes that) and shrinks a failing input to a small one. Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter`), and the report names the seed (`-seed <n>` replays it).
 - `test_*` and `catwalk_*` functions must take no parameters; a `prop_*` function must take at least one.
-- A `trill` function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
+- A pure function with a `vow` in the source file under test (`foo.nyan` for `foo_test.nyan`) is tried on generated inputs with no property to write, and reported as `contract of <name>`; see the contracts section of the [spec](spec.md).
 
 `judge`, `expect`, `refuse` and `betray` are builtins: they need no `nab` and work
 anywhere a program is written, not only under `meow test`. An assertion that
-holds answers with `catnap` (`betray` answers with the report, below). One that fails is not an error a program handles: it
+holds answers with `()` (`betray` answers with the report, below). One that fails is not an error a program handles: it
 fails the enclosing test under `meow test`, and ends any other program with its message and exit status 1; nothing catches it. After `nab "testing"`,
 the same four are also written `testing.judge`, `testing.expect`,
 `testing.refuse` and `testing.betray`; the headings below use that form.
@@ -1083,17 +902,17 @@ the same four are also written `testing.judge`, `testing.expect`,
 A test that ends at a broken contract (a defect, which nothing catches) fails, and is reported with the report of the violation; the tests after it still run, and the run ends with status 1 like any run with a failed test.
 
 ```meow
-nya(judge(1 == 1, "one is one"))              # => catnap
+nya(judge(1 == 1, "one is one"))              # => ()
 judge(1 == 2, "nope")                         # ends the program here: nope, status 1
 ```
 
 ### `testing.judge(condition [, message])`
 
-Assert that a condition is truthy.
+Assert that a condition holds. The condition must be a `bool`.
 
 - **condition**: Value to check for truthiness.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the condition is truthy. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the condition is `yarn`. Otherwise the assertion fails with the message.
 
 ```meow
 judge(1 + 1 == 2)
@@ -1107,11 +926,11 @@ Assert that two values are equal (compared by string representation).
 - **actual**: The value to check.
 - **expected**: The expected value.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the values are equal. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the values are equal. Otherwise the assertion fails with the message.
 
 ```meow
 expect(1 + 1, 2, "basic addition")
-expect(to_string(42), "42")
+expect(voice(42), "42")
 ```
 
 ### `testing.refuse(condition [, message])`
@@ -1120,7 +939,7 @@ Assert that a condition is falsy.
 
 - **condition**: Value to check for falsiness.
 - **message** (string, optional): Custom failure message.
-- **Returns**: `catnap` if the condition is falsy. Otherwise the assertion fails with the message.
+- **Returns**: `()` if the condition is falsy. Otherwise the assertion fails with the message.
 
 ```meow
 refuse(1 == 2)
@@ -1129,7 +948,7 @@ refuse(len("meow") == 5, "meow has four letters")
 
 ### `testing.betray(fn)`
 
-Assert that calling `fn()` breaks a contract (a `beg` or a `vow`). This is the one place a program looks at a defect: a broken contract is not an error, so `~>` does not catch it, and a test of a contract needs to see it happen.
+Assert that calling `fn()` breaks a contract (a `beg` or a `vow`). This is the one place a program looks at a defect: a broken contract is not an error, so nothing catches it, and a test of a contract needs to see it happen.
 
 - **fn**: A function of no arguments, usually `paw() { ... }`.
 - **Returns**: the report of the violation, if `fn` broke a contract. The value has five fields: `kind` (`"beg"` or `"vow"`), `function`, `clause` and `position` as strings, and `values`, a basket from each name in the clause to the whole value it held. Otherwise the assertion fails with a message: `fn` ran to the end, or it failed with an ordinary error, which is not what was asked for.
@@ -1148,7 +967,7 @@ meow test_clamp_rejects_inverted_range() {
 A builtin for fuzz tests, needing no `nab`. Inside a `fuzz_` function, each
 `seed(...)` call written as a statement of its own directly in the function
 body adds one fixed input to the corpus that `meow test -fuzz` runs the
-function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff`, `purr` or other block, or used
+function with. In a `prop_` function it adds one example, run before the generated inputs and not counted among them. A call nested inside a `sniff` or other block, or used
 inside another expression (`nyan r = seed(7)`), is not collected. Its arguments
 are passed to the function's parameters in order. In a `fuzz_` function each
 must be a literal: an int, float, string or bool, optionally with a leading `-`
@@ -1159,7 +978,7 @@ not use a parameter or a name the body binds at its top level (a name bound
 only inside a nested block is not in scope there, so the seed means the
 top-level one). Anywhere else (`meow test` without `-fuzz`,
 `meow run`, a built program) `seed` adds nothing to any corpus: its arguments
-are still evaluated, and it answers with `catnap`.
+are still evaluated, and it answers with `()`.
 
 ```meow
 meow fuzz_add_commutative(a int, b int) {
@@ -1263,13 +1082,13 @@ meow test_string_ops() {
   expect(len("meow"), 4)
 }
 
-meow broken() int | furball {
-  bring hiss("test error")
+meow broken() landing[int, string] {
+  tumbled("test error")
 }
 
 meow test_error_handling() {
-  nyan result = broken() ~> err { to_string(err) }
-  expect(result, "Hiss! test error")
+  nyan result = peek(broken()) { landed(n) => "fine", tumbled(why) => why }
+  expect(result, "test error")
 }
 ```
 

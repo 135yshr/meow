@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// A contract cannot call a function through a variable: what the variable
-// holds was written outside any pure body, and nothing has checked it.
+// A contract cannot call a function with effects through a variable: the
+// variable's type says it has them.
 func TestAContractCannotCallThroughAVariable(t *testing.T) {
-	got := contractErrs(t, `meow noisy() bool {
+	got := contractErrs(t, `pounce meow noisy() bool {
   nya("side effect")
   bring yarn
 }
@@ -19,11 +19,11 @@ meow f() int
   bring 1
 }
 `)
-	if !strings.Contains(got, "must not call predicate") {
+	if !strings.Contains(got, "cannot call predicate, which has side effects") {
 		t.Errorf("errors:\n%s", got)
 	}
 	// A variable that takes a builtin's name is still a variable.
-	got = contractErrs(t, `meow noisy() bool {
+	got = contractErrs(t, `pounce meow noisy() bool {
   nya("side effect")
   bring yarn
 }
@@ -34,7 +34,7 @@ meow f() int
   bring 1
 }
 `)
-	if !strings.Contains(got, "must not call len") {
+	if !strings.Contains(got, "cannot call len, which has side effects") {
 		t.Errorf("errors:\n%s", got)
 	}
 	// The builtin itself is still fine.
@@ -42,7 +42,7 @@ meow f() int
 		t.Errorf("errors:\n%s", got)
 	}
 	// A pure function called by name is still fine.
-	if got := contractErrs(t, "trill meow ok() bool {\n  bring yarn\n}\nmeow f() int\n  beg ok()\n{\n  bring 1\n}\n"); got != "" {
+	if got := contractErrs(t, "meow ok() bool {\n  bring yarn\n}\nmeow f() int\n  beg ok()\n{\n  bring 1\n}\n"); got != "" {
 		t.Errorf("errors:\n%s", got)
 	}
 }

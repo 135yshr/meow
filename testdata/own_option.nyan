@@ -1,0 +1,25 @@
+# A program may declare types called Option and Result. The built-in hunt and
+# landing keep their own names inside, so the two never meet.
+kitty Option {
+  Some(value: int)
+  None
+}
+
+kitty Result {
+  Ok(value: int)
+  Err(why: string)
+}
+
+meow pick(o Option) int {
+  peek(o) { Some(x) => x, None => 0 }
+}
+
+meow check(r Result) string {
+  peek(r) { Ok(x) => "ok " + voice(x), Err(w) => "err " + w }
+}
+
+nya(pick(Some(3)), pick(None))
+nya(check(Ok(1)), check(Err("no")))
+nya(settle(head([4]), 0))
+nya(peek(landed(2)) { landed(v) => v, tumbled(e) => 0 })
+nya(peek(head([])) { caught(v) => v, missed => -1 })

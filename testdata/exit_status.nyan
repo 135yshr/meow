@@ -9,12 +9,12 @@ nya("checking")
 # the low eight bits, so 256 would arrive as 0). That ends the program, so it is
 # covered by TestScramSetsTheExitStatus in compiler/ instead.
 
-# A program asking to end is not a failure that ~> can catch — a compiled
-# program cannot catch os.Exit either. So this ends the program with 0.
+# A program asking to end is not a failure that anything can handle — a compiled
+# program cannot handle os.Exit either. So this ends the program with 0.
 #
 # The golden harness runs these programs and would call any status but 0 a
 # failed run, so the other statuses are covered by TestScramSetsTheExitStatus in
 # compiler/ instead.
-nya(scram(0) ~> err { err })
+nya(scram(0))
 
 nya("unreachable")

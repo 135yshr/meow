@@ -1,23 +1,23 @@
 // equivalent: testdata/whisker/binding.nyan
 // A binding is `x := 1`, and `x int := 1` with a type (#242).
 count := 0
-limit int := 10
-double fn(int) int := fn(x) { x * 2 }
+limit Int := 10
+double fn(Int) Int := fn(x) { x * 2 }
 
 // A function's own count hides the top-level one, and leaves it alone.
-fn shadow() int {
+fn shadow() Int {
   count := 5
-  return count
+  count
 }
 
 // A block's name hides an outer one for the length of the block only.
-fn blocks(n int) int {
+effect fn blocks(n Int) Int {
   total := n
   if n > 0 {
     total := n * 10
     print(total)
   }
-  return total
+  total
 }
 
 print(shadow())

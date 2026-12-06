@@ -16,7 +16,15 @@ import (
 // else. When the arms take apart a sum kitty, the peek must cover every
 // variant of it.
 func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
+	if e.Try != nil && e.Try.Exit {
+		return c.inferTryMatch(e)
+	}
 	subjectType := c.completeType(types.Unwrap(c.inferValue(e.Subject)))
+	if e.Try != nil {
+		if _, ok := c.tryRules(e, subjectType); !ok {
+			return types.AnyType{}
+		}
+	}
 	var armType types.Type
 	for _, arm := range e.Arms {
 		c.pushScope()
@@ -29,6 +37,16 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 				}
 			}
 		}
+		if e.Tail {
+			// The arm is statements that return its value, each checked
+			// against what the function returns.
+			c.lazily(func() types.Type {
+				c.checkArmStatements(arm.Tail)
+				return nil
+			})
+			c.popScope()
+			continue
+		}
 		t := c.lazily(func() types.Type { return c.inferExpr(arm.Body) })
 		c.popScope()
 		if armType == nil {
@@ -36,12 +54,11 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			continue
 		}
 		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s%s%s", armType, t, c.argHint(armType), c.argHint(t))
+			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
 			armType = types.AnyType{}
 		}
 	}
-	_, subjectIsError := subjectType.(types.FurballType)
-	if _, ok := subjectType.(types.SumType); !ok && !subjectIsError {
+	if _, ok := subjectType.(types.SumType); !ok {
 		// Nothing says what the subject is, so the first variant an arm names
 		// does: every other arm has to take apart the same sum.
 		var first types.Type
@@ -71,6 +88,19 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 	return types.AnyType{}
 }
 
+// checkArmStatements checks the statements of an arm of a peek that a function
+// returns, in the scope the arm has.
+func (c *Checker) checkArmStatements(stmts []ast.Stmt) {
+	for _, stmt := range stmts {
+		if nested, ok := stmt.(*ast.FuncStmt); ok {
+			c.define(nested.Name, c.funcSignatureType(nested))
+		}
+	}
+	for _, stmt := range stmts {
+		c.checkStmt(stmt)
+	}
+}
+
 // checkPattern checks a pattern against the type of what it is matched
 // against, and defines the names it binds in the current scope.
 func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
@@ -93,13 +123,38 @@ func (c *Checker) checkPattern(pat ast.Pattern, want types.Type) {
 		c.define(p.Name, want)
 	case *ast.ConstructorPattern:
 		c.checkConstructorPattern(p, want)
+	case *ast.ListPattern:
+		c.checkListPattern(p, want)
+	case *ast.TuplePattern:
+		c.checkTuplePattern(p, want)
+	}
+}
+
+// checkListPattern checks [a, b, ..rest] against what is matched. On a list of
+// T each element is a T and the rest is a list of T; on a value of no known
+// type the elements are of no known type either, and the length and the
+// elements are tested when the program runs.
+func (c *Checker) checkListPattern(p *ast.ListPattern, want types.Type) {
+	var elem types.Type = types.AnyType{}
+	switch w := c.completeType(types.Unwrap(want)).(type) {
+	case types.ListType:
+		elem = w.Elem
+	case types.IntType, types.FloatType, types.StringType, types.BoolType, types.UnitType,
+		types.MapType, types.FuncType, types.KittyType, types.SumType, types.CollarType:
+		c.addError(p.Token.Pos, "a list pattern can never match a value of type %s", c.typeName(w))
+	}
+	for _, e := range p.Elems {
+		c.checkPattern(e, elem)
+	}
+	if p.Rest != nil {
+		c.checkPattern(p.Rest, types.ListType{Elem: elem})
 	}
 }
 
 func (c *Checker) checkConstructorPattern(p *ast.ConstructorPattern, want types.Type) {
 	var fields []types.KittyFieldType
 	if kt, ok := c.info.KittyTypes[p.Name]; ok {
-		fields = kt.Fields
+		fields = c.variantFields(kt, want)
 		c.checkVariantOf(p.Name, p.Token.Pos, want)
 	} else if ct, ok := c.info.CollarTypes[p.Name]; ok {
 		fields = []types.KittyFieldType{{Name: "value", Type: ct.Underlying}}
@@ -143,19 +198,10 @@ func (c *Checker) checkVariantOf(name string, pos token.Position, want types.Typ
 
 // checkConstructorFits reports a constructor pattern matched against a value
 // whose type is known and is not one that constructor builds — Some(_) where
-// an int is matched, Point(_) where a Cat is. A pose is left alone: whether a
-// kitty satisfies one is a question about its methods.
+// an int is matched, Point(_) where a Cat is.
 func (c *Checker) checkConstructorFits(name string, pos token.Position, want types.Type) {
 	w := c.completeType(types.Unwrap(want))
 	if w == nil || types.IsAny(w) {
-		return
-	}
-	if _, isError := w.(types.FurballType); isError {
-		// An error may carry a value of any user-defined type (fail(V)), so
-		// any constructor can match one.
-		return
-	}
-	if _, isPose := w.(types.TrickType); isPose {
 		return
 	}
 	var built types.Type
@@ -174,15 +220,10 @@ func (c *Checker) checkConstructorFits(name string, pos token.Position, want typ
 	}
 }
 
-// inferSumMember answers a field or method read off a value known only as a
+// inferSumMember answers a field read off a value known only as a
 // sum kitty. A field that some variant lacks cannot be read safely, so only a
 // field every variant carries is one; peek is how the others are reached.
 func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type {
-	if methods, ok := c.info.LearnImpls[st.Name]; ok {
-		if ft, ok := methods[e.Member]; ok {
-			return ft
-		}
-	}
 	var fieldType types.Type
 	for _, v := range st.Variants {
 		found := false
@@ -204,7 +245,7 @@ func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type
 		}
 	}
 	if fieldType == nil {
-		c.addError(e.Token.Pos, "%s has no field or method %s", st.Name, e.Member)
+		c.addError(e.Token.Pos, "%s has no field %s", st.Name, e.Member)
 		return types.AnyType{}
 	}
 	return fieldType
@@ -212,12 +253,18 @@ func (c *Checker) inferSumMember(e *ast.MemberExpr, st types.SumType) types.Type
 
 // --- Exhaustiveness ---
 
-// checkExhaustive reports a peek over a sum kitty that leaves a variant out.
+// checkExhaustive reports a peek that leaves a value out. Every peek has to
+// cover what it is given, so that an arm is always taken.
+//
+// A sum kitty is covered by naming every variant, a bool by naming yarn and
+// hairball, and anything else (an int, a string, a list, a kitty taken apart,
+// a value of no known type) only by an arm that matches whatever it is: a _ or
+// a name. A guard may fail, so an arm that has one covers nothing for certain.
 //
 // The sum is the subject's type when the checker knows it, and otherwise the
 // one the patterns name: Some(x) can only be taken apart from an Option, so a
 // peek written with it is a peek over an Option whatever the subject is known
-// to be. A peek that names no variant at all is not asked, as before.
+// to be.
 func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 	var rows [][]ast.Pattern
 	for _, arm := range e.Arms {
@@ -227,21 +274,22 @@ func (c *Checker) checkExhaustive(e *ast.MatchExpr, subjectType types.Type) {
 		}
 		rows = append(rows, []ast.Pattern{arm.Pattern})
 	}
-	_, subjectIsSum := subjectType.(types.SumType)
-	_, subjectIsError := subjectType.(types.FurballType)
-	if !subjectIsSum && !subjectIsError && !c.namesVariant(e.Arms) {
-		// Only a sum has to be covered, and an error: one that carries nothing
-		// matches no constructor, so whatever the arms name, the rest needs a
-		// _ arm. A kitty or a collar taken apart is a comparison like any
-		// literal pattern, and may leave values out.
+	missing, ok := c.uncovered(rows, []types.Type{subjectType})
+	if !ok {
 		return
 	}
-	if missing, ok := c.uncovered(rows, []types.Type{subjectType}); ok {
-		if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
-			missing[0] = shape(ctors[0])
-		}
-		c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
+	if ctors := c.columnConstructors(nil, subjectType); missing[0] == "_" && len(ctors) > 0 {
+		missing[0] = shape(ctors[0])
 	}
+	if missing[0] == "_" {
+		what := "value"
+		if t := c.completeType(types.Unwrap(subjectType)); t != nil && !types.IsAny(t) {
+			what = c.typeName(t)
+		}
+		c.addError(e.Token.Pos, "%s does not cover every %s; add a _ arm", c.term("peek"), what)
+		return
+	}
+	c.addError(e.Token.Pos, "%s does not cover %s; add an arm for it or a _ arm", c.term("peek"), missing[0])
 }
 
 // namesVariant reports whether an arm's pattern names a variant of a sum.
@@ -268,6 +316,9 @@ const (
 type constructor struct {
 	name  string
 	arity int
+	// fields are the types of the fields, when the constructor's own
+	// declaration does not say: Ok of a result holds what it succeeds with.
+	fields []types.Type
 }
 
 // columnConstructors answers every constructor that could build a value in
@@ -311,7 +362,13 @@ func (c *Checker) columnConstructors(rows [][]ast.Pattern, t types.Type) []const
 func sumConstructors(st types.SumType) []constructor {
 	out := make([]constructor, len(st.Variants))
 	for i, v := range st.Variants {
-		out[i] = constructor{name: v.Name, arity: len(v.Fields)}
+		k := constructor{name: v.Name, arity: len(v.Fields)}
+		// A generic sum's variants hold what the sum was given: the Err of a
+		// landing[int, P] holds a P, which is what a nested arm is checked against.
+		for _, f := range v.Fields {
+			k.fields = append(k.fields, f.Type)
+		}
+		out[i] = k
 	}
 	return out
 }
@@ -322,6 +379,10 @@ func (c *Checker) fieldTypes(k constructor) []types.Type {
 	out := make([]types.Type, k.arity)
 	for i := range out {
 		out[i] = types.AnyType{}
+	}
+	if k.fields != nil {
+		copy(out, k.fields)
+		return out
 	}
 	if kt, ok := c.info.KittyTypes[k.name]; ok {
 		for i, f := range kt.Fields {
@@ -390,6 +451,12 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 	if slices.ContainsFunc(rows, allIrrefutable) {
 		return nil, false
 	}
+	if slices.ContainsFunc(rows, func(r []ast.Pattern) bool { _, ok := r[0].(*ast.TuplePattern); return ok }) {
+		return c.uncoveredTuple(rows, cols)
+	}
+	if slices.ContainsFunc(rows, func(r []ast.Pattern) bool { _, ok := r[0].(*ast.ListPattern); return ok }) {
+		return c.uncoveredList(rows, cols)
+	}
 	ctors := c.columnConstructors(rows, cols[0])
 	if ctors == nil || !c.namesConstructorIn(rows) {
 		// Nothing here is taken apart, so only a row that matches anything in
@@ -405,7 +472,7 @@ func (c *Checker) uncovered(rows [][]ast.Pattern, cols []types.Type) ([]string, 
 			return nil, false
 		}
 		head := "_"
-		if len(ctors) > 0 && len(rows) > 0 {
+		if len(ctors) > 0 && slices.ContainsFunc(rows, func(r []ast.Pattern) bool { return !irrefutable(r[0]) }) {
 			// Something was written here and none of it covers the column, so
 			// name a value it misses rather than leave it as _.
 			head = shape(ctors[0])
@@ -470,4 +537,64 @@ func shape(k constructor) string {
 		return k.name
 	}
 	return k.name + "(" + strings.TrimSuffix(strings.Repeat("_, ", k.arity), ", ") + ")"
+}
+
+// uncoveredList is uncovered for a first column in which some row takes a list
+// apart. A list is one of the lengths 0, 1, 2, ... and every row either names
+// the length it takes ([a, b] takes 2) or the shortest one ([a, ..r] takes 1
+// and every longer). No row names a length past the longest it writes, so the
+// lengths up to one past it are the ones to try: that last one stands for all
+// longer lists, which only a row with a rest takes.
+//
+// At each length the column is replaced by one column per element, and the rows
+// that take that length by their element patterns, so that nested patterns are
+// looked at in the same walk.
+func (c *Checker) uncoveredList(rows [][]ast.Pattern, cols []types.Type) ([]string, bool) {
+	var elem types.Type = types.AnyType{}
+	if lt, ok := c.completeType(types.Unwrap(cols[0])).(types.ListType); ok {
+		elem = lt.Elem
+	}
+	longest := 0
+	for _, r := range rows {
+		if lp, ok := r[0].(*ast.ListPattern); ok {
+			longest = max(longest, len(lp.Elems))
+		}
+	}
+	for n := 0; n <= longest+1; n++ {
+		rest := n == longest+1
+		var spec [][]ast.Pattern
+		for _, r := range rows {
+			row := make([]ast.Pattern, 0, n+len(r)-1)
+			if irrefutable(r[0]) {
+				for range n {
+					row = append(row, &ast.WildcardPattern{})
+				}
+				spec = append(spec, append(row, r[1:]...))
+				continue
+			}
+			lp, ok := r[0].(*ast.ListPattern)
+			if !ok || (lp.Rest == nil && (rest || len(lp.Elems) != n)) || len(lp.Elems) > n {
+				continue
+			}
+			row = append(row, lp.Elems...)
+			for range n - len(lp.Elems) {
+				row = append(row, &ast.WildcardPattern{})
+			}
+			spec = append(spec, append(row, r[1:]...))
+		}
+		colTypes := make([]types.Type, 0, n+len(cols)-1)
+		for range n {
+			colTypes = append(colTypes, elem)
+		}
+		w, ok := c.uncovered(spec, append(colTypes, cols[1:]...))
+		if !ok {
+			continue
+		}
+		head := "[" + strings.Join(w[:n], ", ")
+		if rest {
+			head += ", .._"
+		}
+		return append([]string{head + "]"}, w[n:]...), true
+	}
+	return nil, false
 }

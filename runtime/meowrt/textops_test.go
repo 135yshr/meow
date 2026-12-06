@@ -172,56 +172,6 @@ func TestReverseLeavesTheOriginalAlone(t *testing.T) {
 	}
 }
 
-func TestRound(t *testing.T) {
-	tests := []struct {
-		name   string
-		x      Value
-		places int64
-		want   string
-	}{
-		{"two places", NewFloat(3.14159), 2, "3.14"},
-		{"no places", NewFloat(3.14159), 0, "3"},
-		// Half away from zero, the arithmetic convention, rather than Go's
-		// half-to-even: a reader expects 2.5 to print as 3.
-		{"half up", NewFloat(2.5), 0, "3"},
-		{"half up from an odd number", NewFloat(3.5), 0, "4"},
-		{"half away from zero when negative", NewFloat(-2.5), 0, "-3"},
-		// A whole number is already rounded, and stays an Int rather than
-		// printing 42.0.
-		{"an int is unchanged", NewInt(42), 2, "42"},
-		// Rounded on the digits the number reads as. Scaling by a power of ten
-		// instead put 1.005 just under 100.5 and answered 1.
-		{"a decimal halfway case", NewFloat(1.005), 2, "1.01"},
-		{"a decimal halfway case when negative", NewFloat(-1.005), 2, "-1.01"},
-		{"carrying through nines", NewFloat(0.999), 2, "1"},
-		// Scaling this by ten would overflow to +Inf.
-		{"near the top of the range", NewFloat(math.MaxFloat64), 1, "1.7976931348623157e+308"},
-		{"fewer digits than asked for", NewFloat(1.5), 6, "1.5"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := Round(tt.x, NewInt(tt.places))
-			if got.String() != tt.want {
-				t.Errorf("got %q, want %q", got.String(), tt.want)
-			}
-		})
-	}
-}
-
-func TestRoundRejectsPlacesOutOfRange(t *testing.T) {
-	for _, places := range []int64{-1, maxRoundPlaces + 1} {
-		if _, ok := defectAsFurball(func() Value { return Round(NewFloat(1.5), NewInt(places)) }).(*Furball); !ok {
-			t.Errorf("expected a Furball for %d places", places)
-		}
-	}
-}
-
-func TestRoundRejectsANonNumber(t *testing.T) {
-	if _, ok := defectAsFurball(func() Value { return Round(NewString("cat"), NewInt(2)) }).(*Furball); !ok {
-		t.Error("expected a Furball")
-	}
-}
-
 // A Furball handed in comes back out, so a failure earlier in a chain is not
 // swallowed by the helper it flows into.
 // A failure is a value, not a string or a list: a helper handed one is misused,
@@ -239,7 +189,6 @@ func TestHelpersRefuseAFurballAsTheirArgument(t *testing.T) {
 		{"pad", func() Value { return Pad(boom, NewInt(2)) }},
 		{"sort", func() Value { return Sort(boom) }},
 		{"reverse", func() Value { return Reverse(boom) }},
-		{"round", func() Value { return Round(boom, NewInt(2)) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

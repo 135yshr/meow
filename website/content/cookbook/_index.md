@@ -7,11 +7,14 @@ Task-based recipes for common programming patterns in the Meow Programming Langu
 
 ## 1. Read a File and Process Each Line
 
-```meow
-nab "file"
+Files are Go's: `os.read_file` gives a `landing[string, string]`, and the text of
+the file is a `string`.
 
-nyan lines = file.stalk("input.txt")?
-lines |=| lick(paw(line) {
+```meow
+nab go "os"
+
+nyan text = os.read_file("input.txt")?
+shred(trim(text), "\n") |=| lick(paw(line) {
   ">> " + line
 }) |=| nya
 ```
@@ -19,9 +22,9 @@ lines |=| lick(paw(line) {
 With filtering (skip empty lines):
 
 ```meow
-nab "file"
+nab go "os"
 
-file.stalk("input.txt")?
+shred(os.read_file("input.txt")?, "\n")
   |=| picky(paw(line) { len(line) > 0 })
   |=| lick(paw(line) { ">> " + line })
   |=| nya
@@ -29,49 +32,54 @@ file.stalk("input.txt")?
 
 ## 2. HTTP GET Request with Error Handling
 
-```meow
-nab "http"
+Go's `net/http` is reached with `nab go`. A request that could not be made is a
+`tumbled`; a 404 is a response, so read the status.
 
-nyan response = http.pounce("https://httpbin.org/get") ~> err {
-  nya("Request failed:", err)
-  "{}"
+```meow
+nab go "net/http"
+nab go "io"
+
+pounce meow get(url string) landing[string, string] {
+  nyan resp = http.get(url)?
+  nyan body = io.read_all(resp.body)?
+  nyan _ = resp.body.close()
+  landed(body)
 }
-nya(response)
+
+nya(settle(get("https://httpbin.org/get"), "{}"))
 ```
 
-With custom headers:
+With custom headers, build the request and send it with a client:
 
 ```meow
-nab "http"
+nab go "net/http"
 
-nyan response = http.pounce("https://api.example.com/data", {
-  "headers": {
-    "Authorization": "Bearer token123",
-    "Accept": "application/json"
-  }
-})
-nya(response)
+pounce meow get_with_token(url string) landing[int, string] {
+  nyan req = http.new_request("GET", url, ())?
+  req.header.set("Authorization", "Bearer token123")
+  nyan resp = http.default_client.do(req)?
+  landed(resp.status_code)
+}
 ```
 
 ## 3. POST JSON Data
 
+`encoding/json` writes a value as JSON text, and `http.post` sends it.
+
 ```meow
-nab "http"
+nab go "net/http"
+nab go "strings"
+nab go "encoding/json" tag j
 
-nyan data = {
-  "name": "Nyantyu",
-  "age": 3,
-  "color": "orange"
+pounce meow post(url string, data basket) landing[int, string] {
+  nyan body = j.marshal(data)?
+  nyan resp = http.post(url, "application/json", strings.new_reader(body))?
+  nyan _ = resp.body.close()
+  landed(resp.status_code)
 }
 
-nyan response = http.toss("https://httpbin.org/post", data) ~> err {
-  nya("POST failed:", err)
-  "{}"
-}
-nya(response)
+nya(post("https://httpbin.org/post", {"name": "Nyantyu", "age": 3, "color": "orange"}))
 ```
-
-Maps are automatically serialized to JSON with `Content-Type: application/json`.
 
 ## 4. Filter and Transform a List
 
@@ -115,9 +123,7 @@ nyan cats = [
 ]
 
 # Print all cat names
-purr i (len(cats)) {
-  nya(cats[i].name + " is " + to_string(cats[i].age) + " years old")
-}
+prowl(cats, paw(c) { nya(c.name + " is " + voice(c.age) + " years old") })
 ```
 
 Output:
@@ -133,14 +139,13 @@ Tyomusuke is 2 years old
 ```meow
 meow fib(n int) int {
   sniff (n <= 1) {
-    bring n
+    n
+  } scratch {
+    fib(n - 1) + fib(n - 2)
   }
-  bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (10) {
-  nya(fib(i))
-}
+prowl(pace(0, 10), paw(i) { nya(fib(i)) })
 ```
 
 Output:
@@ -162,7 +167,7 @@ Output:
 
 ```meow
 meow classify_temp(celsius int) string {
-  bring peek(celsius) {
+  peek(celsius) {
     -50..0 => "freezing",
     1..15 => "cold",
     16..25 => "pleasant",
@@ -173,9 +178,7 @@ meow classify_temp(celsius int) string {
 }
 
 nyan temps = [-10, 5, 20, 30, 42, 100]
-purr i (len(temps)) {
-  nya(to_string(temps[i]) + " C => " + classify_temp(temps[i]))
-}
+prowl(temps, paw(t) { nya(voice(t) + " C => " + classify_temp(t)) })
 ```
 
 Output:
@@ -194,8 +197,8 @@ Output:
 Process data through a pipeline:
 
 ```meow
-meow double(x int) int { bring x * 2 }
-meow add_one(x int) int { bring x + 1 }
+meow double(x int) int { x * 2 }
+meow add_one(x int) int { x + 1 }
 
 # Build a pipeline
 [1, 2, 3]
@@ -208,9 +211,9 @@ meow add_one(x int) int { bring x + 1 }
 Read a file, process it, and display:
 
 ```meow
-nab "file"
+nab go "os"
 
-file.stalk("names.txt")?
+shred(os.read_file("names.txt")?, "\n")
   |=| picky(paw(name) { len(name) > 0 })
   |=| lick(paw(name) { "Hello, " + name + "!" })
   |=| nya
@@ -224,7 +227,7 @@ file.stalk("names.txt")?
 nab "testing"
 
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
 meow test_add() {
@@ -250,39 +253,112 @@ meow test math_test.nyan
 meow catwalk_greeting() {
   nya("Hello, Nyantyu!")
   nya("Welcome to Meow!")
+  # Output:
+  # Hello, Nyantyu!
+  # Welcome to Meow!
 }
-# Output:
-# Hello, Nyantyu!
-# Welcome to Meow!
 ```
 
 ### Testing error conditions
 
+A failure is a value, so a test looks at it with `peek` or `settle`:
+
 ```meow
 nab "testing"
 
-meow safe_divide(a int, b int) int | furball {
+meow safe_divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    tumbled("division by zero")
+  } scratch {
+    landed(a / b)
   }
-  bring a / b
 }
 
 meow test_division_error() {
-  nyan result = safe_divide(10, 0) ~> err { to_string(err) }
-  expect(result, "Hiss! division by zero", "division by zero is a failure")
+  nyan why = peek(safe_divide(10, 0)) { landed(n) => "no error", tumbled(e) => e }
+  expect(why, "division by zero", "division by zero is a failure")
 }
 
 meow test_division_success() {
-  expect(safe_divide(10, 2) ~> -1, 5, "10 / 2 = 5")
+  expect(settle(safe_divide(10, 2), -1), 5, "10 / 2 = 5")
 }
 ```
 
-## 10. Find Maximum in a List (curl pattern)
+A broken contract is not a value, so it is looked at with `betray`:
+
+```meow
+nab "testing"
+
+meow half(n int) int
+  beg n >= 0
+{
+  n / 2
+}
+
+meow test_half_refuses_a_negative() {
+  expect(betray(paw() { half(0 - 1) }).clause, "n >= 0")
+}
+```
+
+## 10. Type-Safe IDs with Collar
+
+Prevent accidentally mixing different kinds of IDs:
+
+```meow
+collar UserId = int
+collar ProductId = int
+
+nyan user = UserId(1001)
+nyan product = ProductId(2042)
+
+nya(user)             # => UserId{value: 1001}
+nya(product)          # => ProductId{value: 2042}
+nya(user != product)  # => true — different collar types are never equal
+
+# Extract the raw value when needed
+nya("User #" + voice(user.value))   # => User #1001
+```
+
+Combine with kitty for rich domain models:
+
+```meow
+collar Email = string
+collar Age = int
+
+kitty User {
+  name: string
+  age: int
+  email: string
+}
+
+nyan email = Email("nyantyu@meow.cat")
+nyan age = Age(3)
+nyan nyantyu = User("Nyantyu", age.value, email.value)
+nya(nyantyu)
+```
+
+## 11. Readable Units with Breed
+
+Use `breed` to add meaning without runtime cost:
+
+```meow
+breed Celsius = float
+breed Fahrenheit = float
+
+meow to_fahrenheit(c Celsius) Fahrenheit {
+  c * 9.0 / 5.0 + 32.0
+}
+
+nyan boiling Celsius = 100.0
+nya(voice(boiling) + " C = " + voice(to_fahrenheit(boiling)) + " F")
+# => 100 C = 212 F
+```
+
+## 12. Find Maximum in a List (curl pattern)
 
 ```meow
 meow find_max(nums litter) int {
-  bring curl(tail(nums), head(nums), paw(max, x) {
+  curl(tail(nums), settle(head(nums), 0), paw(max, x) {
     peek(x > max) {
       yarn => x,
       _ => max
@@ -291,14 +367,14 @@ meow find_max(nums litter) int {
 }
 
 nyan numbers = [3, 7, 1, 9, 4, 6, 2, 8, 5]
-nya("Max:", find_max(numbers))   # => Max: 9
+nya("Max:", find_max(numbers)) # => Max: 9
 ```
 
 Find minimum using the same pattern:
 
 ```meow
 meow find_min(nums litter) int {
-  bring curl(tail(nums), head(nums), paw(min, x) {
+  curl(tail(nums), settle(head(nums), 0), paw(min, x) {
     peek(x < min) {
       yarn => x,
       _ => min
@@ -307,20 +383,24 @@ meow find_min(nums litter) int {
 }
 
 nyan numbers = [3, 7, 1, 9, 4, 6, 2, 8, 5]
-nya("Min:", find_min(numbers))   # => Min: 1
+nya("Min:", find_min(numbers)) # => Min: 1
 ```
 
-## 11. Error Recovery with Handler
+## 13. Error Recovery
 
-Handle different error scenarios:
+A function that can fail returns a `landing[T, E]`, so the caller decides what to do with the failure. Handle it where you use it, with `peek`:
 
 ```meow
-nab "http"
+nab go "net/http"
+nab go "io"
 
-meow fetch_data(url string) string {
-  bring http.pounce(url) ~> err {
-    nya("Failed to fetch " + url + ":", err)
-    "[]"
+pounce meow fetch_data(url string) string {
+  peek(http.get(url)) {
+    landed(resp) => settle(io.read_all(resp.body), "[]"),
+    tumbled(err) => {
+      nya("Failed to fetch " + url + ":", err)
+      "[]"
+    }
   }
 }
 
@@ -328,31 +408,148 @@ nyan data = fetch_data("https://api.example.com/cats")
 nya(data)
 ```
 
-Handle the error with a block, and use its message:
+Fall back to a default with `settle`:
 
 ```meow
-meow risky_parse(input string) string | furball {
+meow risky_parse(input string) landing[string, string] {
   sniff (len(input) == 0) {
-    bring hiss("empty input")
+    tumbled("empty input")
+  } scratch {
+    landed(input)
   }
-  bring input
 }
 
-nyan result = risky_parse("") ~> err {
-  nya("Parse error handled:", err)
-  "default"
-}
-nya(result)   # => default
+nya(settle(risky_parse(""), "default")) # => default
+nya(settle(risky_parse("hi"), "default")) # => hi
 ```
 
 Chained recovery:
 
 ```meow
-nab "file"
+nab go "os"
 
-meow get_config() string {
-  bring file.snoop("config.json") ~> err { file.snoop("config.default.json") } ~> "{}"
+pounce meow get_config() string {
+  peek(os.read_file("config.json")) {
+    landed(text) => text,
+    tumbled(err) => settle(os.read_file("config.default.json"), "{}")
+  }
 }
 ```
 
 This tries `config.json` first, falls back to `config.default.json`, and finally returns `"{}"` if both fail.
+
+## 14. Your Own Error Type
+
+Say how a call can fail with a `kitty` of your own, and let `?` turn a failure of another kind into one of yours. Text that is read as a number gives a `hunt` (a number, or nothing), so `? f` supplies the reason:
+
+```meow
+kitty AgeError {
+  NotNumber(text: string)
+  OutOfRange(age: int)
+}
+
+meow parse_age(s string) landing[int, AgeError] {
+  nyan n = chew_int(s) ? paw() { NotNumber(s) }
+  sniff (n < 0 || n > 150) { tumbled(OutOfRange(n)) } scratch { landed(n) }
+}
+
+meow describe(r landing[int, AgeError]) string {
+  peek(r) {
+    landed(n) => "age " + voice(n),
+    tumbled(NotNumber(t)) => "not a number: " + t,
+    tumbled(OutOfRange(n)) => "out of range: " + voice(n)
+  }
+}
+
+nya(describe(parse_age("12")))   # => age 12
+nya(describe(parse_age("cat")))  # => not a number: cat
+nya(describe(parse_age("200")))  # => out of range: 200
+```
+
+`peek` has to cover every variant, so adding a variant to `AgeError` makes the compiler point at each `peek` that has to learn about it.
+
+## 15. Report Every Error, Not Just the First
+
+`?` stops at the first failure. To validate several inputs and report all that are wrong, look at the results together. A `peek` over a tuple has an arm for each combination:
+
+```meow
+meow check_name(s string) landing[string, string] {
+  sniff (s == "") { tumbled("name is empty") } scratch { landed(s) }
+}
+
+meow check_age(n int) landing[int, string] {
+  sniff (n < 0) { tumbled("age is negative") } scratch { landed(n) }
+}
+
+meow register(name string, age int) string {
+  peek((check_name(name), check_age(age))) {
+    (landed(n), landed(a)) => n + " is " + voice(a),
+    (tumbled(e), landed(_)) => e,
+    (landed(_), tumbled(e)) => e,
+    (tumbled(e1), tumbled(e2)) => e1 + " and " + e2
+  }
+}
+
+nya(register("Tama", 3))   # => Tama is 3
+nya(register("", -1))      # => name is empty and age is negative
+
+# For a list of any length, sift splits the results into values and errors
+nyan (ok, bad) = sift(lick(["a", "", "c", ""], check_name))
+nya(len(ok), len(bad))   # => 2 2
+```
+
+## 16. Change One Field of a Record
+
+A `kitty` is immutable. `{ u | f: v }` is a copy with some fields replaced:
+
+```meow
+kitty User {
+  name: string
+  age: int
+}
+
+meow birthday(u User) User {
+  { u | age: u.age + 1 }
+}
+
+nyan tama = User("Tama", 20)
+nyan older = birthday(birthday(tama))
+nya(tama.age, older.age)   # => 20 22
+```
+
+## 17. Loop Without a Loop
+
+Nothing can be reassigned, so a counter is an argument. A function whose last act is to call itself runs as a loop, in constant stack space:
+
+```meow
+meow sum_to(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { sum_to(n - 1, acc + n) }
+}
+
+nya(sum_to(1000000, 0))   # => 500000500000
+```
+
+A list is walked the same way, with a list pattern:
+
+```meow
+meow total(xs litter[int], acc int) int {
+  peek(xs) {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+
+nya(total([1, 2, 3, 4], 0))   # => 10
+```
+
+## 18. Build a Function from Functions
+
+`>>` runs the left function first, then the right one:
+
+```meow
+meow double(x int) int { x * 2 }
+meow add_one(x int) int { x + 1 }
+
+nyan double_then_add = double >> add_one
+nya(lick([1, 2, 3], double_then_add))   # => [3, 5, 7]
+```

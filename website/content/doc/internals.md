@@ -46,7 +46,7 @@ There are two execution paths from the AST:
 
 ## Dialects (`pkg/dialect/`, `pkg/whisker/`)
 
-The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` command) is the cat-themed original. **Whisker** (`.wsk`, the `whisker` command) is a plain-spoken one, with Go-like syntax and sized integers. Everything from the AST on is shared: the checker, codegen, the interpreter and the runtime. A dialect only decides how a program is read and how it is spoken to.
+The same compiler reads two surface languages. **meow** (`.nyan`, the `meow` command) is the cat-themed original. **Whisker** (`.wsk`, the `whisker` command) is a plain-spoken one, with Go-like syntax. Everything from the AST on is shared: the checker, codegen, the interpreter and the runtime. A dialect only decides how a program is read and how it is spoken to.
 
 A `*dialect.Dialect` holds what a language spells its own way:
 
@@ -56,16 +56,11 @@ A `*dialect.Dialect` holds what a language spells its own way:
 - **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
 - **Runtime words.** `Dialect.RuntimeWords` gives the runtime the same table, read through `meowrt.Word`. A compiled program installs it from a `dialect_words.go` the compiler writes beside `main.go`, so both dialects still transpile to the same Go. The interpreter installs it at the start of every run. A Whisker `map` on a non-list says `map requires a List`, not `lick`, and a function value prints as `<fn name>`.
 
-Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method becomes a `LearnStmt`, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
+Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method declaration is refused, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
 
-Sized integers (`int8` … `uint64`, `byte`, `rune`, `float32`) exist only in Whisker:
+Both dialects have the same two numeric types, `int` (64-bit, overflow is a defect) and `float`; see [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md#numbers).
 
-- **Checker.** Types them and checks literals against their range.
-- **Codegen.** Writes a typed one as the native Go type.
-- **Runtime.** An untyped one is a `meowrt.Sized` value, which wraps around as Go does.
-- **Interpreter.** Follows `TypeInfo.Sized`.
-
-The tests hold the two dialects to each other. A program in `testdata/whisker` that has a meow equivalent names it on its first line. The two must transpile to the same Go and print the same output on the interpreter. The few that use what only Whisker has, such as sized integers, are listed as unpaired.
+The tests hold the two dialects to each other. A program in `testdata/whisker` that has a meow equivalent names it on its first line. The two must transpile to the same Go and print the same output on the interpreter. The few that use what only Whisker has, such as conversions by a type's name, are listed as unpaired.
 
 The design, and how to add a dialect, is in [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md). Whisker's language is specified in [`docs/whisker/spec.md`](https://github.com/135yshr/meow/blob/main/docs/whisker/spec.md).
 
@@ -94,7 +89,7 @@ func (l *Lexer) Tokens() iter.Seq[token.Token] {
 The lexer operates character-by-character:
 
 1. Skips whitespace (spaces, tabs, carriage returns)
-2. Recognizes single/multi-character operators (`==`, `!=`, `|=|`, `~>`, `..`, `=>`)
+2. Recognizes single/multi-character operators (`==`, `!=`, `|=|`, `..`, `=>`)
 3. Scans identifiers and looks them up in the keyword table (`token.LookupIdent`)
 4. Scans numeric literals (integers and floats)
 5. Scans string literals (double-quoted, with escape sequences)
@@ -121,14 +116,13 @@ func New(tokens iter.Seq[token.Token]) *Parser {
 }
 ```
 
-The parser maintains two tokens: `cur` (current) and `peek` (lookahead).
+The parser maintains two tokens: `cur` (current) and `peek` (lookahead). Where it must look further (`peekAt`, as to tell the block of a `peek` arm from a basket literal) it reads ahead into a small buffer.
 
 ### Precedence Levels
 
 ```go
 const (
     precNone  = iota
-    precCatch // ~>
     precOr    // ||
     precAnd   // &&
     precEq    // == !=
@@ -154,17 +148,17 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
         if prec <= minPrec {
             break
         }
-        left = p.parseInfix(left, prec)  // Parse infix (binary, pipe, catch)
+        left = p.parseInfix(left, prec)  // Parse infix (binary, pipe, compose)
     }
     return left
 }
 ```
 
-Prefix parsers handle: literals, identifiers, `self`, unary operators, lambdas, lists, maps, match expressions, and grouped expressions `(...)`.
+Prefix parsers handle: literals, identifiers, unary operators, lambdas, lists, maps, match expressions, and grouped expressions `(...)`.
 
-`parsePostfix` applies trailing index suffixes `[...]`. Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
+`parsePostfix` applies trailing index suffixes `[...]` and the two forms of `?` (`parseTry`: infix when a name or a lambda follows on the same line, postfix otherwise). Calls `(...)` and member access `.name` are read by the prefix parser for identifiers (`parseIdentOrCall`), so they bind tighter than any infix operator.
 
-Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`. The postfix `?` is read with the other postfix forms, so it binds tighter than any operator.
+Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is read with the other postfix forms, so it binds tighter than any operator.
 
 ### Statement Parsing
 
@@ -184,11 +178,8 @@ Infix parsers handle: binary operators, pipe `|=|`, and catch `~>`. The postfix 
 | `KITTY` | `parseKittyStmt` |
 | `BREED` | `parseBreedStmt` |
 | `COLLAR` | `parseCollarStmt` |
-| `POSE` | `parseTrickStmt` |
-| `GROOM` | `parseLearnStmt` |
+| `RETIRED` (`pose`, `groom`, ...) | `parseRetiredStmt`, which says what replaced the word |
 | other | `parseExprStmtOrAssign` |
-
-`parsePurrStmt` produces either a `RangeStmt` (the counted, `a..b`, and string forms) or a `WhileStmt` (the conditional form).
 
 ### Newline Handling
 
@@ -239,7 +230,7 @@ classDiagram
     Expr <|-- FloatLit
     Expr <|-- StringLit
     Expr <|-- BoolLit
-    Expr <|-- NilLit
+    Expr <|-- UnitLit
     Expr <|-- Ident
     Expr <|-- UnaryExpr
     Expr <|-- BinaryExpr
@@ -252,22 +243,15 @@ classDiagram
     Expr <|-- CatchExpr
     Expr <|-- MatchExpr
     Expr <|-- MemberExpr
-    Expr <|-- SelfExpr
 
     Stmt <|-- VarStmt
     Stmt <|-- FuncStmt
     Stmt <|-- ReturnStmt
     Stmt <|-- IfStmt
-    Stmt <|-- RangeStmt
-    Stmt <|-- WhileStmt
-    Stmt <|-- BoltStmt
-    Stmt <|-- SlinkStmt
     Stmt <|-- FetchStmt
     Stmt <|-- KittyStmt
     Stmt <|-- BreedStmt
     Stmt <|-- CollarStmt
-    Stmt <|-- TrickStmt
-    Stmt <|-- LearnStmt
     Stmt <|-- ExprStmt
 
     Pattern <|-- LiteralPattern
@@ -281,10 +265,7 @@ classDiagram
 ### Key Nodes
 
 - **PipeExpr**: `Left |=| Right` — desugared to a function call in codegen
-- **CatchExpr**: `Left ~> Right` or `Left ~> err { ... }` (Whisker: `catch`) — a default value in `Right`, or a handler lambda in `Handler`; generated as `meow.Recover` or `meow.RecoverWith`
-- **TryExpr**: `X?` — the value of `X`, or, when `X` holds a failure, a return of that failure from the enclosing function; lowered to statements by `pkg/codegen/try.go`
-- **RangeStmt**: The three forms of `purr` that walk something — count (`Start=nil`), range (`Start!=nil`, with `Inclusive` for `a..b`), and string, where `End` holds the string and `IndexVar` the optional second variable
-- **WhileStmt**: The conditional form `purr (cond) { ... }`
+- **TryExpr**: `X?` or `X ? F` (`F` in `Map`) — the value of `X`, or, when `X` holds a failure, a return of that failure (made by `F`, when there is one) from the enclosing function; desugared by `pkg/desugar` and lowered to statements by `pkg/codegen/try.go`
 - **KittyStmt**: Defines struct types; collected before code generation so constructors can be generated
 
 ## Type Checker (`pkg/checker/`)
@@ -295,9 +276,9 @@ classDiagram
 
 1. **Top-level names**: Records the name of every top-level `nyan` binding, so a function written above a binding it reads can still name it
 2. **Imports**: Records each `nab` under its effective name and reports two imports claiming the same name
-3. **Declaration registration**: Registers `breed`, `collar`, `kitty` and `pose` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow`/`trill` signature in `FuncTypes`
+3. **Declaration registration**: Registers `breed`, `collar`, and `kitty` names as placeholders whose underlying type is still `AnyType`, and records each top-level `meow` signature in `FuncTypes`
 4. **Collisions**: Reports a top-level definition that shadows an imported package
-5. **Underlying types**: Now that every name exists, resolves what each `breed`, `collar`, `kitty` and `pose` actually stands for, so a declaration may refer forward to one written below it. A fixup follows, replacing a snapshot taken before the type it wrapped had itself been resolved — `breed A = B` resolved ahead of `breed B = int` holds a stale `B`
+5. **Underlying types**: Now that every name exists, resolves what each `breed`, `collar`, and `kitty` actually stands for, so a declaration may refer forward to one written below it. A fixup follows, replacing a snapshot taken before the type it wrapped had itself been resolved — `breed A = B` resolved ahead of `breed B = int` holds a stale `B`
 
 Only then does the third pass check the statements: verifying type annotations, checking calls, and recording every expression's type in `ExprTypes`.
 
@@ -313,16 +294,15 @@ type TypeInfo struct {
     KittyTypes  map[string]types.KittyType
     AliasTypes  map[string]types.AliasType
     CollarTypes map[string]types.CollarType
-    TrickTypes  map[string]types.TrickType
-    LearnImpls  map[string]map[string]types.FuncType // typeName → methodName → FuncType
-    ImportNames map[string]string                    // effective name → package path
+    SumTypes    map[string]types.SumType
+    ImportNames map[string]string // effective name → package path
     FuncRefs    map[*ast.Ident]bool
 }
 ```
 
 `FuncRefs` records the identifier occurrences that reach a top-level function declaration rather than a local that took the name over. Which declaration a name reaches is settled in the scope it was written in and cannot be recovered from its type, so codegen reads the answer from here.
 
-`TailCalls` records the `bring f(...)` statements of a top-level function `f` that call `f` itself with every argument, where the name still reaches `f` (it is in `FuncRefs`). Only the function's own statements are looked at, through `sniff` and `purr` blocks, never a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
+`TailCalls` records the `bring f(...)` statements of a top-level function `f` that call `f` itself with every argument, where the name still reaches `f` (it is in `FuncRefs`). Only the function's own statements are looked at, through `sniff` blocks, never a lambda or a nested `meow`. Both backends read it to run those calls without growing the stack; see [Self Tail Calls](#self-tail-calls).
 
 ### Gradual Typing
 
@@ -336,7 +316,7 @@ for _, p := range fn.Params {
 }
 ```
 
-and to annotate its return type whenever its body contains a `bring`. Once it declares a return type, it must return on every path. The same rule holds for `groom` methods.
+and to annotate its return type whenever its body contains a `bring`. Once it declares a return type, it must return on every path.
 
 What stays gradual is everything else:
 
@@ -346,20 +326,27 @@ What stays gradual is everything else:
 
 `AnyType` represents a dynamically-typed value, and `types.IsAny` is what the checker consults before comparing two types: a comparison with `AnyType` on either side is skipped rather than failed.
 
-### Result Types and Failure
+### Failure Types
 
-A function that can fail declares it: `int | furball` (Whisker `int | error`) is parsed into an `ast.ResultType`, and `furball` alone stays a `BasicType`. `resolveResult` splits a declaration into what the function returns and whether it may fail, and the second part is kept in `types.FuncType.MayFail` (with `NoValue` for a function declared `furball` alone) and not in `Return`, so codegen's `isFullyTypedFuncType` and the interpreter see the same return types as before. The right of the bar is `furball` and nothing else: `int | ParseError` is refused, because the kind of a failure is a runtime matter for `peek`.
+There is no built-in error type. A function that can fail returns an ordinary generic sum, `Result[T, E]` or `Option[T]` (below), and the `E` is a type the program or a module names. `furball` and `Error` in a type position are refused by the parsers (`FurballGone` in `pkg/parser`, `ErrorGone` in `pkg/whisker`), and so is `T | furball`, each with a message that names what to write instead.
 
-A call of such a function has the type `types.ResultType{Value}`: either the value or a failure. The checker lets a result be bound, stored in a list or basket and passed as an argument, and refuses to use it as the value it may hold (an operand, a condition, an index, a builtin's argument) until it is handled. The two forms that handle it are checked in `inferTry` and `inferCatch`:
+What comes from outside is typed the same way. `chew_int` and `chew_float` (and `fluff` of text) give an `Option`, and a Go function whose last result is an `error` gives a `Result[T, String]` holding `err.Error()` (`bridge.go` builds the `Err` of a String). That is also how files, HTTP and JSON come back: meow has no package for them, and Go's (`nab go "os"`, `"net/http"`, `"encoding/json"`) are reached through the bridge. The only types `pkg/prelude` declares are `Option` and `Result`.
 
-- `x?` needs an enclosing function that may fail (a function with no declared type, a lambda and the top level also count, and there it ends the run), and an operand that can fail. The checker's `lazy` counter is above zero while it checks a part that may not run (the right of `&&`/`||`, the default of a catch, an arm of a match, a loop's condition), and a `?` there is refused: codegen lowers `?` by hoisting, which would run it whether or not that part was reached.
-- `x ~> ...` needs a left side that can fail; `rejectCatchOfNonFailing` refuses one known not to be a result.
+`?` is desugared by `pkg/desugar` into a tail match whose `Err` arm returns (or, with a `Map`, returns `Err(f(e))`) and whose `Try` mark records the form. The desugar pass does not know types, so it writes the arms for a `Result`; the checker (`inferTryMatch`, `tryRules`, `retargetTry` in `pkg/checker/result.go`) reads the type of the subject and the declared return type, refuses the combinations the language does not allow, and for an `Option` rewrites the arms (`None => None`, or `None => Err(f())`). Where there is no function to return from, the exit form is left alone: codegen and the interpreter call `meowrt.TryIsErr`, `TryValue`, `TryMapped` and `TryEnd`, which handle an `Err` and a `None` alike.
 
-Results from outside are typed the same way: `to_int` and `to_float` of text, `file.snoop` and `file.stalk`, every `http` call (`stdPackageResult`), and a Go function that returns an `error` when it is reached with `nab go` (typed `any` statically, since the checker cannot see into the package, but a real failure value at run time).
+A result is an ordinary value: it can be bound, stored and passed, and a `peek` is exhaustive when it covers the variants, including variants nested in the `Err` (`sumConstructors` carries the field types of the instantiated sum).
+
+### The Prelude: Option and Result
+
+`pkg/prelude` declares `Option[T]` and `Result[T, E]` by building the `ast.KittyStmt`s (flagged `Prelude`) by hand, so one declaration serves both dialects. They are held under the internal names `__Option`, `__Some`, `__None`, `__Result`, `__Ok` and `__Err` (`prelude.Option` and the rest, `Prefix = "__"`). A user cannot write a name that starts with `__` (`checkReservedName`), so a program may declare its own `Option` or `Result`, with variants of any name, without a collision: the two are different types, and the built-in `head` still answers the built-in one.
+
+meow reserves a word for each (`hunt`, `landing`, `caught`, `missed`, `landed`, `tumbled`; tokens `TYPE_OPTION`, `TYPE_RESULT`, `SOME`, `NONE`, `OK`, `ERR`), and `parser.Parser.read` turns each into the internal name before anything else sees it. Whisker writes `Option`, `Some` and the rest as plain names; its parser records each one it reads and `resolveSurface` renames them at the end of the parse, unless the program declares that name itself. The words go the other way for display: `dialect.SharedWord` and `Dialect.SpellSum` map an internal name to the dialect's word, and `Checker.say`, `ast.ExprStringIn`, `types.SumType.String` and `meowrt.Word` use them, so a message or a printed value reads `hunt` or `Option` as the program wrote it. A name the program declared is never respelled (`Checker.userNames`).
+
+`Checker.Check` calls `prelude.Inject` first, which puts the two sums, and the failure types of the modules the program imports, before the program's statements. From there they are sum kitties like any other: the checker registers them, codegen and the interpreter collect their variants from the same statements, and a sum has no Go definition, so nothing is emitted. Generated Go builds a value with `meow.NewVariant(sum, variant, fieldNames, args...)` by name. `head` and `stalk` build `__Some`/`__None` in `runtime/meowrt/option.go`, and their generic signatures in `genericBuiltins` return `prelude.Option[A]`.
 
 ### Defects
 
-A failure that is the program's own mistake is not a `Furball`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why `~>` cannot take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
+A failure that is the program's own mistake is not an `Err`. `meowrt.Defect(format, args...)` panics with a `*Violation` of kind `KindDefect`, the same type that carries a broken `beg` or `vow`, and the same machinery reports it: `RunMain` prints it and exits with status 3, the test runner fails the test and runs the next, `RunSafe` in the interpreter answers with a `ViolationError`, and the playground shows it. Nothing in `Recover`/`RecoverWith` looks at one, which is why nothing can take it. The defects are a broken contract, an operation that cannot be done (a zero divisor, an index out of range, recursion that is too deep), a builtin or library call made wrongly, a failure used as something it is not, and an unbound name. A failed assertion is a third kind: `AssertionFailure` fails the test it is in and ends a program with status 1.
 
 ### Scope Stack
 
@@ -377,7 +364,7 @@ In untyped mode, all values are boxed as `meow.Value`:
 | `3.14` | `meow.NewFloat(3.14)` |
 | `"hello"` | `meow.NewString("hello")` |
 | `yarn` | `meow.NewBool(true)` |
-| `catnap` | `meow.NewNil()` |
+| `()` | `meow.NewUnit()` |
 | `[1, 2]` | `meow.NewList(meow.NewInt(1), meow.NewInt(2))` |
 
 ### Typed Code Generation
@@ -405,12 +392,12 @@ func isNativeType(t types.Type) bool {
 | `bool` | `bool` |
 | a `breed` alias | whatever it unwraps to |
 
-Everything else — `litter`, `basket`, `furball`, a `kitty`, a `collar`, and of course an unannotated parameter — is `meow.Value`.
+Everything else — `litter`, `basket`, a `kitty`, a `collar`, and of course an unannotated parameter — is `meow.Value`.
 
 `isFullyTypedFuncType` then applies that test to a whole signature: the return type and *every* parameter must be native. One `litter` parameter puts the entire function back on the boxed path, return type included:
 
 ```meow
-meow total(xs litter) int { bring len(xs) }
+meow total(xs litter) int { len(xs) }
 ```
 
 ```go
@@ -422,7 +409,7 @@ The gate applies to top-level functions only. A `meow` written inside another is
 When a signature does pass, the typed path avoids boxing overhead:
 
 ```meow
-meow add(a int, b int) int { bring a + b }
+meow add(a int, b int) int { a + b }
 ```
 
 Generates:
@@ -448,15 +435,12 @@ The `stdPackages` map defines available packages:
 var stdPackages = map[string]string{
     "clock":   "github.com/135yshr/meow/runtime/clock",
     "env":     "github.com/135yshr/meow/runtime/env",
-    "file":    "github.com/135yshr/meow/runtime/file",
-    "http":    "github.com/135yshr/meow/runtime/http",
-    "json":    "github.com/135yshr/meow/runtime/json",
     "random":  "github.com/135yshr/meow/runtime/random",
     "testing": "github.com/135yshr/meow/runtime/testing",
 }
 ```
 
-`nab "file"` registers the import, and member calls like `file.snoop(x)` are generated as `meow_file.Snoop(x)` — the function name is capitalized by `capitalizeFirst`.
+`nab "env"` registers the import, and member calls like `env.hunt(x)` are generated as `meow_env.Hunt(x)` — the function name is capitalized by `capitalizeFirst`. The file, http and json packages are gone; a program that imports one is refused by the checker (`checkFetchStmt`, from `Dialect.RetiredPackages`) with the Go package to use.
 
 `nab go "path"` is a separate map (`goImports`). It imports a Go package into the program being built, under a `go_` prefix rather than `meow_`, and its members go through the bridge in `runtime/meowrt/bridge.go`: `pkg.Thing` becomes `meow.FromGo(go_pkg.Thing)`, and `pkg.do(x)` becomes `meow.CallGo("pkg.do", go_pkg.Do, x)`.
 
@@ -469,35 +453,11 @@ x |=| f(y)    →    f(x, y)
 x |=| f       →    f(x)
 ```
 
-### Catch and Try
+### Try
 
-The catch `~>` is generated as `meow.Recover` when it has a default value and as `meow.RecoverWith` when it has a handler block. There is no `recover` and no closure around the left side: it is an ordinary value by then.
+`x?` and `x ? f` are not lowered by the code generator: they are sugar that `pkg/desugar` removes before the checker runs. There is no early return in the language, so a `?` is a bind over the rest of its block: `n := e?; REST` becomes a tail `match e { Ok(v) => { n := v; REST }, Err(x) => Err(x) }`, with `Err(f(x))` in the second arm for the infix form. A `?` in a larger statement is worked out ahead of it, and a sibling that runs before it is bound first so it still runs first. The match is a tail match (`MatchExpr.Tail`, `MatchExpr.Try`), so a tail call that REST ends in is still a loop, and a place that may not run (the right of `&&`, a guard, a contract clause) keeps its `TryExpr` and the checker refuses it.
 
-```meow
-expr ~> fallback
-```
-
-Becomes:
-
-```go
-meow.Recover(<expr>, <fallback>)
-```
-
-and
-
-```meow
-expr ~> err { ... }
-```
-
-Becomes:
-
-```go
-meow.RecoverWith(<expr>, <the handler, generated as a lambda of one parameter>)
-```
-
-`Recover` returns the fallback as it stands, even when it is a function; `RecoverWith` calls the handler with the failure. Both return the left side as it is when it is not a `Furball`. The interpreter makes the same two calls.
-
-`x?` cannot be written as an expression in Go, since it has to return from the function that holds it. `hoistTries` in `pkg/codegen/try.go` writes the statement that holds a `?` as the steps it is made of: each `?` is worked out first into a name of its own, followed by `if __f, __ok := meow.AsFurball(...); __ok { return __f }`, and then the statement reads the names. A sibling evaluated before a `?` that could do something is spilled to a name too, so it still runs first. The interpreter evaluates the operand and, when it is a `Furball`, panics with `returnSignal` carrying it, as `bring` would.
+The desugar pass does not know types, so it writes the arms for a `Result`; the checker retargets them for an `Option` (see Failure Types above). At the top level of a program and in a test function the match is the exit form (`Try.Exit`): codegen and the interpreter emit `meow.TryIsErr`, `meow.TryValue`, `meow.TryMapped` and `meow.TryEnd`, which end the program, or fail the test, for an `Err` and for a `None` alike.
 
 ### Self Tail Calls
 
@@ -518,7 +478,7 @@ __meow_tail:
 }
 ```
 
-The tail call evaluates every argument before assigning any, as a call binds them, and the label lets one written inside a `purr` reach the function's loop rather than the `purr`'s. A native-typed body that can run off its end leaves the loop with `break __meow_tail`, so Go still reports the missing return rather than looping forever.
+The tail call evaluates every argument before assigning any, as a call binds them, and the label keeps the `continue` aimed at the function's own loop, wherever in the body it is written. A native-typed body that can run off its end leaves the loop with `break __meow_tail`, so Go still reports the missing return rather than looping forever.
 
 In the interpreter, a statement in `TailCalls` evaluates its arguments and raises a `tailCallSignal`, which `callUserFunc` answers by running the body again with them in a fresh environment, without counting another level of depth.
 
@@ -536,16 +496,16 @@ Generates:
 meow.NewKitty("Cat", []string{"name", "age"}, meow.NewString("Nyantyu"), meow.NewInt(3))
 ```
 
-Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, a `groom` method registered for its type, or a member of a value held from Go — whichever the receiver turns out to be. A `Furball` receiver is returned unchanged, so a failure earlier in a chain is the answer to the whole chain.
+Field access `cat.name` generates `meow.GetMember(cat, "name")`, which resolves a field on a `Kitty`, or a member of a value held from Go — whichever the receiver turns out to be. A `Furball` receiver is returned unchanged, so a failure earlier in a chain is the answer to the whole chain.
 
 ### Test Mode
 
 In test mode (`GenerateTest`), the codegen:
 1. Auto-imports the testing package
 2. Collects the functions with the dialect's `Test` prefix (`test_`) and wraps them with `meow_testing.Run()`
-3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example_` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
+3. Collects the functions with the dialect's `Output` prefix (`catwalk_` in meow, `example` in Whisker) and wraps them with `meow_testing.Catwalk()`; a function with a prefix the dialect retired (Whisker's `catwalk_`) is refused with a rename instead
 4. Collects the functions with the dialect's `Prop` prefix (`prop_`) and wraps them with `meow_testing.Prop()`, with the `seed(...)` examples of each (`pkg/codegen/prop.go`)
-5. Wraps each pure `trill` function that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
+5. Wraps each pure function (one not marked `pounce`) that has a `vow`, at least one parameter and only parameters of types that can be generated, and is defined in the source file under test, with `meow_testing.ContractProp()` (`pkg/codegen/contractprop.go`); any other function is left alone, without a message
 6. Appends `meow_testing.Report()` at the end of `main()`
 
 The prefixes are `dialect.Prefixes`, set on the generator with `SetDialect`; no prefix is written into codegen, the compiler or the CLI as a string. The expected output of an `Output` function comes from its `Output:` comment block, which `codegen.ExtractOutputs` reads from the token stream with the dialect's prefix and line comment before parsing; the runtime's own names (`testing.Catwalk`) are internal and the same in every dialect.
@@ -556,7 +516,7 @@ A function may carry `beg` and `vow` clauses between its signature and its body 
 
 ### Checking (`pkg/checker/`)
 
-`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it: a function with a `vow` and a parameter of that name is refused, with a message that asks for the parameter to be renamed. A clause obeys the rules of a pure function: it may call `trill` functions and pure builtins, and not a variable, whose function nobody has checked.
+`checkContracts` checks each clause as a `bool` expression in the scope of the parameters, with the returned value bound under a name the lexer cannot produce, so that a parameter called `result` cannot hide it: a function with a `vow` and a parameter of that name is refused, with a message that asks for the parameter to be renamed. A clause is a pure place: it may call any function without effects, and nothing that has them (the effect rules live in `pkg/checker/effects.go`).
 
 ### Run-time checks (`pkg/codegen/contract.go`, `pkg/interpreter/`)
 
@@ -572,7 +532,7 @@ A `prop_` function is collected in test mode and run by `testing.Prop` on genera
 
 ### Proofs (`pkg/verify/`, `pkg/leanexport/`)
 
-`verify.Translate` turns a `trill` function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another `trill` function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
+`verify.Translate` turns a pure function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another pure function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
 
 `leanexport.Export` writes the same functions as Lean 4: a `def` for each, ordered after what it calls (functions that call each other go in a `mutual` block), and a theorem `f_ensures_N` for each `vow`, with the `beg` clauses as hypotheses and `sorry` for the proof. Where Lean and Meow differ (division by zero is `0` in Lean) the file says so at the top. Both packages read the checked AST and never run the program.
 
@@ -621,7 +581,7 @@ All Meow values implement:
 type Value interface {
     Type() string     // "Int", "Float", "String", "Bool", etc.
     String() string   // String representation
-    IsTruthy() bool   // Truthiness for conditions
+    IsTruthy() bool   // read by judge/refuse and contract clauses; conditions use Cond
 }
 ```
 
@@ -632,9 +592,9 @@ type Value interface {
 - `Float` — wraps `float64`
 - `String` — wraps `string`
 - `Bool` — wraps `bool`
-- `NilValue` — nil, printed as `catnap`
+- `UnitValue` — the unit value, printed as `()`
 - `Func` — wraps a Go function `func(args ...Value) Value`, with an `Arity` (`-1` = variadic, no currying)
-- `Furball` — a failure: `Message string`, and for a structured error the value it carries
+- `Furball` — an internal carrier of a message, kept for the runtime's own use (the checks on a builtin's arguments build one); no value a program can see has this type
 - `List` — wraps `[]Value` with helper methods
 - `Map` — wraps `map[string]Value`
 - `Kitty` — dynamic struct with `TypeName`, `FieldNames`, `Fields map[string]Value`
@@ -644,39 +604,23 @@ type Value interface {
 
 ### Operator Dispatch
 
-Operators in `operators.go` use type switches to dispatch on operand types. All arithmetic requires same-type operands. Each operator first calls `propagate`, which returns the first `Furball` among its arguments, so a failure short-circuits without a panic. A type mismatch returns a new `Furball`:
+Operators in `operators.go` use type switches to dispatch on operand types. All arithmetic requires same-type operands. A type mismatch is a defect:
 
 ```go
-return &Furball{Message: fmt.Sprintf("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())}
+return Defect("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())
 ```
 
 ### Error Convention
 
-A failure is a **value**: a `*Furball` whose `Message` reads `"Hiss! <message>, nya~"`. It is returned like any other value, stored, put in a list and passed, and nothing happens to it until `?` passes it on or `~>` handles it. A function declared to fail returns it; a typed function that may fail keeps its result boxed (`isResultTyped`) so the failure has somewhere to go.
+A failure is a **value**: an `Err(e)` or a `None`, built like any other variant of a sum. It is returned, stored, put in a list and passed, and nothing happens to it until `?` passes it on or a `peek` takes it apart.
 
-An operator or builtin handed a `Furball` where it needs a value does not carry it along: that is the program using something it had not handled, and it is a defect (`refuseFailure`). The same goes for the other mistakes in the list under [Defects](#defects): they call `meowrt.Defect`, which panics, and nothing but the top level, the test runner and `RunSafe` recovers.
+An operator or builtin handed the wrong kind of value does not carry it along: that is the program making a mistake, and it is a defect. The same goes for the other mistakes in the list under [Defects](#defects): they call `meowrt.Defect`, which panics, and nothing but the top level, the test runner and `RunSafe` recovers.
 
 - `AsInt`, `AsString` and the rest of the unboxing helpers panic with a defect rather than hand back a silent zero on the native path
-- `callAndRecover` (the bridge into Go) re-panics a `*Violation`, an `AssertionFailure` and a `ScramSignal` and turns any other panic of the Go function into a defect; a Go `error` return becomes a `Furball` result
+- `callAndRecover` (the bridge into Go) re-panics a `*Violation`, an `AssertionFailure` and a `ScramSignal` and turns any other panic of the Go function into a defect; a Go `error` return becomes the `Err` of a `Result[T, String]`
 - `ScramSignal` is deliberately re-raised — a program asking to end is not a failure to be caught
 
 Test assertion failures are `meowrt.AssertionFailure` panics, built by `assertionFailure` and inspected by `Run`: they fail the test and cannot be caught.
-
-### Method Registry
-
-`tricks.go` maintains a package-level method registry for `groom` method dispatch:
-
-```go
-var (
-    methodRegistry   = map[string]map[string]func(...Value) Value{}
-    methodRegistryMu sync.RWMutex
-)
-```
-
-- `RegisterMethod(typeName, methodName, fn)` — registers a method
-- `LookupMethod(typeName, methodName)` — looks up a method
-- `DispatchMethod(obj, methodName, args...)` — calls a method on a `Kitty` value
-- `ClearMethods()` — clears all registered methods (used by the interpreter between runs)
 
 ## Interpreter (`pkg/interpreter/`)
 
@@ -723,10 +667,10 @@ type Environment struct {
 
 Like the codegen, the interpreter uses a two-pass approach:
 
-1. **Pass 1 (Declaration collection)**: Records `KittyStmt` and `CollarStmt` definitions, registers `FuncStmt` in the globals, and installs `LearnStmt` methods in the registry. `BreedStmt` and `TrickStmt` are type-level and need nothing at runtime
+1. **Pass 1 (Declaration collection)**: Records `KittyStmt` and `CollarStmt` definitions, registers `FuncStmt` in the globals. `BreedStmt` is type-level and need nothing at runtime
 2. **Pass 2 (Execution)**: Runs all other top-level statements sequentially
 
-`Run` also calls `meowrt.ClearMethods()` and resets the step count, the exit code and the recorded position first, since the playground runs one program after another in the same process.
+`Run` resets the step count, the exit code and the recorded position first, since the playground runs one program after another in the same process.
 
 ### Return Signal
 
@@ -746,17 +690,15 @@ The interpreter reuses `runtime/meowrt` extensively:
 
 | Category | Reused Functions |
 |----------|-----------------|
-| Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewNil`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
+| Values | `NewInt`, `NewFloat`, `NewString`, `NewBool`, `NewUnit`, `NewFunc`, `NewList`, `NewMap`, `NewKitty` |
 | Operators | `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Negate`, `Not`, `Equal`, `NotEqual`, `LessThan`, `GreaterThan`, `LessEqual`, `GreaterEqual` |
 | Builtins | `Hiss`, `Recover`, `RecoverWith`, `AsFurball`, `Defect`, `ToInt`, `ToFloat`, `ToString`, `Len`, `Call` |
 | Lists | `Lick`, `Picky`, `Curl`, `Head`, `Tail`, `Append` |
-| Methods | `RegisterMethod`, `LookupMethod`, `DispatchMethod`, `ClearMethods` |
 | Matching | `MatchValue`, `MatchRange` |
 
 ### Limitations
 
 - `nab` is not supported in either form. Meow's own packages want OS-level APIs the browser does not have, and `nab go` wants a Go toolchain, which the browser does not have either. Reaching one raises `Hiss! nab "..." is not supported in the playground, nya~`, naming the import the way the program wrote it
-- Method registry is global — `ClearMethods()` is called at the start of each `Run` to avoid accumulation across invocations
 
 ## WASM Playground (`cmd/playground/`, `playground/`)
 

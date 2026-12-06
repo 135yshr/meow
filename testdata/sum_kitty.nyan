@@ -16,7 +16,7 @@ kitty Point { x: int, y: int }
 collar Celsius = int
 
 meow area(s Shape) float {
-  bring peek(s) {
+  peek(s) {
     Circle(r) => 3.0 * r * r,
     Rect(w, h) => w * h,
     Dot => 0.0
@@ -25,16 +25,17 @@ meow area(s Shape) float {
 
 # A guard is tested once the pattern matches, with its bindings in scope.
 meow describe(o Option) string {
-  bring peek(o) {
-    Some(n) sniff (n > 10) => "big " + to_string(n),
-    Some(n) => "small " + to_string(n),
+  peek(o) {
+    Some(n) sniff (n > 10) => "big " + voice(n),
+    Some(n) => "small " + voice(n),
     None => "nothing"
   }
 }
 
 meow safe_div(a int, b int) Option {
-  sniff (b == 0) { bring None }
-  bring Some(a / b)
+  sniff (b == 0) { None } scratch {
+    Some(a / b)
+  }
 }
 
 nya(area(Circle(2.0)))
@@ -61,32 +62,30 @@ nya(peek(Some(0)) { Some(0) => "zero", Some(_) => "other", None => "none" })
 
 # A kitty and a collar can be taken apart the same way.
 nya(peek(Point(3, 4)) { Point(0, y) => y, Point(x, y) => x + y })
-nya(peek(Celsius(21)) { Celsius(t) sniff (t > 30) => "hot", Celsius(t) => "fine " + to_string(t) })
+nya(peek(Celsius(21)) { Celsius(t) sniff (t > 30) => "hot", Celsius(t) => "fine " + voice(t) })
 
 # A guard works on any pattern, and an arm whose guard fails falls through.
 nyan seven = 7
 nya(peek(seven) { 1..10 sniff (seven > 8) => "high", 1..10 => "low", _ => "out" })
 
-# A method groomed onto a sum kitty belongs to every variant.
-groom Option {
-  meow or_else(d int) int {
-    bring peek(self) { Some(v) => v, None => d }
-  }
+# A function over a sum kitty takes it apart with peek.
+meow or_else(o Option, d int) int {
+  peek(o) { Some(v) => v, None => d }
 }
-nya(None.or_else(7))
-nya(Some(9).or_else(7))
+nya(None |=| or_else(7))
+nya(Some(9) |=| or_else(7))
 
 # Inside a function typed with native types, a variant is still built where it
 # is written, and what a pattern binds is unboxed where a native type is wanted.
 kitty Count { Has(n: int), Empty }
 
 meow doubled(n int) int {
-  bring peek(Has(n)) { Has(x) sniff (x > 100) => x - 100, Has(x) => x * 2, Empty => 0 }
+  peek(Has(n)) { Has(x) sniff (x > 100) => x - 100, Has(x) => x * 2, Empty => 0 }
 }
 
 meow label(n int) string {
   nyan c = peek(n) { 0 => Empty, _ => Has(n) }
-  bring peek(c) { Has(x) => "has " + to_string(x), Empty => "empty" }
+  peek(c) { Has(x) => "has " + voice(x), Empty => "empty" }
 }
 
 nya(doubled(21))
@@ -96,7 +95,7 @@ nya(label(5))
 
 # A value compared in a later field may use a name bound in an earlier one.
 kitty Pair { P(first, second) }
-meow same(n int) int { bring n }
+meow same(n int) int { n }
 nya(peek(P(2, 2)) { P(x, same(x)) => "twins", P(_, _) => "different" })
 nya(peek(P(2, 3)) { P(x, same(x)) => "twins", P(_, _) => "different" })
 
@@ -107,14 +106,14 @@ nya(peek(P(Point(3, 4), 2)) { P(__subject, second) => __subject.x + second })
 # Both bool values together cover a bool field.
 kitty Flag { Set(on: bool), Unset }
 meow flag_label(f Flag) string {
-  bring peek(f) { Set(yarn) => "on", Set(hairball) => "off", Unset => "unset" }
+  peek(f) { Set(yarn) => "on", Set(hairball) => "off", Unset => "unset" }
 }
 nya(flag_label(Set(hairball)))
 
 # A sum may hold itself.
 kitty Chain { Link(next: Chain), End }
 meow chain_len(c Chain) int {
-  bring peek(c) { Link(rest) => 1 + chain_len(rest), End => 0 }
+  peek(c) { Link(rest) => 1 + chain_len(rest), End => 0 }
 }
 nya(chain_len(Link(Link(Link(End)))))
 
@@ -122,6 +121,6 @@ nya(chain_len(Link(Link(Link(End)))))
 # still reads the outer name.
 kitty Ints { I(a: int, b: int) }
 meow second_if_first(x int) int {
-  bring peek(I(x, 2)) { I(same(x), x) => x, _ => 0 }
+  peek(I(x, 2)) { I(same(x), x) => x, _ => 0 }
 }
 nya(second_if_first(1))

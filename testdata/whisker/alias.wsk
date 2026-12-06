@@ -2,13 +2,13 @@
 // type A = T creates a transparent alias — the new name is interchangeable
 // with the original type.
 
-type Nickname = string
-type Score = int
+type Nickname = String
+type Score = Int
 
 name Nickname := "Nyantyu"
 score Score := 42
 
 // aliases work just like their underlying types
-print(name + " scored " + string(score) + " points!")
+print(name + " scored " + toString(score) + " points!")
 print(name)
 print(score)

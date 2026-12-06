@@ -77,7 +77,7 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-const absWhisker = `pure fn abs(x int) int
+const absWhisker = `fn abs(x Int) Int
   requires x > -9223372036854775807
   ensures result >= 0
 {
@@ -97,31 +97,8 @@ func TestAbsAsksWhetherRequiresAndNotEnsuresIsSatisfiable(t *testing.T) {
 	golden(t, "abs", script(v))
 }
 
-func TestSizedIntegersAreBitVectorsOfTheirWidth(t *testing.T) {
-	v, err := translate(t, "pure fn f(x int8) int8\n  ensures result >= x\n{\n  return x\n}\n", "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := script(v)
-	if !strings.Contains(s, "(declare-const x (_ BitVec 8))") || strings.Contains(s, "BitVec 64") {
-		t.Errorf("int8 should be 8 bits:\n%s", s)
-	}
-	golden(t, "int8", s)
-}
-
-func TestSignedAndUnsignedComparisonsDiffer(t *testing.T) {
-	v, err := translate(t, "pure fn f(a uint, b int) bool\n  ensures result == (a > 1 && b > 1)\n{\n  return a > 1 && b > 1\n}\n", "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := script(v)
-	if !strings.Contains(s, "bvugt") || !strings.Contains(s, "bvsgt") {
-		t.Errorf("want bvugt for uint and bvsgt for int:\n%s", s)
-	}
-}
-
 func TestEveryPathIsAnIte(t *testing.T) {
-	v, err := translate(t, `pure fn sign(x int) int
+	v, err := translate(t, `fn sign(x Int) Int
   ensures result >= -1
   ensures result <= 1
 {
@@ -144,14 +121,14 @@ func TestEveryPathIsAnIte(t *testing.T) {
 }
 
 func TestACalleesContractReplacesItsBody(t *testing.T) {
-	v, err := translate(t, `pure fn half(n int) int
+	v, err := translate(t, `fn half(n Int) Int
   requires n >= 0
   ensures result >= 0
   ensures result <= n
 {
   return n / 2
 }
-pure fn quarter(n int) int
+fn quarter(n Int) Int
   requires n >= 0
   ensures result <= n
 {
@@ -180,7 +157,7 @@ pure fn quarter(n int) int
 }
 
 func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
-	v, err := translate(t, "pure fn f(a int, b int) int\n  ensures result == a / b\n{\n  return a / b\n}\n", "f")
+	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result == a / b\n{\n  return a / b\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +173,7 @@ func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
 }
 
 func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
-	v, err := translate(t, "pure fn f(a int, b int) int\n  ensures result >= 0 || result < 0\n{\n  if b == 0 { return 0 }\n  return a / b\n}\n", "f")
+	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result >= 0 || result < 0\n{\n  if b == 0 { return 0 }\n  return a / b\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,12 +194,12 @@ func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
 
 func TestWhatIsOutOfScopeSaysWhy(t *testing.T) {
 	cases := map[string]struct{ src, why string }{
-		"loop":      {"pure fn f(n int) int\n  ensures result >= 0\n{\n  for i in 0..n { t := i }\n  return n\n}\n", "loop"},
-		"recursion": {"pure fn f(n int) int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { return 0 }\n  return f(n - 1)\n}\n", "recursion"},
-		"float":     {"pure fn f(x float) float\n  ensures result >= 0.0\n{\n  return x\n}\n", "float"},
-		"string":    {"pure fn f(s string) int\n  ensures result >= 0\n{\n  return 1\n}\n", "string"},
-		"list":      {"pure fn f(xs list) int\n  ensures result >= 0\n{\n  return 1\n}\n", "list"},
-		"not pure":  {"fn f(x int) int\n  ensures result >= 0\n{\n  return x\n}\n", "not a pure function"},
+		"builtin":   {"fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  return n\n}\n", "builtin"},
+		"recursion": {"fn f(n Int) Int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { return 0 }\n  return f(n - 1)\n}\n", "recursion"},
+		"float":     {"fn f(x Float) Float\n  ensures result >= 0.0\n{\n  return x\n}\n", "float"},
+		"string":    {"fn f(s String) Int\n  ensures result >= 0\n{\n  return 1\n}\n", "string"},
+		"list":      {"fn f(xs List) Int\n  ensures result >= 0\n{\n  return 1\n}\n", "list"},
+		"effect":    {"effect fn f(x Int) Int\n  ensures result >= 0\n{\n  return x\n}\n", "not a pure function"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -250,7 +227,7 @@ func TestZ3AcceptsTheScripts(t *testing.T) {
 	}{
 		{"abs holds", absWhisker, "abs", "unsat"},
 		{"abs without its requires is broken at the minimum",
-			"pure fn abs(x int) int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n", "abs", "sat"},
+			"fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n", "abs", "sat"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

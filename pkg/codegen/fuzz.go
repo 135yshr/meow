@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -37,7 +38,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			}
 			continue
 		}
-		if strings.HasPrefix(fn.Name, g.prefixes().Fuzz) {
+		if dialect.HasPrefix(fn.Name, g.prefixes().Fuzz) {
 			seeds := extractSeeds(fn)
 			funcs = append(funcs, fuzzFunc{
 				name:   fn.Name,
@@ -84,7 +85,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		hb.WriteString("\n\n")
 	}
 	// suppress unused imports
-	hb.WriteString("var _ = meow.NewNil\n")
+	hb.WriteString("var _ = meow.NewUnit\n")
 	hb.WriteString("var _ = meow_testing.Judge\n")
 
 	// Generate fuzz tests (main_test.go)
@@ -102,7 +103,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 	fb.WriteString("\tmeow \"github.com/135yshr/meow/runtime/meowrt\"\n")
 	fb.WriteString(")\n\n")
 	// suppress unused imports
-	fb.WriteString("var _ = meow.NewNil\n\n")
+	fb.WriteString("var _ = meow.NewUnit\n\n")
 
 	// Validate seed arity
 	for _, ff := range funcs {
@@ -125,7 +126,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 					continue
 				}
 			}
-			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use int, float, string or bool), nya~", ff.name, p.Name)
+			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use %s, %s, %s or %s), nya~", ff.name, p.Name, g.term("int"), g.term("float"), g.term("string"), g.term("bool"))
 		}
 		if hasContract(ff.fn) {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", ff.name)
@@ -201,10 +202,10 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
 			strings.Join(append(fuzzRawArgs(ff.params), "__a.Message"), ", "))
 		fb.WriteString("\t\t\t\t}\n\t\t\t\tpanic(__r)\n\t\t\t}\n\t\t}()\n")
-		fmt.Fprintf(&fb, "\t\tif __f, __ok := meow.AsFurball(%s(%s)); __ok {\n", ff.name, strings.Join(argNames, ", "))
+		fmt.Fprintf(&fb, "\t\tif __f := %s(%s); meow.IsErr(__f) {\n", ff.name, strings.Join(argNames, ", "))
 		fmt.Fprintf(&fb, "\t\t\t%s.Fatalf(%q, %s)\n", tName,
 			fmt.Sprintf("Hiss! %s(%s) failed, nya~: %%s", ff.name, fuzzInputFormat(ff.params)),
-			strings.Join(append(fuzzRawArgs(ff.params), "__f.Msg()"), ", "))
+			strings.Join(append(fuzzRawArgs(ff.params), "meow.TryError(__f).String()"), ", "))
 		fb.WriteString("\t\t}\n")
 
 		fb.WriteString("\t})\n")
@@ -253,7 +254,7 @@ func (g *Generator) genFuzzBodyFunc(fn *ast.FuncStmt) string {
 		b.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(body) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString("}")
 	return b.String()

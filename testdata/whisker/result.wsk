@@ -1,0 +1,61 @@
+// equivalent: testdata/result.nyan
+// Result[T, E] is one ordinary sum, Ok(value) or Err(error), and the one way a
+// function says it may fail. Ok and Err are plain constructors: nothing is
+// lifted into a Result for you, and ? is only a shorthand for a match on the two.
+
+fn half(n Int) Result[Int, String] {
+  if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
+}
+
+// e? binds the rest of the block to the Ok:
+//   match e { Ok(v) => { REST }, Err(x) => Err(x) }
+fn quarter(n Int) Result[Int, String] {
+  h := half(n)?
+  half(h)
+}
+
+// An error type of its own is just another type.
+type Oops struct {
+  TooBig(limit Int)
+  Odd
+}
+
+fn bounded(n Int) Result[Int, Oops] {
+  if n > 100 { Err(TooBig(100)) } else {
+    if n % 2 == 1 { Err(Odd) } else { Ok(n) }
+  }
+}
+
+fn why(e Oops) String {
+  match e {
+    TooBig(limit) => "over " + toString(limit),
+    Odd => "odd"
+  }
+}
+
+fn describe(r Result[Int, Oops]) String {
+  match r {
+    Ok(n) => "ok " + toString(n),
+    Err(e) => why(e)
+  }
+}
+
+print(quarter(8))
+print(quarter(6))
+print(quarter(3))
+print(describe(bounded(50)))
+print(describe(bounded(500)))
+print(describe(bounded(7)))
+
+// Reading text as a number gives an Option, and so does a map over a function
+// that gives one: a list of Options.
+print(parseInt("12"))
+print(map(["1", "x", "3"], parseInt))
+print(unwrapOr(parseInt("x"), -1))
+
+// unwrapOr takes the value out of an Option or a Result.
+print(unwrapOr(Some(4), 0), unwrapOr(None, 0))
+print(unwrapOr(quarter(8), 0), unwrapOr(quarter(3), 0))
+
+// At the top of a program, ? ends it when it meets an Err. This one does not.
+print(quarter(16)?)

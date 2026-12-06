@@ -80,17 +80,6 @@ func BuildSchema(prog *ast.Program, mutants []Mutant) map[ast.Expr][]MutationEnt
 				}
 			})
 
-		case CatchRemove:
-			// After Apply, Right is nil. Record Left as the mutation result.
-			walkExprs(prog, func(expr ast.Expr) {
-				if ce, ok := expr.(*ast.CatchExpr); ok {
-					if ce.Pos() == m.Pos {
-						entry.Expr = ce.Left
-						schema[ce] = append(schema[ce], entry)
-					}
-				}
-			})
-
 		case PipeRemove:
 			// After Apply, Right is nil. Record Left as the mutation result.
 			walkExprs(prog, func(expr ast.Expr) {
@@ -123,7 +112,7 @@ func BuildSchema(prog *ast.Program, mutants []Mutant) map[ast.Expr][]MutationEnt
 				if retStmt, ok := stmt.(*ast.ReturnStmt); ok && retStmt.Pos() == m.Pos && retStmt.Value != nil {
 					key := retStmt.Value
 					m.Apply()
-					entry.Expr = &ast.NilLit{Token: retStmt.Token}
+					entry.Expr = &ast.UnitLit{Token: retStmt.Token}
 					schema[key] = append(schema[key], entry)
 				}
 			})
@@ -156,10 +145,6 @@ func walkStmtTree(stmt ast.Stmt, fn func(ast.Stmt)) {
 		for _, body := range s.ElseBody {
 			walkStmtTree(body, fn)
 		}
-	case *ast.RangeStmt:
-		for _, body := range s.Body {
-			walkStmtTree(body, fn)
-		}
 	case *ast.VarStmt:
 		walkExprStmts(s.Value, fn)
 	case *ast.ExprStmt:
@@ -173,8 +158,13 @@ func walkStmtTree(stmt ast.Stmt, fn func(ast.Stmt)) {
 // the body of a block lambda — so that statement mutations reach them.
 func walkExprStmts(expr ast.Expr, fn func(ast.Stmt)) {
 	walkExprTree(expr, func(e ast.Expr) {
-		if lambda, ok := e.(*ast.LambdaExpr); ok {
-			for _, stmt := range lambda.Block {
+		switch n := e.(type) {
+		case *ast.LambdaExpr:
+			for _, stmt := range n.Block {
+				walkStmtTree(stmt, fn)
+			}
+		case *ast.BlockExpr:
+			for _, stmt := range n.Stmts {
 				walkStmtTree(stmt, fn)
 			}
 		}
@@ -200,14 +190,6 @@ func walkStmtExprs(stmt ast.Stmt, fn func(ast.Expr)) {
 			walkStmtExprs(body, fn)
 		}
 		for _, body := range s.ElseBody {
-			walkStmtExprs(body, fn)
-		}
-	case *ast.RangeStmt:
-		if s.Start != nil {
-			walkExprTree(s.Start, fn)
-		}
-		walkExprTree(s.End, fn)
-		for _, body := range s.Body {
 			walkStmtExprs(body, fn)
 		}
 	case *ast.ReturnStmt:
@@ -258,18 +240,25 @@ func walkExprTree(expr ast.Expr, fn func(ast.Expr)) {
 	case *ast.PipeExpr:
 		walkExprTree(e.Left, fn)
 		walkExprTree(e.Right, fn)
-	case *ast.TryExpr:
-		walkExprTree(e.X, fn)
-	case *ast.CatchExpr:
-		walkExprTree(e.Left, fn)
-		walkExprTree(e.Fallback(), fn)
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			walkExprTree(v, fn)
 		}
+	case *ast.UpdateExpr:
+		walkExprTree(e.Base, fn)
+		for _, f := range e.Fields {
+			walkExprTree(f.Value, fn)
+		}
+	case *ast.BlockExpr:
+		for _, stmt := range e.Stmts {
+			walkStmtExprs(stmt, fn)
+		}
 	case *ast.MatchExpr:
 		walkExprTree(e.Subject, fn)
-		for _, arm := range e.Arms {
+		for i, arm := range e.Arms {
+			if e.Try != nil && i != 0 {
+				continue
+			}
 			if arm.Guard != nil {
 				walkExprTree(arm.Guard, fn)
 			}

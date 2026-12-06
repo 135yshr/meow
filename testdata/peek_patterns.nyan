@@ -9,6 +9,6 @@ nya(peek(2.5) { lo..hi => "in", _ => "out" })
 nya(peek(1) { _ => "w" })
 nya(peek("x") { _ => "wild", 1 => "one" })
 meow classify(n int) string {
-  bring peek(n) { -10..-1 => "neg", 0 => "zero", 1..10 => "pos", _ => "big" }
+  peek(n) { -10..-1 => "neg", 0 => "zero", 1..10 => "pos", _ => "big" }
 }
 nya(classify(-4), classify(0), classify(7), classify(70))

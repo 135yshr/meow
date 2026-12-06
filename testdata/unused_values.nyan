@@ -1,0 +1,36 @@
+# A value that is never used is a compile error: in a block, every expression
+# statement but the last has to be unit. `nyan _ = ...` discards a value on
+# purpose, and may be written as often as it is wanted in one scope.
+
+meow double(n int) int {
+  n * 2
+}
+
+pounce meow note(n int) int {
+  nya("noted", n)
+  n
+}
+
+# The last expression of a block is the block's value, so it is not discarded.
+meow quadruple(n int) int {
+  nyan _ = double(n)
+  nyan _ = double(n + 1)
+  double(double(n))
+}
+
+# A function that gives nothing runs its statements for what they do.
+pounce meow report(n int) {
+  nyan _ = note(n)
+  nyan _ = note(n + 1)
+  nya("quadruple", quadruple(n))
+}
+
+nyan twice = paw(n int) {
+  nyan _ = note(n)
+  n * 2
+}
+
+nyan _ = note(1)
+nyan _ = note(2)
+report(3)
+nya(twice(4))

@@ -21,12 +21,27 @@ func UseWords(m map[string]string) {
 	words = m
 }
 
-// Word is the program's dialect's word for what meow calls w.
+// Word is the program's dialect's word for what meow calls w. The internal name
+// of a built-in sum type or constructor (__Some) is looked up by its shared
+// word (Some), so that it reads caught in meow and Some in Whisker.
 func Word(w string) string {
+	if rest, ok := strings.CutPrefix(w, internalPrefix); ok && sharedWords[rest] {
+		w = rest
+	}
 	if t, ok := words[w]; ok {
 		return t
 	}
 	return w
+}
+
+// displayName is how a type or variant of the given name is written in a
+// message or a printed value: a built-in one in the program's dialect's word,
+// any other as the program declared it.
+func displayName(name string) string {
+	if rest, ok := strings.CutPrefix(name, internalPrefix); ok && sharedWords[rest] {
+		return Word(rest)
+	}
+	return name
 }
 
 // Say is msg in the program's dialect's voice. meow's messages open with
@@ -34,22 +49,6 @@ func Word(w string) string {
 // says them instead.
 func Say(msg string) string {
 	return Revoice(msg, words)
-}
-
-// sayRaised is Say for a message the program raised itself (fail): only the
-// "Hiss!" the runtime put in front of it is the runtime's, and everything after
-// it is the program's own text, kept as it was written.
-func sayRaised(msg string) string {
-	hiss, ok := words["Hiss!"]
-	if !ok || hiss == "Hiss!" {
-		return msg
-	}
-	first, rest, more := strings.Cut(msg, "\n")
-	first = revoiceHiss(first, hiss)
-	if more {
-		return first + "\n" + rest
-	}
-	return first
 }
 
 // SayPanic is a recovered panic, r, as a message in the program's voice.

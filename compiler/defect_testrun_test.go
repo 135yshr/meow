@@ -30,33 +30,33 @@ func TestADefectInATestFailsThatTestAndTheRunContinues(t *testing.T) {
 }
 
 meow test_breaks_the_beg() {
-  clamp(1, 5, 2)
+  nyan _ = clamp(1, 5, 2)
 }
 
 meow test_after() {
   expect(clamp(1, 0, 2), 1)
 }
 `, []string{
-			"FAIL: test_breaks_the_beg - prog_test.nyan:8:3: Yowl! clamp's beg was ignored: lo <= hi, nya~\n      lo = 5\n      hi = 2\n",
+			"FAIL: test_breaks_the_beg - prog_test.nyan:8:12: Yowl! clamp's beg was ignored: lo <= hi, nya~\n      lo = 5\n      hi = 2\n",
 			"PASS: test_after\n",
 			"1 passed, 1 failed, nya~\n",
 		}},
-		{dialect.Whisker, `fn clamp(x int, lo int, hi int) int
+		{dialect.Whisker, `fn clamp(x Int, lo Int, hi Int) Int
   requires lo <= hi
 {
   return x
 }
 
-fn test_breaks_the_requires() {
-  clamp(1, 5, 2)
+fn testBreaksTheRequires() {
+  _ := clamp(1, 5, 2)
 }
 
-fn test_after() {
-  assert_eq(clamp(1, 0, 2), 1)
+fn testAfter() {
+  assertEq(clamp(1, 0, 2), 1)
 }
 `, []string{
-			"FAIL: test_breaks_the_requires - prog_test.wsk:8:3: contract violated: clamp requires lo <= hi\n      lo = 5\n      hi = 2\n",
-			"PASS: test_after\n",
+			"FAIL: testBreaksTheRequires - prog_test.wsk:8:8: contract violated: clamp requires lo <= hi\n      lo = 5\n      hi = 2\n",
+			"PASS: testAfter\n",
 			"1 passed, 1 failed\n",
 		}},
 	}

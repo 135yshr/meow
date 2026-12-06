@@ -21,8 +21,8 @@ meow test_three_param_logic() {
 
 meow test_empty_function() {
   nyan r = noop()
-  judge(r == catnap)
-  refuse(r)
+  judge(r == ())
+  refuse(r != ())
 }
 
 meow test_single_param() {

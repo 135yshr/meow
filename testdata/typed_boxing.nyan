@@ -1,44 +1,40 @@
 # Typed parameter passed to a builtin that takes meow.Value
 meow byte_len(s string) int {
-  bring len(to_bytes(s))
+  len(shred(s, ""))
 }
 nya(byte_len("hello"))
 
 meow describe(s string) string {
-  nyan bytes = to_bytes(s)
-  bring to_string(len(bytes))
+  nyan bytes = shred(s, "")
+  voice(len(bytes))
 }
 nya(describe("meow"))
 
-# purr loop variable arithmetic inside a typed function
-meow count_up(n int) int {
-  purr i (n) {
-    nya(i + 1)
-  }
-  bring n
+# each-lambda parameter arithmetic inside a typed function
+pounce meow count_up(n int) int {
+  prowl(pace(0, n), paw(i) { nya(i + 1) })
+  n
 }
 nya(count_up(3))
 
 # typed param inside a list literal and a lambda
 meow pack(a int, b int) int {
   nyan xs = [a, b]
-  bring len(xs)
+  len(xs)
 }
 nya(pack(7, 8))
 
 meow scale(n int) int {
   nyan double = paw(v) { v + n }
-  bring to_int(double(n))
+  double(n)
 }
 nya(scale(21))
 
-# nested purr loop variables in arithmetic
-meow grid(n int) int {
-  purr i (n) {
-    purr j (n) {
-      nya(i + j)
-    }
-  }
-  bring n
+# nested each-lambda parameters in arithmetic
+pounce meow grid(n int) int {
+  prowl(pace(0, n), paw(i) {
+    prowl(pace(0, n), paw(j) { nya(i + j) })
+  })
+  n
 }
 nya(grid(2))

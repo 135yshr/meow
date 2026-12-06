@@ -1,0 +1,60 @@
+package checker
+
+import (
+	"strings"
+
+	"github.com/135yshr/meow/pkg/prelude"
+	"github.com/135yshr/meow/pkg/token"
+	"github.com/135yshr/meow/pkg/types"
+)
+
+// This file is the checker's half of the predeclared types Option[T] and
+// Result[T, E]; see pkg/prelude. Both are ordinary sums, declared before the
+// program as if it began with them, under names no program can declare, and
+// nothing about them is special: `?` is sugar for a match (see pkg/desugar),
+// and Ok and Err are constructors like Some and None.
+
+// optionType is the type Option[value].
+func (c *Checker) optionType(value types.Type) types.Type {
+	st, ok := c.info.SumTypes[prelude.Option]
+	if !ok {
+		return types.AnyType{}
+	}
+	st.Args = []types.Type{value}
+	return st
+}
+
+// resultOf splits a Result[T, E] into T and E. ok is false for any other type.
+func (c *Checker) resultOf(t types.Type) (value, errType types.Type, ok bool) {
+	st, isSum := types.Unwrap(t).(types.SumType)
+	if !isSum || st.Name != prelude.Result {
+		return nil, nil, false
+	}
+	value, errType = types.AnyType{}, types.AnyType{}
+	if len(st.Args) == 2 {
+		value, errType = st.Args[0], st.Args[1]
+	}
+	return value, errType, true
+}
+
+// optionOf splits an Option[T] into T. ok is false for any other type.
+func (c *Checker) optionOf(t types.Type) (value types.Type, ok bool) {
+	st, isSum := types.Unwrap(t).(types.SumType)
+	if !isSum || st.Name != prelude.Option {
+		return nil, false
+	}
+	value = types.AnyType{}
+	if len(st.Args) == 1 {
+		value = st.Args[0]
+	}
+	return value, true
+}
+
+// checkReservedName refuses a type or variant the program declares under a name
+// that opens with the prefix of the built-in ones: __Some and its kin are the
+// names the predeclared types live under, and none is left for a program.
+func (c *Checker) checkReservedName(pos token.Position, name string) {
+	if strings.HasPrefix(name, prelude.Prefix) {
+		c.addError(pos, "%s cannot be declared: names that start with %s are reserved for the language", name, prelude.Prefix)
+	}
+}

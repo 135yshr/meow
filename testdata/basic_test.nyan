@@ -10,12 +10,12 @@ meow test_string() {
 
 meow test_truthy() {
   judge(yarn)
-  judge(42)
-  judge("non-empty")
+  judge(42 > 0)
+  judge(len("non-empty") > 0)
 }
 
 meow test_falsy() {
   refuse(hairball)
-  refuse(0)
-  refuse("")
+  refuse(0 > 0)
+  refuse(len("") > 0)
 }

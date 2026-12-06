@@ -109,26 +109,23 @@ func (w *outerWalker) stmt(stmt ast.Stmt) {
 			})
 		}
 		w.declare(n.Name)
+	case *ast.DestructStmt:
+		w.expr(n.Value)
+		for _, b := range ast.PatternBindings(n.Pattern) {
+			if b.Name != "_" && w.hiddenByAnOuterBlock(b.Name) {
+				w.report(Diagnostic{
+					Pos:      b.Token.Pos,
+					Severity: Warning,
+					Rule:     w.rule,
+					Message: fmt.Sprintf("%q is bound again here, hiding the %q of an outer block in this function; "+
+						"the outer one is not changed, and is out of reach until this block ends", b.Name, b.Name),
+				})
+			}
+			w.declare(b.Name)
+		}
 	case *ast.FuncStmt:
 		w.declare(n.Name)
 		w.function(n.Params, func() { w.stmts(n.Body) })
-	case *ast.RangeStmt:
-		w.expr(n.Start)
-		w.expr(n.End)
-		if len(w.scopes) == 0 {
-			w.stmts(n.Body)
-			return
-		}
-		names := []string{n.Var}
-		if n.IndexVar != "" {
-			names = append(names, n.IndexVar)
-		}
-		w.push(names...)
-		w.stmts(n.Body)
-		w.pop()
-	case *ast.WhileStmt:
-		w.expr(n.Cond)
-		w.block(n.Body)
 	case *ast.IfStmt:
 		w.expr(n.Condition)
 		w.block(n.Body)
@@ -137,11 +134,6 @@ func (w *outerWalker) stmt(stmt ast.Stmt) {
 		w.expr(n.Value)
 	case *ast.ExprStmt:
 		w.expr(n.Expr)
-	case *ast.LearnStmt:
-		for i := range n.Methods {
-			m := &n.Methods[i]
-			w.function(m.Params, func() { w.stmts(m.Body) })
-		}
 	}
 }
 
@@ -169,6 +161,10 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		for _, item := range e.Items {
 			w.expr(item)
 		}
+	case *ast.TupleLit:
+		for _, item := range e.Elems {
+			w.expr(item)
+		}
 	case *ast.IndexExpr:
 		w.expr(e.Left)
 		w.expr(e.Index)
@@ -177,11 +173,11 @@ func (w *outerWalker) expr(expr ast.Expr) {
 		w.expr(e.Right)
 	case *ast.TryExpr:
 		w.expr(e.X)
-	case *ast.CatchExpr:
-		w.expr(e.Left)
-		w.expr(e.Fallback())
 	case *ast.MatchExpr:
 		w.expr(e.Subject)
+		if e.Try != nil {
+			break
+		}
 		for _, arm := range e.Arms {
 			var names []string
 			for _, b := range ast.PatternBindings(arm.Pattern) {
@@ -198,11 +194,20 @@ func (w *outerWalker) expr(expr ast.Expr) {
 				w.pop()
 			}
 		}
+	case *ast.IfStmt:
+		w.stmt(e)
+	case *ast.BlockExpr:
+		w.block(e.Stmts)
 	case *ast.MemberExpr:
 		w.expr(e.Object)
 	case *ast.MapLit:
 		for _, v := range e.Vals {
 			w.expr(v)
+		}
+	case *ast.UpdateExpr:
+		w.expr(e.Base)
+		for _, f := range e.Fields {
+			w.expr(f.Value)
 		}
 	}
 }

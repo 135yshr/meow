@@ -1,9 +1,7 @@
 package meowrt
 
 import (
-	"math"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -158,7 +156,7 @@ func sortableKind(items []Value) (string, *Furball) {
 		switch item.(type) {
 		case *String:
 			this = "String"
-		case *Int, *Float, *Byte:
+		case *Int, *Float:
 			this = "number"
 		default:
 			return "", defectF("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
@@ -197,8 +195,6 @@ func integerOf(v Value) (int64, bool) {
 	switch v := v.(type) {
 	case *Int:
 		return v.Val, true
-	case *Byte:
-		return int64(v.Val), true
 	}
 	return 0, false
 }
@@ -208,108 +204,16 @@ func floatOf(v Value) float64 {
 	switch v := v.(type) {
 	case *Int:
 		return float64(v.Val)
-	case *Byte:
-		return float64(v.Val)
 	case *Float:
 		return v.Val
 	}
 	return 0
 }
 
-// maxRoundPlaces bounds the decimal places Round accepts. Beyond about this
-// many a float64 has no digits left to give, and the scaling factor overflows.
-const maxRoundPlaces = 15
-
-// Round returns x rounded to the given number of decimal places.
-//
-// Rounding is half away from zero, the arithmetic convention, rather than
-// Go's half-to-even: a program printing 2.5 as 3 is what a reader expects.
-func Round(x, places Value) Value {
-	n, fb := TryAsInt(places)
-	if fb != nil {
-		return fb
-	}
-	if n < 0 || n > maxRoundPlaces {
-		return Defect("Hiss! round expects 0 to %d decimal places, got %d, nya~", maxRoundPlaces, n)
-	}
-	var val float64
-	switch x := x.(type) {
-	case *Float:
-		val = x.Val
-	case *Int:
-		// Already whole; rounding it changes nothing, and answering with the
-		// Int keeps it printing as one.
-		return x
-	case *Byte:
-		return NewInt(int64(x.Val))
-	default:
-		return Defect("Hiss! round requires a number, got %s, nya~", typeNameOf(x))
-	}
-	if math.IsNaN(val) || math.IsInf(val, 0) {
-		return NewFloat(val)
-	}
-	r := roundDecimal(val, int(n))
-	if r == 0 {
-		r = 0 // a negative zero would print as -0
-	}
-	return NewFloat(r)
-}
-
-// roundDecimal rounds val to places decimal digits, half away from zero.
-//
-// It rounds the digits the number reads as rather than scaling by a power of
-// ten, because scaling answers the wrong question twice. Multiplying puts
-// 1.005 just under 100.5, so rounding to two places gave 1.00 where the number
-// on the page says 1.01; and scaling something near the top of a float64's
-// range overflows to infinity, so round(1e308, 1) came back as +Inf.
-func roundDecimal(val float64, places int) float64 {
-	// The shortest decimal that reads back as this float — the digits a program
-	// printing the number would show.
-	s := strconv.FormatFloat(val, 'f', -1, 64)
-	negative := strings.HasPrefix(s, "-")
-	if negative {
-		s = s[1:]
-	}
-	dot := strings.IndexByte(s, '.')
-	if dot < 0 {
-		return val // already whole
-	}
-	whole, frac := s[:dot], s[dot+1:]
-	if len(frac) <= places {
-		return val // already shorter than asked for
-	}
-	digits := []byte(whole + frac[:places])
-	if frac[places] >= '5' {
-		i := len(digits) - 1
-		for ; i >= 0; i-- {
-			if digits[i] != '9' {
-				digits[i]++
-				break
-			}
-			digits[i] = '0'
-		}
-		if i < 0 {
-			digits = append([]byte{'1'}, digits...)
-		}
-	}
-	out := string(digits[:len(digits)-places])
-	if places > 0 {
-		out += "." + string(digits[len(digits)-places:])
-	}
-	if negative {
-		out = "-" + out
-	}
-	rounded, err := strconv.ParseFloat(out, 64)
-	if err != nil {
-		return val
-	}
-	return rounded
-}
-
 // typeNameOf names a value for an error message, allowing for a missing one.
 func typeNameOf(v Value) string {
 	if v == nil {
-		return Word("catnap")
+		return "Unit"
 	}
 	return v.Type()
 }

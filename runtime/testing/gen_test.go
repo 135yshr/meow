@@ -31,43 +31,13 @@ func strs(vs []meowrt.Value) []string {
 }
 
 func TestGenSameSeedSameSequence(t *testing.T) {
-	for _, name := range []string{"int", "float", "bool", "string", "list", "int8", "uint64"} {
+	for _, name := range []string{"int", "float", "bool", "string", "list"} {
 		a, b := strs(genN(t, name, 42, 100)), strs(genN(t, name, 42, 100))
 		for i := range a {
 			if a[i] != b[i] {
 				t.Fatalf("%s: seed 42 gave different values at %d: %q vs %q", name, i, a[i], b[i])
 			}
 		}
-	}
-}
-
-func TestGenInt8Range(t *testing.T) {
-	var lo, hi bool
-	for _, v := range genN(t, "int8", 1, 10000) {
-		n := meowrt.AsSized[int64](v)
-		if n < -128 || n > 127 {
-			t.Fatalf("int8 out of range: %d", n)
-		}
-		lo = lo || n == -128
-		hi = hi || n == 127
-	}
-	if !lo || !hi {
-		t.Errorf("int8 missed an end: -128=%v 127=%v", lo, hi)
-	}
-}
-
-func TestGenUint64(t *testing.T) {
-	var zero, top bool
-	for _, v := range genN(t, "uint64", 1, 1000) {
-		s := v.String()
-		if s[0] == '-' {
-			t.Fatalf("uint64 negative: %s", s)
-		}
-		zero = zero || s == "0"
-		top = top || s == "18446744073709551615"
-	}
-	if !zero || !top {
-		t.Errorf("uint64 missed an end: 0=%v max=%v", zero, top)
 	}
 }
 

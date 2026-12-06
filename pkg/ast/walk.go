@@ -27,6 +27,25 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Value, yield) {
 			return false
 		}
+	case *DestructStmt:
+		if !walk(n.Pattern, yield) {
+			return false
+		}
+		if !walk(n.Value, yield) {
+			return false
+		}
+	case *TupleLit:
+		for _, item := range n.Elems {
+			if !walk(item, yield) {
+				return false
+			}
+		}
+	case *TuplePattern:
+		for _, a := range n.Elems {
+			if !walk(a, yield) {
+				return false
+			}
+		}
 	case *FuncStmt:
 		for _, s := range n.Body {
 			if !walk(s, yield) {
@@ -49,20 +68,6 @@ func walk(node Node, yield func(Node) bool) bool {
 			}
 		}
 		for _, s := range n.ElseBody {
-			if !walk(s, yield) {
-				return false
-			}
-		}
-	case *RangeStmt:
-		if n.Start != nil {
-			if !walk(n.Start, yield) {
-				return false
-			}
-		}
-		if !walk(n.End, yield) {
-			return false
-		}
-		for _, s := range n.Body {
 			if !walk(s, yield) {
 				return false
 			}
@@ -115,6 +120,15 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Index, yield) {
 			return false
 		}
+	case *UpdateExpr:
+		if !walk(n.Base, yield) {
+			return false
+		}
+		for _, f := range n.Fields {
+			if !walk(f.Value, yield) {
+				return false
+			}
+		}
 	case *PipeExpr:
 		if !walk(n.Left, yield) {
 			return false
@@ -122,15 +136,11 @@ func walk(node Node, yield func(Node) bool) bool {
 		if !walk(n.Right, yield) {
 			return false
 		}
-	case *CatchExpr:
-		if !walk(n.Left, yield) {
-			return false
-		}
-		if fallback := n.Fallback(); fallback != nil && !walk(fallback, yield) {
-			return false
-		}
 	case *TryExpr:
 		if !walk(n.X, yield) {
+			return false
+		}
+		if n.Map != nil && !walk(n.Map, yield) {
 			return false
 		}
 	case *MatchExpr:
@@ -145,6 +155,12 @@ func walk(node Node, yield func(Node) bool) bool {
 				return false
 			}
 			if !walk(arm.Body, yield) {
+				return false
+			}
+		}
+	case *BlockExpr:
+		for _, s := range n.Stmts {
+			if !walk(s, yield) {
 				return false
 			}
 		}
@@ -165,22 +181,21 @@ func walk(node Node, yield func(Node) bool) bool {
 				return false
 			}
 		}
+	case *ListPattern:
+		for _, a := range n.Elems {
+			if !walk(a, yield) {
+				return false
+			}
+		}
+		if n.Rest != nil && !walk(n.Rest, yield) {
+			return false
+		}
 	case *BindPattern:
 		// leaf node
 	case *FetchStmt:
 		// leaf node, no children
 	case *KittyStmt:
 		// leaf node, no children
-	case *TrickStmt:
-		// leaf node, no children (signatures only)
-	case *LearnStmt:
-		for i := range n.Methods {
-			if !walk(&n.Methods[i], yield) {
-				return false
-			}
-		}
-	case *SelfExpr:
-		// leaf node
 	case *MemberExpr:
 		if !walk(n.Object, yield) {
 			return false

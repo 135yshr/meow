@@ -26,9 +26,9 @@ func TestKeywords(t *testing.T) {
 	tokens := collect(l)
 	expected := []token.TokenType{
 		token.LET, token.FUNC, token.RETURN, token.IF, token.ELSE,
-		token.FOR, token.LAMBDA, token.PRINT, token.MAP, token.FILTER,
+		token.RETIRED, token.LAMBDA, token.PRINT, token.MAP, token.FILTER,
 		token.REDUCE, token.MATCH, token.FAIL, token.IMPORT, token.EXPORT,
-		token.NIL, token.TRUE, token.FALSE, token.EOF,
+		token.RETIRED, token.TRUE, token.FALSE, token.EOF,
 	}
 	if len(tokens) != len(expected) {
 		t.Fatalf("expected %d tokens, got %d", len(expected), len(tokens))

@@ -1,0 +1,26 @@
+# f >> g is paw(x) { g(f(x)) }; f << g is paw(x) { f(g(x)) }.
+meow inc(x int) int { x + 1 }
+meow dbl(x int) int { x * 2 }
+meow show(x int) string { voice(x) }
+
+nyan incThenDbl = inc >> dbl
+nyan dblThenInc = inc << dbl
+nya(incThenDbl(3), dblThenInc(3))
+
+# chains read left to right, and mix with lambdas and the pipe
+nyan label = inc >> dbl >> show >> paw(s string) { s + "!" }
+nya(label(4))
+nya(lick([1, 2, 3], inc >> dbl))
+nya(5 |=| (dbl >> inc))
+
+# composition is a value: it can be returned and passed on
+meow twice(f paw(int) int) paw(int) int { f >> f }
+nya(twice(dbl)(5))
+
+# pounce functions compose into pounce functions
+pounce meow shout(x int) int {
+  nya("shout", x)
+  x
+}
+nyan loud = inc >> shout
+nya(loud(1))

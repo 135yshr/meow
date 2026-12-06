@@ -16,11 +16,10 @@ const (
 	posClampMeow = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  bring x\n}\n"
 	posZeroMeow  = "meow zero() int\n  beg 1 > 2\n{\n  bring 1\n}\n"
 	posOneMeow   = "meow pos(x int) int\n  beg x > 0\n{\n  bring x\n}\n"
-	posCtrMeow   = "kitty Counter { n: int }\ngroom Counter {\n  meow take(k int) int\n    beg k <= self.n\n  {\n    bring self.n - k\n  }\n}\nnyan c = Counter(3)\n"
 
-	posClampWsk = "fn clamp(x int, lo int, hi int) int\n  requires lo <= hi\n{\n  return x\n}\n"
-	posZeroWsk  = "fn zero() int\n  requires 1 > 2\n{\n  return 1\n}\n"
-	posOneWsk   = "fn pos(x int) int\n  requires x > 0\n{\n  return x\n}\n"
+	posClampWsk = "fn clamp(x Int, lo Int, hi Int) Int\n  requires lo <= hi\n{\n  return x\n}\n"
+	posZeroWsk  = "fn zero() Int\n  requires 1 > 2\n{\n  return 1\n}\n"
+	posOneWsk   = "fn pos(x Int) Int\n  requires x > 0\n{\n  return x\n}\n"
 )
 
 func TestACallsPositionIsTheSameInBothBackends(t *testing.T) {
@@ -36,7 +35,6 @@ func TestACallsPositionIsTheSameInBothBackends(t *testing.T) {
 		{"meow pipe into a name", dialect.Meow, posOneMeow + "nya(1 + (0 - 1 |=| pos))\n", "6:20"},
 		{"meow partial application", dialect.Meow, posClampMeow + "nya(\"x\", lick([2], clamp(1, 5)))\n", "6:1"},
 		{"meow a function value", dialect.Meow, posClampMeow + "nyan g = clamp\nnya(\"x\", g(1, 5, 2))\n", "7:1"},
-		{"meow a method", dialect.Meow, posCtrMeow + "nya(\"x\", c.take(5))\n", "10:1"},
 		{"whisker direct call", dialect.Whisker, posClampWsk + "print(\"x\", clamp(1, 5, 2))\n", "6:12"},
 		{"whisker zero arguments", dialect.Whisker, posZeroWsk + "print(\"x\", zero())\n", "6:12"},
 		{"whisker pipe into a call", dialect.Whisker, posClampWsk + "print(1 |> clamp(5, 2))\n", "6:12"},
@@ -72,7 +70,7 @@ func TestAFailureAfterARecoveredViolationIsReportedWhereItHappened(t *testing.T)
 	}{
 		{dialect.Meow, "meow abs(x int) int\n  vow prey >= 0\n{\n  nyan y = x\n  bring y\n}\nexpect(betray(paw() { abs(0 - 3) }).kind, \"beg\")\n", "prog.nyan:7:1:"},
 		{dialect.Meow, posClampMeow + "expect(betray(paw() { clamp(1, 5, 2) }).kind, \"vow\")\n", "prog.nyan:6:1:"},
-		{dialect.Whisker, "fn abs(x int) int\n  ensures result >= 0\n{\n  y := x\n  return y\n}\nassert_eq(assert_violates(fn() { abs(-3) }).kind, \"requires\")\n", "prog.wsk:7:1:"},
+		{dialect.Whisker, "fn abs(x Int) Int\n  ensures result >= 0\n{\n  y := x\n  return y\n}\nassertEq(assertViolates(fn() { abs(-3) }).kind, \"requires\")\n", "prog.wsk:7:1:"},
 	} {
 		bin := runBinary(t, tt.d, tt.src)
 		interp := runInterp(t, tt.d, tt.src)

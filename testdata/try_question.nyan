@@ -1,31 +1,32 @@
-# x? passes a failure on and gives the value of a success.
+# x? passes an tumbled on and gives the value of an landed.
 
-meow parse(s string) int | furball {
-  sniff (s == "") { bring hiss("empty") }
-  bring len(s)
+meow parse(s string) landing[int, string] {
+  sniff (s == "") { tumbled("empty") } scratch {
+    landed(len(s))
+  }
 }
 
-meow double(s string) int | furball {
+meow double(s string) landing[int, string] {
   nyan n = parse(s)?
-  bring n * 2
+  landed(n * 2)
 }
 
-meow total(a string, b string) int | furball {
-  bring parse(a)? + parse(b)?
+meow total(a string, b string) landing[int, string] {
+  landed(parse(a)? + parse(b)?)
 }
 
-meow check(x int) furball {
-  sniff (x < 0) { bring hiss("negative") }
+meow check(x int) landing[unit, string] {
+  sniff (x < 0) { tumbled("negative") } scratch { landed(()) }
 }
 
-meow checked(x int) int | furball {
+meow checked(x int) landing[int, string] {
   check(x)?
-  bring x
+  landed(x)
 }
 
 nya(double("abc")?)
-nya(double("") ~> 0)
+nya(settle(double(""), 0))
 nya(total("ab", "cde")?)
-nya(total("ab", "") ~> -1)
+nya(settle(total("ab", ""), -1))
 nya(checked(3)?)
-nya(checked(-3) ~> err { to_string(err) })
+nya(peek(checked(-3)) { landed(n) => "ok", tumbled(e) => e })

@@ -34,7 +34,7 @@ func needZ3(t *testing.T) {
 	}
 }
 
-const absMeow = `trill meow abs(x int) int
+const absMeow = `meow abs(x int) int
   beg x > 0 - 9223372036854775807
   vow prey >= 0
 {
@@ -43,7 +43,7 @@ const absMeow = `trill meow abs(x int) int
 }
 `
 
-const absOverflowMeow = `trill meow abs(x int) int
+const absOverflowMeow = `meow abs(x int) int
   vow prey >= 0
 {
   sniff (x < 0) { bring 0 - x }
@@ -69,15 +69,15 @@ func TestVerifyFindsTheOverflow(t *testing.T) {
 
 func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "trill meow f(n int) int\n  vow prey >= 0\n{\n  purr i (n) {\n    nyan t = i\n  }\n  bring n\n}\n")
-	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "loop") {
+	out, code := verifyFile(t, dialect.Meow, "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  bring n\n}\n")
+	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "builtin") {
 		t.Errorf("a skip has a reason and no effect on the status; code %d:\n%s", code, out)
 	}
 }
 
 func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  bring x\n}\ntrill meow g(x int) int {\n  bring x\n}\n")
+	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  bring x\n}\nmeow g(x int) int {\n  bring x\n}\n")
 	if code != 0 || !strings.Contains(out, "No functions to verify") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
@@ -85,7 +85,7 @@ func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 
 func TestVerifyWhiskerSaysWhatMeowSays(t *testing.T) {
 	needZ3(t)
-	wsk := "pure fn abs(x int) int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
+	wsk := "fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { return -x }\n  return x\n}\n"
 	w, wcode := verifyFile(t, dialect.Whisker, wsk)
 	m, mcode := verifyFile(t, dialect.Meow, absOverflowMeow)
 	if w != m || wcode != mcode {
@@ -157,7 +157,7 @@ func helpText(t *testing.T, dl *dialect.Dialect, cmd string) string {
 func TestWhiskerHelpUsesWhiskersWords(t *testing.T) {
 	for _, cmd := range []string{"verify", "export"} {
 		got := helpText(t, dialect.Whisker, cmd)
-		for _, word := range []string{"beg", "vow", "trill", "litter", "basket", "nyan", "meow", "Meow"} {
+		for _, word := range []string{"beg", "vow", "pounce", "litter", "basket", "nyan", "meow", "Meow"} {
 			if strings.Contains(got, word) {
 				t.Errorf("whisker help %s mentions %q:\n%s", cmd, word, got)
 			}
@@ -168,7 +168,7 @@ func TestWhiskerHelpUsesWhiskersWords(t *testing.T) {
 	}
 	// Meow's own help is left as it was written.
 	got := helpText(t, dialect.Meow, "export")
-	if !strings.Contains(got, "(trill)") || !strings.Contains(got, "beg / vow") || !strings.Contains(got, "litter or a basket") {
+	if !strings.Contains(got, "(those not marked pounce)") || !strings.Contains(got, "beg / vow") || !strings.Contains(got, "litter or a basket") {
 		t.Errorf("meow help export:\n%s", got)
 	}
 }

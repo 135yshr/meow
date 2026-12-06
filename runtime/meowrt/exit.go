@@ -28,7 +28,7 @@ func Scram(args ...Value) Value {
 	}
 	exit(code)
 	// Reached only when a test has replaced exit.
-	return NewNil()
+	return NewUnit()
 }
 
 // ScramSignal is raised by the playground interpreter, which has no process to

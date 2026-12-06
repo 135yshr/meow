@@ -18,7 +18,7 @@ nya(strings.to_upper("nyan"))
 nya(strings.repeat("nya", 3))
 
 # A record comes back as a basket, under the names a Meow program writes.
-nyan parsed = u.parse("https://example.com/a/b?q=1")
+nyan parsed = u.parse("https://example.com/a/b?q=1")?
 nya(parsed["scheme"] + "://" + parsed["host"] + parsed["path"])
 
 # A handle — something with methods and nothing to read — is held whole, so
@@ -31,10 +31,10 @@ nya(digits.replace_all_string("a1b22c333", "#"))
 # A function taking an empty interface — which a great many do — gets the plain
 # Go value behind the Meow one: a litter arrives as a slice, a basket as a map.
 nya(fmt.sprintf("%s has %d paws", "nyan", 4))
-nya(to_string(j.marshal({"name": "nyan", "paws": 4})))
+nya(voice(j.marshal({"name": "nyan", "paws": 4})?))
 
-# A failure from Go is a furball, so ~> catches it like any other.
-nya(u.parse("://nope") ~> "not a url")
+# A call that can fail in Go gives a landing like any other.
+nya(settle(u.parse("://nope"), "not a url"))
 
 # A name holding an initialism cannot be spelled Meow's way — to_valid_utf8
 # would reach for ToValidUtf8 — so it is written the way Go writes it.

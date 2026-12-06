@@ -39,15 +39,6 @@ type Dialect struct {
 	// that began a binding is then reserved and refused, so that the error can
 	// point at `:=`.
 	ShortBinding bool
-	// Catch is the contextual word that spells the catch operator, `x catch 0`
-	// and `x catch err { ... }`. Empty when the dialect writes it with the
-	// tail, `~>`, as meow does. Both are one construct, ast.CatchExpr; a
-	// dialect that has a word refuses `~>` and points at it.
-	Catch string
-	// ErrorMethod is the name of the method that gives an error value its text:
-	// a type that has it, returning a string, may be returned from a function
-	// that may fail as the failure itself (`return Empty`), and is shown by it.
-	ErrorMethod string
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
@@ -58,6 +49,13 @@ type Dialect struct {
 	// (file, http, ...): each is mapped to what a program writes instead, a Go
 	// package to import or a sentence saying what to use.
 	GoInstead map[string]string
+	// RetiredPackages maps the path of one of meow's own packages that is gone
+	// to the sentence saying which Go package to use instead.
+	RetiredPackages map[string]string
+	// Retired maps a builtin name that is gone, as the dialect wrote it, to
+	// what its programs write instead. The builtin itself is not in
+	// pkg/builtins any more: the name is only kept to say so.
+	Retired map[string]string
 
 	keywords map[string]token.TokenType
 	// builtins maps a name as the dialect writes it to the builtin it reaches,
@@ -68,7 +66,7 @@ type Dialect struct {
 	// tokenNames overrides how a token type is named in an error message.
 	tokenNames map[token.TokenType]string
 	// terms maps a word the checker's messages use — meow's: a keyword such
-	// as bring, a type name such as basket, a construct such as groom — to
+	// as bring, a type name such as basket, a construct such as kitty — to
 	// the dialect's own word for it. A word missing here is the dialect's
 	// word too.
 	terms map[string]string
@@ -95,10 +93,72 @@ type Prefixes struct {
 func (d *Dialect) RenamedPrefix(name string) (renamed string, ok bool) {
 	for _, old := range slices.Sorted(maps.Keys(d.RetiredPrefixes)) {
 		if rest, found := strings.CutPrefix(name, old); found {
+			if d.ShortBinding {
+				return d.RetiredPrefixes[old] + Pascal(rest), true
+			}
 			return d.RetiredPrefixes[old] + rest, true
 		}
 	}
 	return "", false
+}
+
+// HasPrefix reports whether name carries the test prefix. A prefix that ends in
+// an underscore (meow's test_) is a plain prefix; one that does not (Whisker's
+// test) must be followed by a capital or a digit, so that testimony is not a
+// test and testParse is.
+func HasPrefix(name, prefix string) bool {
+	rest, ok := strings.CutPrefix(name, prefix)
+	if !ok || prefix == "" {
+		return ok
+	}
+	if strings.HasSuffix(prefix, "_") {
+		return true
+	}
+	if rest == "" {
+		return false
+	}
+	r := rune(rest[0])
+	return r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+}
+
+// TrimPrefix is name without the prefix, whichever way the prefix is written
+// (see HasPrefix). For a prefix such as Whisker's, what is left starts with a
+// capital: testParse is Parse.
+func TrimPrefix(name, prefix string) string {
+	return strings.TrimPrefix(name, prefix)
+}
+
+// Pascal writes a snake_case name as PascalCase: read_file is ReadFile.
+func Pascal(name string) string {
+	var b strings.Builder
+	up := true
+	for _, r := range name {
+		if r == '_' {
+			up = true
+			continue
+		}
+		if up {
+			b.WriteString(strings.ToUpper(string(r)))
+			up = false
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// Camel writes a snake_case name as camelCase: read_file is readFile. A name
+// with no underscore is returned as it is, and leading and trailing
+// underscores are dropped.
+func Camel(name string) string {
+	if !strings.Contains(name, "_") {
+		return name
+	}
+	p := Pascal(name)
+	if p == "" {
+		return name
+	}
+	return strings.ToLower(p[:1]) + p[1:]
 }
 
 // Lookup returns the token type a word lexes to: a keyword's own type, or
@@ -179,10 +239,6 @@ func (d *Dialect) RuntimeWords() map[string]string {
 		}
 	}
 	maps.Copy(m, d.terms)
-	// What an error value's text method is called, where it is not mew.
-	if d.ErrorMethod != "" && d.ErrorMethod != "mew" {
-		m["mew"] = d.ErrorMethod
-	}
 	if len(m) == 0 {
 		return nil
 	}
@@ -204,4 +260,32 @@ func newDialect(d *Dialect, renames map[string]string) *Dialect {
 		d.spelled[canonical] = name
 	}
 	return d
+}
+
+// SumPrefix opens the internal name of a built-in sum type or constructor: the
+// AST holds Some as __Some, so that a program may declare a variant of its own
+// called Some (see pkg/prelude).
+const SumPrefix = "__"
+
+var sumWords = map[string]bool{"Option": true, "Result": true, "Some": true, "None": true, "Ok": true, "Err": true}
+
+// SharedWord is the shared word for the internal name of a built-in sum type
+// or constructor (__Some is Some), and name itself for any other.
+func SharedWord(name string) string {
+	if word, ok := strings.CutPrefix(name, SumPrefix); ok && sumWords[word] {
+		return word
+	}
+	return name
+}
+
+// SpellSum is how the dialect writes a name the AST holds: the internal name
+// of a built-in sum type or constructor in the dialect's own word (meow:
+// caught for __Some), any other name as it is. A nil dialect writes the shared
+// word.
+func (d *Dialect) SpellSum(name string) string {
+	word := SharedWord(name)
+	if word == name || d == nil {
+		return word
+	}
+	return d.Term(word)
 }

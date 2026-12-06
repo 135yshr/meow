@@ -65,14 +65,14 @@ func TestArithmetic(t *testing.T) {
 }
 
 func TestFetchAndMemberCall(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan content = file.snoop("data.txt")
+	code := generate(t, `nab "env"
+nyan content = env.hunt("HOME", "none")
 nya(content)`)
-	if !strings.Contains(code, `import meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Error("expected meow_file import")
+	if !strings.Contains(code, `import meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Error("expected meow_env import")
 	}
-	if !strings.Contains(code, `meow_file.Snoop(meow.NewString("data.txt"))`) {
-		t.Error("expected meow_file.Snoop call")
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewString("none"))`) {
+		t.Error("expected meow_env.Hunt call")
 	}
 	if !strings.Contains(code, `meow.Nya(content)`) {
 		t.Error("expected meow.Nya")
@@ -80,8 +80,7 @@ nya(content)`)
 }
 
 func TestPipeToNya(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan lines = file.stalk("data.txt")
+	code := generate(t, `nyan lines = ["a", "b"]
 lines |=| lick(paw(line) { "=> " + line }) |=| nya()`)
 	if !strings.Contains(code, "meow.Nya(meow.Lick(") {
 		t.Error("expected piped nya call")
@@ -89,32 +88,21 @@ lines |=| lick(paw(line) { "=> " + line }) |=| nya()`)
 }
 
 func TestPipeToBareNya(t *testing.T) {
-	code := generate(t, `nab "file"
-nyan lines = file.stalk("data.txt")
+	code := generate(t, `nyan lines = ["a", "b"]
 lines |=| lick(paw(line) { "=> " + line }) |=| nya`)
 	if !strings.Contains(code, "meow.Nya(meow.Lick(") {
 		t.Error("expected piped bare nya call")
 	}
 }
 
-func TestFetchHTTPAndPounce(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.pounce("https://example.com")
-nya(res)`)
-	if !strings.Contains(code, `import meow_http "github.com/135yshr/meow/runtime/http"`) {
-		t.Error("expected meow_http import")
+func TestFetchClockAndNap(t *testing.T) {
+	code := generate(t, `nab "clock"
+clock.nap(10)`)
+	if !strings.Contains(code, `import meow_clock "github.com/135yshr/meow/runtime/clock"`) {
+		t.Error("expected meow_clock import")
 	}
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"))`) {
-		t.Error("expected meow_http.Pounce call")
-	}
-}
-
-func TestFetchHTTPAndToss(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.toss("https://example.com/api", "{}", "application/json")
-nya(res)`)
-	if !strings.Contains(code, `meow_http.Toss(meow.NewString("https://example.com/api"), meow.NewString("{}"), meow.NewString("application/json"))`) {
-		t.Error("expected meow_http.Toss call with 3 args")
+	if !strings.Contains(code, `meow_clock.Nap(meow.NewInt(10))`) {
+		t.Error("expected meow_clock.Nap call")
 	}
 }
 
@@ -133,9 +121,9 @@ func TestEmptyMapLitGen(t *testing.T) {
 }
 
 func TestMapAsArgGen(t *testing.T) {
-	code := generate(t, `nab "http"
-nyan res = http.pounce("https://example.com", {"maxBodyBytes": 2097152})`)
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"), meow.NewMap(map[string]meow.Value{"maxBodyBytes": meow.NewInt(2097152)}))`) {
+	code := generate(t, `nab "env"
+nyan res = env.hunt("HOME", {"maxBodyBytes": 2097152})`)
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewMap(map[string]meow.Value{"maxBodyBytes": meow.NewInt(2097152)}))`) {
 		t.Errorf("expected Map arg codegen, got:\n%s", code)
 	}
 }
@@ -199,7 +187,7 @@ func TestGenerateImplicitReturn(t *testing.T) {
 	code := generate(t, `meow greet(who) {
   nya(who)
 }`)
-	if !strings.Contains(code, "return meow.NewNil()") {
+	if !strings.Contains(code, "return meow.NewUnit()") {
 		t.Error("expected implicit nil return when function does not end with bring")
 	}
 }
@@ -228,7 +216,7 @@ func TestIfElse(t *testing.T) {
 } scratch {
   nya(0)
 }`)
-	if !strings.Contains(code, "if (") {
+	if !strings.Contains(code, "if meow.Cond(") {
 		t.Error("expected if statement")
 	}
 	if !strings.Contains(code, "} else {") {
@@ -295,14 +283,14 @@ func TestCoverageRegisterInInit(t *testing.T) {
 	}
 }
 
-// A loop is one block, not one character. Recorded as a character the loop's
+// A block is one block, not one character. Recorded as a character the block's
 // coverage entry — and that of any block ending in one — highlighted the word
-// `purr` alone instead of the turn it stands for.
-func TestCoverageSpansAConditionalPurr(t *testing.T) {
+// `sniff` alone instead of the lines it stands for.
+func TestCoverageSpansAConditionalBlock(t *testing.T) {
 	code := generateTestWithCoverage(t, `meow probe() {
-  purr (yarn) {
+  sniff (yarn) {
     nya("looking")
-    bolt
+    nya("again")
   }
 }
 
@@ -311,7 +299,7 @@ meow test_probe() {
 }`, "probe_test.nyan")
 
 	if !strings.Contains(code, `meow_coverage.Register("probe_test.nyan", 2, 3, 5, 1, 1)`) {
-		t.Errorf("expected the purr block to span lines 2 to 5, got:\n%s", code)
+		t.Errorf("expected the sniff block to span lines 2 to 5, got:\n%s", code)
 	}
 }
 
@@ -345,26 +333,26 @@ func TestCoverageDisabledByDefault(t *testing.T) {
 }
 
 func TestFetchWithAliasAndMemberCall(t *testing.T) {
-	code := generate(t, `nab "file" tag f
-nyan content = f.snoop("data.txt")
+	code := generate(t, `nab "env" tag e
+nyan content = e.hunt("HOME", "none")
 nya(content)`)
-	if !strings.Contains(code, `import meow_file "github.com/135yshr/meow/runtime/file"`) {
-		t.Error("expected meow_file import")
+	if !strings.Contains(code, `import meow_env "github.com/135yshr/meow/runtime/env"`) {
+		t.Error("expected meow_env import")
 	}
-	if !strings.Contains(code, `meow_file.Snoop(meow.NewString("data.txt"))`) {
-		t.Error("expected meow_file.Snoop call via alias")
+	if !strings.Contains(code, `meow_env.Hunt(meow.NewString("HOME"), meow.NewString("none"))`) {
+		t.Error("expected meow_env.Hunt call via alias")
 	}
 }
 
 func TestFetchWithAliasMemberExpr(t *testing.T) {
-	code := generate(t, `nab "http" tag h
-nyan res = h.pounce("https://example.com")
+	code := generate(t, `nab "clock" tag c
+nyan res = c.now()
 nya(res)`)
-	if !strings.Contains(code, `import meow_http "github.com/135yshr/meow/runtime/http"`) {
-		t.Error("expected meow_http import")
+	if !strings.Contains(code, `import meow_clock "github.com/135yshr/meow/runtime/clock"`) {
+		t.Error("expected meow_clock import")
 	}
-	if !strings.Contains(code, `meow_http.Pounce(meow.NewString("https://example.com"))`) {
-		t.Error("expected meow_http.Pounce call via alias 'h'")
+	if !strings.Contains(code, `meow_clock.Now()`) {
+		t.Error("expected meow_clock.Now call via alias 'c'")
 	}
 }
 
@@ -408,7 +396,7 @@ func TestTypedNativeCallStatementIsNotWrapped(t *testing.T) {
 }
 
 meow caller(n int) int {
-  doubled(["oops"])
+  nyan _ = doubled(["oops"])
   bring n
 }
 
@@ -479,5 +467,17 @@ func TestEveryAcceptedBuiltinCanBeNamedAsAValue(t *testing.T) {
 		if !accepted[name] {
 			t.Errorf("codegen can name %q as a value but the checker does not accept it", name)
 		}
+	}
+}
+
+// `_` is written to Go as the blank identifier, so it can be repeated in one
+// scope and declares nothing.
+func TestDiscardIsTheBlankIdentifier(t *testing.T) {
+	code := generate(t, "nyan _ = 1 + 2\nnyan _ = 3 + 4\n")
+	if strings.Count(code, "_ = meow.Add(") != 2 {
+		t.Errorf("expected two blank assignments, got:\n%s", code)
+	}
+	if strings.Contains(code, "meow_kw__") {
+		t.Errorf("_ was given a name, got:\n%s", code)
 	}
 }

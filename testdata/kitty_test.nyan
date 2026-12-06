@@ -18,7 +18,7 @@ meow test_kitty_constructor() {
 
 meow test_kitty_string() {
   nyan nyantyu = Cat("Nyantyu", 11)
-  judge(to_string(nyantyu) == "Cat{name: Nyantyu, age: 11}", "kitty string representation")
+  judge(voice(nyantyu) == "Cat{name: Nyantyu, age: 11}", "kitty string representation")
 }
 
 meow test_kitty_equality() {

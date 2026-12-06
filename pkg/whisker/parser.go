@@ -6,14 +6,12 @@
 // interpreter need not know which dialect a program was written in. Two
 // programs that mean the same thing in the two dialects parse to the same AST.
 //
-// Three things are settled here that meow settles in its lexer:
+// Two things are settled here that meow settles in its lexer:
 //
 //   - true, false and nil are predeclared rather than reserved. Where nothing
 //     the program bound has taken one over, it is the literal.
 //   - A type name (int, string, list, ...) is predeclared too, and is read as
 //     the type it names where a type is expected.
-//   - A method names its receiver. Inside the method that name is the value
-//     the method was called on, which the shared AST calls self.
 package whisker
 
 import (
@@ -26,6 +24,7 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/prelude"
 	"github.com/135yshr/meow/pkg/token"
 )
 
@@ -42,30 +41,24 @@ type Parser struct {
 	errs []*parser.ParseError
 
 	// scopes holds, innermost last, the names bound in each enclosing scope.
-	// Only two questions are asked of it: whether a predeclared constant has
-	// been taken over, and whether a receiver's name has.
+	// Only one question is asked of it: whether a predeclared constant has
+	// been taken over.
 	scopes []map[string]bool
-	// receiver is the method whose body is being read, if any.
-	receiver *receiver
 	// declaredTypes are the names the program declares types under.
 	declaredTypes map[string]bool
-	// ownRecover is set when the program declares a function or type named
-	// recover anywhere. A function is seen by its siblings before it as well
-	// as after, and a type from the whole file, so every recover is a call.
-	ownRecover bool
 	// inEnsures is set while an ensures clause is read: `result` there is the
 	// value the function returns, and a name like any other everywhere else.
 	inEnsures bool
+	// surface holds the name of every use of Option, Result, Some, None, Ok
+	// and Err as written: where the program declares no type or variant of
+	// that name they are the built-in ones, which the AST holds under internal
+	// names (prelude.Option, ...), and are renamed when the whole program has
+	// been read.
+	surface []*string
 	// inHeader is set while the header of an if, for or match is read: the
 	// brace after `x catch name` there opens the body (#238). Brackets inside
 	// the header clear it.
 	inHeader bool
-}
-
-type receiver struct {
-	name string
-	// depth is the index of the method's own scope in scopes.
-	depth int
 }
 
 // New creates a parser over a token stream.
@@ -198,38 +191,28 @@ func (p *Parser) boundFrom(name string, depth int) bool {
 	return false
 }
 
-// isReceiver reports whether a name, read here, is the receiver of the method
-// being read: it is, unless something inside the method bound it again.
-func (p *Parser) isReceiver(name string) bool {
-	return p.receiver != nil && name == p.receiver.name && !p.boundFrom(name, p.receiver.depth)
-}
-
 // --- program and statements ---
 
 // Parse parses the token stream into a Program.
 func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
-	p.ownRecover = declaresRecover(p.toks)
 	prog := &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
 		prog.Stmts = appendStmt(prog.Stmts, p.parseStmt())
 		p.skipNewlines()
 	}
+	p.resolveSurface(prog)
 	if len(p.errs) > 0 {
 		return nil, p.errs
 	}
 	return prog, nil
 }
 
-// appendStmt adds a statement, folding a method into the method set just
-// before it when both are for the same type — the shape meow writes as one
-// groom block.
+// appendStmt adds a statement, unless it was dropped: a statement the parser
+// refused is read and left out, so that its one error is the only one.
 func appendStmt(stmts []ast.Stmt, stmt ast.Stmt) []ast.Stmt {
-	if learn, ok := stmt.(*ast.LearnStmt); ok && len(stmts) > 0 {
-		if prev, ok := stmts[len(stmts)-1].(*ast.LearnStmt); ok && prev.TypeName == learn.TypeName {
-			prev.Methods = append(prev.Methods, learn.Methods...)
-			return stmts
-		}
+	if stmt == nil {
+		return stmts
 	}
 	return append(stmts, stmt)
 }
@@ -250,23 +233,25 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseReturnStmt()
 	case token.IF:
 		return p.parseIfStmt()
-	case token.FOR:
-		return p.parseForStmt()
-	case token.BREAK:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.BoltStmt{Token: tok}
-	case token.CONTINUE:
-		tok := p.advance()
-		p.consumeTerminator()
-		return &ast.SlinkStmt{Token: tok}
+	case token.RETIRED:
+		return p.parseRetiredStmt()
 	case token.IMPORT:
 		return p.parseImportStmt()
 	case token.TYPE:
 		return p.parseTypeDecl()
+	case token.LPAREN:
+		if p.atTupleBinding(0) {
+			return p.parseDestructStmt()
+		}
+		return p.parseExprStmtOrAssign()
 	case token.IDENT:
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
-			return p.parsePureFuncStmt()
+			tok := p.advance()
+			p.errorf(tok.Pos, "%s", parser.RetiredPureMessage(tok.Literal, "effect"))
+			return p.parseFuncStmt()
+		}
+		if p.atEffectMarker() {
+			return p.parseEffectStmt()
 		}
 		// `name := value` and `name T := value` bind a name. The name is read
 		// as a name before anything else can read it as a predeclared
@@ -277,7 +262,7 @@ func (p *Parser) parseStmt() ast.Stmt {
 			nameTok := p.advance()
 			p.advance() // :=
 			return p.finishBinding(nameTok, nil)
-		case startsType(p.peek().Type):
+		case startsType(p.peek().Type) || (p.peek().Type == token.LPAREN && p.atTupleBinding(1)):
 			nameTok := p.advance()
 			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
@@ -292,6 +277,78 @@ func (p *Parser) parseStmt() ast.Stmt {
 		}
 	}
 	return p.parseExprStmtOrAssign()
+}
+
+// atTupleBinding reports whether the parentheses that open off tokens ahead
+// close on `:=`: `(a, b) := v` takes a tuple apart, and `x (Int, Int) := v`
+// binds x with a tuple type. A parenthesis followed by anything else is an
+// ordinary expression or call.
+func (p *Parser) atTupleBinding(off int) bool {
+	depth := 0
+	for n := off; ; n++ {
+		switch t := p.peekAt(n).Type; t {
+		case token.LPAREN:
+			depth++
+		case token.RPAREN:
+			depth--
+			if depth == 0 {
+				return p.peekAt(n+1).Type == token.DEFINE
+			}
+		case token.NEWLINE, token.LBRACE, token.EOF:
+			return false
+		}
+	}
+}
+
+// parseDestructStmt reads `(a, b) := value`, a binding that takes a tuple
+// apart. Its pattern is irrefutable: names, _ and nested tuples.
+func (p *Parser) parseDestructStmt() ast.Stmt {
+	open := p.cur
+	pat := p.parseBindingPattern()
+	p.expect(token.DEFINE)
+	value := p.parseExpr(precNone)
+	p.consumeTerminator()
+	tp, ok := pat.(*ast.TuplePattern)
+	if !ok {
+		return &ast.ExprStmt{Token: open, Expr: value}
+	}
+	for _, b := range ast.PatternBindings(tp) {
+		p.bind(b.Name)
+	}
+	return &ast.DestructStmt{Token: open, Pattern: tp, Value: value}
+}
+
+// parseBindingPattern reads the pattern of a binding: a name, _, or a tuple of
+// those, nested as deep as it is written. Anything else is refused and read
+// past, so that one mistake is one error.
+func (p *Parser) parseBindingPattern() ast.Pattern {
+	switch {
+	case p.cur.Type == token.LPAREN:
+		open := p.advance()
+		tp := &ast.TuplePattern{Token: open}
+		p.skipNewlines()
+		for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+			tp.Elems = append(tp.Elems, p.parseBindingPattern())
+			p.skipNewlines()
+			if p.cur.Type != token.COMMA {
+				break
+			}
+			p.advance()
+			p.skipNewlines()
+		}
+		p.expect(token.RPAREN)
+		if len(tp.Elems) < 2 {
+			p.errorf(open.Pos, "%s", parser.TuplePatternSize)
+		}
+		return tp
+	case p.curWord("_"):
+		return &ast.WildcardPattern{Token: p.advance()}
+	case p.cur.Type == token.IDENT && !isCapitalised(p.cur.Literal) && p.peek().Type != token.LPAREN && p.peek().Type != token.DOT && p.peek().Type != token.LBRACKET:
+		tok := p.advance()
+		return &ast.BindPattern{Token: tok, Name: tok.Literal}
+	}
+	p.errorf(p.cur.Pos, "a binding takes only names, _ and tuples of them, because it has to match every value; to take any other shape apart, use match")
+	return p.parsePattern()
 }
 
 // finishBinding reads the value of a binding whose name, and type if it has
@@ -311,7 +368,7 @@ func (p *Parser) finishBinding(nameTok token.Token, typeAnn ast.TypeExpr) ast.St
 // is refused here with `:=`.
 func (p *Parser) parseAssign(nameTok token.Token) ast.Stmt {
 	p.advance() // =
-	if !p.boundFrom(nameTok.Literal, 0) && !p.isReceiver(nameTok.Literal) {
+	if !p.boundFrom(nameTok.Literal, 0) {
 		p.errorf(nameTok.Pos, "%s = ... is not a binding; write %s := ... (with a type, write %s <type> := ...)", nameTok.Literal, nameTok.Literal, nameTok.Literal)
 	}
 	value := p.parseExpr(precNone)
@@ -350,17 +407,19 @@ func (p *Parser) parseLetStmt() ast.Stmt {
 func typeString(t ast.TypeExpr) string {
 	switch t := t.(type) {
 	case *ast.BasicType:
-		return t.Name
+		// As written: Whisker's Int, where the tree says int.
+		return t.Token.Literal + typeArgString(t.Args)
 	case *ast.NamedType:
-		return t.Name
-	case *ast.ResultType:
-		return typeString(t.Value) + " | " + typeString(t.Err)
+		return t.Name + typeArgString(t.Args)
 	case *ast.FuncTypeExpr:
 		params := make([]string, len(t.Params))
 		for i, param := range t.Params {
 			params[i] = typeString(param)
 		}
 		s := "fn(" + strings.Join(params, ", ") + ")"
+		if t.Effect {
+			s = "effect " + s
+		}
 		if t.Return != nil {
 			s += " " + typeString(t.Return)
 		}
@@ -369,25 +428,105 @@ func typeString(t ast.TypeExpr) string {
 	return "T"
 }
 
-func (p *Parser) parsePureFuncStmt() ast.Stmt {
-	p.advance() // pure
-	fn := p.parseFuncStmt()
-	fn.Pure = true
-	return fn
+// typeArgString writes type arguments as they are written in source.
+func typeArgString(args []ast.TypeExpr) string {
+	if len(args) == 0 {
+		return ""
+	}
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = typeString(a)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+// atEffectMarker reports whether the current token is `effect` used as the
+// marker: a contextual word, so it is one only directly before fn, and a name
+// like any other everywhere else.
+func (p *Parser) atEffectMarker() bool {
+	return p.curWord("effect") && p.peek().Type == token.FUNC
+}
+
+// parseEffectStmt reads a statement that starts with `effect fn`: a function,
+// a method, or a lambda used as an expression.
+func (p *Parser) parseEffectStmt() ast.Stmt {
+	switch {
+	case p.atMethodDeclAt(1):
+		p.advance() // effect
+		return p.parseMethodDecl()
+	case p.peekAt(2).Type == token.IDENT:
+		p.advance() // effect
+		fn := p.parseFuncStmt()
+		fn.Effect = true
+		return fn
+	}
+	return p.parseExprStmtOrAssign()
 }
 
 func (p *Parser) parseFuncStmt() *ast.FuncStmt {
 	tok := p.advance() // fn
 	nameTok := p.expect(token.IDENT)
 	p.bind(nameTok.Literal)
+	typeParams := p.parseTypeParams()
 	p.pushScope()
 	defer p.popScope()
 	params := p.parseParamList()
 	ret := p.parseResultType()
 	requires, ensures := p.parseContracts()
-	body := implicitReturn(ret, p.parseBlock())
-	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, Params: params, ReturnType: ret, Body: body,
+	body := ast.ImplicitReturn(ret, p.parseBlock())
+	return &ast.FuncStmt{Token: tok, Name: nameTok.Literal, TypeParams: typeParams, Params: params, ReturnType: ret, Body: body,
 		Requires: requires, Ensures: ensures}
+}
+
+// parseTypeParams reads the type parameters of a declaration, `[A, B]` or
+// `[T ordered]`, when a bracket follows the name; none otherwise. The words
+// comparable and ordered are constraints only here.
+func (p *Parser) parseTypeParams() []ast.TypeParam {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // [
+	var params []ast.TypeParam
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		name := p.expect(token.IDENT)
+		tp := ast.TypeParam{Name: name.Literal, Pos: name.Pos}
+		if p.cur.Type == token.IDENT {
+			c := p.advance()
+			if c.Literal != "comparable" && c.Literal != "ordered" {
+				p.errorf(c.Pos, "unknown constraint %q: a type parameter can be comparable or ordered", c.Literal)
+			}
+			tp.Constraint = c.Literal
+		}
+		params = append(params, tp)
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	if len(params) == 0 {
+		p.errorf(p.cur.Pos, "expected a type parameter between [ and ]")
+	}
+	return params
+}
+
+// parseTypeArgs reads the type arguments after a type's name, `[int, string]`,
+// when a bracket follows it.
+func (p *Parser) parseTypeArgs() []ast.TypeExpr {
+	if p.cur.Type != token.LBRACKET {
+		return nil
+	}
+	p.advance() // [
+	var args []ast.TypeExpr
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		args = append(args, p.parseType())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RBRACKET)
+	return args
 }
 
 // isContractWord reports whether the current token is requires or ensures
@@ -428,64 +567,66 @@ func (p *Parser) parseContracts() (requires, ensures []ast.Expr) {
 	return requires, ensures
 }
 
-// implicitReturn lets a function or method that declares a result type, and
-// whose body is one expression, return that expression without writing
-// return, as a lambda does (#200). One expression statement, not one line: a
-// pipe that spans lines still counts. A function without a result type keeps
-// its body as it is, so a call it ends with is not returned by accident. The
-// body becomes `return expr`, so the checker, codegen and the interpreter see
-// what an explicit return would give them.
-func implicitReturn(ret ast.TypeExpr, body []ast.Stmt) []ast.Stmt {
-	if ret == nil || len(body) != 1 {
-		return body
-	}
-	// A function of `error` alone returns no value: its last expression is not
-	// one to return, and reaching the end of it succeeds.
-	if bt, ok := ret.(*ast.BasicType); ok && bt.Name == "furball" {
-		return body
-	}
-	es, ok := body[0].(*ast.ExprStmt)
-	if !ok {
-		return body
-	}
-	return []ast.Stmt{&ast.ReturnStmt{Token: es.Token, Value: es.Expr}}
-}
-
 // atMethodDecl reports whether `fn (` opens a method declaration: a receiver
 // of a name and a type, then the method's name.
-func (p *Parser) atMethodDecl() bool {
-	return p.peekAt(1).Type == token.LPAREN &&
-		p.peekAt(2).Type == token.IDENT &&
-		p.peekAt(3).Type == token.IDENT &&
-		p.peekAt(4).Type == token.RPAREN &&
-		p.peekAt(5).Type == token.IDENT
+func (p *Parser) atMethodDecl() bool { return p.atMethodDeclAt(0) }
+
+// atMethodDeclAt is atMethodDecl for an fn that is off tokens ahead, as it is
+// after the `effect` marker.
+func (p *Parser) atMethodDeclAt(off int) bool {
+	if p.peekAt(off).Type != token.FUNC ||
+		p.peekAt(off+1).Type != token.LPAREN ||
+		p.peekAt(off+2).Type != token.IDENT ||
+		p.peekAt(off+3).Type != token.IDENT {
+		return false
+	}
+	i := off + 4
+	// A generic receiver names the parameters of its type: `(o Option[T])`.
+	if p.peekAt(i).Type == token.LBRACKET {
+		for depth := 0; ; i++ {
+			switch p.peekAt(i).Type {
+			case token.LBRACKET:
+				depth++
+			case token.RBRACKET:
+				depth--
+			case token.EOF, token.NEWLINE:
+				return false
+			}
+			if depth == 0 {
+				i++
+				break
+			}
+		}
+	}
+	return p.peekAt(i).Type == token.RPAREN && p.peekAt(i+1).Type == token.IDENT
 }
 
-// parseMethodDecl reads `fn (r T) name(params) result { body }` as a method
-// set of one, which appendStmt joins to the one before it.
+// parseMethodDecl refuses `fn (r T) name(params) result { body }`: methods are
+// gone. The declaration is read as the function it should have been, with the
+// receiver as its first parameter, so that the one error is the only one, and
+// is left out.
 func (p *Parser) parseMethodDecl() ast.Stmt {
 	tok := p.advance() // fn
+	p.errorf(tok.Pos, "%s", parser.RetiredMethodMessage("fn area(s Shape) Float", dialect.Whisker.Pipe))
 	p.expect(token.LPAREN)
 	recvName := p.expect(token.IDENT)
-	typeName := p.expect(token.IDENT)
+	p.expect(token.IDENT)
+	if p.cur.Type == token.LBRACKET {
+		p.parseTypeArgs()
+	}
 	p.expect(token.RPAREN)
-	methodName := p.expect(token.IDENT)
-
-	prev := p.receiver
+	p.expect(token.IDENT)
+	if p.cur.Type == token.LBRACKET {
+		p.parseTypeParams()
+	}
 	p.pushScope()
-	// The method's own scope holds its parameters; anything bound there or
-	// further in under the receiver's name takes the name over.
-	p.receiver = &receiver{name: recvName.Literal, depth: len(p.scopes) - 1}
-	params := p.parseParamList()
+	p.bind(recvName.Literal)
+	p.parseParamList()
 	ret := p.parseResultType()
-	requires, ensures := p.parseContracts()
-	body := implicitReturn(ret, p.parseBlock())
+	p.parseContracts()
+	ast.ImplicitReturn(ret, p.parseBlock())
 	p.popScope()
-	p.receiver = prev
-
-	fn := ast.FuncStmt{Token: tok, Name: methodName.Literal, Params: params, ReturnType: ret, Body: body,
-		Requires: requires, Ensures: ensures}
-	return &ast.LearnStmt{Token: tok, TypeName: typeName.Literal, Methods: []ast.FuncStmt{fn}}
+	return nil
 }
 
 // parseParamList reads `(a int, b, c string)` and binds each name in the
@@ -525,9 +666,7 @@ func (p *Parser) parseParamList() []ast.Param {
 func (p *Parser) parseValueType() ast.TypeExpr {
 	t := p.parseType()
 	if p.cur.Type == token.BAR {
-		bar := p.advance()
-		p.errorf(bar.Pos, "| error belongs to the result type of a function, as in fn f() int | error; a variable, parameter or field has a type of one kind")
-		p.parseType()
+		p.refuseUnion()
 	}
 	return t
 }
@@ -541,22 +680,31 @@ func (p *Parser) parseResultType() ast.TypeExpr {
 	return p.parseResultUnion()
 }
 
-// parseResultUnion reads a result type: a type, and when a | follows, the one
-// error type that may take its place, as in `int | error`. A second | is
-// refused here, since the right of the bar holds exactly one.
+// parseResultUnion reads the type a declaration gives as its result. The
+// result type of earlier versions, `int | error`, is gone: it is read (so that
+// one error is said and the rest of the program is still checked) and refused
+// with the spelling that replaces it.
 func (p *Parser) parseResultUnion() ast.TypeExpr {
 	value := p.parseType()
 	if p.cur.Type != token.BAR {
 		return value
 	}
+	p.refuseUnion()
+	return value
+}
+
+// refuseUnion reads past a `| error` that follows a type, saying that it is
+// gone.
+func (p *Parser) refuseUnion() {
 	bar := p.advance()
-	errType := p.parseType()
-	for p.cur.Type == token.BAR {
-		extra := p.advance()
-		p.errorf(extra.Pos, "the right of | holds one error type; to fail with more than one kind, define a type with a variant for each and write | on that")
+	p.errorf(bar.Pos, "T | Error is gone: write Result[T, E] with an error type of your own (Result[Unit, E] for a function with no value), or Option[T] when no reason is needed")
+	for {
 		p.parseType()
+		if p.cur.Type != token.BAR {
+			break
+		}
+		p.advance()
 	}
-	return &ast.ResultType{Token: bar, Value: value, Err: errType}
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
@@ -584,10 +732,17 @@ func (p *Parser) parseReturnStmt() ast.Stmt {
 		value = p.parseExpr(precNone)
 	}
 	p.consumeTerminator()
-	return &ast.ReturnStmt{Token: tok, Value: value}
+	return ast.ReturnOfIf(&ast.ReturnStmt{Token: tok, Value: value})
 }
 
 func (p *Parser) parseIfStmt() *ast.IfStmt {
+	return p.parseIf(false)
+}
+
+// parseIf reads an if. Where a value is wanted, each branch is a block that
+// gives its last expression, and a branch that ends in an if has that if as its
+// value.
+func (p *Parser) parseIf(value bool) *ast.IfStmt {
 	tok := p.advance() // if
 	cond := p.parseHeaderExpr()
 	body := p.parseBlock()
@@ -596,10 +751,13 @@ func (p *Parser) parseIfStmt() *ast.IfStmt {
 		p.skipNewlines()
 		p.advance() // else
 		if p.cur.Type == token.IF {
-			elseBody = []ast.Stmt{p.parseIfStmt()}
+			elseBody = []ast.Stmt{p.parseIf(value)}
 		} else {
 			elseBody = p.parseBlock()
 		}
+	}
+	if value {
+		body, elseBody = ast.ValueBlockAlways(body), ast.ValueBlockAlways(elseBody)
 	}
 	return &ast.IfStmt{Token: tok, Condition: cond, Body: body, ElseBody: elseBody}
 }
@@ -617,62 +775,36 @@ func (p *Parser) nextIsElse() bool {
 	}
 }
 
-// parseForStmt reads each form of for: `for cond {}`, `for {}`, and
-// `for x in subject {}` / `for i, x in subject {}`.
-func (p *Parser) parseForStmt() ast.Stmt {
-	tok := p.advance() // for
-	if p.cur.Type == token.LBRACE {
-		cond := &ast.BoolLit{Token: tok, Value: true}
-		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
-	}
-	if !p.atLoopVars() {
-		cond := p.parseHeaderExpr()
-		return &ast.WhileStmt{Token: tok, Cond: cond, Body: p.parseBlock()}
-	}
-
-	first := p.advance()
-	var indexVar string
-	var indexPos token.Position
-	varName, varPos := first.Literal, first.Pos
-	if p.cur.Type == token.COMMA {
+// parseRetiredStmt refuses a statement that begins with a word whose construct
+// was removed. The word stays reserved, so that a loop written the old way is
+// told what to write now rather than failing on a name it never meant. The
+// rest of the statement, a braced body included, is dropped so that the one
+// message is the only one.
+func (p *Parser) parseRetiredStmt() ast.Stmt {
+	tok := p.advance()
+	p.errorf(tok.Pos, "%s", parser.RetiredMessage(tok.Literal, "map, filter, fold, each"))
+	depth := 0
+	for p.cur.Type != token.EOF {
+		switch p.cur.Type {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			if depth == 0 {
+				return nil
+			}
+			depth--
+			if depth == 0 {
+				p.advance()
+				return nil
+			}
+		case token.NEWLINE:
+			if depth == 0 {
+				return nil
+			}
+		}
 		p.advance()
-		second := p.expect(token.IDENT)
-		indexVar, indexPos = first.Literal, first.Pos
-		varName, varPos = second.Literal, second.Pos
 	}
-	p.advance() // in
-	subject := p.parseHeaderExpr()
-	stmt := &ast.RangeStmt{Token: tok, Var: varName, VarPos: varPos, IndexVar: indexVar, IndexPos: indexPos}
-	if p.cur.Type == token.DOTDOT {
-		p.advance()
-		stmt.Start = subject
-		stmt.End = p.parseHeaderExpr()
-		stmt.Inclusive = true
-	} else {
-		stmt.End = subject
-	}
-
-	p.pushScope()
-	p.bind(varName)
-	if indexVar != "" {
-		p.bind(indexVar)
-	}
-	stmt.Body = p.parseBlock()
-	p.popScope()
-	return stmt
-}
-
-// atLoopVars reports whether a for names its loop variables: `x in` or
-// `i, x in`. `in` is a name everywhere else.
-func (p *Parser) atLoopVars() bool {
-	isIn := func(t token.Token) bool { return t.Type == token.IDENT && t.Literal == "in" }
-	if p.cur.Type != token.IDENT {
-		return false
-	}
-	if isIn(p.peekAt(1)) {
-		return true
-	}
-	return p.peekAt(1).Type == token.COMMA && p.peekAt(2).Type == token.IDENT && isIn(p.peekAt(3))
+	return nil
 }
 
 // parseImportStmt reads `import [go] [name] "path"`.
@@ -728,18 +860,25 @@ func splitModuleVersion(spec string) (path, version string) {
 func (p *Parser) parseTypeDecl() ast.Stmt {
 	tok := p.advance() // type
 	nameTok := p.expect(token.IDENT)
+	typeParams := p.parseTypeParams()
 	switch {
 	case p.cur.Type == token.ASSIGN:
 		p.advance()
 		original := p.parseType()
 		p.consumeTerminator()
-		return &ast.BreedStmt{Token: tok, Name: nameTok.Literal, Original: original}
+		return &ast.BreedStmt{Token: tok, Name: nameTok.Literal, TypeParams: typeParams, Original: original}
 	case p.curWord("struct") && p.peekPastNewlines(1) == token.LBRACE:
 		p.advance()
-		return p.parseStructBody(tok, nameTok.Literal)
+		stmt := p.parseStructBody(tok, nameTok.Literal)
+		if ks, ok := stmt.(*ast.KittyStmt); ok {
+			ks.TypeParams = typeParams
+		}
+		return stmt
 	case p.curWord("interface") && p.peekPastNewlines(1) == token.LBRACE:
 		p.advance()
-		return p.parseInterfaceBody(tok, nameTok.Literal)
+		p.errorf(tok.Pos, "%s", parser.RetiredInterfaceMessage("fn(T) R"))
+		p.skipBraces()
+		return nil
 	default:
 		wrapped := p.parseType()
 		p.consumeTerminator()
@@ -764,7 +903,10 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	p.skipNewlines()
-	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) {
+	// A lowercase name followed by a parenthesis is a field of a tuple type;
+	// variants are capitalised.
+	tupleField := p.peek().Type == token.LPAREN && !isCapitalised(p.cur.Literal)
+	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) && !tupleField {
 		return &ast.KittyStmt{Token: tok, Name: typeName, Variants: p.parseVariants()}
 	}
 	var fields []ast.KittyField
@@ -821,61 +963,61 @@ func (p *Parser) parseVariants() []ast.KittyVariant {
 	return variants
 }
 
-// parseInterfaceBody reads the method signatures of an interface:
-// `name(params) result`, one to a line.
-func (p *Parser) parseInterfaceBody(tok token.Token, typeName string) ast.Stmt {
+// skipBraces reads a braced body and drops it, so that the error the parser
+// has given for the construct it belongs to is the only one.
+func (p *Parser) skipBraces() {
 	p.skipNewlines()
 	p.expect(token.LBRACE)
-	p.skipNewlines()
-	var methods []ast.TrickMethod
-	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		methodName := p.expect(token.IDENT)
-		p.pushScope()
-		params := p.parseParamList()
-		p.popScope()
-		var ret ast.TypeExpr
-		if !p.curIs(token.NEWLINE, token.RBRACE, token.COMMENT, token.EOF) {
-			ret = p.parseResultUnion()
+	for depth := 1; depth > 0 && p.cur.Type != token.EOF; p.advance() {
+		switch p.cur.Type {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			depth--
 		}
-		methods = append(methods, ast.TrickMethod{Name: methodName.Literal, Params: params, ReturnType: ret})
-		p.skipNewlines()
 	}
-	p.expect(token.RBRACE)
-	return &ast.TrickStmt{Token: tok, Name: typeName, Methods: methods}
 }
 
 // --- types ---
 
 // basicTypes are the predeclared type names, by the name the shared AST gives
-// each: Whisker's error, list and dict are meow's furball, litter and basket,
-// and float64 is float.
+// each: Whisker's List and Dict are meow's litter and basket.
+// There is one integer type and one floating-point type: int8, uint64, byte,
+// rune, float32, float64 and the like are not names of anything, and the
+// checker says what to write instead.
 var basicTypes = map[string]string{
-	"int":     "int",
-	"float":   "float",
-	"float64": "float",
-	"string":  "string",
-	"bool":    "bool",
-	"error":   "furball",
-	"list":    "litter",
-	"dict":    "basket",
-	"int8":    "int8",
-	"int16":   "int16",
-	"int32":   "int32",
-	"rune":    "int32",
-	"int64":   "int64",
-	"uint":    "uint",
-	"uint8":   "uint8",
-	"byte":    "uint8",
-	"uint16":  "uint16",
-	"uint32":  "uint32",
-	"uint64":  "uint64",
-	"float32": "float32",
+	"Int":    "int",
+	"Float":  "float",
+	"String": "string",
+	"Bool":   "bool",
+	"List":   "litter",
+	"Dict":   "basket",
+	"Unit":   "unit",
+}
+
+// lowercaseTypes are the spellings the built-in types had before they were
+// PascalCase, each with the name to write now. They are refused, not read.
+var lowercaseTypes = map[string]string{
+	"int":    "Int",
+	"float":  "Float",
+	"string": "String",
+	"bool":   "Bool",
+	"list":   "List",
+	"dict":   "Dict",
+	"unit":   "Unit",
 }
 
 // parseType reads a type: a name, or a function type.
 func (p *Parser) parseType() ast.TypeExpr {
 	if p.cur.Type == token.FUNC {
-		return p.parseFuncType()
+		return p.parseFuncType(false)
+	}
+	if p.atEffectMarker() {
+		p.advance() // effect
+		return p.parseFuncType(true)
+	}
+	if p.cur.Type == token.LPAREN {
+		return p.parseTupleType()
 	}
 	tok := p.advance()
 	if tok.Type != token.IDENT {
@@ -883,13 +1025,84 @@ func (p *Parser) parseType() ast.TypeExpr {
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
 	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
-		return &ast.BasicType{Token: tok, Name: basic}
+		return &ast.BasicType{Token: tok, Name: basic, Args: p.parseTypeArgs()}
 	}
-	return &ast.NamedType{Token: tok, Name: tok.Literal}
+	if tok.Literal == "Error" && !p.declaredTypes["Error"] {
+		p.errorf(tok.Pos, "%s", ErrorGone)
+		return &ast.BasicType{Token: tok, Name: "any"}
+	}
+	if renamed, ok := lowercaseTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
+		p.errorf(tok.Pos, "%s is not a type: the built-in types are capitalised, so write %s", tok.Literal, renamed)
+		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: p.parseTypeArgs()}
+	}
+	nt := &ast.NamedType{Token: tok, Name: tok.Literal}
+	p.noteSurface(&nt.Name)
+	nt.Args = p.parseTypeArgs()
+	return nt
 }
 
-// parseFuncType reads `fn(T1, T2) R`; the result may be left out.
-func (p *Parser) parseFuncType() ast.TypeExpr {
+// parseTupleType reads a tuple type, (Int, String): two or more types in
+// parentheses.
+func (p *Parser) parseTupleType() ast.TypeExpr {
+	open := p.advance() // (
+	tt := &ast.TupleTypeExpr{Token: open}
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tt.Elems = append(tt.Elems, p.parseType())
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+	}
+	p.expect(token.RPAREN)
+	if len(tt.Elems) < 2 {
+		p.errorf(open.Pos, "a tuple type has two or more types: Unit is the type of no value, and (T) is only T")
+	}
+	return tt
+}
+
+// ErrorGone is the message for the built-in error type, which no longer
+// exists: a failure is a value of a type the program chooses.
+const ErrorGone = "Error is gone: there is no built-in error type. Use a type of your own with a variant for each way it can fail, String for a message (Result[T, String]), or Option[T] when no reason is needed"
+
+// noteSurface remembers a name that may be a built-in one, to be settled when
+// the whole program is read.
+func (p *Parser) noteSurface(name *string) {
+	if slices.Contains(prelude.Surface, *name) {
+		p.surface = append(p.surface, name)
+	}
+}
+
+// resolveSurface gives the built-in sum types and constructors their internal
+// names wherever the program wrote one without declaring a type or variant of
+// that name itself.
+func (p *Parser) resolveSurface(prog *ast.Program) {
+	if len(p.surface) == 0 {
+		return
+	}
+	declared := map[string]bool{}
+	for _, stmt := range prog.Stmts {
+		switch s := stmt.(type) {
+		case *ast.KittyStmt:
+			declared[s.Name] = true
+			for _, v := range s.Variants {
+				declared[v.Name] = true
+			}
+		case *ast.BreedStmt:
+			declared[s.Name] = true
+		case *ast.CollarStmt:
+			declared[s.Name] = true
+		}
+	}
+	for _, name := range p.surface {
+		if !declared[*name] {
+			*name = prelude.Internal(*name)
+		}
+	}
+}
+
+// parseFuncType reads `fn(T1, T2) R`; the result may be left out. effect is
+// set when the `effect` marker was read before it.
+func (p *Parser) parseFuncType(effect bool) ast.TypeExpr {
 	tok := p.advance() // fn
 	p.expect(token.LPAREN)
 	var params []ast.TypeExpr
@@ -905,7 +1118,7 @@ func (p *Parser) parseFuncType() ast.TypeExpr {
 	if startsType(p.cur.Type) {
 		ret = p.parseResultUnion()
 	}
-	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret}
+	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret, Effect: effect}
 }
 
 // --- expression statements ---
@@ -926,16 +1139,17 @@ func (p *Parser) parseExprStmtOrAssign() ast.Stmt {
 // --- expressions (Pratt) ---
 
 const (
-	precNone  = iota
-	precCatch // ~>
-	precOr    // ||
-	precAnd   // &&
-	precEq    // == !=
-	precCmp   // < > <= >=
-	precPipe  // |>
-	precAdd   // + -
-	precMul   // * / %
-	precUnary // ! -
+	precNone    = iota
+	precCatch   // ~>
+	precOr      // ||
+	precAnd     // &&
+	precEq      // == !=
+	precCmp     // < > <= >=
+	precCompose // >> <<
+	precPipe    // |>
+	precAdd     // + -
+	precMul     // * / %
+	precUnary   // ! -
 )
 
 func infixPrec(typ token.TokenType) int {
@@ -950,6 +1164,8 @@ func infixPrec(typ token.TokenType) int {
 		return precEq
 	case token.LT, token.GT, token.LTE, token.GTE:
 		return precCmp
+	case token.COMPOSE_R, token.COMPOSE_L:
+		return precCompose
 	case token.PIPE:
 		return precPipe
 	case token.PLUS, token.MINUS:
@@ -967,16 +1183,15 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if precPipe > minPrec && p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
 			p.advance()
 		}
-		// catch is a contextual keyword: after an operand it is the lowest
-		// precedence operator, and anywhere else a name like any other.
-		if p.curWord(dialect.Whisker.Catch) {
+		// catch is a contextual keyword: after an operand it was the lowest
+		// precedence operator, and anywhere else it is a name like any other.
+		// It is gone: what follows it is read, so that the rest of the
+		// program is still checked.
+		if p.curWord("catch") {
 			if precCatch <= minPrec {
 				return left
 			}
-			left = p.parseCatch(left)
-			if ce, ok := left.(*ast.CatchExpr); ok && ce.Handler != nil {
-				p.endsWithHandler()
-			}
+			p.refuseCatch()
 			continue
 		}
 		prec := infixPrec(p.cur.Type)
@@ -987,62 +1202,32 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		right := p.parseExpr(prec)
 		switch tok.Type {
 		case token.PIPE:
-			// x |> recover(fallback) is the retired form of x catch fallback.
-			// It is still read, so that the checker can refuse it by name.
-			if fallback, ok := p.pipedRecover(right); ok {
-				left = &ast.CatchExpr{Token: tok, Left: left, Right: fallback, Recover: true}
-				continue
-			}
 			// A ? after a stage is for the whole pipe so far: `x |> f?` is
 			// `(x |> f)?`, where a value is piped in and its result is handled.
 			stage, tries := ast.SplitTries(right)
 			left = ast.WrapTries(&ast.PipeExpr{Token: tok, Left: left, Right: stage}, tries)
 		case token.TILDEARROW:
-			p.errorf(tok.Pos, "Whisker has no ~>; write x catch fallback, or x catch err { ... } to handle the error")
-			left = &ast.CatchExpr{Token: tok, Left: left, Right: right}
+			p.errorf(tok.Pos, "Whisker has no ~>, and catch is gone too: use unwrapOr(x, fallback), or match on Ok/Err")
 		default:
 			left = &ast.BinaryExpr{Token: tok, Op: tok.Type, Left: left, Right: right}
 		}
 	}
 }
 
-// parseCatch reads what follows the catch word, after the operand it catches
-// for. `x catch err { ... }` is the handler form: a name and a block, whose
-// value is the result and in which err is the error. Anything else is a
-// default value, `x catch 0`, which is the result as it stands.
-//
-// In the header of an if, for or match the brace after a name starts the body,
-// so `if ok() catch fallback {` is a default value, as a Go composite literal
-// is not read there. A parenthesis brings the handler form back.
-func (p *Parser) parseCatch(left ast.Expr) ast.Expr {
+// refuseCatch says that catch is gone and reads what follows the word: a
+// handler (a name and a block) or a default value.
+func (p *Parser) refuseCatch() {
 	tok := p.advance() // catch
+	p.errorf(tok.Pos, "catch is gone: use unwrapOr(x, fallback), or match on Ok/Err")
 	if !p.inHeader && p.cur.Type == token.IDENT && p.peek().Type == token.LBRACE {
 		nameTok := p.advance()
 		p.pushScope()
 		p.bind(nameTok.Literal)
-		stmts := p.parseBlock()
+		p.parseBlock()
 		p.popScope()
-		return &ast.CatchExpr{Token: tok, Left: left, Handler: parser.HandlerLambda(tok, nameTok, stmts)}
-	}
-	right := p.parseExpr(precCatch)
-	return &ast.CatchExpr{Token: tok, Left: left, Right: right}
-}
-
-// endsWithHandler is called once a handler block has been read: the catch
-// expression ends there, so only another catch may follow it (#238). Any other
-// operator, call, member or index would bind to the whole catch or to its
-// block, which the reader cannot tell at a glance, so it is an error.
-func (p *Parser) endsWithHandler() {
-	if p.curWord(dialect.Whisker.Catch) {
 		return
 	}
-	at := p.cur
-	if p.cur.Type == token.NEWLINE && p.peek().Type == token.PIPE {
-		at = p.peek()
-	} else if infixPrec(p.cur.Type) == precNone && !p.curIs(token.LPAREN, token.DOT, token.LBRACKET) {
-		return
-	}
-	p.errorf(at.Pos, "a catch handler block ends the expression; parenthesise the catch expression, (x catch err { ... }), to go on with it")
+	p.parseExpr(precCatch)
 }
 
 // parseHeaderExpr reads the expression in the header of an if, for or match,
@@ -1064,6 +1249,7 @@ func (p *Parser) parseNested() ast.Expr {
 }
 
 // predeclared constants, read as literals where nothing has taken them over.
+// nil is one only so that writing it can be refused with what replaced it.
 var constants = map[string]bool{"true": true, "false": true, "nil": true}
 
 func (p *Parser) parsePrefix() ast.Expr {
@@ -1085,10 +1271,31 @@ func (p *Parser) parsePrefix() ast.Expr {
 		}
 		return &ast.StringLit{Token: tok, Value: val}
 	case token.IDENT:
+		if p.atEffectMarker() {
+			p.advance() // effect
+			lambda := p.parseLambda()
+			lambda.(*ast.LambdaExpr).Effect = true
+			return lambda
+		}
 		return p.parseName()
 	case token.LPAREN:
-		p.advance()
+		open := p.advance()
+		if p.cur.Type == token.RPAREN {
+			// () is the unit value.
+			p.advance()
+			return &ast.UnitLit{Token: open}
+		}
 		expr := p.parseNested()
+		if p.cur.Type == token.COMMA {
+			// (a, b) is a tuple; (a) is only grouping.
+			elems := []ast.Expr{expr}
+			for p.cur.Type == token.COMMA {
+				p.advance()
+				elems = append(elems, p.parseNested())
+			}
+			p.expect(token.RPAREN)
+			return &ast.TupleLit{Token: open, Elems: elems}
+		}
 		p.expect(token.RPAREN)
 		return expr
 	case token.MINUS, token.NOT:
@@ -1103,27 +1310,23 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseMapLit()
 	case token.MATCH:
 		return p.parseMatch()
+	case token.IF:
+		return p.parseIf(true)
 	case token.PIPE:
 		tok := p.advance()
 		p.errorf(tok.Pos, "|> has nothing on its left; a chain continues across lines only when |> opens the line directly below the expression it continues")
-		return &ast.NilLit{Token: tok}
+		return &ast.UnitLit{Token: tok}
 	}
 	tok := p.advance()
 	p.errorf(tok.Pos, "unexpected %s", describe(tok))
-	return &ast.NilLit{Token: tok}
+	return &ast.UnitLit{Token: tok}
 }
 
-// parseName reads a name: a predeclared constant, the receiver of the method
-// being read, or an identifier.
+// parseName reads a name: a predeclared constant, or an identifier.
 func (p *Parser) parseName() ast.Expr {
 	tok := p.advance()
 	if p.inEnsures && tok.Literal == "result" {
 		return &ast.ResultExpr{Token: tok}
-	}
-	// The receiver is a name the method bound, so it comes before the
-	// predeclared constants: a receiver called true is the receiver.
-	if p.isReceiver(tok.Literal) {
-		return &ast.SelfExpr{Token: tok}
 	}
 	if constants[tok.Literal] && !p.boundFrom(tok.Literal, 0) {
 		switch tok.Literal {
@@ -1132,10 +1335,13 @@ func (p *Parser) parseName() ast.Expr {
 		case "false":
 			return &ast.BoolLit{Token: tok, Value: false}
 		default:
-			return &ast.NilLit{Token: tok}
+			p.errorf(tok.Pos, "%s", parser.RetiredNilMessage(tok.Literal, "None", "()", "an Option"))
+			return &ast.UnitLit{Token: tok}
 		}
 	}
-	return &ast.Ident{Token: tok, Name: tok.Literal}
+	id := &ast.Ident{Token: tok, Name: tok.Literal}
+	p.noteSurface(&id.Name)
+	return id
 }
 
 func (p *Parser) parseInt() ast.Expr {
@@ -1144,13 +1350,10 @@ func (p *Parser) parseInt() ast.Expr {
 	if err == nil {
 		return &ast.IntLit{Token: tok, Value: val}
 	}
-	// Past int64 a literal can still be a uint64; the checker decides whether
-	// it is given that type.
-	u, uerr := strconv.ParseUint(tok.Literal, 10, 64)
-	if uerr != nil {
-		p.errorf(tok.Pos, "%s overflows uint64", tok.Literal)
-	}
-	return &ast.IntLit{Token: tok, Value: int64(u), Big: true}
+	// An int is 64 bits: a literal past its range is an error, not a number
+	// that wraps.
+	p.errorf(tok.Pos, "%s overflows int", tok.Literal)
+	return &ast.IntLit{Token: tok}
 }
 
 // parseLambda reads `fn(params) { body }`. A body of one expression is that
@@ -1161,10 +1364,10 @@ func (p *Parser) parseLambda() ast.Expr {
 	defer p.popScope()
 	params := p.parseParamList()
 	if p.isContractWord() {
-		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function or a method, not on a lambda", p.cur.Literal)
+		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function, not on a lambda", p.cur.Literal)
 		p.parseContracts() // read past the clauses so one mistake is one error
 	}
-	stmts := p.parseBlock()
+	stmts := ast.ValueBlock(p.parseBlock())
 	if len(stmts) == 1 {
 		if es, ok := stmts[0].(*ast.ExprStmt); ok {
 			return &ast.LambdaExpr{Token: tok, Params: params, Body: es.Expr}
@@ -1199,7 +1402,13 @@ func (p *Parser) parseMapLit() ast.Expr {
 	var keys, vals []ast.Expr
 	p.skipNewlines()
 	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
-		keys = append(keys, p.parseNested())
+		key := p.parseNested()
+		if len(keys) == 0 && p.cur.Type == token.BAR {
+			// `{ u | age: 21 }` is a copy of u with a field replaced; `|` has no
+			// other meaning where a value is expected.
+			return p.parseUpdateRest(tok, key)
+		}
+		keys = append(keys, key)
 		p.expect(token.COLON)
 		vals = append(vals, p.parseNested())
 		p.skipNewlines()
@@ -1212,6 +1421,69 @@ func (p *Parser) parseMapLit() ast.Expr {
 	p.skipNewlines()
 	p.expect(token.RBRACE)
 	return &ast.MapLit{Token: tok, Keys: keys, Vals: vals}
+}
+
+// parseUpdateRest reads the rest of `{ base | field: value, ... }`, the parser
+// being at the bar.
+func (p *Parser) parseUpdateRest(tok token.Token, base ast.Expr) ast.Expr {
+	p.advance() // |
+	var fields []ast.FieldInit
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACE && p.cur.Type != token.EOF {
+		if p.cur.Type != token.IDENT {
+			p.errorf(p.cur.Pos, "expected a field name in the update, found %s", describe(p.cur))
+			p.advance()
+			continue
+		}
+		name := p.advance()
+		p.expect(token.COLON)
+		fields = append(fields, ast.FieldInit{Name: name.Literal, Pos: name.Pos, Value: p.parseNested()})
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	if len(fields) == 0 {
+		p.errorf(tok.Pos, "an update replaces at least one field: { value | field: new }")
+	}
+	p.skipNewlines()
+	p.expect(token.RBRACE)
+	return &ast.UpdateExpr{Token: tok, Base: base, Fields: fields}
+}
+
+// parseTry reads a `?` after an operand. A `?` that is followed, on the same
+// line, by a name or a lambda is the infix `x ? f`, where f turns the error
+// into the one the function returns: a function name (a dotted one such as
+// errors.wrap too), a constructor, or an fn. Any other `?` is the postfix `x?`.
+// Both bind like the other postfix forms, tighter than any operator, and chain
+// from the left: `a ? f ? g` is `(a ? f) ? g`.
+func (p *Parser) parseTry(left ast.Expr) ast.Expr {
+	tok := p.advance() // consume ?
+	t := &ast.TryExpr{Token: tok, X: left}
+	switch p.cur.Type {
+	case token.FUNC:
+		t.Map = p.parseLambda()
+	case token.IDENT:
+		if p.atEffectMarker() {
+			t.Map = p.parsePrefix()
+			break
+		}
+		fn := p.parseName()
+		for p.cur.Type == token.DOT {
+			dot := p.advance()
+			var member token.Token
+			if p.cur.Type != token.IDENT && p.cur.Type.IsKeyword() {
+				member = p.advance()
+			} else {
+				member = p.expect(token.IDENT)
+			}
+			fn = &ast.MemberExpr{Token: dot, Object: fn, Member: member.Literal}
+		}
+		t.Map = fn
+	}
+	return t
 }
 
 // parsePostfix applies calls, subscripts, members and the postfix ?, in whatever
@@ -1244,49 +1516,13 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				p.advance()
 			}
 			p.expect(token.RPAREN)
-			// recover(x, fallback) is the retired form of x catch fallback. It
-			// is still read, so that the checker can refuse it by name.
-			if p.isRecover(left) && len(args) == 2 {
-				left = &ast.CatchExpr{Token: tok, Left: args[0], Right: args[1], Recover: true}
-				continue
-			}
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}
 		case token.QUESTION:
-			left = &ast.TryExpr{Token: p.advance(), X: left}
+			left = p.parseTry(left)
 		default:
 			return left
 		}
 	}
-}
-
-// isRecover reports whether fn names the predeclared recover, which nothing
-// the program bound has taken over. recover is not a function: its value
-// argument has to be watched while it is worked out, which no call can do
-// for a typed function that fails, so it is read as a catch expression.
-func (p *Parser) isRecover(fn ast.Expr) bool {
-	ident, ok := fn.(*ast.Ident)
-	return ok && ident.Name == "recover" && !p.ownRecover && !p.boundFrom("recover", 0)
-}
-
-// declaresRecover reports whether a `fn recover` or `type recover` is in the
-// tokens, at any depth: the word after fn or type.
-func declaresRecover(toks []token.Token) bool {
-	for i, t := range toks {
-		if (t.Type == token.FUNC || t.Type == token.TYPE) && i+1 < len(toks) &&
-			toks[i+1].Type == token.IDENT && toks[i+1].Literal == "recover" {
-			return true
-		}
-	}
-	return false
-}
-
-// pipedRecover answers the fallback of `|> recover(fallback)`.
-func (p *Parser) pipedRecover(right ast.Expr) (ast.Expr, bool) {
-	call, ok := right.(*ast.CallExpr)
-	if !ok || !p.isRecover(call.Fn) || len(call.Args) != 1 {
-		return nil, false
-	}
-	return call.Args[0], true
 }
 
 // --- match ---
@@ -1307,7 +1543,7 @@ func (p *Parser) parseMatch() ast.Expr {
 			guard = p.parseNested()
 		}
 		p.expect(token.ARROW)
-		body := p.parseNested()
+		body := p.parseArmBody()
 		p.popScope()
 		arms = append(arms, ast.MatchArm{Pattern: pattern, Guard: guard, Body: body})
 		p.skipNewlines()
@@ -1320,7 +1556,46 @@ func (p *Parser) parseMatch() ast.Expr {
 	return &ast.MatchExpr{Token: tok, Subject: subject, Arms: arms}
 }
 
+// parseArmBody reads what an arm gives: an expression, or a block whose last
+// expression is its value. A `{` after the arrow opens a block, unless what
+// follows it is a dict literal: `{}`, or a string and a colon, `{ "a":`.
+func (p *Parser) parseArmBody() ast.Expr {
+	if p.cur.Type != token.LBRACE || p.atMapLiteral() {
+		return p.parseNested()
+	}
+	tok := p.cur
+	stmts := ast.ValueBlockAlways(p.parseBlock())
+	return &ast.BlockExpr{Token: tok, Stmts: stmts}
+}
+
+// atMapLiteral reports whether the brace the parser is at opens a dict literal
+// rather than a block: the next token, past line breaks, is the closing brace,
+// or a string followed by a colon.
+func (p *Parser) atMapLiteral() bool {
+	n := 1
+	for {
+		t := p.peekAt(n).Type
+		if t != token.NEWLINE && t != token.COMMENT {
+			break
+		}
+		n++
+	}
+	switch p.peekAt(n).Type {
+	case token.RBRACE:
+		return true
+	case token.STRING:
+		return p.peekAt(n+1).Type == token.COLON
+	}
+	return false
+}
+
 func (p *Parser) parsePattern() ast.Pattern {
+	if p.cur.Type == token.LBRACKET {
+		return p.parseListPattern()
+	}
+	if p.cur.Type == token.LPAREN && p.peek().Type != token.RPAREN {
+		return p.parseTuplePattern()
+	}
 	if p.curWord("_") {
 		return &ast.WildcardPattern{Token: p.advance()}
 	}
@@ -1355,7 +1630,9 @@ func (p *Parser) parseConstructorPattern() ast.Pattern {
 		p.skipNewlines()
 	}
 	p.expect(token.RPAREN)
-	return &ast.ConstructorPattern{Token: nameTok, Name: nameTok.Literal, Args: args}
+	cp := &ast.ConstructorPattern{Token: nameTok, Name: nameTok.Literal, Args: args}
+	p.noteSurface(&cp.Name)
+	return cp
 }
 
 // parseSubPattern reads a pattern in a field of a constructor pattern, where a
@@ -1424,4 +1701,81 @@ func goPackageName(path string) string {
 		}
 	}
 	return name
+}
+
+// parseTuplePattern reads (p1, p2, ...): a tuple taken apart element by
+// element. Each element is read as a field of a constructor is, so a
+// lower-case name binds it.
+func (p *Parser) parseTuplePattern() ast.Pattern {
+	open := p.advance() // (
+	tp := &ast.TuplePattern{Token: open}
+	p.skipNewlines()
+	for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
+		tp.Elems = append(tp.Elems, p.parseSubPattern())
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RPAREN)
+	if len(tp.Elems) < 2 {
+		p.errorf(open.Pos, "%s", parser.TuplePatternSize)
+	}
+	return tp
+}
+
+// parseListPattern reads [p1, p2, ..rest]: the elements by position and, last,
+// an optional rest that takes the elements after them. A rest nobody reads is
+// written .._. Each element is read as a field of a constructor is, so a
+// lower-case name binds it.
+func (p *Parser) parseListPattern() ast.Pattern {
+	open := p.advance() // [
+	lp := &ast.ListPattern{Token: open}
+	p.skipNewlines()
+	for p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+		if p.cur.Type == token.DOTDOT {
+			dots := p.advance()
+			rest := p.parseRestPattern(dots)
+			if lp.Rest != nil {
+				p.errorf(dots.Pos, "a list pattern can have only one rest")
+			} else {
+				lp.Rest = rest
+			}
+		} else {
+			elem := p.parseSubPattern()
+			if lp.Rest != nil {
+				p.errorf(elem.Pos(), "the rest of a list pattern must come last: nothing can follow ..")
+			} else {
+				lp.Elems = append(lp.Elems, elem)
+			}
+		}
+		p.skipNewlines()
+		if p.cur.Type != token.COMMA {
+			break
+		}
+		p.advance()
+		p.skipNewlines()
+	}
+	p.expect(token.RBRACKET)
+	return lp
+}
+
+// parseRestPattern reads what follows the .. of a list pattern: a name that
+// takes the remaining elements, or _ when they are not wanted.
+func (p *Parser) parseRestPattern(dots token.Token) ast.Pattern {
+	if p.cur.Type != token.IDENT || isCapitalised(p.cur.Literal) {
+		p.errorf(dots.Pos, "expected a name or _ after .. in a list pattern")
+		if p.cur.Type != token.COMMA && p.cur.Type != token.RBRACKET && p.cur.Type != token.EOF {
+			p.advance() // skip what is not a name, so the pattern can go on
+		}
+		return &ast.WildcardPattern{Token: dots}
+	}
+	tok := p.advance()
+	if tok.Literal == "_" {
+		return &ast.WildcardPattern{Token: tok}
+	}
+	p.bind(tok.Literal)
+	return &ast.BindPattern{Token: tok, Name: tok.Literal}
 }

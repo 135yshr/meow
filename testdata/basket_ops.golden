@@ -12,8 +12,8 @@ retries
 verbose
 inner
 leaf
-false
-true
+caught(1)
+missed
 p
 q
 0:p

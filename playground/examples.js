@@ -9,18 +9,19 @@ const MEOW_EXAMPLES = [
         name: "Fibonacci",
         code: `meow fib(n int) int {
     sniff (n <= 1) {
-        bring n
+        n
+    } scratch {
+        fib(n - 1) + fib(n - 2)
     }
-    bring fib(n - 1) + fib(n - 2)
 }
 
-purr i (0..10) {
+prowl(pace(0, 11), paw(i) {
     nya(fib(i))
-}`
+})`
     },
     {
         name: "FizzBuzz",
-        code: `purr i (1..20) {
+        code: `prowl(pace(1, 21), paw(i) {
     sniff (i % 15 == 0) {
         nya("FizzBuzz")
     } scratch {
@@ -34,7 +35,7 @@ purr i (0..10) {
             }
         }
     }
-}`
+})`
     },
     {
         name: "List Operations",
@@ -55,34 +56,32 @@ nyan result = xs |=| picky(paw(x int) { x > 2 }) |=| lick(paw(x int) { x * 10 })
 nya("Piped:", result)`
     },
     {
-        name: "Kitty & Groom",
+        name: "Kitty & Functions",
         code: `kitty Nyantyu {
     name: string
     age: int
 }
 
-groom Nyantyu {
-    meow greet() string {
-        bring "Meow! I am " + self.name
-    }
+meow greet(c Nyantyu) string {
+    "Meow! I am " + c.name
+}
 
-    meow is_kitten() bool {
-        bring self.age < 2
-    }
+meow is_kitten(c Nyantyu) bool {
+    c.age < 2
 }
 
 nyan tama = Nyantyu("Tama", 3)
 nyan chibi = Nyantyu("Chibi", 1)
 
-nya(tama.greet())
-nya(chibi.greet())
-nya("Tama is kitten:", tama.is_kitten())
-nya("Chibi is kitten:", chibi.is_kitten())`
+nya(greet(tama))
+nya(tama |=| greet)
+nya("Tama is kitten:", is_kitten(tama))
+nya("Chibi is kitten:", chibi |=| is_kitten)`
     },
     {
         name: "Pattern Matching",
         code: `meow classify(n int) string {
-    bring peek(n) {
+    peek(n) {
         0 => "zero"
         1..9 => "single digit"
         10..99 => "double digit"
@@ -90,10 +89,10 @@ nya("Chibi is kitten:", chibi.is_kitten())`
     }
 }
 
-purr i (0..5) {
+prowl(pace(0, 6), paw(i) {
     nyan n = i * 25
     nya(n, "is", classify(n))
-}`
+})`
     },
     {
         name: "Sum Kitty (Variants)",
@@ -104,7 +103,7 @@ purr i (0..5) {
 }
 
 meow area(s Shape) float {
-    bring peek(s) {
+    peek(s) {
         Circle(r) => 3.14 * r * r
         Rect(w, h) => w * h
         Dot => 0.0
@@ -117,9 +116,9 @@ kitty Option {
 }
 
 meow describe(o Option) string {
-    bring peek(o) {
-        Some(n) sniff (n > 10) => "big " + to_string(n)
-        Some(n) => "small " + to_string(n)
+    peek(o) {
+        Some(n) sniff (n > 10) => "big " + voice(n)
+        Some(n) => "small " + voice(n)
         None => "nothing"
     }
 }
@@ -130,18 +129,33 @@ nya(describe(None))`
     },
     {
         name: "Error Handling",
-        code: `# gag catches errors and returns Furball
-nyan result = gag(paw() { hiss("something broke") })
-nya("Result:", result)
-nya("Is error?", is_furball(result))
+        code: `# A function that may fail says so with landing[T, E]: landed holds the
+# value, tumbled the reason.
+meow divide(a int, b int) landing[int, string] {
+    sniff (b == 0) {
+        tumbled("division by zero")
+    } scratch {
+        landed(a / b)
+    }
+}
 
-# ~> operator provides fallback
-nyan safe = hiss("oops") ~> 42
+# peek takes the two apart
+nyan result = peek(divide(10, 0)) {
+    landed(v) => "value " + voice(v),
+    tumbled(e) => "caught: " + e
+}
+nya("Result:", result)
+
+# settle provides a fallback
+nyan safe = settle(divide(10, 0), 42)
 nya("Safe value:", safe)
 
-# ~> with a handler block
-nyan handled = hiss("fail") ~> err { "recovered" }
-nya("Handled:", handled)`
+# ? hands a tumbled on to the caller, and carries on with a landed
+meow half_of_ratio(a int, b int) landing[int, string] {
+    nyan q = divide(a, b)?
+    landed(q / 2)
+}
+nya("landed:", settle(half_of_ratio(20, 2), 0))`
     },
     {
         name: "Collar (Newtype)",
@@ -155,32 +169,36 @@ nya("User ID:", id.value)
 nya("Email:", email.value)`
     },
     {
-        name: "Pure Functions (Trill)",
-        code: `# trill marks a function as pure. Its body may only call other trill
-# functions and side-effect-free builtins (len, lick, to_string, ...).
-# Impure calls (nya, hiss, imported packages, non-trill functions) are
-# rejected at compile time.
+        name: "Pure Functions",
+        code: `# Functions are pure by default: a function may only call other pure
+# functions and side-effect-free builtins (len, lick, voice, ...).
+# A function that has side effects is marked with pounce.
 
-trill meow inc(a int) int {
-    bring a + 1
+meow inc(a int) int {
+    a + 1
 }
 
 # Pure functions may call other pure functions and pure builtins.
-trill meow bump_all(xs litter) litter {
-    bring lick(xs, paw(x int) { inc(x) })
+meow bump_all(xs litter) litter {
+    lick(xs, paw(x int) { inc(x) })
 }
 
-trill meow area(width int, height int) int {
-    bring width * height
+meow area(width int, height int) int {
+    width * height
+}
+
+# pounce marks a function that has side effects, such as printing.
+pounce meow show(label string, value int) {
+    nya(label, value)
 }
 
 nya("Bumped:", bump_all([1, 2, 3]))
-nya("Area:", area(4, 5))
+show("Area:", area(4, 5))
 
-# Uncomment to see the checker reject an impure call:
-# trill meow noisy(a int) int {
+# Uncomment to see the checker reject a call with side effects:
+# meow noisy(a int) int {
 #     nya(a)
-#     bring a
+#     a
 # }`
     }
 ];

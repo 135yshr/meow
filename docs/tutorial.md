@@ -52,7 +52,7 @@ nyan age = 3
 nyan weight = 4.2
 nyan is_cute = yarn        # true
 nyan is_grumpy = hairball  # false
-nyan nothing = catnap      # nil
+nyan nothing = ()          # unit
 ```
 
 Meow supports optional type annotations:
@@ -64,7 +64,7 @@ nyan weight float = 4.2
 nyan is_cute bool = yarn
 ```
 
-Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `float`, `string`, `bool`, `furball`, `litter`.
+Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `float`, `string`, `bool`, `litter`.
 
 Print multiple values:
 
@@ -77,36 +77,77 @@ nya(name, "is", age, "years old")
 
 ## 3. Functions
 
-Define functions with `meow` and return values with `bring`:
+Define functions with `meow`. A function is an expression: its value is the last expression of its body, so there is nothing to `return`:
 
 ```meow
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 
-nya(greet("Nyantyu"))   # => Hello, Nyantyu!
-nya(greet("Tyako"))     # => Hello, Tyako!
+nya(greet("Nyantyu")) # => Hello, Nyantyu!
+nya(greet("Tyako")) # => Hello, Tyako!
 ```
 
 Functions can have typed parameters and return types:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 
-nya(add(3, 7))   # => 10
+nya(add(3, 7)) # => 10
 ```
 
 Go-style grouped types — parameters without a type annotation inherit from the next one:
 
 ```meow
 meow multiply(a, b int) int {
-  bring a * b
+  a * b
 }
 ```
 
-Functions that don't `bring` a value return `catnap` (nil) implicitly.
+A function whose body ends in something that gives no value returns `()` (unit).
+
+### Pure by default
+
+A function can only compute: it cannot print, read the clock or call a Go package that does. To do one of those, mark it `pounce`, and only another `pounce` function (or the top level of the program) may call it:
+
+```meow
+pounce meow shout(name string) {
+  nya(name + "!")
+}
+
+shout("Nyantyu") # => Nyantyu!
+```
+
+The checker enforces this, and it is what lets Meow run a pure function on generated inputs in a test (see [Testing](#13-testing)) or prove a contract about it.
+
+### Discarding a value
+
+A value nobody uses is a mistake the compiler reports: in a body, every expression but the last has to be unit. To drop a value on purpose, bind it to `_`:
+
+```meow
+meow double(n int) int {
+  n * 2
+}
+
+nyan _ = double(4)   # computed, and deliberately thrown away
+```
+
+### Composing functions
+
+`>>` and `<<` join two functions into one. `f >> g` runs `f` first, then `g`; `f << g` runs `g` first:
+
+```meow
+meow inc(x int) int { x + 1 }
+meow dbl(x int) int { x * 2 }
+
+nyan inc_then_dbl = inc >> dbl
+nyan dbl_then_inc = inc << dbl
+
+nya(inc_then_dbl(3), dbl_then_inc(3)) # => 8 7
+nya(lick([1, 2, 3], inc >> dbl))      # => [4, 6, 8]
+```
 
 ## 4. Control Flow
 
@@ -117,37 +158,41 @@ Use `sniff` for if, `scratch` for else:
 ```meow
 meow check_age(age int) string {
   sniff (age < 1) {
-    bring "kitten"
+    "kitten"
   } scratch sniff (age < 7) {
-    bring "adult"
+    "adult"
   } scratch {
-    bring "senior"
+    "senior"
   }
 }
 
-nya(check_age(0))    # => kitten
-nya(check_age(3))    # => adult
-nya(check_age(10))   # => senior
+nya(check_age(0)) # => kitten
+nya(check_age(3)) # => adult
+nya(check_age(10)) # => senior
 ```
 
-### Loops
+### Iteration
 
-**Count form** — iterates from `0` to `n-1`:
+Meow has no loops and nothing can be reassigned: a binding keeps its value. `prowl` calls a function on each element of a list, and `pace` makes a list of integers from a start up to, but not including, an end:
 
 ```meow
-purr i (5) {
-  nya(i)
-}
+prowl(pace(0, 5), paw(i) { nya(i) })
 # Output: 0, 1, 2, 3, 4
 ```
 
-**Range form** — iterates from `a` to `b` inclusive:
+```meow
+prowl(pace(1, 6), paw(i) { nya(i) })
+# Output: 1, 2, 3, 4, 5
+```
+
+To compute something over a range, fold it with `curl` (see below), or have a function call itself. A function whose last act is to call itself runs as a loop, in constant stack space, however many times it goes round:
 
 ```meow
-purr i (1..5) {
-  nya(i)
+meow count(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
 }
-# Output: 1, 2, 3, 4, 5
+
+nya(count(1000000, 0)) # => 1000000
 ```
 
 **FizzBuzz example:**
@@ -155,19 +200,17 @@ purr i (1..5) {
 ```meow
 meow fizzbuzz(n int) string {
   sniff (n % 15 == 0) {
-    bring "FizzBuzz"
+    "FizzBuzz"
   } scratch sniff (n % 3 == 0) {
-    bring "Fizz"
+    "Fizz"
   } scratch sniff (n % 5 == 0) {
-    bring "Buzz"
+    "Buzz"
   } scratch {
-    bring to_string(n)
+    voice(n)
   }
 }
 
-purr i (1..20) {
-  nya(fizzbuzz(i))
-}
+prowl(pace(1, 21), paw(i) { nya(fizzbuzz(i)) })
 ```
 
 ## 5. Lists and Functional Operations
@@ -179,7 +222,7 @@ nyan nums = [1, 2, 3, 4, 5]
 nya(nums)           # => [1, 2, 3, 4, 5]
 nya(len(nums))      # => 5
 nya(nums[0])        # => 1
-nya(head(nums))     # => 1
+nya(head(nums))     # => caught(1)
 nya(tail(nums))     # => [2, 3, 4, 5]
 ```
 
@@ -272,7 +315,7 @@ Use `peek` to match a value against patterns:
 
 ```meow
 meow describe(n int) string {
-  bring peek(n) {
+  peek(n) {
     0 => "zero",
     1..10 => "low",
     11..100 => "medium",
@@ -280,79 +323,135 @@ meow describe(n int) string {
   }
 }
 
-nya(describe(0))     # => zero
-nya(describe(5))     # => low
-nya(describe(50))    # => medium
-nya(describe(999))   # => high
+nya(describe(0)) # => zero
+nya(describe(5)) # => low
+nya(describe(50)) # => medium
+nya(describe(999)) # => high
 ```
 
 Patterns:
 - **Literal**: `0`, `"hello"`, `yarn`
 - **Range**: `1..10` (inclusive)
 - **Wildcard**: `_` (matches anything)
+- **List**: `[]`, `[a, b]`, `[a, ..rest]` (a litter taken apart by length; `rest` is the litter of the other elements)
 
-Always include a wildcard `_` as the last arm to ensure all cases are covered.
+A tuple is taken apart by a tuple pattern, and the patterns inside it can be any of the above, including constructors and lists:
+
+```meow
+meow classify(p (int, int)) string {
+  peek(p) {
+    (0, 0) => "origin",
+    (0, _) => "on the y axis",
+    (_, 0) => "on the x axis",
+    (a, b) sniff (a == b) => "diagonal",
+    (_, _) => "elsewhere"
+  }
+}
+
+nya(classify((0, 5))) # => on the y axis
+nya(classify((3, 3))) # => diagonal
+```
+
+A list is taken apart the same way, and a function that calls itself from an arm runs as a loop:
+
+```meow
+meow total(xs litter[int], acc int) int {
+  peek(xs) {
+    [] => acc,
+    [x, ..rest] => total(rest, acc + x)
+  }
+}
+
+nya(total(pace(0, 101), 0)) # => 5050
+```
+
+Every `peek` has to cover every value it is given, or it does not compile: a `peek` over an `int` or a `string` needs a wildcard `_` arm, a `bool` needs `yarn` and `hairball`, and a sum kitty needs an arm for each variant. An arm's body may also be a block, `{ ... }`, worth its last expression.
 
 ## 8. Error Handling
 
-### Making Errors
+### A function says how it can fail
 
-Use `hiss` to make an error. It is a value, and `bring hiss(...)` is how a function fails:
+A function that can fail returns a `landing[T, E]`: `landed(v)` when it works and `tumbled(e)` when it does not. The `E` is up to you: a `string` for a message, or a `kitty` of your own with a variant for each way the call can go wrong. A function that may have nothing to give returns a `hunt[T]`: `caught(v)` or `missed`.
 
 ```meow
-meow divide(a int, b int) int | furball {
+meow divide(a int, b int) landing[int, string] {
   sniff (b == 0) {
-    bring hiss("division by zero")
+    tumbled("division by zero")
+  } scratch {
+    landed(a / b)
   }
-  bring a / b
 }
 ```
 
+There is no built-in error type, and no way to throw one: `landing` is the only way a function fails. Writing `furball`, or `int | furball`, is a compile error that tells you what to write instead.
+
 ### A failure is a value
 
-A call of a function that can fail holds either the result or the failure. Nothing has failed until you handle it where you use it, so it can be kept in a variable or a list first:
+A call of a function that can fail is an ordinary value. Nothing has failed until you handle it where you use it, so it can be kept in a variable or a list first:
 
 ```meow
-nyan r = divide(10, 0)         # r holds the failure; nothing has happened yet
+nyan r = divide(10, 0)         # r holds a tumbled; nothing has happened yet
 nyan results = [divide(6, 3), divide(1, 0)]
 nya(len(results))              # => 2
 ```
 
-Using it as a number without handling it is a compile error, and the message names the two ways to handle it.
+`peek` takes it apart (and has to cover both variants), and `settle` takes the value out or gives a fallback:
+
+```meow
+nya(peek(divide(10, 0)) { landed(n) => voice(n), tumbled(why) => "no: " + why })   # => no: division by zero
+nya(settle(divide(10, 0), 0))   # => 0
+```
 
 ### Passing it on with `?`
 
-Write `?` after a call to pass a failure on to your own caller. The function stops there and returns the failure:
+Write `?` after a call to pass a failure on to your own caller. The function stops there and gives the failure back:
 
 ```meow
-meow half(a int, b int) int | furball {
-  bring divide(a, b)? / 2
+meow half(a int, b int) landing[int, string] {
+  nyan q = divide(a, b)?
+  landed(q / 2)
 }
 
-nya(half(10, 2) ~> 0)   # => 2
-nya(half(10, 0) ~> 0)   # => 0
+nya(settle(half(10, 2), 0)) # => 2
+nya(settle(half(10, 0), 0)) # => 0
 ```
 
 At the top of a program, a failure that `?` meets ends the program with exit status 1 and says why.
 
-### Recovery with `~>`
+### Giving a reason with `? f`
 
-The `~>` operator turns a failure into a value:
+Reading text as a number gives a `hunt`: it either is a number or it is not. To use it in a function that returns a `landing`, say what the error is with `? f`, where `f` is a lambda, a function name or a constructor:
 
 ```meow
-# Use a fallback value
-nyan val = divide(10, 0) ~> 0
-nya(val)   # => 0
-
-# Use a handler block
-nyan val2 = divide(10, 0) ~> err {
-  nya("Handling error:", err)
-  42
+kitty ParseError {
+  NotNumber(text: string)
 }
-nya(val2)   # => 42
+
+meow read(s string) landing[int, ParseError] {
+  nyan n = chew_int(s) ? paw() { NotNumber(s) }
+  landed(n)
+}
 ```
 
-A function that can fail says so after its return type, `int | furball`, and `?` and `~>` are the two ways to handle the failure. That is the whole story for errors: things the outside world does, such as a missing file or text that is not a number. A `to_int("abc")` is one of them, so it is handled the same way: `to_int(text) ~> 0`.
+`r ? f` does the same for a `landing` whose error is another type: `half(a, b) ? NotNumber` makes the `tumbled` of the `string` into a `ParseError`. A function that returns a `hunt` uses a plain `?`: a `missed` is passed on as `missed`. The [spec](spec.md#try-expression) lists the forms.
+
+An error from a Go function is a `string`: `os.read_file` gives a `landing[string, string]` whose `tumbled` holds Go's own message (see [Files, HTTP and JSON](#files-http-and-json) below).
+
+### Several results at once: tuples and `sift`
+
+`?` stops at the first failure. When every failure should be reported, look at the results together. A `peek` over a tuple of results has an arm for each combination, and `sift` splits a whole litter of results into its values and its errors:
+
+```meow
+meow check_age(n int) landing[int, string] {
+  sniff (n < 0) { tumbled("negative age") } scratch { landed(n) }
+}
+
+nyan (ages, problems) = sift(lick([30, -1, 41, -5], check_age))
+nya(ages)      # => [30, 41]
+nya(problems)  # => [negative age, negative age]
+```
+
+A tuple is written `(a, b)`, compares by value, and is taken apart by a binding such as `nyan (q, r) = divmod(17, 5)` or by a `peek`.
 
 ### Mistakes are not errors: `beg` and `vow`
 
@@ -362,9 +461,7 @@ A function can also state what it needs (`beg`) and what it promises (`vow`). A 
 meow clamp(x int, lo int, hi int) int
   beg lo <= hi
 {
-  sniff (x < lo) { bring lo }
-  sniff (x > hi) { bring hi }
-  bring x
+  sniff (x < lo) { lo } scratch sniff (x > hi) { hi } scratch { x }
 }
 
 nya(clamp(15, 0, 10))   # => 10
@@ -374,7 +471,7 @@ nya(clamp(1, 5, 2))
 #   hi = 2
 ```
 
-The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it and make an error with `hiss` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
+The report points at the call, because a `beg` is the caller's to keep. When a value comes from outside, such as a number a user typed, check it and give a `tumbled` where it comes in and let the contract guard what is behind that check. The [spec](spec.md#contracts-or-errors) has a worked example.
 
 ## 9. Structs (Kitty)
 
@@ -394,11 +491,19 @@ nya(nyantyu.name)    # => Nyantyu
 nya(nyantyu.age)     # => 3
 ```
 
+A kitty is immutable. To change a field, make a copy with the field replaced; the original stays as it was:
+
+```meow
+nyan older = { nyantyu | age: nyantyu.age + 1 }
+nya(older.age)     # => 4
+nya(nyantyu.age)   # => 3
+```
+
 Use kitty types in functions:
 
 ```meow
-meow introduce(cat Cat) {
-  nya(cat.name + " is " + to_string(cat.age) + " years old")
+pounce meow introduce(cat Cat) {
+  nya(cat.name + " is " + voice(cat.age) + " years old")
 }
 
 introduce(nyantyu)   # => Nyantyu is 3 years old
@@ -430,10 +535,10 @@ breed Meters = float
 breed Seconds = float
 
 meow speed(distance Meters, time Seconds) float {
-  bring distance / time
+  distance / time
 }
 
-nya(speed(100.0, 9.58))   # => 10.438...
+nya(speed(100.0, 9.58)) # => 10.438...
 ```
 
 ### Newtype with `collar`
@@ -476,11 +581,13 @@ nyan humid = Humidity(72)
 | `breed` | You want a readable alias with zero cost (documentation only) |
 | `collar` | You want the compiler to prevent accidental mixing of similar types |
 
-## 11. Interfaces and Methods
+## 11. No Methods or Interfaces
 
-### Defining Methods with `groom`
+There are no methods and no interfaces: everything is a plain function that
+takes the value as its first argument. Writing `groom` (a method) or `pose` (an
+interface) is a compile error that says what to write instead.
 
-You can add methods to `kitty` and `collar` types using `groom`. Inside a method body, `self` refers to the instance the method is called on:
+### A function over the value
 
 ```meow
 kitty Cat {
@@ -488,118 +595,90 @@ kitty Cat {
   age: int
 }
 
-groom Cat {
-    meow show() string {
-        bring self.name + " (age " + to_string(self.age) + ")"
-    }
-    meow is_kitten() bool {
-        bring self.age < 1
-    }
+meow show(c Cat) string {
+  c.name + " (age " + voice(c.age) + ")"
+}
+meow is_kitten(c Cat) bool {
+  c.age < 1
 }
 
 nyan nyantyu = Cat("Nyantyu", 3)
 nyan tyako = Cat("Tyako", 0)
 
-nya(nyantyu.show())      # => Nyantyu (age 3)
-nya(tyako.is_kitten())   # => true
+nya(show(nyantyu)) # => Nyantyu (age 3)
+nya(tyako |=| is_kitten) # => true
 ```
 
-Methods on `collar` types use `self.value` to access the wrapped inner value:
+A `collar` is read with `.value`:
 
 ```meow
 collar Label = string
 
-groom Label {
-    meow display() string {
-        bring "[ " + self.value + " ]"
-    }
+meow display(l Label) string {
+  "[ " + l.value + " ]"
 }
 
-nyan tag = Label("important")
-nya(tag.display())   # => [ important ]
+nya(display(Label("important"))) # => [ important ]
 ```
 
-### Defining Interfaces with `pose`
+### A sum kitty for a closed set of cases
 
-A `pose` defines an interface — a named set of method signatures that types can implement:
+Where you would have reached for an interface with a few known implementations,
+declare the cases as a sum kitty and take it apart with `peek`:
 
 ```meow
-pose Showable {
-    meow show() string
+kitty Pet {
+  Tabby(name: string)
+  Hound(name: string)
+}
+
+meow speak(p Pet) string {
+  peek(p) {
+    Tabby(n) => n + " says meow",
+    Hound(n) => n + " says woof"
+  }
 }
 ```
 
-Types structurally satisfy a `pose` if they have all required methods. No explicit declaration is needed — if a type has the methods, it satisfies the pose:
+### The function itself
+
+Where the behaviour is the caller's to choose, take the function as a
+parameter:
 
 ```meow
-kitty Dog {
-  name: string
+meow introduce(c Cat, label paw(Cat) string) string {
+  "Meet " + label(c)
 }
 
-groom Dog {
-    meow show() string {
-        bring self.name
-    }
-}
-
-# Both Cat and Dog satisfy Showable because they both have show() string
+nya(introduce(nyantyu, show)) # => Meet Nyantyu (age 3)
 ```
-
-### When to use `groom`
-
-| Pattern | Example |
-|---------|---------|
-| Add behavior to a struct | `groom Cat { meow speak() string { ... } }` |
-| Add behavior to a newtype | `groom Label { meow display() string { ... } }` |
-| Implement an interface | Define matching methods via `groom` |
 
 ## 12. Standard Library
 
-### File I/O
+### Files, HTTP and JSON
+
+Meow has no package of its own for these: Go's are used, with `nab go`, in
+`pounce` code. A Go function that can fail gives a `landing[T, string]`, a
+`string` goes where Go wants bytes, and the bytes Go hands back are the `string`
+they spell.
 
 ```meow
-nab "file"
+nab go "os"
+nab go "strings"
+nab go "net/http"
 
-# Read entire file
-nyan content = file.snoop("data.txt")?
+# Read a file, and print its lines with a prefix
+nyan content = os.read_file("data.txt")?
 nya(content)
-
-# Read file line by line
-nyan lines = file.stalk("data.txt")?
+nyan lines = strings.split(trim(content), "\n")
 lines |=| lick(paw(line) { "=> " + line }) |=| nya
-```
 
-### HTTP Client
+# Write one (420 is 0644, the permission bits)
+os.write_file("out.txt", "Tama\n", 420)?
 
-```meow
-nab "http"
-
-# GET request
-http.pounce("https://httpbin.org/get") |=| nya
-
-# POST with JSON body
-http.toss("https://httpbin.org/post", {
-  "name": "Nyantyu",
-  "age": 3
-}) |=| nya
-
-# PUT
-http.knead("https://httpbin.org/put", {"name": "Tyako"}) |=| nya
-
-# DELETE
-http.swat("https://httpbin.org/delete") |=| nya
-```
-
-With custom headers:
-
-```meow
-nab "http"
-nyan response = http.pounce("https://api.example.com/data", {
-  "headers": {
-    "Authorization": "Bearer my_token"
-  }
-})
-nya(response)
+# An HTTP GET: a 404 is a response, not a failure
+nyan response = http.get("https://httpbin.org/get")?
+nya(response.status_code)
 ```
 
 See [stdlib.md](stdlib.md) for the full API reference.
@@ -619,8 +698,8 @@ meow test_addition() {
 
 meow test_division() {
   expect(10 / 2, 5, "basic division")
-  nyan result = to_int("ten") ~> -1
-  expect(result, -1, "text that is not a number is a failure")
+  nyan result = settle(chew_int("ten"), -1)
+  expect(result, -1, "text that is not a number is missed")
 }
 ```
 
@@ -653,7 +732,7 @@ meow catwalk_hello() {
 
 ### Assertions
 
-- `judge(condition)` — assert truthy
+- `judge(condition)` — assert that a `bool` condition holds
 - `expect(actual, expected)` — assert equal
 - `refuse(condition)` — assert falsy
 

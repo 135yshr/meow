@@ -11,8 +11,8 @@ import (
 // the pure functions beside it from being written (#239).
 func TestAFunctionThatMayFailIsSkippedNotFatal(t *testing.T) {
 	for name, src := range map[string]string{
-		"whisker": "fn parse(s string) int | error {\n  if s == \"\" { return err(\"empty\") }\n  return 1\n}\npure fn add(a int, b int) int { a + b }\n",
-		"meow":    "meow parse(s string) int | furball {\n  sniff (s == \"\") { bring hiss(\"empty\") }\n  bring 1\n}\ntrill meow add(a int, b int) int {\n  bring a + b\n}\n",
+		"whisker": "fn parse(s String) Result[Int, String] {\n  if s == \"\" { return Err(\"empty\") }\n  return Ok(1)\n}\nfn add(a Int, b Int) Int { a + b }\n",
+		"meow":    "meow parse(s string) landing[int, string] {\n  sniff (s == \"\") { bring tumbled(\"empty\") }\n  bring landed(1)\n}\nmeow add(a int, b int) int {\n  bring a + b\n}\n",
 	} {
 		r := export(t, src, leanexport.Options{})
 		if !strings.Contains(r.Source, "def add") {

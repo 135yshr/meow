@@ -17,11 +17,6 @@ import (
 
 // Generator produces Go source code from a Meow AST.
 type Generator struct {
-	// temps names the Go variable that holds an expression already worked out
-	// ahead of its statement, for a `?` and the siblings before it; see
-	// hoistTries. tempCount makes the names unique.
-	temps     map[ast.Expr]string
-	tempCount int
 	funcs     []string
 	topLevel  []string
 	imports   map[string]string // meow pkg name → Go import path
@@ -48,8 +43,6 @@ type Generator struct {
 	currentReturnType types.Type // return type of the function currently being generated
 	kittyDefs         map[string]*ast.KittyStmt
 	collarDefs        map[string]*ast.CollarStmt
-	learnDefs         []*ast.LearnStmt
-	inLearnMethod     bool              // true when generating a learn method body
 	aliasToPackage    map[string]string // alias → real package name
 	packageToAlias    map[string]string // real package name → alias
 	// tailFn is the top-level function being generated when its body calls
@@ -80,8 +73,13 @@ type Generator struct {
 	usedPackages map[string]bool
 	// hoistedVar is the top-level binding currently being generated, if any.
 	// Holding the node itself rather than a depth counter keeps a `nyan` nested
-	// inside a top-level `sniff` or `purr` block a local, which is what it is.
+	// inside a top-level `sniff` block a local, which is what it is.
 	hoistedVar *ast.VarStmt
+	// hoistedDestruct is the top-level tuple binding being generated, whose
+	// names are declared at package level.
+	hoistedDestruct *ast.DestructStmt
+	// destructN numbers the temporaries a tuple binding makes.
+	destructN int
 	// nestedFuncs names the `meow`s declared inside the body being generated.
 	// They are emitted as closures held in meow.Value variables rather than as
 	// package-level Go functions, so that they can read the enclosing scope the
@@ -156,7 +154,7 @@ func (g *Generator) genNestedFunc(fn *ast.FuncStmt) string {
 		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewUnit()\n")
 	}
 	b.WriteString(g.wrapBoxedBody(fn, body.String()))
 	b.WriteString("})")
@@ -218,9 +216,6 @@ type coverBlock struct {
 var stdPackages = map[string]string{
 	"clock":   "github.com/135yshr/meow/runtime/clock",
 	"env":     "github.com/135yshr/meow/runtime/env",
-	"file":    "github.com/135yshr/meow/runtime/file",
-	"http":    "github.com/135yshr/meow/runtime/http",
-	"json":    "github.com/135yshr/meow/runtime/json",
 	"random":  "github.com/135yshr/meow/runtime/random",
 	"testing": "github.com/135yshr/meow/runtime/testing",
 }
@@ -356,14 +351,7 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
-		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
-			continue
-		}
-		if ls, ok := stmt.(*ast.LearnStmt); ok {
-			g.learnDefs = append(g.learnDefs, ls)
-			for i := range ls.Methods {
-				g.funcs = append(g.funcs, g.genLearnMethod(ls.TypeName, &ls.Methods[i]))
-			}
+		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
@@ -391,10 +379,23 @@ func (g *Generator) Generate(prog *ast.Program) (string, error) {
 // them in the global environment and has always resolved them, so this is what
 // makes the two backends agree.
 func (g *Generator) genTopLevelStmt(stmt ast.Stmt) (string, error) {
-	if v, ok := stmt.(*ast.VarStmt); ok && !isGeneratedName(v.Name) {
+	if v, ok := stmt.(*ast.VarStmt); ok && v.Name != "_" && !isGeneratedName(v.Name) {
 		g.globalVars = append(g.globalVars, v.Name)
 		g.hoistedVar = v
 		defer func() { g.hoistedVar = nil }()
+	}
+	if d, ok := stmt.(*ast.DestructStmt); ok {
+		hoist := true
+		for _, b := range ast.PatternBindings(d.Pattern) {
+			hoist = hoist && !isGeneratedName(b.Name)
+		}
+		if hoist {
+			for _, b := range ast.PatternBindings(d.Pattern) {
+				g.globalVars = append(g.globalVars, b.Name)
+			}
+			g.hoistedDestruct = d
+			defer func() { g.hoistedDestruct = nil }()
+		}
 	}
 	return g.genStmtOrError(stmt)
 }
@@ -425,21 +426,14 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 	g.collectContracted(prog)
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
-		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt:
-			continue
-		}
-		if ls, ok := stmt.(*ast.LearnStmt); ok {
-			g.learnDefs = append(g.learnDefs, ls)
-			for i := range ls.Methods {
-				g.funcs = append(g.funcs, g.genLearnMethod(ls.TypeName, &ls.Methods[i]))
-			}
+		case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 			continue
 		}
 		if fn, ok := stmt.(*ast.FuncStmt); ok {
 			if err := g.refuseRetiredPrefix(fn.Name); err != nil {
 				return "", err
 			}
-			if strings.HasPrefix(fn.Name, prefixes.Prop) {
+			if dialect.HasPrefix(fn.Name, prefixes.Prop) {
 				if err := g.addPropFunc(fn); err != nil {
 					return "", err
 				}
@@ -447,12 +441,12 @@ func (g *Generator) GenerateTest(prog *ast.Program) (string, error) {
 			}
 			g.funcs = append(g.funcs, g.genFuncDecl(fn))
 			g.addContractProp(fn)
-			if strings.HasPrefix(fn.Name, prefixes.Test) {
+			if dialect.HasPrefix(fn.Name, prefixes.Test) {
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("test function %s must not take parameters", fn.Name)
 				}
 				g.testFuncs = append(g.testFuncs, fn.Name)
-			} else if strings.HasPrefix(fn.Name, prefixes.Output) {
+			} else if dialect.HasPrefix(fn.Name, prefixes.Output) {
 				kind := strings.TrimSuffix(prefixes.Output, "_")
 				if len(fn.Params) != 0 {
 					return "", fmt.Errorf("%s function %s must not take parameters", kind, fn.Name)
@@ -538,11 +532,6 @@ func (g *Generator) emitTest() string {
 
 	b.WriteString(g.genGlobalDecls())
 
-	if initCode := g.genLearnInit(); initCode != "" {
-		b.WriteString(initCode)
-		b.WriteString("\n")
-	}
-
 	for _, fn := range g.funcs {
 		b.WriteString(fn)
 		b.WriteString("\n\n")
@@ -559,7 +548,7 @@ func (g *Generator) emitTest() string {
 			b.WriteString(line)
 			b.WriteString("\n")
 		}
-		b.WriteString("\t\treturn meow.NewNil()\n")
+		b.WriteString("\t\treturn meow.NewUnit()\n")
 		b.WriteString("\t})\n")
 	}
 	for _, name := range g.testFuncs {
@@ -728,11 +717,6 @@ func (g *Generator) emit() string {
 
 	b.WriteString(g.genGlobalDecls())
 
-	if initCode := g.genLearnInit(); initCode != "" {
-		b.WriteString(initCode)
-		b.WriteString("\n")
-	}
-
 	for _, fn := range g.funcs {
 		b.WriteString(fn)
 		b.WriteString("\n\n")
@@ -749,10 +733,10 @@ func (g *Generator) emit() string {
 			b.WriteString(line)
 			b.WriteString("\n")
 		}
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 		b.WriteString("}\n\n")
 		b.WriteString("func main() {\n")
-		// RunMain handles both Furball returns and internal As*/hiss panics
+		// RunMain handles the internal As* panics and a top-level Err
 		// (from typed paths), producing a clean stderr message + exit 1.
 		b.WriteString("\tmeow.RunMain(__meow_main)\n")
 		b.WriteString("}\n")
@@ -806,7 +790,7 @@ func (g *Generator) genPlainFuncDecl(fn *ast.FuncStmt) string {
 		body.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
+		body.WriteString("\treturn meow.NewUnit()\n")
 	}
 	if loops {
 		b.WriteString(g.genTailLoop(fn, body.String()))
@@ -830,13 +814,14 @@ func (g *Generator) hasTailCalls(fn *ast.FuncStmt) bool {
 			switch s := stmt.(type) {
 			case *ast.ReturnStmt:
 				found = found || g.typeInfo.TailCalls[s]
+				if m := tailMatchOf(s); m != nil {
+					for _, arm := range m.Arms {
+						visit(arm.Tail)
+					}
+				}
 			case *ast.IfStmt:
 				visit(s.Body)
 				visit(s.ElseBody)
-			case *ast.RangeStmt:
-				visit(s.Body)
-			case *ast.WhileStmt:
-				visit(s.Body)
 			}
 		}
 	}
@@ -866,8 +851,8 @@ func tailParam(name string) string { return "__tail_" + goIdent(name) }
 // is the call with nothing left to return to: the stack stays where it is
 // however deep the recursion goes.
 //
-// The label lets a tail call written inside a purr reach this loop rather
-// than the purr's own.
+// The label names this loop, so that a tail call reaches it from wherever in
+// the body it is written, however Go constructs nest around it.
 func (g *Generator) genTailLoop(fn *ast.FuncStmt, body string) string {
 	var b strings.Builder
 	b.WriteString("__meow_tail:\n\tfor {\n")
@@ -962,8 +947,6 @@ func goTypeString(t types.Type) string {
 	switch t := t.(type) {
 	case types.IntType:
 		return "int64"
-	case types.ByteType:
-		return "byte"
 	case types.FloatType:
 		return "float64"
 	case types.StringType:
@@ -972,8 +955,6 @@ func goTypeString(t types.Type) string {
 		return "bool"
 	case types.AliasType:
 		return goTypeString(t.Underlying)
-	case types.NumType:
-		return t.Kind.GoType()
 	default:
 		return "meow.Value"
 	}
@@ -981,9 +962,9 @@ func goTypeString(t types.Type) string {
 
 func (g *Generator) genTypedStmt(stmt ast.Stmt) string {
 	switch stmt.(type) {
-	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt, *ast.RangeStmt, *ast.WhileStmt:
+	case *ast.VarStmt, *ast.ReturnStmt, *ast.ExprStmt, *ast.IfStmt:
 		// Anything else goes through genStmt, which records its own coverage.
-		return g.coverHit(stmt) + g.located(stmt, g.hoistTries(headerExprs(stmt)...)+g.genTypedStmtInner(stmt))
+		return g.coverHit(stmt) + g.located(stmt, g.genTypedStmtInner(stmt))
 	}
 	return g.located(stmt, g.genTypedStmtInner(stmt))
 }
@@ -998,10 +979,6 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 		return g.genTypedExprStmt(s)
 	case *ast.IfStmt:
 		return g.genTypedIf(s)
-	case *ast.RangeStmt:
-		return g.genTypedRange(s)
-	case *ast.WhileStmt:
-		return g.genTypedWhile(s)
 	default:
 		return g.genStmt(stmt)
 	}
@@ -1009,11 +986,11 @@ func (g *Generator) genTypedStmtInner(stmt ast.Stmt) string {
 
 func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	t := g.getExprType(s.Value)
-	// A call that may fail gives a result, which stays boxed until `?` or `~>`
-	// consumes it: unboxing it here would turn a failure into a defect before
-	// the handler could see it.
-	if g.isResultTyped(s.Value) {
-		t = nil
+	if s.Name == "_" {
+		if t != nil && !types.IsAny(t) {
+			return "_ = " + g.genTypedExpr(s.Value)
+		}
+		return g.genDiscard(s)
 	}
 	if t != nil && !types.IsAny(t) {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
@@ -1026,13 +1003,42 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 	// A boxed value may be a result. It is a value like any other: only `?`
 	// passes a failure on.
 	code := fmt.Sprintf("var %s meow.Value = %s\n_ = %s", goIdent(s.Name), g.genExpr(s.Value), goIdent(s.Name))
+	code += g.readSpilled(s)
 	g.bindNativeVar(s.Name, nil)
 	return code
+}
+
+// readSpilled is the line that makes a name copied into another be read
+// where it is copied. A boxed copy of a name not bound yet carries the
+// placeholder along unread, and the mistake goes unreported if the copy is
+// never used, or if a ? returns first: the desugaring of ? copies the operands
+// written before one into names of their own, so that they are read in order.
+// The playground reads the name at the copy, so this keeps the backends alike
+// (#288). Reading its type is a defect on the placeholder and nothing on
+// anything else.
+func (g *Generator) readSpilled(s *ast.VarStmt) string {
+	if _, ok := s.Value.(*ast.Ident); !ok {
+		return ""
+	}
+	return fmt.Sprintf("\n_ = (%s).Type()", g.genExpr(s.Value))
+}
+
+// genDiscard is `_ = value`: the value is worked out and bound to nothing, so
+// it may be written again and again in one scope. A bare name is read, so
+// that discarding one not bound yet is reported as using it would be.
+func (g *Generator) genDiscard(s *ast.VarStmt) string {
+	if _, ok := s.Value.(*ast.Ident); ok {
+		return fmt.Sprintf("_ = (%s).Type()", g.genExpr(s.Value))
+	}
+	return "_ = " + g.genExpr(s.Value)
 }
 
 func (g *Generator) genTypedReturnStmt(s *ast.ReturnStmt) string {
 	if g.isTailCall(s) {
 		return g.genTailCall(s, g.genTypedExpr)
+	}
+	if m := tailMatchOf(s); m != nil {
+		return g.genTailMatch(m, true)
 	}
 	if s.Value == nil {
 		return "meow.Here(__caller)\nreturn"
@@ -1069,7 +1075,7 @@ func (g *Generator) genTypedIf(s *ast.IfStmt) string {
 	if condType != nil && !types.IsAny(condType) {
 		fmt.Fprintf(&b, "if %s {\n", g.genTypedExpr(s.Condition))
 	} else {
-		fmt.Fprintf(&b, "if (%s).IsTruthy() {\n", g.genExpr(s.Condition))
+		fmt.Fprintf(&b, "if %s {\n", g.condition(s.Condition))
 	}
 	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
 	if len(s.ElseBody) > 0 {
@@ -1080,74 +1086,14 @@ func (g *Generator) genTypedIf(s *ast.IfStmt) string {
 	return b.String()
 }
 
-func (g *Generator) genTypedRange(s *ast.RangeStmt) string {
-	endType := g.getExprType(s.End)
-	if endType != nil {
-		endType = types.Unwrap(endType)
-	}
-	if isElementRange(s, endType) {
-		return g.genTypedElementRange(s)
-	}
-	var b strings.Builder
-	cmp := "<"
-	if s.Inclusive {
-		cmp = "<="
-	}
-	startCode := "int64(0)"
-	if s.Start != nil {
-		startType := g.getExprType(s.Start)
-		if startType != nil && !types.IsAny(startType) {
-			startCode = g.genTypedExpr(s.Start)
-		} else {
-			startCode = ""
-		}
-	}
-	// The loop variable is an int64 in both forms below, so it needs boxing
-	// wherever the body hands it to a runtime helper.
-	defer g.enterNativeScope()()
-	g.bindNativeVar(s.Var, types.IntType{})
-	if startCode != "" && endType != nil && !types.IsAny(endType) {
-		fmt.Fprintf(&b, "for %s := %s; %s %s %s; %s++ {\n",
-			goIdent(s.Var), startCode, goIdent(s.Var), cmp, g.genTypedExpr(s.End), goIdent(s.Var))
-	} else {
-		startExpr := "meow.NewInt(0)"
-		if s.Start != nil {
-			startExpr = g.boxValue(s.Start)
-		}
-		fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
-			startExpr, cmp, g.boxValue(s.End))
-		fmt.Fprintf(&b, "\tvar %s int64 = __i\n", goIdent(s.Var))
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	}
-	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
-// isResultTyped reports whether the checker typed expr as a result (a value or
-// a failure) rather than as the value alone.
-func (g *Generator) isResultTyped(expr ast.Expr) bool {
-	if g.typeInfo == nil {
-		return false
-	}
-	_, ok := g.typeInfo.ExprTypes[expr].(types.ResultType)
-	return ok
-}
-
 func (g *Generator) getExprType(expr ast.Expr) types.Type {
 	if g.typeInfo == nil {
 		return nil
 	}
-	// A call of a function that may fail has a result type, which holds what
-	// the function returns or the failure. The runtime still raises a failure
-	// where the call is, so the code is generated for the value it holds.
-	return types.Success(g.typeInfo.ExprTypes[expr])
+	return g.typeInfo.ExprTypes[expr]
 }
 
 func (g *Generator) genTypedExpr(expr ast.Expr) string {
-	if name, ok := g.hoistedName(expr); ok {
-		return unboxIfNative(name, g.getExprType(expr))
-	}
 	if _, ok := expr.(*ast.ResultExpr); ok {
 		if _, native := g.nativeVars[resultVar]; native {
 			return resultVar
@@ -1176,8 +1122,8 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	if t == nil || types.IsAny(t) {
 		return g.genExprBoxed(expr)
 	}
-	if code, ok := g.genSizedConst(expr); ok {
-		return code
+	if e, ok := expr.(*ast.IfStmt); ok && len(e.ElseBody) > 0 && isNativeType(t) && g.branchesNative(e, t) {
+		return g.genTypedIfValue(e)
 	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
@@ -1205,18 +1151,21 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	case *ast.UnaryExpr:
 		return g.genTypedUnary(e)
 	case *ast.BinaryExpr:
+		if e.Op == token.COMPOSE_R || e.Op == token.COMPOSE_L {
+			// A composed function is a meow.Func, as a lambda is.
+			return g.genExprBoxed(e)
+		}
 		return g.genTypedBinary(e)
 	case *ast.CallExpr:
 		return g.genTypedCall(e)
 	default:
 		// Everything else is generated boxed — a member read, a subscript, a
-		// pipe, a catch. Where the checker knows the result is a native type,
+		// pipe. Where the checker knows the result is a native type,
 		// the caller wants that type and Go will take nothing else, so it is
 		// unboxed here, as a match expression is above.
 		//
 		// Handing the boxed value back was what made `bring c.name` off a local
-		// kitty, `bring xs[0]` off a local list, `bring 3 |=| double` and
-		// `bring s ~> "x"` fail at `go build` inside any fully typed function —
+		// kitty, `bring xs[0]` off a local list, and `bring 3 |=| double` fail at `go build` inside any fully typed function —
 		// valid Meow answered with "cannot use meow.GetMember(...) as string".
 		// #153 let a member and a call follow any operand, which made
 		// `make().name` one more way to reach it.
@@ -1239,13 +1188,9 @@ func (g *Generator) genExprBoxed(expr ast.Expr) string {
 
 // boxNative wraps a native Go value in its meow.Value constructor.
 func (g *Generator) boxNative(name string, t types.Type) string {
-	switch ut := types.Unwrap(t).(type) {
-	case types.NumType:
-		return boxSized(ut, name)
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", name)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", name)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", name)
 	case types.StringType:
@@ -1260,6 +1205,9 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 // genTypedMatch generates a match expression where the subject may be a native type.
 // It boxes the subject to meow.Value and returns the match result as meow.Value.
 func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
+	if e.Try != nil && e.Try.Exit {
+		return g.genTry(e, g.boxValue(e.Subject))
+	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.boxValue(e.Subject), g.boxValue)
 	}
@@ -1276,7 +1224,7 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 			} else {
 				fmt.Fprintf(&b, "\treturn %s\n", g.boxValue(arm.Body))
 			}
-			b.WriteString("\treturn meow.NewNil()\n}()")
+			b.WriteString("}()")
 			return b.String()
 		}
 		keyword := "if"
@@ -1290,19 +1238,29 @@ func (g *Generator) genTypedMatch(e *ast.MatchExpr) string {
 	if hasCondArm {
 		b.WriteString("\t}\n")
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 
 func (g *Generator) genTypedUnary(e *ast.UnaryExpr) string {
 	switch e.Op {
 	case token.MINUS:
+		if t, ok := g.operandKind(e.Right); ok {
+			if _, isInt := t.(types.IntType); isInt {
+				// A literal is negated where it is written: `-9223372036854775807`
+				// is a constant, not a call that can fail.
+				if lit, ok := e.Right.(*ast.IntLit); ok {
+					return fmt.Sprintf("int64(-%d)", lit.Value)
+				}
+				return fmt.Sprintf("meow.NegInt(%s)", g.genTypedExpr(e.Right))
+			}
+		}
 		return fmt.Sprintf("(-%s)", g.genTypedExpr(e.Right))
 	case token.NOT:
 		if _, ok := g.getExprType(e.Right).(types.BoolType); ok {
 			return fmt.Sprintf("(!%s)", g.genTypedExpr(e.Right))
 		}
-		return fmt.Sprintf("(!(%s).IsTruthy())", g.boxValue(e.Right))
+		return fmt.Sprintf("(!meow.Cond(%s))", g.boxValue(e.Right))
 	}
 	return g.genUnary(e)
 }
@@ -1310,14 +1268,14 @@ func (g *Generator) genTypedUnary(e *ast.UnaryExpr) string {
 // nilOperand reports whether an operand is catnap — the literal, or a value
 // the checker typed as nil.
 func (g *Generator) nilOperand(e ast.Expr) bool {
-	if _, ok := e.(*ast.NilLit); ok {
+	if _, ok := e.(*ast.UnitLit); ok {
 		return true
 	}
 	t := g.getExprType(e)
 	if t == nil {
 		return false
 	}
-	_, ok := types.Unwrap(t).(types.NilType)
+	_, ok := types.Unwrap(t).(types.UnitType)
 	return ok
 }
 
@@ -1340,16 +1298,16 @@ func (g *Generator) operandKind(expr ast.Expr) (types.Type, bool) {
 // native the other is read as that same type; where neither is, the operator is
 // applied boxed and the result unboxed once.
 func (g *Generator) genTypedOperands(e *ast.BinaryExpr) (left, right string, native bool) {
-	// `&&` and `||` are not bool operators here: they weigh their operands by
-	// truthiness and yield one of them, so `m["x"] && flag` with a string on the
-	// left answers flag. Reading such an operand as the other side's Go type
-	// would demand a bool of it and fail on anything else.
+	// `&&` and `||` take bools. An operand the checker could not type as one
+	// (a value from a basket, say) is left to the boxed operator, which refuses
+	// at run time whatever is not a bool.
 	if e.Op == token.AND || e.Op == token.OR {
-		if _, lok := g.operandKind(e.Left); !lok {
-			return "", "", false
-		}
-		if _, rok := g.operandKind(e.Right); !rok {
-			return "", "", false
+		for _, operand := range []ast.Expr{e.Left, e.Right} {
+			if t, ok := g.operandKind(operand); !ok {
+				return "", "", false
+			} else if _, isBool := t.(types.BoolType); !isBool {
+				return "", "", false
+			}
 		}
 	}
 	lt, lok := g.operandKind(e.Left)
@@ -1367,7 +1325,7 @@ func (g *Generator) genTypedOperands(e *ast.BinaryExpr) (left, right string, nat
 }
 
 func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
-	// catnap never compares natively. NewNil allocates, so Go's == would weigh
+	// catnap never compares natively. NewUnit allocates, so Go's == would weigh
 	// two pointers and always answer false; and reading catnap as the other
 	// side's Go type would demand a string of it. Either side being catnap goes
 	// to the runtime, which knows catnap equals only itself.
@@ -1377,15 +1335,27 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			if e.Op == token.NEQ {
 				fn = "NotEqual"
 			}
-			return fmt.Sprintf("meow.%s(%s, %s).IsTruthy()", fn, g.boxValue(e.Left), g.boxValue(e.Right))
+			return fmt.Sprintf("meow.%s(%s, %s).(*meow.Bool).Val", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
-	// Go's own / and % would panic with a bare runtime error on a zero
-	// divisor (or quietly give +Inf for floats), where every boxed path says
-	// "Division by zero". Unless the divisor is a nonzero literal, ask the
-	// runtime operator and unbox its answer. That is decided before any operand
-	// is rendered, so nothing is generated twice (a lambda operand's coverage
-	// blocks would otherwise be counted once more, never run).
+	// An int does not wrap around and does not divide by zero: its arithmetic
+	// goes through the runtime's checked helpers, which end the program with
+	// a defect where Go would wrap, or panic with a bare runtime error.
+	if fn, ok := checkedIntOp(e.Op); ok {
+		if t, ok := g.operandKind(e); ok {
+			if _, isInt := t.(types.IntType); isInt {
+				if left, right, native := g.genTypedOperands(e); native {
+					return fmt.Sprintf("meow.%s(%s, %s)", fn, left, right)
+				}
+			}
+		}
+	}
+	// Go's own / and % on floats give +Inf or NaN on a zero divisor, where
+	// every boxed path says "Division by zero". Unless the divisor is a
+	// nonzero literal, ask the runtime operator and unbox its answer. That is
+	// decided before any operand is rendered, so nothing is generated twice
+	// (a lambda operand's coverage blocks would otherwise be counted once
+	// more, never run).
 	var left, right string
 	native := false
 	if (e.Op != token.SLASH && e.Op != token.PERCENT) || nonZeroLiteral(e.Right) {
@@ -1431,6 +1401,23 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 	return g.genBinary(e)
 }
 
+// checkedIntOp names the runtime helper that does an int operator's work.
+func checkedIntOp(op token.TokenType) (string, bool) {
+	switch op {
+	case token.PLUS:
+		return "AddInt", true
+	case token.MINUS:
+		return "SubInt", true
+	case token.STAR:
+		return "MulInt", true
+	case token.SLASH:
+		return "DivInt", true
+	case token.PERCENT:
+		return "ModInt", true
+	}
+	return "", false
+}
+
 // nonZeroLiteral reports whether e is a numeric literal that is not zero.
 func nonZeroLiteral(e ast.Expr) bool {
 	switch l := e.(type) {
@@ -1443,10 +1430,7 @@ func nonZeroLiteral(e ast.Expr) bool {
 }
 
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
-	if target, ok := g.conversion(e); ok {
-		return g.genTypedConversion(e, target)
-	}
-	// Handle method calls on learn types: unbox dispatch result if typed
+	// A member call is boxed: unbox the result if the type is known
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		call := g.genMemberCall(member, e.Args)
 		if t := g.getExprType(e); t != nil && !types.IsAny(t) && isNativeType(t) {
@@ -1486,12 +1470,6 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow.Scram(%s)", strings.Join(args, ", "))
-	case "hiss":
-		args := make([]string, len(e.Args))
-		for i, a := range e.Args {
-			args[i] = g.boxValue(a)
-		}
-		return fmt.Sprintf("meow.Hiss(%s)", strings.Join(args, ", "))
 	case "judge", "expect", "refuse", "betray":
 		g.ensureImport("testing")
 		fn := capitalizeFirst(ident.Name)
@@ -1500,27 +1478,25 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "to_string", "to_int", "to_float", "to_bytes", "to_runes", "len",
-		"head", "tail", "append", "lick", "picky", "curl",
+	case "voice", "fluff", "chew_int", "chew_float", "clip", "len",
+		"head", "tail", "append", "sift", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
 		"whiff", "track", "shred", "tangle", "nibble",
-		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "round":
+		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent":
 		// Known return types for builtins that produce typed results
 		builtinRetTypes := map[string]types.Type{
-			"to_string": types.StringType{},
-			"to_int":    types.IntType{},
-			"to_float":  types.FloatType{},
-			"len":       types.IntType{},
-			"whiff":     types.BoolType{},
-			"track":     types.IntType{},
-			"tangle":    types.StringType{},
-			"nibble":    types.StringType{},
-			"upper":     types.StringType{},
-			"lower":     types.StringType{},
-			"trim":      types.StringType{},
-			"replace":   types.StringType{},
-			"pad":       types.StringType{},
-			// round is deliberately absent: it hands back the kind of number it
-			// was given, so there is no one type to unbox it to.
+			"voice":   types.StringType{},
+			"fluff":   types.FloatType{},
+			"clip":    types.IntType{},
+			"len":     types.IntType{},
+			"whiff":   types.BoolType{},
+			"track":   types.IntType{},
+			"tangle":  types.StringType{},
+			"nibble":  types.StringType{},
+			"upper":   types.StringType{},
+			"lower":   types.StringType{},
+			"trim":    types.StringType{},
+			"replace": types.StringType{},
+			"pad":     types.StringType{},
 		}
 		args := make([]string, len(e.Args))
 		for i, a := range e.Args {
@@ -1531,6 +1507,12 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 		// If the builtin has a known return type and we're in a typed context, unbox
 		if retType, ok := builtinRetTypes[ident.Name]; ok {
 			return unboxToNative(call, retType)
+		}
+		// head, curl and the like give back what the list holds or what the
+		// function folds to: the checker knows it from the arguments, and the
+		// typed code around wants it as a native value.
+		if t := g.getExprType(e); t != nil && isNativeType(t) {
+			return unboxToNative(call, t)
 		}
 		return call
 	}
@@ -1587,8 +1569,8 @@ func (g *Generator) genDispatchedCall(e *ast.CallExpr) string {
 }
 
 func (g *Generator) boxValue(expr ast.Expr) string {
-	// The inferred type says what a value is, not how it is stored. A `purr`
-	// element is a meow.Value even where the checker knows its element type, so
+	// The inferred type says what a value is, not how it is stored. A lambda
+	// parameter is a meow.Value even where the checker knows its type, so
 	// boxing on the type alone would wrap it a second time.
 	if ident, ok := expr.(*ast.Ident); ok && g.heldAsValue(ident.Name) && !g.isVariantRef(ident) {
 		return goIdent(ident.Name)
@@ -1598,13 +1580,9 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 		return g.genExpr(expr)
 	}
 	typed := g.genTypedExpr(expr)
-	switch ut := types.Unwrap(t).(type) {
-	case types.NumType:
-		return boxSized(ut, typed)
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", typed)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", typed)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", typed)
 	case types.StringType:
@@ -1620,7 +1598,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 // ListType, FurballType, and AnyType are NOT native types; they use meow.Value.
 func isNativeType(t types.Type) bool {
 	switch t.(type) {
-	case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType, types.NumType:
+	case types.IntType, types.FloatType, types.StringType, types.BoolType:
 		return true
 	case types.AliasType:
 		return isNativeType(types.Unwrap(t))
@@ -1629,9 +1607,7 @@ func isNativeType(t types.Type) bool {
 }
 
 func isFullyTypedFuncType(ft types.FuncType) bool {
-	// A function that may fail answers with a result: the value or the
-	// failure, so it returns a meow.Value and is written boxed.
-	if ft.MayFail || !isNativeType(ft.Return) {
+	if !isNativeType(ft.Return) {
 		return false
 	}
 	for _, p := range ft.Params {
@@ -1654,13 +1630,9 @@ func isLiteralExpr(expr ast.Expr) bool {
 }
 
 func unboxToNative(boxedExpr string, targetType types.Type) string {
-	switch ut := types.Unwrap(targetType).(type) {
-	case types.NumType:
-		return fmt.Sprintf("meow.AsSized[%s](%s)", ut.Kind.GoType(), boxedExpr)
+	switch types.Unwrap(targetType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.AsInt(%s)", boxedExpr)
-	case types.ByteType:
-		return fmt.Sprintf("meow.AsByte(%s)", boxedExpr)
 	case types.FloatType:
 		return fmt.Sprintf("meow.AsFloat(%s)", boxedExpr)
 	case types.StringType:
@@ -1673,13 +1645,9 @@ func unboxToNative(boxedExpr string, targetType types.Type) string {
 }
 
 func boxNativeCall(call string, retType types.Type) string {
-	switch ut := types.Unwrap(retType).(type) {
-	case types.NumType:
-		return boxSized(ut, call)
+	switch types.Unwrap(retType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", call)
-	case types.ByteType:
-		return fmt.Sprintf("meow.NewByte(%s)", call)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", call)
 	case types.StringType:
@@ -1706,8 +1674,7 @@ func (g *Generator) blockAlwaysReturns(stmts []ast.Stmt) bool {
 }
 
 func (g *Generator) genStmt(stmt ast.Stmt) string {
-	pre := g.hoistTries(headerExprs(stmt)...)
-	return g.coverHit(stmt) + g.located(stmt, pre+g.genStmtInner(stmt))
+	return g.coverHit(stmt) + g.located(stmt, g.genStmtInner(stmt))
 }
 
 // coverHit registers stmt as a coverage block and returns the statement that
@@ -1731,6 +1698,9 @@ func (g *Generator) coverHit(stmt ast.Stmt) string {
 func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
+		if s.Name == "_" {
+			return g.genDiscard(s)
+		}
 		// Bind, then short-circuit if the value is a Furball — the untyped
 		// path's error-propagation point.
 		//
@@ -1741,35 +1711,32 @@ func (g *Generator) genStmtInner(stmt ast.Stmt) string {
 		if s == g.hoistedVar {
 			code = fmt.Sprintf("%s = %s", goIdent(s.Name), g.genExpr(s.Value))
 		}
+		code += g.readSpilled(s)
 		g.bindNativeVar(s.Name, nil)
 		return code
+	case *ast.DestructStmt:
+		return g.genDestruct(s)
 	case *ast.ReturnStmt:
 		if g.isTailCall(s) {
 			return g.genTailCall(s, g.genExpr)
 		}
+		if m := tailMatchOf(s); m != nil {
+			return g.genTailMatch(m, false)
+		}
 		if s.Value != nil {
 			return fmt.Sprintf("return meow.Returning(__caller, %s)", g.genExpr(s.Value))
 		}
-		return "return meow.Returning(__caller, meow.NewNil())"
+		return "return meow.Returning(__caller, meow.NewUnit())"
 	case *ast.ExprStmt:
-		// Evaluate the expression. If the result is a Furball (e.g. from
-		// hiss(...) or a failed runtime helper), short-circuit by returning it.
+		// Evaluate the expression. The result is dropped: a Result is a value, and an unhandled one is refused by the checker.
 		return "_ = " + g.genExpr(s.Expr)
 	case *ast.IfStmt:
 		return g.genIf(s)
-	case *ast.RangeStmt:
-		return g.genRange(s)
 	case *ast.FuncStmt:
 		// A `meow` inside another. Left as an unsupported-statement comment,
 		// every call to it referred to a name that was never emitted, so a whole
 		// construct the playground runs would not compile at all.
 		return g.genNestedFunc(s)
-	case *ast.WhileStmt:
-		return g.genWhile(s)
-	case *ast.BoltStmt:
-		return "break"
-	case *ast.SlinkStmt:
-		return "continue"
 	default:
 		return fmt.Sprintf("/* unsupported stmt: %T */", stmt)
 	}
@@ -1785,20 +1752,6 @@ func (g *Generator) estimateEndPos(stmt ast.Stmt) (line, col int) {
 		}
 		if len(body) > 0 {
 			last := body[len(body)-1]
-			endLine, _ := g.estimateEndPos(last)
-			return endLine + 1, 1
-		}
-		return pos.Line + 1, 1
-	case *ast.RangeStmt:
-		if len(s.Body) > 0 {
-			last := s.Body[len(s.Body)-1]
-			endLine, _ := g.estimateEndPos(last)
-			return endLine + 1, 1
-		}
-		return pos.Line + 1, 1
-	case *ast.WhileStmt:
-		if len(s.Body) > 0 {
-			last := s.Body[len(s.Body)-1]
 			endLine, _ := g.estimateEndPos(last)
 			return endLine + 1, 1
 		}
@@ -1832,7 +1785,7 @@ func (g *Generator) collectKittyDefs(prog *ast.Program) {
 
 func (g *Generator) genStmtOrError(stmt ast.Stmt) (string, error) {
 	switch stmt.(type) {
-	case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt, *ast.TrickStmt, *ast.LearnStmt:
+	case *ast.KittyStmt, *ast.BreedStmt, *ast.CollarStmt:
 		return "", nil
 	}
 	if s, ok := stmt.(*ast.FetchStmt); ok {
@@ -1915,7 +1868,7 @@ func (g *Generator) writeGoImports(b *strings.Builder) {
 
 func (g *Generator) genIf(s *ast.IfStmt) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "if (%s).IsTruthy() {\n", g.genExpr(s.Condition))
+	fmt.Fprintf(&b, "if %s {\n", g.condition(s.Condition))
 	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
 	if len(s.ElseBody) > 0 {
 		b.WriteString("} else {\n")
@@ -1925,111 +1878,9 @@ func (g *Generator) genIf(s *ast.IfStmt) string {
 	return b.String()
 }
 
-func (g *Generator) genRange(s *ast.RangeStmt) string {
-	endType := g.getExprType(s.End)
-	if endType != nil {
-		endType = types.Unwrap(endType)
-	}
-	if isElementRange(s, endType) {
-		return g.genElementRange(s)
-	}
-	var b strings.Builder
-	cmp := "<"
-	if s.Inclusive {
-		cmp = "<="
-	}
-	startExpr := "meow.NewInt(0)"
-	if s.Start != nil {
-		startExpr = g.genExpr(s.Start)
-	}
-	fmt.Fprintf(&b, "for __i := meow.AsInt(%s); __i %s meow.AsInt(%s); __i++ {\n",
-		startExpr, cmp, g.genExpr(s.End))
-	fmt.Fprintf(&b, "\tvar %s meow.Value = meow.NewInt(__i)\n", goIdent(s.Var))
-	// The body need not mention the loop variable, and Go rejects an unused
-	// one. The list form already guards this the same way.
-	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	defer g.enterBoxedScope(s.Var)()
-	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
-// genElementRange emits the elementwise `purr` — over a litter's elements, a
-// basket's keys, or, when the subject turns out to be a number, the count.
-//
-// Which of those it is cannot always be decided here: the subject may be a
-// call's result or a basket lookup, carrying no static type. Deciding it
-// statically is what made `purr w (append(xs, y))` compile to a counting loop
-// and fail at run time with "expected int but got List". The runtime decides
-// instead, which is what the playground interpreter has always done, so the two
-// backends agree.
-func (g *Generator) genElementRange(s *ast.RangeStmt) string {
-	return g.genElementRangeWith(s, g.genExpr(s.End), g.genStmt)
-}
-
-// genTypedElementRange is genElementRange inside a fully-typed function.
-//
-// It exists because the body must be generated by the typed statement
-// generator: a typed function returns native Go types — int64, string — and its
-// statements are written for them.
-func (g *Generator) genTypedElementRange(s *ast.RangeStmt) string {
-	return g.genElementRangeWith(s, g.boxValue(s.End), g.genTypedStmt)
-}
-
-// isElementRange reports whether a `purr` is written in the elementwise form
-// and so has to walk its subject rather than count to it.
-//
-// The two forms are written alike, so anything but a subject the checker knows
-// to be a number is walked; a number reached that way is still counted, by the
-// runtime.
-func isElementRange(s *ast.RangeStmt, endType types.Type) bool {
-	if s.Start != nil || s.Inclusive {
-		return false
-	}
-	switch endType.(type) {
-	case types.ListType, types.MapType:
-		return true
-	}
-	return endType == nil || types.IsAny(endType)
-}
-
-// genElementRangeWith emits the elementwise loop. subject is the
-// already-generated expression to walk, and genStmt generates the body in
-// whichever mode the enclosing function is being written in.
-func (g *Generator) genElementRangeWith(
-	s *ast.RangeStmt,
-	subject string,
-	genStmt func(ast.Stmt) string,
-) string {
-	var b strings.Builder
-	if s.IndexVar != "" {
-		// `purr a, b (x)` binds a litter's index and element, or a basket's key
-		// and value.
-		fmt.Fprintf(&b, "for __a, __b := range meow.RangePair(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __a\n", goIdent(s.IndexVar))
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.IndexVar))
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __b\n", goIdent(s.Var))
-	} else {
-		fmt.Fprintf(&b, "for __elem := range meow.RangeSolo(%s) {\n", subject)
-		fmt.Fprintf(&b, "\tvar %s meow.Value = __elem\n", goIdent(s.Var))
-	}
-	fmt.Fprintf(&b, "\t_ = %s\n", goIdent(s.Var))
-	// Both variables hold meow.Value, whatever the enclosing function does.
-	defer g.enterBoxedScope(s.Var, s.IndexVar)()
-	b.WriteString(g.genBlockStmts(s.Body, genStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
 func (g *Generator) genExpr(expr ast.Expr) string {
-	if name, ok := g.temps[expr]; ok {
-		return name
-	}
 	if entries, ok := g.mutations[expr]; ok && len(entries) > 0 {
 		return g.genMutatedExpr(expr, entries)
-	}
-	if code, ok := g.genBoxedSizedConst(expr); ok {
-		return code
 	}
 	switch e := expr.(type) {
 	case *ast.IntLit:
@@ -2043,8 +1894,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 			return "meow.NewBool(true)"
 		}
 		return "meow.NewBool(false)"
-	case *ast.NilLit:
-		return "meow.NewNil()"
+	case *ast.UnitLit:
+		return "meow.NewUnit()"
 	case *ast.Ident:
 		return g.genIdent(e)
 	case *ast.UnaryExpr:
@@ -2057,33 +1908,25 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 		return g.genLambda(e)
 	case *ast.ListLit:
 		return g.genList(e)
+	case *ast.TupleLit:
+		return g.genTuple(e)
 	case *ast.IndexExpr:
 		return g.genIndex(e)
 	case *ast.PipeExpr:
 		return g.genPipe(e)
-	case *ast.CatchExpr:
-		return g.genCatch(e)
-	case *ast.TryExpr:
-		// `x?` was worked out before the statement it is in (see hoistTries),
-		// which returned the failure if there was one; what is left is the
-		// value it held.
-		return g.hoisted(e)
 	case *ast.MapLit:
 		return g.genMap(e)
+	case *ast.UpdateExpr:
+		return g.genUpdate(e)
 	case *ast.MatchExpr:
 		return g.genMatch(e)
-	case *ast.SelfExpr:
-		return "self"
+	case *ast.IfStmt:
+		return g.genIfValue(e)
+	case *ast.BlockExpr:
+		return "func() meow.Value {\n" + g.genValueBlock(e.Stmts, false) + "}()"
 	case *ast.ResultExpr:
 		return g.resultRef()
 	case *ast.MemberExpr:
-		// Check if this is a self.field access in a learn method
-		if _, isSelf := e.Object.(*ast.SelfExpr); isSelf {
-			if e.Member == "value" {
-				return "meow.GetMember(self, \"value\")"
-			}
-			return fmt.Sprintf("meow.GetMember(self, %q)", e.Member)
-		}
 		obj, ok := e.Object.(*ast.Ident)
 		if ok {
 			if goPkg, ok := g.resolveGoImport(obj.Name); ok {
@@ -2178,6 +2021,12 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	l := g.genExpr(e.Left)
 	r := g.genExpr(e.Right)
 	switch e.Op {
+	case token.COMPOSE_R:
+		return fmt.Sprintf("meow.Compose(%s, %s)", l, r)
+	case token.COMPOSE_L:
+		return fmt.Sprintf("meow.Compose(%s, %s)", r, l)
+	}
+	switch e.Op {
 	case token.PLUS:
 		return fmt.Sprintf("meow.Add(%s, %s)", l, r)
 	case token.MINUS:
@@ -2201,28 +2050,26 @@ func (g *Generator) genBinary(e *ast.BinaryExpr) string {
 	case token.GTE:
 		return fmt.Sprintf("meow.GreaterEqual(%s, %s)", l, r)
 	case token.AND:
-		return shortCircuit(l, r, "!__l.IsTruthy()")
+		return shortCircuit(l, r, "!meow.Cond(__l)", "false")
 	case token.OR:
-		return shortCircuit(l, r, "__l.IsTruthy()")
+		return shortCircuit(l, r, "meow.Cond(__l)", "true")
 	default:
 		return fmt.Sprintf("/* unsupported op: %v */", e.Op)
 	}
 }
 
 // shortCircuit builds a boxed && / || that evaluates the right operand only
-// when the left one does not already decide the result. A failure on the left
-// is not true or false, so testing it is a defect, as it is in meow.And / meow.Or.
-func shortCircuit(l, r, stop string) string {
+// when the left one does not already decide the result, which is then result.
+// Both operands are bools, and a value that is not one is a defect, as it is in
+// meow.And / meow.Or.
+func shortCircuit(l, r, stop, result string) string {
 	// The operands are arguments, not part of the body: the left is evaluated
 	// first, the right only when asked for, and neither is written inside a
 	// scope where a temporary of ours could shadow a name of the program's.
-	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if %s { return __l }; return __r() }(%s, func() meow.Value { return %s })", stop, l, r)
+	return fmt.Sprintf("func(__l meow.Value, __r func() meow.Value) meow.Value { if %s { return meow.NewBool(%s) }; return meow.NewBool(meow.Cond(__r())) }(%s, func() meow.Value { return %s })", stop, result, l, r)
 }
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
-	if target, ok := g.conversion(e); ok {
-		return g.genBoxedConversion(e, target)
-	}
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		return g.genMemberCall(member, e.Args)
 	}
@@ -2321,25 +2168,15 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
 	args := make([]string, len(rawArgs))
 	for i, a := range rawArgs {
+		// _ is where a Go function writes its result: the checker has seen to
+		// it that it stands in a call to Go, and the bridge makes the target.
+		if id, ok := a.(*ast.Ident); ok && id.Name == "_" {
+			args[i] = "meow.Out()"
+			continue
+		}
 		args[i] = g.genExpr(a)
 	}
 	argStr := strings.Join(args, ", ")
-
-	// Check if this is a method call on an object that has learn impls
-	if g.typeInfo != nil {
-		objCode := g.genExpr(member.Object)
-		typeName := g.resolveTypeName(member.Object)
-		if typeName != "" {
-			if methods, ok := g.typeInfo.LearnImpls[typeName]; ok {
-				if _, hasMethod := methods[member.Member]; hasMethod {
-					if argStr != "" {
-						return fmt.Sprintf("meow.DispatchMethod(%s, %q, %s)", objCode, member.Member, argStr)
-					}
-					return fmt.Sprintf("meow.DispatchMethod(%s, %q)", objCode, member.Member)
-				}
-			}
-		}
-	}
 
 	obj, ok := member.Object.(*ast.Ident)
 	if !ok {
@@ -2379,27 +2216,6 @@ func (g *Generator) genCallMember(objCode, member, argStr string) string {
 	return fmt.Sprintf("meow.CallMember(%s, %q, %s)", objCode, member, argStr)
 }
 
-// resolveTypeName tries to determine the type name for a given expression.
-func (g *Generator) resolveTypeName(expr ast.Expr) string {
-	if g.typeInfo == nil {
-		return ""
-	}
-	t := types.Success(g.typeInfo.ExprTypes[expr])
-	if t == nil {
-		return ""
-	}
-	t = types.Unwrap(t)
-	switch tt := t.(type) {
-	case types.KittyType:
-		return tt.Name
-	case types.SumType:
-		return tt.Name
-	case types.CollarType:
-		return tt.Name
-	}
-	return ""
-}
-
 // genConstruct builds a kitty, or a variant of a sum kitty, from arguments
 // already generated as meow.Values.
 func (g *Generator) genConstruct(ks *ast.KittyStmt, argStr string) string {
@@ -2408,12 +2224,13 @@ func (g *Generator) genConstruct(ks *ast.KittyStmt, argStr string) string {
 		fieldNames[i] = fmt.Sprintf("%q", f.Name)
 	}
 	if sum, ok := g.variantSum[ks.Name]; ok {
+		ctor := "meow.NewVariant"
 		if argStr == "" {
-			return fmt.Sprintf("meow.NewVariant(%q, %q, []string{%s})",
-				sum, ks.Name, strings.Join(fieldNames, ", "))
+			return fmt.Sprintf("%s(%q, %q, []string{%s})",
+				ctor, sum, ks.Name, strings.Join(fieldNames, ", "))
 		}
-		return fmt.Sprintf("meow.NewVariant(%q, %q, []string{%s}, %s)",
-			sum, ks.Name, strings.Join(fieldNames, ", "), argStr)
+		return fmt.Sprintf("%s(%q, %q, []string{%s}, %s)",
+			ctor, sum, ks.Name, strings.Join(fieldNames, ", "), argStr)
 	}
 	return fmt.Sprintf("meow.NewKitty(%q, []string{%s}, %s)",
 		ks.Name, strings.Join(fieldNames, ", "), argStr)
@@ -2508,8 +2325,7 @@ func (g *Generator) genLambda(e *ast.LambdaExpr) string {
 // the ordinary statement generator.
 func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 	if e.Block == nil {
-		pre := g.hoistTries(e.Body)
-		return fmt.Sprintf("%s\treturn %s\n", pre, g.genExpr(e.Body))
+		return fmt.Sprintf("\treturn %s\n", g.genExpr(e.Body))
 	}
 	var b strings.Builder
 	b.WriteString(g.hoistNestedFuncs(e.Block))
@@ -2518,15 +2334,14 @@ func (g *Generator) genLambdaBody(e *ast.LambdaExpr) string {
 		// A trailing expression statement is the lambda's result, mirroring the
 		// single-expression form; genStmt would otherwise discard its value.
 		if exprStmt, ok := stmt.(*ast.ExprStmt); ok && i == len(e.Block)-1 {
-			pre := g.hoistTries(exprStmt.Expr)
-			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, pre+"return "+g.genExpr(exprStmt.Expr)))
+			fmt.Fprintf(&b, "%s\n", g.located(exprStmt, "return "+g.genExpr(exprStmt.Expr)))
 			return b.String()
 		}
 		b.WriteString(g.genStmt(stmt))
 		b.WriteString("\n")
 	}
 	if !g.blockAlwaysReturns(e.Block) {
-		b.WriteString("\treturn meow.NewNil()\n")
+		b.WriteString("\treturn meow.NewUnit()\n")
 	}
 	return b.String()
 }
@@ -2548,6 +2363,51 @@ func (g *Generator) genList(e *ast.ListLit) string {
 	return fmt.Sprintf("meow.NewList(%s)", strings.Join(items, ", "))
 }
 
+func (g *Generator) genTuple(e *ast.TupleLit) string {
+	elems := make([]string, len(e.Elems))
+	for i, el := range e.Elems {
+		elems[i] = g.genExpr(el)
+	}
+	return fmt.Sprintf("meow.NewTuple(%s)", strings.Join(elems, ", "))
+}
+
+// genDestruct generates a binding that takes a tuple apart: the value is
+// worked out once, and each name is bound to its element in the order they are
+// written. A top-level one assigns the package-level variables that
+// genTopLevelStmt declared for its names.
+func (g *Generator) genDestruct(s *ast.DestructStmt) string {
+	g.destructN++
+	root := fmt.Sprintf("__d%d", g.destructN)
+	var b strings.Builder
+	fmt.Fprintf(&b, "var %s meow.Value = %s\n_ = %s\n", root, g.genExpr(s.Value), root)
+	hoisted := s == g.hoistedDestruct
+	var bind func(subject string, p ast.Pattern)
+	bind = func(subject string, p ast.Pattern) {
+		switch q := p.(type) {
+		case *ast.BindPattern:
+			name := goIdent(q.Name)
+			if hoisted {
+				fmt.Fprintf(&b, "%s = %s\n", name, subject)
+			} else {
+				fmt.Fprintf(&b, "var %s meow.Value = %s\n_ = %s\n", name, subject, name)
+			}
+			g.bindNativeVar(q.Name, nil)
+		case *ast.TuplePattern:
+			tuple := fmt.Sprintf("__d%d", g.destructN+1)
+			g.destructN++
+			fmt.Fprintf(&b, "%s := meow.TupleOf(%s, %d)\n_ = %s\n", tuple, subject, len(q.Elems), tuple)
+			for i, e := range q.Elems {
+				bind(fmt.Sprintf("meow.TupleElem(%s, %d)", tuple, i), e)
+			}
+		}
+	}
+	fmt.Fprintf(&b, "%s = meow.TupleOf(%s, %d)\n", root, root, len(s.Pattern.Elems))
+	for i, e := range s.Pattern.Elems {
+		bind(fmt.Sprintf("meow.TupleElem(%s, %d)", root, i), e)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
 func (g *Generator) genMap(e *ast.MapLit) string {
 	if len(e.Keys) == 0 {
 		return "meow.NewMap(map[string]meow.Value{})"
@@ -2564,6 +2424,19 @@ func (g *Generator) genMap(e *ast.MapLit) string {
 	return fmt.Sprintf("meow.NewMap(map[string]meow.Value{%s})", strings.Join(entries, ", "))
 }
 
+// genUpdate emits `{ base | f: v }`: a copy of the kitty with the fields
+// replaced, made by the runtime, which is also where an unknown field is a
+// defect. A kitty is always a meow.Value, so there is no typed form.
+func (g *Generator) genUpdate(e *ast.UpdateExpr) string {
+	names := make([]string, len(e.Fields))
+	vals := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		names[i] = fmt.Sprintf("%q", f.Name)
+		vals[i] = g.genExpr(f.Value)
+	}
+	return fmt.Sprintf("meow.UpdateKitty(%s, []string{%s}, %s)", g.genExpr(e.Base), strings.Join(names, ", "), strings.Join(vals, ", "))
+}
+
 func (g *Generator) genIndex(e *ast.IndexExpr) string {
 	return fmt.Sprintf("meow.Index(%s, %s)", g.genExpr(e.Left), g.genExpr(e.Index))
 }
@@ -2577,11 +2450,6 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 		args = make([]ast.Expr, 0, len(call.Args)+1)
 		args = append(args, e.Left)
 		args = append(args, call.Args...)
-		// `"42" |> int()` converts the piped value. The checker recorded the
-		// conversion on the call as written, not on the call built here.
-		if target, ok := g.conversion(call); ok {
-			return g.genBoxedConversion(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args}, target)
-		}
 	} else {
 		fn = e.Right
 		args = []ast.Expr{e.Left}
@@ -2590,18 +2458,21 @@ func (g *Generator) genPipe(e *ast.PipeExpr) string {
 	return g.genCall(&ast.CallExpr{Token: e.Token, Fn: fn, Args: args})
 }
 
-// genCatch generates `x catch d` and `x catch e { ... }`: the value of x, or,
-// when x is a failure, the default or what the handler gives. x is worked out
-// where it stands, as a value; nothing is recovered.
-func (g *Generator) genCatch(e *ast.CatchExpr) string {
-	left := g.genExpr(e.Left)
-	if e.Handler != nil {
-		return fmt.Sprintf("meow.RecoverWith(%s, %s)", left, g.genExpr(e.Handler))
+// genTry writes the exit form of `x?` and `x ? f`, where there is no function
+// to return from: the value inside an Ok or a Some, or the end of the program
+// (or the test) with the error reported, which is f of the error for `x ? f`.
+func (g *Generator) genTry(e *ast.MatchExpr, subject string) string {
+	failure := "meow.TryError(__try)"
+	if e.Try.Map != nil {
+		failure = fmt.Sprintf("meow.TryMapped(__try, %s)", g.genExpr(e.Try.Map))
 	}
-	return fmt.Sprintf("meow.Recover(%s, %s)", left, g.genExpr(e.Right))
+	return fmt.Sprintf("func() meow.Value {\n\t__try := %s\n\tif meow.TryIsErr(__try) {\n\t\tmeow.TryEnd(%s)\n\t}\n\treturn meow.TryValue(__try)\n}()", subject, failure)
 }
 
 func (g *Generator) genMatch(e *ast.MatchExpr) string {
+	if e.Try != nil && e.Try.Exit {
+		return g.genTry(e, g.genExpr(e.Subject))
+	}
 	if takesApart(e) {
 		return g.genStructuredMatch(e, g.genExpr(e.Subject), g.genExpr)
 	}
@@ -2618,7 +2489,7 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 			} else {
 				fmt.Fprintf(&b, "\treturn %s\n", g.genExpr(arm.Body))
 			}
-			b.WriteString("\treturn meow.NewNil()\n}()")
+			b.WriteString("}()")
 			return b.String()
 		}
 		keyword := "if"
@@ -2632,7 +2503,7 @@ func (g *Generator) genMatch(e *ast.MatchExpr) string {
 	if hasCondArm {
 		b.WriteString("\t}\n")
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 
@@ -2661,67 +2532,6 @@ func (g *Generator) genMutatedExpr(original ast.Expr, entries []mutation.Mutatio
 	return b.String()
 }
 
-func (g *Generator) genLearnMethod(typeName string, fn *ast.FuncStmt) string {
-	names := make([]string, 0, len(fn.Params)+1)
-	names = append(names, "self")
-	for _, p := range fn.Params {
-		names = append(names, p.Name)
-	}
-	defer g.enterBoxedScope(names...)()
-
-	var b strings.Builder
-	methodFuncName := fmt.Sprintf("meow_method_%s_%s", typeName, fn.Name)
-
-	fmt.Fprintf(&b, "func %s(args ...meow.Value) meow.Value {\n", methodFuncName)
-	b.WriteString(g.callerPrologue())
-	// Arity guard: self + params
-	fmt.Fprintf(&b, "\tif len(args) < %d {\n", 1+len(fn.Params))
-	b.WriteString("\t\treturn meow.NewNil()\n")
-	b.WriteString("\t}\n")
-	// Extract self from first argument
-	b.WriteString("\tself := args[0]\n")
-	b.WriteString("\t_ = self\n")
-	// Extract additional params
-	for i, p := range fn.Params {
-		fmt.Fprintf(&b, "\t%s := args[%d]\n", goIdent(p.Name), i+1)
-		fmt.Fprintf(&b, "\t_ = %s\n", goIdent(p.Name))
-	}
-
-	prevInLearn := g.inLearnMethod
-	g.inLearnMethod = true
-	var body strings.Builder
-	for _, stmt := range fn.Body {
-		body.WriteString("\t")
-		body.WriteString(g.genStmt(stmt))
-		body.WriteString("\n")
-	}
-	g.inLearnMethod = prevInLearn
-
-	if !g.blockAlwaysReturns(fn.Body) {
-		body.WriteString("\treturn meow.NewNil()\n")
-	}
-	b.WriteString(g.wrapBoxedBody(fn, body.String()))
-	b.WriteString("}")
-	return b.String()
-}
-
-func (g *Generator) genLearnInit() string {
-	if len(g.learnDefs) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("func init() {\n")
-	for _, ls := range g.learnDefs {
-		for i := range ls.Methods {
-			m := &ls.Methods[i]
-			fmt.Fprintf(&b, "\tmeow.RegisterMethod(%q, %q, meow_method_%s_%s)\n",
-				ls.TypeName, m.Name, ls.TypeName, m.Name)
-		}
-	}
-	b.WriteString("}\n")
-	return b.String()
-}
-
 // takesApart reports whether a peek binds names or has a guard, which an
 // if/else-if chain cannot express: a binding has to be made between the test
 // and the body, and a failed guard has to fall through to the next arm.
@@ -2730,7 +2540,8 @@ func takesApart(e *ast.MatchExpr) bool {
 		if arm.Guard != nil {
 			return true
 		}
-		if _, ok := arm.Pattern.(*ast.ConstructorPattern); ok {
+		switch arm.Pattern.(type) {
+		case *ast.ConstructorPattern, *ast.ListPattern, *ast.TuplePattern:
 			return true
 		}
 	}
@@ -2752,7 +2563,7 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 		restore := g.enterNativeScope()
 		code := g.genArmPattern("__subject", arm.Pattern, func() string {
 			if arm.Guard != nil {
-				return fmt.Sprintf("if (%s).IsTruthy() {\nreturn %s\n}\n", g.genExpr(arm.Guard), genBody(arm.Body))
+				return fmt.Sprintf("if %s {\nreturn %s\n}\n", g.condition(arm.Guard), genBody(arm.Body))
 			}
 			return fmt.Sprintf("return %s\n", genBody(arm.Body))
 		})
@@ -2765,7 +2576,7 @@ func (g *Generator) genStructuredMatch(e *ast.MatchExpr, subject string, genBody
 			return b.String()
 		}
 	}
-	b.WriteString("\treturn meow.NewNil()\n}()")
+	b.WriteString("\treturn meow.NoArm()\n}()")
 	return b.String()
 }
 
@@ -2798,6 +2609,30 @@ func (g *Generator) genArmPattern(subject string, pattern ast.Pattern, inner fun
 			return g.genArmPattern(field, p.Args[i], func() string { return fields(i + 1) })
 		}
 		return fmt.Sprintf("if meow.MatchConstructor(%s, %q, %d) {\n%s}\n", subject, p.Name, len(p.Args), fields(0))
+	case *ast.ListPattern:
+		var elems func(i int) string
+		elems = func(i int) string {
+			if i < len(p.Elems) {
+				elem := fmt.Sprintf("meow.ListElem(%s, %d)", subject, i)
+				return g.genArmPattern(elem, p.Elems[i], func() string { return elems(i + 1) })
+			}
+			if p.Rest == nil {
+				return inner()
+			}
+			rest := fmt.Sprintf("meow.ListRest(%s, %d)", subject, len(p.Elems))
+			return g.genArmPattern(rest, p.Rest, inner)
+		}
+		return fmt.Sprintf("if meow.MatchList(%s, %d, %t) {\n%s}\n", subject, len(p.Elems), p.Rest != nil, elems(0))
+	case *ast.TuplePattern:
+		var elems func(i int) string
+		elems = func(i int) string {
+			if i == len(p.Elems) {
+				return inner()
+			}
+			elem := fmt.Sprintf("meow.TupleElem(%s, %d)", subject, i)
+			return g.genArmPattern(elem, p.Elems[i], func() string { return elems(i + 1) })
+		}
+		return fmt.Sprintf("if meow.MatchTuple(%s, %d) {\n%s}\n", subject, len(p.Elems), elems(0))
 	default:
 		return fmt.Sprintf("if %s {\n%s}\n", g.genPatternCond(subject, pattern), inner())
 	}
@@ -2808,7 +2643,26 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 	case *ast.ConstructorPattern:
 		conds := []string{fmt.Sprintf("meow.MatchConstructor(%s, %q, %d)", subject, p.Name, len(p.Args))}
 		for i, a := range p.Args {
-			c := g.genPatternCond(fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i), a)
+			field := fmt.Sprintf("meow.ConstructorField(%s, %d)", subject, i)
+			c := g.genPatternCond(field, a)
+			if c != "true" {
+				conds = append(conds, c)
+			}
+		}
+		return strings.Join(conds, " && ")
+	case *ast.ListPattern:
+		conds := []string{fmt.Sprintf("meow.MatchList(%s, %d, %t)", subject, len(p.Elems), p.Rest != nil)}
+		for i, a := range p.Elems {
+			c := g.genPatternCond(fmt.Sprintf("meow.ListElem(%s, %d)", subject, i), a)
+			if c != "true" {
+				conds = append(conds, c)
+			}
+		}
+		return strings.Join(conds, " && ")
+	case *ast.TuplePattern:
+		conds := []string{fmt.Sprintf("meow.MatchTuple(%s, %d)", subject, len(p.Elems))}
+		for i, a := range p.Elems {
+			c := g.genPatternCond(fmt.Sprintf("meow.TupleElem(%s, %d)", subject, i), a)
 			if c != "true" {
 				conds = append(conds, c)
 			}
@@ -2831,7 +2685,7 @@ func (g *Generator) genPatternCond(subject string, pattern ast.Pattern) string {
 // in it first.
 //
 // Every block gets its own pass, because a nested function is visible where it
-// was written and nowhere else — the interpreter gives a `sniff` or `purr` body
+// was written and nowhere else — the interpreter gives a `sniff` body
 // its own scope too. Without one, a nested function inside such a block was
 // assigned to a variable that had never been declared and the build failed.
 // genBlockStmts emits the statements of one braced block.
@@ -2875,38 +2729,4 @@ func (g *Generator) located(stmt ast.Stmt, code string) string {
 // which is what keeps a failure reported against the line it happened on.
 func (g *Generator) callerPrologue() string {
 	return "\t__caller := meow.Where()\n\t_ = __caller\n"
-}
-
-// genWhile emits the conditional purr.
-//
-// The condition is tested inside the loop rather than in the for clause so that
-// a `?` in it is hoisted to run on every pass. A failure used as the condition
-// itself is a defect (see Furball.IsTruthy), not a false that ends the loop.
-func (g *Generator) genWhile(s *ast.WhileStmt) string {
-	var b strings.Builder
-	b.WriteString("for {\n")
-	fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
-	b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
-	b.WriteString(g.genBlockStmts(s.Body, g.genStmt))
-	b.WriteString("}")
-	return b.String()
-}
-
-// genTypedWhile emits the conditional purr inside a fully typed function, where
-// a condition the checker knows to be a bool needs no truthiness test.
-//
-// A condition the checker could not pin down stays boxed, and a failure used as
-// it is a defect rather than a false that ends the loop quietly.
-func (g *Generator) genTypedWhile(s *ast.WhileStmt) string {
-	var b strings.Builder
-	if condType := g.getExprType(s.Cond); condType != nil && !types.IsAny(condType) {
-		fmt.Fprintf(&b, "for %s {\n", g.genTypedExpr(s.Cond))
-	} else {
-		b.WriteString("for {\n")
-		fmt.Fprintf(&b, "\t__cond := %s\n", g.genExpr(s.Cond))
-		b.WriteString("\tif !__cond.IsTruthy() {\n\t\tbreak\n\t}\n")
-	}
-	b.WriteString(g.genBlockStmts(s.Body, g.genTypedStmt))
-	b.WriteString("}")
-	return b.String()
 }

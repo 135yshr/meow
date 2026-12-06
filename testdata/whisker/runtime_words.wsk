@@ -3,5 +3,5 @@
 f := fn(x) { x }
 print(f)
 print(len)
-e := err("boom") catch x { x }
+e := parseInt("boom")
 print(e)

@@ -27,7 +27,7 @@ func expectName(fn string, name meowrt.Value) (string, meowrt.Value) {
 	}
 	n, ok := name.(*meowrt.String)
 	if !ok {
-		typeName := meowrt.Word("catnap")
+		typeName := "Unit"
 		if name != nil {
 			typeName = name.Type()
 		}
@@ -41,10 +41,10 @@ func expectName(fn string, name meowrt.Value) (string, meowrt.Value) {
 
 // Hunt returns the value of the named environment variable.
 //
-// An unset variable reads as catnap, so a caller can tell "not set" apart from
+// An unset variable reads as (), so a caller can tell "not set" apart from
 // "set to the empty string" — which matters when the variable is the switch
 // that decides whether to run at all. An optional second argument is returned
-// in place of catnap when the variable is unset.
+// in place of () when the variable is unset.
 func Hunt(args ...meowrt.Value) meowrt.Value {
 	if len(args) == 0 || len(args) > 2 {
 		return misuse("hunt expects 1 or 2 arguments, got %d", len(args))
@@ -59,7 +59,7 @@ func Hunt(args ...meowrt.Value) meowrt.Value {
 	if len(args) == 2 {
 		return args[1]
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // Sniffed reports whether the named environment variable is set, including when

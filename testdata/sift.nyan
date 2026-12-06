@@ -1,0 +1,59 @@
+# `?` stops at the first failure. A match on a tuple looks at a fixed number of
+# results. sift looks at a whole litter of them: it splits it into the values
+# of the landed ones and the errors of the tumbled ones, each in the order they
+# came.
+nyan (oks, errs) = sift([landed(1), tumbled("a"), landed(2), tumbled("b"), landed(3)])
+nya(oks)
+nya(errs)
+
+nyan (none_ok, none_err) = sift([])
+nya(len(none_ok), len(none_err))
+
+# Validate two inputs and collect every error.
+kitty FormError {
+  EmptyName
+  BadAge(age: int)
+}
+
+meow parse_name(s string) landing[string, FormError] {
+  sniff (s == "") { tumbled(EmptyName) } scratch { landed(s) }
+}
+
+meow parse_age(n int) landing[int, FormError] {
+  sniff (n < 0 || n > 150) { tumbled(BadAge(n)) } scratch { landed(n) }
+}
+
+meow show_error(e FormError) string {
+  peek(e) {
+    EmptyName => "name is empty",
+    BadAge(n) => "bad age " + voice(n)
+  }
+}
+
+# Every case of two results is a shape of its own, and all four are written.
+meow register(name string, age int) string {
+  peek((parse_name(name), parse_age(age))) {
+    (landed(n), landed(a)) => n + " is " + voice(a),
+    (tumbled(e), landed(_)) => show_error(e),
+    (landed(_), tumbled(e)) => show_error(e),
+    (tumbled(e1), tumbled(e2)) => show_error(e1) + " and " + show_error(e2)
+  }
+}
+
+nya(register("Tama", 3))
+nya(register("", 3))
+nya(register("Tama", -1))
+nya(register("", 200))
+
+# A list of results of any length is sifted: every error is kept, not the first.
+meow check_all(names litter[string]) string {
+  nyan (good, bad) = sift(lick(names, parse_name))
+  sniff (len(bad) == 0) {
+    "all " + voice(len(good)) + " are fine"
+  } scratch {
+    voice(len(bad)) + " of " + voice(len(names)) + " are empty"
+  }
+}
+
+nya(check_all(["a", "b"]))
+nya(check_all(["a", "", "c", ""]))

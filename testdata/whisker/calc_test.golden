@@ -1,6 +1,6 @@
-  PASS: test_add
-  PASS: test_wrap
-  PASS: test_assert
-  PASS: example_print
+  PASS: testAdd
+  PASS: testDouble
+  PASS: testAssert
+  PASS: examplePrint
 
 All 4 tests passed!

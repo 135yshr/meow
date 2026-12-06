@@ -1,11 +1,11 @@
 // equivalent: examples/list_ops.nyan
 nums := [1, 2, 3, 4, 5]
 
-doubled := map(nums, fn(x int) { x * 2 })
+doubled := map(nums, fn(x Int) { x * 2 })
 print(doubled)
 
-evens := filter(nums, fn(x int) { x % 2 == 0 })
+evens := filter(nums, fn(x Int) { x % 2 == 0 })
 print(evens)
 
-sum := reduce(nums, 0, fn(acc int, x int) { acc + x })
+sum := fold(nums, 0, fn(acc Int, x Int) { acc + x })
 print(sum)

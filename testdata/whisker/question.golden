@@ -1,0 +1,8 @@
+Ok(3)
+Err(Bad(odd))
+Ok(7)
+Err(Bad(not a number: seven))
+Ok(5)
+Err(Gone)
+Some(20)
+None

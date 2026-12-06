@@ -1,0 +1,22 @@
+# Files, and bytes, are Go's: nab go "os" reaches os.WriteFile and os.ReadFile.
+# A string goes where Go wants a []byte, and the []byte it hands back is the
+# string it spells. No builtin does that conversion.
+nab go "os"
+nab go "strings"
+
+pounce meow roundtrip(path string, text string) landing[string, string] {
+  os.write_file(path, text, 420)?
+  nyan back = os.read_file(path)?
+  os.remove(path)?
+  landed(back)
+}
+
+nyan path = os.temp_dir() + "/meow_go_files_test.txt"
+nya(roundtrip(path, "Tama\nMochi\n"))
+nya(strings.split(trim(settle(roundtrip(path, "a\nb\n"), "")), "\n"))
+
+# A file that is not there is a tumbled holding Go's own message.
+nya(peek(os.read_file("/no/such/meow/file.txt")) {
+  landed(t) => "read",
+  tumbled(e) => "failed"
+})

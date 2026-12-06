@@ -94,16 +94,10 @@ func TestShrinkKeepsFailureKind(t *testing.T) {
 	}
 }
 
-func TestShrinkStringAndSized(t *testing.T) {
+func TestShrinkString(t *testing.T) {
 	prop := func(a []meowrt.Value) *Failure { return failIf(len([]rune(a[0].(*meowrt.String).Val)) >= 2) }
 	got, _, _ := Shrink(prop, []Gen{StringGen()}, []meowrt.Value{meowrt.NewString("日本語猫")}, &Failure{Kind: FailAssert})
 	if got[0].String() != "aa" {
 		t.Errorf("string shrunk to %q, want aa", got[0])
-	}
-	g, _ := GenFor("int8")
-	prop = func(a []meowrt.Value) *Failure { return failIf(meowrt.AsSized[int64](a[0]) <= -20) }
-	got, _, _ = Shrink(prop, []Gen{g}, []meowrt.Value{meowrt.NewSized(meowrt.KInt8, int64(-128))}, &Failure{Kind: FailAssert})
-	if got[0].String() != "-20" {
-		t.Errorf("int8 shrunk to %s, want -20", got[0])
 	}
 }

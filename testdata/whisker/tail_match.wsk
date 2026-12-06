@@ -1,0 +1,38 @@
+// equivalent: testdata/tail_match.nyan
+// A self tail call in an arm of a match that ends a function is a loop.
+fn count(n Int, acc Int) Int {
+  match n {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+
+print(count(200000, 0))
+
+fn countBlock(n Int, acc Int) Int {
+  match n {
+    0 => acc,
+    _ => {
+      next := acc + 1
+      countBlock(n - 1, next)
+    }
+  }
+}
+
+print(countBlock(200000, 0))
+
+// An arm that is a dict literal stays one.
+fn lookup(n Int) Dict {
+  match n {
+    0 => {},
+    1 => {"one": 1},
+    _ => {
+      d := {"n": n}
+      d
+    }
+  }
+}
+
+print(lookup(0))
+print(lookup(1))
+print(lookup(7))

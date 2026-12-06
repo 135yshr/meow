@@ -15,21 +15,20 @@ func TestReadingTextAsANumberIsAResult(t *testing.T) {
 		src    string
 		stdout string
 	}{
-		{dialect.Meow, `nya(to_int("forty") ~> 0)
-nya(to_int("42") ~> 0)
-nya(to_int(3.7))
-nyan rs = lick(["1", "b", "3"], to_int)
-nya(rs[0] ~> -1, rs[1] ~> -1, rs[2] ~> -1)
-nya(to_float("x") ~> err { "no: " + to_string(err) })
-`, "0\n42\n3\n1 -1 3\nno: Hiss! Cannot read \"x\" as a Float, nya~\n"},
-		{dialect.Whisker, `print(int("forty") catch 0)
-print(int("42") catch 0)
-print(int(3.7))
-print(uint8("300") catch 7)
-rs := map(["1", "b", "3"], int)
-print(rs[0] catch -1, rs[1] catch -1, rs[2] catch -1)
-print(float("x") catch e { "no: " + string(e) })
-`, "0\n42\n3\n7\n1 -1 3\nno: error: Cannot read \"x\" as a Float\n"},
+		{dialect.Meow, `nya(settle(chew_int("forty"), 0))
+nya(settle(chew_int("42"), 0))
+nya(clip(3.7))
+nyan rs = lick(["1", "b", "3"], chew_int)
+nya(settle(rs[0], -1), settle(rs[1], -1), settle(rs[2], -1))
+nya(peek(fluff("x")) { caught(v) => "yes", missed => "no" })
+`, "0\n42\n3\n1 -1 3\nno\n"},
+		{dialect.Whisker, `print(unwrapOr(parseInt("forty"), 0))
+print(unwrapOr(parseInt("42"), 0))
+print(truncate(3.7))
+rs := map(["1", "b", "3"], parseInt)
+print(unwrapOr(rs[0], -1), unwrapOr(rs[1], -1), unwrapOr(rs[2], -1))
+print(match parseFloat("x") { Some(v) => "yes", None => "no" })
+`, "0\n42\n3\n1 -1 3\nno\n"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -51,7 +50,7 @@ func TestBuiltinMisuseIsADefect(t *testing.T) {
 		{dialect.Meow, "nya(len(42))\n", "length"},
 		{dialect.Meow, "nya(sort([1, \"a\"]))\n", "sort cannot order"},
 		{dialect.Meow, "nya(replace(\"abc\", \"\", \"x\"))\n", "something to search for"},
-		{dialect.Meow, "nya(to_bytes(42))\n", "Cannot convert"},
+		{dialect.Meow, "nya(shred(42, \",\"))\n", "shred"},
 		{dialect.Whisker, "print(len(42))\n", "length"},
 	}
 	for _, tt := range tests {
@@ -69,9 +68,9 @@ func TestBuiltinMisuseIsADefect(t *testing.T) {
 // the compiled program only.
 func TestAGoFunctionThatReturnsAnErrorGivesAResult(t *testing.T) {
 	src := `nab go "strconv"
-nya(strconv.atoi("x") ~> -1)
-nya(strconv.atoi("5") ~> -1)
-nya(strconv.atoi("y") ~> err { "failed" })
+nya(settle(strconv.atoi("x"), -1))
+nya(settle(strconv.atoi("5"), -1))
+nya(peek(strconv.atoi("y")) { landed(n) => "fine", tumbled(e) => "failed" })
 `
 	got := runBinary(t, dialect.Meow, src)
 	if got.status != 0 || got.stdout != "-1\n5\nfailed\n" {
@@ -85,21 +84,26 @@ nya(strconv.atoi("y") ~> err { "failed" })
 }
 
 // Reading a file is a result: a file that is not there is a failure to handle,
-// and a file that is there gives its text. The playground has no files, so
-// this is the compiled program only.
+// and a file that is there gives its text, since a []byte from Go is the string
+// it spells. A String goes where Go wants a []byte. The playground has no Go,
+// so this is the compiled program only.
 func TestReadingAFileIsAResult(t *testing.T) {
-	src := `nab "file"
-nya(file.snoop("/no/such/file.txt") ~> "none")
-nya(len(file.stalk("/no/such/file.txt") ~> []))
-meow first(path string) string | furball {
-  bring file.snoop(path)?
+	src := `nab go "os"
+nya(settle(os.read_file("/no/such/file.txt"), "none"))
+pounce meow first(path string) landing[string, string] {
+  nyan text = os.read_file(path)?
+  bring landed(text)
 }
-nya(first("/no/such/file.txt") ~> err { "handled" })
-nya(file.snoop("/no/such/file.txt")?)
+nya(peek(first("/no/such/file.txt")) { landed(t) => t, tumbled(e) => "handled" })
+nyan path = os.temp_dir() + "/meow_compiler_test_file.txt"
+nya(os.write_file(path, "nya", 420))
+nya(os.read_file(path))
+nya(os.remove(path))
+nya(os.read_file("/no/such/file.txt")?)
 nya("not reached")
 `
 	got := runBinary(t, dialect.Meow, src)
-	if got.status != 1 || got.stdout != "none\n0\nhandled\n" || !strings.Contains(got.stderr, "no such file") {
+	if got.status != 1 || got.stdout != "none\nhandled\nlanded(())\nlanded(nya)\nlanded(())\n" || !strings.Contains(got.stderr, "no such file") {
 		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
 	}
 }
@@ -108,12 +112,12 @@ nya("not reached")
 // or digits split by underscores are not numbers, so they are failures to
 // handle rather than values that end the program when converted later.
 func TestTextThatIsNotAPlainNumberIsAFailure(t *testing.T) {
-	src := `nya(to_float("nan") ~> -1.0)
-nya(to_float("inf") ~> -1.0)
-nya(to_float("0x1p-2") ~> -1.0)
-nya(to_float("1_0") ~> -1.0)
-nya(to_float("1e3") ~> -1.0)
-nya(to_float(" 2.5 ") ~> -1.0)
+	src := `nya(settle(fluff("nan"), -1.0))
+nya(settle(fluff("inf"), -1.0))
+nya(settle(fluff("0x1p-2"), -1.0))
+nya(settle(fluff("1_0"), -1.0))
+nya(settle(fluff("1e3"), -1.0))
+nya(settle(fluff(" 2.5 "), -1.0))
 `
 	want := "-1\n-1\n-1\n-1\n1000\n2.5\n"
 	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -124,13 +128,12 @@ nya(to_float(" 2.5 ") ~> -1.0)
 	}
 }
 
-// A call into a Go package or Meow's own `file` made with a value of the wrong
-// kind is the program's mistake: a defect, which `~>` does not swallow.
+// A call into a Go package made with a value of the wrong
+// kind is the program's mistake: a defect, which unwrap_or does not swallow.
 func TestAWronglyMadeLibraryCallIsADefect(t *testing.T) {
 	for _, src := range []string{
-		"nab go \"strings\"\nnya(strings.to_upper(5) ~> \"swallowed\")\n",
-		"nab \"file\"\nnya(file.snoop(5) ~> \"swallowed\")\n",
-		"nab \"http\"\nnya(http.pounce(5) ~> \"swallowed\")\n",
+		"nab go \"strings\"\nnya(settle(strings.to_upper(5), \"swallowed\"))\n",
+		"nab go \"os\"\nnya(settle(os.read_file(5), \"swallowed\"))\n",
 	} {
 		got := runBinary(t, dialect.Meow, src)
 		if got.status != 3 || got.stdout != "" {

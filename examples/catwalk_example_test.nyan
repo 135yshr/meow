@@ -11,7 +11,7 @@ meow catwalk_hello() {
 
 # Output and verify function return values
 meow greet(who string) string {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 
 meow catwalk_greet() {
@@ -33,11 +33,9 @@ meow catwalk_arithmetic() {
   # 20
 }
 
-# Loop output verification
+# Repeated output verification
 meow catwalk_countdown() {
-  purr i (3) {
-    nya(3 - i)
-  }
+  prowl(pace(0, 3), paw(i) { nya(3 - i) })
   nya("Go!")
   # Output:
   # 3

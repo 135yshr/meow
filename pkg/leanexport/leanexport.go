@@ -1,15 +1,17 @@
 // Package leanexport writes the pure functions of a program as Lean 4.
 //
-// Only what has a plain meaning in Lean is translated: typed integers (each at
-// its own width), bools, floats and strings, arithmetic and comparison, `if`,
+// Only what has a plain meaning in Lean is translated: ints (as Int64), bools, floats and strings, arithmetic and comparison, `if`,
 // `peek`, `let` and early `return`, and calls of other pure functions. The
 // result is a definition per function, ordered so that each comes after those
 // it calls, with mutually recursive ones in a `mutual` block. A function that
-// uses anything else (loops, lists, baskets, kitties, a parameter with no
+// uses anything else (lists, baskets, kitties, a parameter with no
 // type) is left out, with the reason, and so is any function that calls one.
 //
 // The file is a starting point for a proof, not a proof: what Lean checks of it
 // is that it is well-typed, and where Meow and Lean differ the file says so.
+// One difference it does not say yet: Lean's Int64 wraps around, where an
+// overflow of Meow's int is a defect, so a theorem speaks of the inputs for
+// which nothing overflows.
 package leanexport
 
 import (
@@ -33,8 +35,8 @@ type Skipped struct {
 
 // Reasons a definition is left out that do not depend on how it is written.
 const (
-	reasonNotPure = "not pure"
-	reasonMethod  = "a method"
+	reasonNotPure = "has side effects"
+	reasonGeneric = "is generic"
 )
 
 // Result is a Lean file and what became of each function.
@@ -44,7 +46,7 @@ type Result struct {
 	// Exported are the functions written out, in the order of the file.
 	Exported []string
 	// Skipped are what was left out, and why: the functions that are not pure
-	// and the methods (which never are), and the pure functions that cannot be
+	// and the pure functions that cannot be
 	// written, all in the order of the file; then, after those, the contracts
 	// that cannot be stated.
 	Skipped []Skipped
@@ -75,15 +77,14 @@ func Export(prog *ast.Program, info *checker.TypeInfo, opts Options) *Result {
 		switch s := s.(type) {
 		case *ast.FuncStmt:
 			e.funcs[s.Name] = s
-			if s.Pure {
+			switch {
+			case len(s.TypeParams) > 0:
+				declared = append(declared, Skipped{s.Name, reasonGeneric})
+			case !s.Effect:
 				order = append(order, s)
 				declared = append(declared, Skipped{Func: s.Name})
-			} else {
+			default:
 				declared = append(declared, Skipped{s.Name, reasonNotPure})
-			}
-		case *ast.LearnStmt:
-			for i := range s.Methods {
-				declared = append(declared, Skipped{s.TypeName + "." + s.Methods[i].Name, reasonMethod})
 			}
 		}
 	}
@@ -239,38 +240,15 @@ type param struct {
 }
 
 func leanType(t types.Type) (lean, reason string) {
-	switch t := types.Unwrap(t).(type) {
+	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return "Int64", ""
-	case types.ByteType:
-		return "UInt8", ""
 	case types.BoolType:
 		return "Bool", ""
 	case types.FloatType:
 		return "Float", ""
 	case types.StringType:
 		return "String", ""
-	case types.NumType:
-		switch t.Kind {
-		case types.Int8:
-			return "Int8", ""
-		case types.Int16:
-			return "Int16", ""
-		case types.Int32:
-			return "Int32", ""
-		case types.Int64:
-			return "Int64", ""
-		case types.Uint, types.Uint64:
-			return "UInt64", ""
-		case types.Uint8:
-			return "UInt8", ""
-		case types.Uint16:
-			return "UInt16", ""
-		case types.Uint32:
-			return "UInt32", ""
-		case types.Float32:
-			return "Float32", ""
-		}
 	case nil:
 		return "", "a type is unknown"
 	case types.ListType:
@@ -279,6 +257,9 @@ func leanType(t types.Type) (lean, reason string) {
 		return "", "it uses a basket (dict)"
 	case types.KittyType, types.SumType, types.CollarType:
 		return "", "it uses a struct (kitty) or a type of its own"
+	}
+	if _, ok := types.Unwrap(t).(types.TupleType); ok {
+		return "", fmt.Sprintf("the type %s is not supported: tuples are not something Lean export can say", t)
 	}
 	return "", fmt.Sprintf("the type %s is not supported", t)
 }
@@ -492,9 +473,10 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 				return "", err
 			}
 			return prefix + fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
-		case *ast.RangeStmt, *ast.WhileStmt:
-			return "", unsup("it has a loop (purr / for)")
 		default:
+			if _, ok := stmt.(*ast.DestructStmt); ok {
+				return "", unsup("a tuple binding is not supported: tuples are not something Lean export can say")
+			}
 			return "", unsup("it has a statement (%T) that is not supported", stmt)
 		}
 	}
@@ -549,9 +531,6 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 	}
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return strconv.FormatUint(uint64(e.Value), 10), "", nil
-		}
 		return strconv.FormatInt(e.Value, 10), "", nil
 	case *ast.FloatLit:
 		s := strconv.FormatFloat(e.Value, 'f', -1, 64)
@@ -588,9 +567,6 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 			return wrap("!"+r, 1000), "Bool", err
 		}
 		if lit, ok := e.Right.(*ast.IntLit); ok {
-			if lit.Big {
-				return "(-" + strconv.FormatUint(uint64(lit.Value), 10) + ")", "", nil
-			}
 			return "(-" + strconv.FormatInt(lit.Value, 10) + ")", "", nil
 		}
 		r, rt, err := t.expr(e.Right, 1000)
@@ -643,8 +619,8 @@ func (t *fnTranslator) expr(e ast.Expr, parent int) (term, typ string, err *unsu
 		if !ok || !t.e.info.FuncRefs[id] {
 			return "", "", unsup("it calls %s, which is a builtin or not a function it can see", id.Name)
 		}
-		if !callee.Pure {
-			return "", "", unsup("it calls %s, which is not pure", id.Name)
+		if callee.Effect {
+			return "", "", unsup("it calls %s, which has side effects", id.Name)
 		}
 		if len(e.Args) != len(callee.Params) {
 			return "", "", unsup("the call %s is not fully applied", ast.ExprString(e))
@@ -707,6 +683,9 @@ func (t *fnTranslator) match(e *ast.MatchExpr, parent int) (term, typ string, ba
 				return "", "", unsup("a peek range %s..%s has a bound that does not fit the type %s of what is matched", ast.ExprString(p.Low), ast.ExprString(p.High), st)
 			}
 		default:
+			if _, ok := a.Pattern.(*ast.TuplePattern); ok {
+				return "", "", unsup("a tuple pattern is not supported: tuples are not something Lean export can say")
+			}
 			return "", "", unsup("a peek pattern (%T) that is not a literal, a range or _ is not supported", a.Pattern)
 		}
 		if a.Guard != nil {
@@ -827,10 +806,6 @@ func boundNames(stmts []ast.Stmt, into map[string]bool) {
 		case *ast.IfStmt:
 			boundNames(s.Body, into)
 			boundNames(s.ElseBody, into)
-		case *ast.RangeStmt:
-			boundNames(s.Body, into)
-		case *ast.WhileStmt:
-			boundNames(s.Body, into)
 		}
 	}
 }
@@ -878,13 +853,10 @@ func fitsLean(e ast.Expr, typ string) bool {
 	neg := false
 	switch e := e.(type) {
 	case *ast.IntLit:
-		if e.Big {
-			return false
-		}
 		v = e.Value
 	case *ast.UnaryExpr:
 		lit, ok := e.Right.(*ast.IntLit)
-		if !ok || e.Op != token.MINUS || lit.Big {
+		if !ok || e.Op != token.MINUS {
 			return true
 		}
 		v, neg = lit.Value, true

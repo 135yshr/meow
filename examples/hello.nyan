@@ -1,7 +1,7 @@
 nyan name = "Nyantyu"
 
 meow greet(who string) string {
-  bring "Hello, " + who + "!"
+  "Hello, " + who + "!"
 }
 
 nya(greet(name))

@@ -58,13 +58,20 @@ func TestWhiskerTranspilesToTheSameGoAsMeow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := transpile(t, dialect.Whisker, string(src))
-			want := transpile(t, dialect.Meow, string(meowSrc))
+			got := sameWords(transpile(t, dialect.Whisker, string(src)))
+			want := sameWords(transpile(t, dialect.Meow, string(meowSrc)))
 			if got != want {
 				t.Errorf("Whisker and meow transpile differently\n%s", lineDiff(want, got))
 			}
 		})
 	}
+}
+
+// sameWords makes the Go of the two dialects comparable where they differ only
+// in how a name is spelled: Whisker's camelCase against meow's snake_case. Case and
+// underscores are dropped, so firstEven and first_even are the same word.
+func sameWords(goCode string) string {
+	return strings.ToLower(strings.ReplaceAll(goCode, "_", ""))
 }
 
 // lineDiff reports the first line at which two texts part.
@@ -85,18 +92,25 @@ func lineDiff(want, got string) string {
 	return ""
 }
 
-// TestWhiskerLoopsMeanWhatPurrMeans holds each form of for to the purr it
-// stands for.
-func TestWhiskerLoopsMeanWhatPurrMeans(t *testing.T) {
-	for _, pair := range []struct{ whisker, meow string }{
-		{"for x in [1, 2] { print(x) }\n", "purr x ([1, 2]) { nya(x) }\n"},
-		{"for i, x in [1, 2] { print(i, x) }\n", "purr i, x ([1, 2]) { nya(i, x) }\n"},
-		{"for i in 1..3 { print(i) }\n", "purr i (1..3) { nya(i) }\n"},
-		{"i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "nyan i = 0\npurr (i < 3) {\n  nya(i)\n  bolt\n}\n"},
-		{"for {\n  break\n}\n", "purr (yarn) {\n  bolt\n}\n"},
+// TestWhiskerLoopWordsAreRetired holds each loop word of Whisker, and the
+// meow word it stood for, to one message about what replaced them.
+func TestWhiskerLoopWordsAreRetired(t *testing.T) {
+	for _, tt := range []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Whisker, "for x in [1, 2] { print(x) }\n", "for loops were removed; iterate with map, filter, fold, each or recursion"},
+		{dialect.Whisker, "i := 0\nfor i < 3 {\n  print(i)\n  break\n}\n", "for loops were removed"},
+		{dialect.Whisker, "fn f() {\n  continue\n}\n", "continue was removed along with loops"},
+		{dialect.Meow, "purr x ([1, 2]) { nya(x) }\n", "purr loops were removed; iterate with lick, picky, curl, prowl or recursion"},
+		{dialect.Meow, "meow f() {\n  bolt\n}\n", "bolt was removed along with loops"},
 	} {
-		if got, want := transpile(t, dialect.Whisker, pair.whisker), transpile(t, dialect.Meow, pair.meow); got != want {
-			t.Errorf("%q and %q transpile differently\n%s", pair.whisker, pair.meow, lineDiff(want, got))
+		c := compiler.New(nil)
+		c.SetDialect(tt.d)
+		_, err := c.CompileToGo(tt.src, "prog"+tt.d.Ext)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: got %v, want an error containing %q", tt.src, err, tt.want)
 		}
 	}
 }
@@ -122,7 +136,6 @@ func TestWhiskerNamesThatCompile(t *testing.T) {
 
 func TestWhiskerRefusesReservedWordsAndMeowBuiltins(t *testing.T) {
 	for src, want := range map[string]string{
-		"for := 1\n":               `unexpected :=`,
 		"match := 1\n":             `unexpected :=`,
 		"nya(1)\n":                 `undefined variable nya`,
 		"lick([1], fn(x) { x })\n": `undefined variable lick`,
@@ -158,6 +171,8 @@ var unpairedWhisker = map[string]bool{
 	"integers.wsk":  true,
 	"calc.wsk":      true,
 	"calc_test.wsk": true,
+	// Ten million turns of a loop, kept to the compiled program.
+	"tail_match_deep.wsk": true,
 	// Names Whisker's words at run time, which meow's program would not.
 	// Names the error method in its own words, mew in meow and message here.
 	"message_error.wsk": true,
@@ -169,4 +184,23 @@ var unpairedWhisker = map[string]bool{
 	// A contract quotes its clause in the program's words, result and not prey,
 	// and the Go it is generated into holds that text.
 	"contract.wsk": true,
+}
+
+// TestWhiskerPropAndFuzzMessagesUseWhiskerTypes holds the messages about a
+// parameter that cannot be generated or fuzzed to the dialect's own type names.
+func TestWhiskerPropAndFuzzMessagesUseWhiskerTypes(t *testing.T) {
+	c := compiler.New(nil)
+	c.SetDialect(dialect.Whisker)
+	_, err := c.CompileTestToGo("fn propX(x Dict[Int]) {\n  assert(true)\n}\n", "p_test.wsk")
+	if err == nil {
+		t.Fatal("want an error for a Dict parameter")
+	}
+	for _, bad := range []string{"basket", "litter", "int,"} {
+		if strings.Contains(err.Error(), bad) {
+			t.Errorf("message names meow's %q: %v", bad, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "Int, Float, String, Bool or List") {
+		t.Errorf("message does not list Whisker's types: %v", err)
+	}
 }

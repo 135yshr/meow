@@ -81,9 +81,6 @@ func ClauseNames(e Expr) []string {
 			case *ResultExpr:
 				add("result")
 				return
-			case *SelfExpr:
-				add("self")
-				return
 			}
 			visit(v.Elem())
 		case reflect.Struct:
@@ -132,9 +129,6 @@ const precUnary, precPostfix = 7, 8
 func exprString(e Expr, parent int, x *exprCtx) string {
 	switch e := e.(type) {
 	case *IntLit:
-		if e.Big {
-			return strconv.FormatUint(uint64(e.Value), 10)
-		}
 		return strconv.FormatInt(e.Value, 10)
 	case *FloatLit:
 		s := strconv.FormatFloat(e.Value, 'g', -1, 64)
@@ -146,14 +140,12 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 		return strconv.Quote(e.Value)
 	case *BoolLit:
 		return strconv.FormatBool(e.Value)
-	case *NilLit:
+	case *UnitLit:
 		return "nil"
 	case *Ident:
-		return e.Name
+		return x.d.SpellSum(e.Name)
 	case *ResultExpr:
 		return x.res
-	case *SelfExpr:
-		return "self"
 	case *UnaryExpr:
 		op := "-"
 		if e.Op == token.NOT {
@@ -186,7 +178,17 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 	case *MemberExpr:
 		return exprString(e.Object, precPostfix, x) + "." + e.Member
 	case *TryExpr:
+		if e.Map != nil {
+			return exprString(e.X, precPostfix, x) + " ? " + exprString(e.Map, precPostfix, x)
+		}
 		return exprString(e.X, precPostfix, x) + "?"
+	case *MatchExpr:
+		if e.Try != nil {
+			if e.Try.Map != nil {
+				return exprString(e.Subject, precPostfix, x) + " ? " + exprString(e.Try.Map, precPostfix, x)
+			}
+			return exprString(e.Subject, precPostfix, x) + "?"
+		}
 	case *IndexExpr:
 		return exprString(e.Left, precPostfix, x) + "[" + exprString(e.Index, 0, x) + "]"
 	case *ListLit:
@@ -195,6 +197,12 @@ func exprString(e Expr, parent int, x *exprCtx) string {
 			items[i] = exprString(a, 0, x)
 		}
 		return "[" + strings.Join(items, ", ") + "]"
+	case *TupleLit:
+		items := make([]string, len(e.Elems))
+		for i, a := range e.Elems {
+			items[i] = exprString(a, 0, x)
+		}
+		return "(" + strings.Join(items, ", ") + ")"
 	case *PipeExpr:
 		s := exprString(e.Left, 1, x) + " |> " + x.callee(e.Right, 1)
 		if parent > 0 {

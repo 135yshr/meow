@@ -1,15 +1,13 @@
 meow fizzbuzz(n int) string {
   sniff (n % 15 == 0) {
-    bring "FizzBuzz"
+    "FizzBuzz"
   } scratch sniff (n % 3 == 0) {
-    bring "Fizz"
+    "Fizz"
   } scratch sniff (n % 5 == 0) {
-    bring "Buzz"
+    "Buzz"
   } scratch {
-    bring to_string(n)
+    voice(n)
   }
 }
 
-purr i (1..20) {
-  nya(fizzbuzz(i))
-}
+prowl(pace(1, 21), paw(i) { nya(fizzbuzz(i)) })

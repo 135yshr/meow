@@ -11,12 +11,12 @@ import (
 // it is not proved while it is not.
 func TestACallerOfAnUnprovedCalleeWithNoEnsuresIsNotProved(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Whisker, `pure fn helper(x int) int
+	out, code := verifyFile(t, dialect.Whisker, `fn helper(x Int) Int
   requires x >= 0
 {
   return 10 / x
 }
-pure fn f(x int) int
+fn f(x Int) Int
   requires x >= 0
   ensures result == 0
 {
@@ -33,13 +33,13 @@ pure fn f(x int) int
 // not reported as a real one.
 func TestACounterexampleThroughACalleesContractIsInconclusive(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Whisker, `pure fn helper(x int) int
+	out, code := verifyFile(t, dialect.Whisker, `fn helper(x Int) Int
   requires x >= 0
   ensures result >= 0
 {
   return x
 }
-pure fn f(x int) int
+fn f(x Int) Int
   requires x >= 0
   ensures result == x
 {

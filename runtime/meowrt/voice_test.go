@@ -44,8 +44,9 @@ func TestRevoice(t *testing.T) {
 	}
 }
 
-// What a program prints follows the words it installed: an error value and
-// nil in Whisker's words, and in meow's when none are installed.
+// What a program prints follows the words it installed: an error value in
+// Whisker's words, and in meow's when none are installed. The unit value has
+// one spelling, ().
 func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	defer UseWords(nil)
 	f := &Furball{Message: "Hiss! Division by zero, nya~"}
@@ -54,69 +55,20 @@ func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	if got := f.String(); got != "Hiss! Division by zero, nya~" {
 		t.Errorf("meow error prints %q", got)
 	}
-	if got := NewNil().String(); got != "catnap" {
-		t.Errorf("meow nil prints %q", got)
+	if got := NewUnit().String(); got != "()" {
+		t.Errorf("meow unit prints %q", got)
 	}
 
-	UseWords(map[string]string{"Hiss!": "error:", "nya~": "", "catnap": "nil"})
+	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
 	if got := f.String(); got != "error: Division by zero" {
 		t.Errorf("Whisker error prints %q", got)
 	}
-	if got := NewNil().String(); got != "nil" {
-		t.Errorf("Whisker nil prints %q", got)
+	if got := NewUnit().String(); got != "()" {
+		t.Errorf("Whisker unit prints %q", got)
 	}
 	// The message itself keeps meow's words: code that tells a failure apart
 	// by them reads Message, and only printing changes.
 	if f.Message != "Hiss! Division by zero, nya~" {
 		t.Errorf("the message changed: %q", f.Message)
-	}
-}
-
-// An error the program raises with fail is its own words after the runtime's
-// "Hiss!": a "nya~" in them is the program's, and stays.
-func TestARaisedErrorKeepsTheProgramsWords(t *testing.T) {
-	defer UseWords(nil)
-	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
-	for msg, want := range map[string]string{
-		"hello, nya~":      "error: hello, nya~",
-		"Hiss! is a sound": "error: Hiss! is a sound",
-		"purr nya~ purr":   "error: purr nya~ purr",
-	} {
-		f, ok := Hiss(NewString(msg)).(*Furball)
-		if !ok {
-			t.Fatalf("Hiss(%q) is not an error", msg)
-		}
-		if got := f.String(); got != want {
-			t.Errorf("fail(%q) prints %q, want %q", msg, got, want)
-		}
-	}
-}
-
-// A raised error keeps its mark when it is handed to the program (catch), so it still prints the program's own words.
-func TestAHandledRaisedErrorKeepsTheProgramsWords(t *testing.T) {
-	defer UseWords(nil)
-	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
-	handled := Hiss(NewString("hello, nya~"))
-	if got := handled.String(); got != "error: hello, nya~" {
-		t.Errorf("a handled fail prints %q", got)
-	}
-}
-
-// A message the program raised is its own text after the runtime's "Hiss!",
-// however it ends and whatever its later lines say.
-func TestARaisedMessageIsTheProgramsOwnText(t *testing.T) {
-	defer UseWords(nil)
-	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
-	for in, want := range map[string]string{
-		"Hiss! hello, nya~":        "error: hello, nya~",
-		"Hiss! hello\nHiss! world": "error: hello\nHiss! world",
-		"f.wsk:2:1: Hiss! hi nya~": "f.wsk:2:1: error: hi nya~",
-	} {
-		if got := sayRaised(in); got != want {
-			t.Errorf("sayRaised(%q) = %q, want %q", in, got, want)
-		}
-	}
-	if got := SayPanic("Hiss! Division by zero, nya~"); got != "error: Division by zero" {
-		t.Errorf("SayPanic(a runtime panic) = %q", got)
 	}
 }

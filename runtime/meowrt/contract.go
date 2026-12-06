@@ -80,7 +80,7 @@ func Violated(kind, fn, clause, pos string, kv ...any) {
 		name, _ := kv[i].(string)
 		val, _ := kv[i+1].(Value)
 		if val == nil {
-			val = NewNil()
+			val = NewUnit()
 		}
 		v.Names = append(v.Names, name)
 		v.Values = append(v.Values, val)
@@ -267,6 +267,18 @@ func (c *clipper) value(v Value) {
 			c.value(item)
 		}
 		c.plain("]")
+	case *Tuple:
+		c.plain("(")
+		for i, item := range v.Elems {
+			if c.cut {
+				return
+			}
+			if i > 0 {
+				c.plain(", ")
+			}
+			c.value(item)
+		}
+		c.plain(")")
 	case *Map:
 		keys := make([]string, 0, len(v.Items))
 		for k := range v.Items {
@@ -296,11 +308,11 @@ func (c *clipper) value(v Value) {
 func (c *clipper) kitty(k *Kitty) {
 	switch {
 	case k.isCollar():
-		c.plain(k.TypeName + "(")
+		c.plain(displayName(k.TypeName) + "(")
 		c.value(k.Fields["value"])
 		c.plain(")")
 	case k.Sum != "":
-		c.plain(k.TypeName)
+		c.plain(displayName(k.TypeName))
 		if len(k.FieldNames) == 0 {
 			return
 		}
@@ -316,7 +328,7 @@ func (c *clipper) kitty(k *Kitty) {
 		}
 		c.plain(")")
 	default:
-		c.plain(k.TypeName + "{")
+		c.plain(displayName(k.TypeName) + "{")
 		for i, name := range k.FieldNames {
 			if c.cut {
 				return
@@ -388,11 +400,12 @@ func defectF(format string, args ...any) *Furball {
 	return nil
 }
 
-// Holds reads a contract clause that is not a plain Go bool as true or false.
+// Holds reads a contract clause that is not a plain Go bool as true or false;
+// like any condition it must be a bool.
 // A clause that is a failure cannot be read as either, which is a defect.
 func Holds(v Value) bool {
 	if f, ok := v.(*Furball); ok {
 		Defect("Hiss! a contract clause could not be worked out: %s", f.Msg())
 	}
-	return v.IsTruthy()
+	return Cond(v)
 }

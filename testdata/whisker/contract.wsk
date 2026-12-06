@@ -1,46 +1,44 @@
 // Contracts: requires is a precondition, ensures a postcondition, result the
-// returned value. A violation is a defect, not an error: catch and try let it
-// past and the program ends. assert_violates is how a test looks at one, so it
+// returned value. A violation is a defect, not an error: nothing can handle
+// it, and the program ends. assert_violates is how a test looks at one, so it
 // is how this file does.
 
 // Every type is native, so the check is written in native Go.
-fn f(x int) int
+fn f(x Int) Int
   requires x > 0
   ensures result >= 0
 {
-  if x == 5 { return -3 }
-  return x
+  if x == 5 { -3 } else { x }
 }
 
 // A list is not a native type, so this one is boxed.
-fn first(xs list) int
+fn first(xs List[Int]) Int
   requires len(xs) > 0
   requires len(xs) < 3
   ensures result > 0
 {
-  return head(xs)
+  unwrapOr(head(xs), 0)
 }
 
 // A recursive call is checked too.
-fn fact(n int) int
+fn fact(n Int) Int
   requires n >= 0
 {
-  if n <= 1 { return 1 }
-  return n * fact(n - 1)
+  if n <= 1 { 1 } else { n * fact(n - 1) }
 }
 
-fn no_contract(x int) int {
-  return x + 1
+fn noContract(x Int) Int {
+  x + 1
 }
 
 print(f(2))
-print(assert_violates(fn() { f(0) }).clause)
-print(assert_violates(fn() { f(5) }).clause)
-print(assert_violates(fn() { f(5) }).kind)
+print(assertViolates(fn() { f(0) }).clause)
+print(assertViolates(fn() { f(5) }).clause)
+print(assertViolates(fn() { f(5) }).kind)
 print(first([1]))
-print(assert_violates(fn() { first([]) }).clause)
-print(assert_violates(fn() { first([1, 2, 3]) }).clause)
-print(assert_violates(fn() { first([-4]) }).values)
+print(assertViolates(fn() { first([]) }).clause)
+print(assertViolates(fn() { first([1, 2, 3]) }).clause)
+print(assertViolates(fn() { first([-4]) }).values)
 print(fact(5))
-print(assert_violates(fn() { fact(-1) }).function)
-print(no_contract(1))
+print(assertViolates(fn() { fact(-1) }).function)
+print(noContract(1))

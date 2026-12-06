@@ -109,7 +109,7 @@ func TestViolationIsNotAFurball(t *testing.T) {
 func TestViolationPassesTheGoBridge(t *testing.T) {
 	// A Go package calling back into the program is the program's defect too.
 	_ = violation(t, func() {
-		callAndRecover("f", reflect.ValueOf(func() { Violated(KindBeg, "f", "c", "p:1:1") }), nil)
+		callAndRecover("f", reflect.ValueOf(func() { Violated(KindBeg, "f", "c", "p:1:1") }), nil, nil)
 	})
 }
 
@@ -137,7 +137,7 @@ func TestRunMainEndsWithStatus3OnAViolation(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		RunMain(func() Value {
 			Violated(KindBeg, "clamp", "lo <= hi", "main.nyan:20:7", "lo", NewInt(5), "hi", NewInt(2))
-			return NewNil()
+			return NewUnit()
 		})
 	})
 	if *got != 3 {
@@ -151,7 +151,7 @@ func TestRunMainEndsWithStatus3OnAViolation(t *testing.T) {
 func TestRunMainKeepsStatus1ForAnUnhandledError(t *testing.T) {
 	got := withFakeExit(t)
 	captureStderr(t, func() {
-		RunMain(func() Value { return NewFurball("Hiss! boom, nya~") })
+		RunMain(func() Value { return TryEnd(NewFurball("Hiss! boom, nya~")) })
 	})
 	if *got != 1 {
 		t.Errorf("exit status %d, want 1", *got)

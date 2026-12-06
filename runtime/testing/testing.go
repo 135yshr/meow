@@ -58,19 +58,19 @@ func Reset(w io.Writer, exit func(int)) {
 
 // Judge asserts that a condition is truthy. On failure it returns a Furball
 // whose propagation through the enclosing test function signals the failure
-// to Run/Catwalk. Returns NewNil on success.
+// to Run/Catwalk. Returns NewUnit on success.
 func Judge(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("judge")+" expects at least 1 argument, nya~")
 	}
-	if !args[0].IsTruthy() {
-		msg := "assertion failed: expected truthy value"
+	if !meowrt.Cond(args[0]) {
+		msg := "assertion failed: expected true"
 		if len(args) >= 2 {
 			msg = args[1].String()
 		}
 		return assertionFailure(msg)
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // Expect asserts that two values are equal (by String representation).
@@ -87,7 +87,7 @@ func Expect(args ...meowrt.Value) meowrt.Value {
 		}
 		return assertionFailure(msg)
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // Betray asserts that calling fn breaks a contract, and answers with the report
@@ -158,14 +158,14 @@ func Refuse(args ...meowrt.Value) meowrt.Value {
 	if len(args) < 1 {
 		return meowrt.Defect("%s", "Hiss! "+meowrt.Word("refuse")+" expects at least 1 argument, nya~")
 	}
-	if args[0].IsTruthy() {
-		msg := "assertion failed: expected falsy value"
+	if meowrt.Cond(args[0]) {
+		msg := "assertion failed: expected false"
 		if len(args) >= 2 {
 			msg = args[1].String()
 		}
 		return assertionFailure(msg)
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // Run executes a named test function, recording the result.
@@ -332,5 +332,5 @@ func Report(args ...meowrt.Value) meowrt.Value {
 	if failed > 0 {
 		exitFn(1)
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }

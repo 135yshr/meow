@@ -1,0 +1,49 @@
+# The forms of ?, by what the enclosing function gives back.
+#
+#   landing, r?            a tumbled is passed on as it is
+#   landing, r ? f         a tumbled x becomes tumbled(f(x))
+#   landing, o ? f         a missed becomes tumbled(f())
+#   hunt,    o?            a missed is passed on
+#
+# ? binds looser than a call and tighter than any operator. After an expression
+# on the same line a ? followed by a function is the two-sided form; a ? at the
+# end of the line stands alone.
+
+kitty Oops {
+  Bad(why: string)
+  Gone
+}
+
+meow half(n int) landing[int, string] {
+  sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled("odd") }
+}
+
+meow wrapped(n int) landing[int, Oops] {
+  nyan h = half(n) ? Bad
+  landed(h + 1)
+}
+
+meow read(s string) landing[int, Oops] {
+  nyan n = chew_int(s) ? paw() { Bad("not a number: " + s) }
+  landed(n)
+}
+
+meow lookup(xs litter[int]) landing[int, Oops] {
+  nyan first = head(xs) ? paw() { Gone }
+  landed(first)
+}
+
+meow second(xs litter[int]) hunt[int] {
+  nyan t = tail(xs)
+  nyan x = head(t)?
+  caught(x * 10)
+}
+
+nya(wrapped(4))
+nya(wrapped(3))
+nya(read("7"))
+nya(read("seven"))
+nya(lookup([5, 6]))
+nya(lookup([]))
+nya(second([1, 2, 3]))
+nya(second([1]))

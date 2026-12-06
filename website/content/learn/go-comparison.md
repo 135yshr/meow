@@ -13,23 +13,31 @@ A side-by-side reference for Go developers learning the Meow Programming Languag
 | Variable | `var x int = 42` | `nyan x int = 42` |
 | Short variable | `x := 42` | `nyan x = 42` |
 | Function | `func add(a, b int) int` | `meow add(a, b int) int` |
-| Return | `return x` | `bring x` |
+| Return | `return x` | none: a function gives its last expression |
 | If | `if x > 0 { }` | `sniff (x > 0) { }` |
 | Else | `} else { }` | `} scratch { }` |
 | Else if | `} else if x == 0 {` | `} scratch sniff (x == 0) {` |
-| For (counting) | `for i := 0; i < n; i++` | `purr i (n)` |
-| For (inclusive) | `for i := a; i <= b; i++` | `purr i (a..b)` |
+| For (counting) | `for i := 0; i < n; i++` | `prowl(pace(0, n), paw(i) { ... })` |
+| For (inclusive) | `for i := a; i <= b; i++` | `prowl(pace(a, b + 1), paw(i) { ... })` |
 | Lambda | `func(x int) int { return x*2 }` | `paw(x int) { x * 2 }` |
 | Print | `fmt.Println(x)` | `nya(x)` |
 | True | `true` | `yarn` |
 | False | `false` | `hairball` |
-| Nil | `nil` | `catnap` |
+| Nil | `nil` | `missed` (a `hunt`), or `()` for no value |
 | Struct | `type Cat struct { ... }` | `kitty Cat { ... }` |
-| Import | `import "net/http"` | `nab "http"` |
-| Error | `errors.New("msg")` | `hiss("msg")` |
-| Return an error | `return 0, err` | `bring hiss("msg")`, or `f()?` to pass one on |
-| Handle an error | `if err != nil { ... }` | `f() ~> 0`, `f() ~> err { ... }` |
+| Type alias | `type Name = string` | `breed Name = string` |
+| Newtype | `type UserId int` | `collar UserId = int` |
+| Interface | `type Showable interface { ... }` | none: a sum `kitty`, or a function parameter `paw(T) R` |
+| Method | `func (c Cat) Show() string` | none: `meow show(c Cat) string`, called `show(c)` or `c |=| show` |
+| Import | `import "net/http"` | `nab go "net/http"` |
+| Error | `errors.New("msg")` | `tumbled("msg")`, a string, or a `kitty` of your own |
+| Return an error | `return 0, err` | `tumbled(e)` as the last expression, or `f()?` to pass one on |
+| Handle an error | `if err != nil { ... }` | `settle(f(), 0)`, `peek(f()) { landed(v) => ..., tumbled(e) => ... }` |
 | Panic | `panic("msg")` | a defect: a division by zero, a broken `beg`; nothing catches it |
+| Assign again | `x = x + 1` | none: bindings are immutable; fold, recurse, or `{ u \| age: 4 }` for a record |
+| Pair of values | `return a, b` | a tuple: `(a, b)`, taken apart by `nyan (x, y) = f()` or `peek` |
+| Side effects | any function | only a `pounce meow`; every other function is pure |
+| Generic | `func Map[T any](...)` | `meow first_of[A, B](p (A, B)) A` |
 
 ## Detailed Examples
 
@@ -64,7 +72,7 @@ fmt.Println(greet("Nyantyu"))
 **Meow:**
 ```meow
 meow greet(name string) string {
-  bring "Hello, " + name + "!"
+  "Hello, " + name + "!"
 }
 nya(greet("Nyantyu"))
 ```
@@ -93,6 +101,81 @@ nya(c.name)
 
 Note: Meow uses positional constructor arguments instead of named fields.
 
+### Type Aliases and Newtypes
+
+**Go (type alias):**
+```go
+type Nickname = string
+var name Nickname = "Nyantyu"
+fmt.Println(name + " chan") // works — alias is transparent
+```
+
+**Meow (breed):**
+```meow
+breed Nickname = string
+nyan name Nickname = "Nyantyu"
+nya(name + " chan")   # works — breed is transparent
+```
+
+**Go (defined type / newtype):**
+```go
+type UserId int
+id := UserId(42)
+fmt.Println(int(id)) // must cast to access underlying value
+```
+
+**Meow (collar):**
+```meow
+collar UserId = int
+nyan id = UserId(42)
+nya(id.value)   # use .value to access underlying value
+```
+
+Go's defined types (`type X int`) and Meow's `collar` both create distinct types. The key difference: Go uses explicit casts (`int(id)`) while Meow uses `.value` (`id.value`). Both prevent accidental mixing of semantically different values.
+
+### Interfaces and Methods
+
+Go has methods and interfaces; Meow has neither. Behaviour is a function that
+takes the value as its first argument, and what an interface would abstract over
+is a sum `kitty` (for a closed set of cases) or a function passed as a
+parameter.
+
+**Go:**
+```go
+type Cat struct {
+    Name string
+    Age  int
+}
+
+func (c Cat) Show() string {
+    return c.Name
+}
+
+func (c Cat) IsKitten() bool {
+    return c.Age < 1
+}
+```
+
+**Meow:**
+```meow
+kitty Cat {
+  name: string,
+  age: int
+}
+
+meow show(c Cat) string {
+  c.name
+}
+meow is_kitten(c Cat) bool {
+  c.age < 1
+}
+```
+
+Key differences:
+- Go declares methods with a receiver (`func (c Cat) Show()`); Meow writes a plain function and calls it as `show(c)` or `c |=| show`
+- Go's interface is satisfied implicitly by methods; Meow has no interfaces: use a sum `kitty` for a closed set of cases, or pass the function itself (`paw(Cat) string`)
+- Writing `groom` or `pose` is a compile error that says so
+
 ### Error Handling
 
 **Go:**
@@ -105,22 +188,47 @@ if err != nil {
 }
 ```
 
-**Meow (concise):**
+**Meow (a default):**
 ```meow
-nyan val = divide(10, 0) ~> 0
+nyan val = settle(divide(10, 0), 0)
 nya(val)
 ```
 
-**Meow (with a handler block):**
+**Meow (taking it apart):**
 ```meow
-nyan result = divide(10, 0) ~> err {
-  nya("Error:", err)
-  0
+nyan result = peek(divide(10, 0)) {
+  landed(n) => "Result: " + voice(n),
+  tumbled(why) => "Error: " + why
 }
-nya("Result:", result)
+nya(result)
 ```
 
-### Loops
+`divide` is a function that says how it fails, as a Go function says `(int, error)`:
+
+**Go:**
+```go
+func divide(a, b int) (int, error) {
+    if b == 0 {
+        return 0, errors.New("division by zero")
+    }
+    return a / b, nil
+}
+```
+
+**Meow:**
+```meow
+meow divide(a int, b int) landing[int, string] {
+  sniff (b == 0) {
+    tumbled("division by zero")
+  } scratch {
+    landed(a / b)
+  }
+}
+```
+
+`landing[T, E]` is `(T, error)` as one value, and the `E` is yours: a `string`, or a `kitty` with a variant for each way the call can fail, which a `peek` has to cover.
+
+### Iteration
 
 **Go:**
 ```go
@@ -135,14 +243,29 @@ for i := 1; i <= 20; i++ {
 
 **Meow:**
 ```meow
-purr i (10) {
-  nya(i)
-}
+prowl(pace(0, 10), paw(i) { nya(i) })
 
-purr i (1..20) {
-  nya(i)
+prowl(pace(1, 21), paw(i) { nya(i) })
+```
+
+A loop that carries a counter has no assignment to carry it. Pass it as an argument: a function whose last act is to call itself runs as a loop, in constant stack space.
+
+**Go:**
+```go
+sum := 0
+for i := 1; i <= n; i++ {
+    sum += i
 }
 ```
+
+**Meow:**
+```meow
+meow sum_to(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { sum_to(n - 1, acc + n) }
+}
+```
+
+Or fold it: `curl(pace(1, n + 1), 0, paw(acc, i) { acc + i })`.
 
 ### List/Slice Operations
 
@@ -197,7 +320,7 @@ func describe(n int) string {
 **Meow:**
 ```meow
 meow describe(n int) string {
-  bring peek(n) {
+  peek(n) {
     0 => "zero",
     1..10 => "low",
     _ => "other"
@@ -220,8 +343,14 @@ fmt.Println(string(body))
 
 **Meow:**
 ```meow
-nab "http"
-http.pounce("https://example.com") |=| nya
+nab go "net/http"
+nab go "io"
+
+pounce meow show(url string) landing[unit, string] {
+  nyan resp = http.get(url)?
+  nya(io.read_all(resp.body)?)
+  resp.body.close()
+}
 ```
 
 ### Testing
@@ -245,17 +374,19 @@ meow test_add() {
 
 ## Key Differences
 
-### Dynamic vs Static Typing
+### Gradual Typing
 
-Go is statically typed. Meow uses gradual typing — type annotations are optional but recommended:
+Go is statically typed. Meow uses gradual typing: a `meow` function states its parameter types, and everything else (variables, `paw` parameters, results) may leave the type to be inferred:
 
 ```meow
-# Untyped — flexible but slower at runtime
-meow add(a, b) { bring a + b }
-
 # Typed — compile-time checks, generates native Go operations
-meow add(a int, b int) int { bring a + b }
+meow add(a int, b int) int { a + b }
+
+# A lambda may leave its parameters untyped
+nyan doubled = lick([1, 2, 3], paw(x) { x * 2 })
 ```
+
+A `meow` function whose parameter has no type is a compile error. A signature that uses only types Go has (`int`, `float`, `string`, `bool`) is written as native Go; one that uses a `litter` or `basket` goes through boxed `meow.Value`s.
 
 ### No Goroutines
 
@@ -263,9 +394,62 @@ Meow does not support goroutines or channels. It's a single-threaded language fo
 
 ### A Failure Is a Value, and `?` Passes It On
 
-Go uses `error` return values; so does Meow, in one value instead of two. A function that can fail says so in its signature, `int | furball`, much as Go writes `(int, error)`, and the checker holds it to that. A call of it is a value that holds the result or the failure, and the program handles it where it is used: `?` is `if err != nil { return err }` and `~>` is `if err != nil { use a default }`. Nothing travels out of band: a failure goes up only where a `?` sends it.
+Go uses `error` return values; so does Meow, in one value instead of two. A function that can fail says so in its signature, `landing[int, string]`, much as Go writes `(int, error)`, and the checker holds it to that. There is no built-in error type: the failure is a type of your own, a `string`, or nothing at all (`hunt[int]`, for a value that may be missing). A call of it is a value that holds the result or the failure, and the program handles it where it is used: `?` is `if err != nil { return err }`, `r ? f` is the same after wrapping the error in your own type, and `settle(r, 0)` is `if err != nil { use a default }`. Nothing travels out of band: a failure goes up only where a `?` sends it.
 
-A broken `beg` or `vow`, a division by zero and an index out of range are not errors at all. They are defects, like a Go panic that nothing recovers: no `~>` catches them, and the program ends with a report and exit status 3.
+A Go function that returns an `error` is called the same way: `nab go "os"` and `os.read_file(path)?` gives the text, or passes Go's own message on as the `string` in a `landing[string, string]`.
+
+A broken `beg` or `vow`, a division by zero and an index out of range are not errors at all. They are defects, like a Go panic that nothing recovers: nothing catches them, and the program ends with a report and exit status 3.
+
+### Everything Is an Expression, and Pure by Default
+
+A Go function is statements that `return`; a Meow function is an expression whose value is its last expression. `sniff`/`scratch` and `peek` give values, so there is no early `return` to write. (`bring` is still read, but it is deprecated: `meow lint` warns on it and `meow fmt` rewrites it.)
+
+A Go function may do anything. A Meow function can only compute, unless it is marked `pounce`: printing, the clock and Go calls with effects need it, and only another `pounce` function can call one. A value that is computed and never used is a compile error; to discard one on purpose, bind it to `_` (`nyan _ = f()`).
+
+### Records Are Updated by Copying
+
+**Go:**
+```go
+older := u
+older.Age = u.Age + 1
+```
+
+**Meow:**
+```meow
+nyan older = { u | age: u.age + 1 }
+```
+
+### Tuples
+
+**Go:**
+```go
+func divmod(a, b int) (int, int) { return a / b, a % b }
+q, r := divmod(17, 5)
+```
+
+**Meow:**
+```meow
+meow divmod(a int, b int) (int, int) {
+  (a / b, a % b)
+}
+nyan (q, r) = divmod(17, 5)
+```
+
+### Generics
+
+**Go:**
+```go
+func First[A, B any](p Pair[A, B]) A { return p.a }
+```
+
+**Meow:**
+```meow
+meow first_of[A, B](p (A, B)) A {
+  peek(p) {
+    (a, _) => a
+  }
+}
+```
 
 ### Functional Operations Built-in
 
@@ -273,7 +457,7 @@ Go requires manual loops for map/filter/reduce. Meow has built-in `lick`, `picky
 
 ### Single-file Programs
 
-Meow programs are single `.nyan` files. There's no module system — standard library packages are imported with `nab`, but user code lives in one file.
+Meow programs are single `.nyan` files. There's no module system — standard library packages are imported with `nab`, and Go packages with `nab go`, but user code lives in one file.
 
 ## Transpiled Output
 
@@ -287,7 +471,7 @@ Example input:
 
 ```meow
 meow add(a int, b int) int {
-  bring a + b
+  a + b
 }
 nya(add(1, 2))
 ```
@@ -295,17 +479,29 @@ nya(add(1, 2))
 Generated Go:
 
 ```go
+// Code generated by meow compiler. DO NOT EDIT.
 package main
 
 import meow "github.com/135yshr/meow/runtime/meowrt"
 
 func add(a int64, b int64) int64 {
-  return (a + b)
+	__caller := meow.Where()
+	_ = __caller
+	meow.Here("add.nyan:2:5")
+	return meow.Returning(__caller, meow.AddInt(a, b))
+}
+
+func __meow_main() meow.Value {
+	meow.Here("add.nyan:4:1")
+	_ = meow.Nya(meow.NewInt(add(int64(1), int64(2))))
+	return meow.NewUnit()
 }
 
 func main() {
-  meow.Nya(meow.NewInt(add(int64(1), int64(2))))
+	meow.RunMain(__meow_main)
 }
 ```
 
-Typed Meow functions generate native Go types (`int64`, `float64`, `string`, `bool`), while untyped functions use boxed `meow.Value`.
+`meow.Here`, `meow.Where` and `meow.Returning` keep track of positions for error reports and contracts.
+
+A function whose signature uses only native types generates native Go types (`int64`, `float64`, `string`, `bool`); one that takes or gives a `litter` or `basket` uses boxed `meow.Value`.

@@ -113,10 +113,10 @@ func TestBoolLiterals(t *testing.T) {
 	}
 }
 
-func TestNilLiteral(t *testing.T) {
-	got := runMeow(t, `nya(catnap)`)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+func TestUnitLiteral(t *testing.T) {
+	got := runMeow(t, `nya(())`)
+	if got != "()\n" {
+		t.Errorf("got %q, want %q", got, "()\n")
 	}
 }
 
@@ -310,7 +310,7 @@ nya(sum)
 func TestHeadTail(t *testing.T) {
 	got := runMeow(t, `
 nyan xs = [10, 20, 30]
-nya(head(xs))
+nya(settle(head(xs), 0))
 nya(tail(xs))
 `)
 	expected := "10\n[20, 30]\n"
@@ -330,68 +330,6 @@ nya(ys)
 	}
 }
 
-func TestRangeCount(t *testing.T) {
-	got := runMeow(t, `
-purr i (5) {
-    nya(i)
-}
-`)
-	expected := "0\n1\n2\n3\n4\n"
-	if got != expected {
-		t.Errorf("got %q, want %q", got, expected)
-	}
-}
-
-func TestRangeInclusive(t *testing.T) {
-	got := runMeow(t, `
-purr i (1..3) {
-    nya(i)
-}
-`)
-	expected := "1\n2\n3\n"
-	if got != expected {
-		t.Errorf("got %q, want %q", got, expected)
-	}
-}
-
-func TestRangeString(t *testing.T) {
-	got := runMeow(t, `
-purr ch (to_runes("meow")) {
-    nya(ch)
-}
-`)
-	expected := "m\ne\no\nw\n"
-	if got != expected {
-		t.Errorf("got %q, want %q", got, expected)
-	}
-}
-
-func TestRangeStringWithIndex(t *testing.T) {
-	got := runMeow(t, `
-purr i, ch (to_runes("nya")) {
-    nya(i)
-    nya(ch)
-}
-`)
-	expected := "0\nn\n1\ny\n2\na\n"
-	if got != expected {
-		t.Errorf("got %q, want %q", got, expected)
-	}
-}
-
-func TestRangeStringMultibyte(t *testing.T) {
-	got := runMeow(t, `
-purr i, ch (to_runes("にゃん")) {
-    nya(i)
-    nya(ch)
-}
-`)
-	expected := "0\nに\n1\nゃ\n2\nん\n"
-	if got != expected {
-		t.Errorf("got %q, want %q", got, expected)
-	}
-}
-
 func TestStringConcat(t *testing.T) {
 	got := runMeow(t, `
 nyan a = "hello"
@@ -403,11 +341,11 @@ nya(a + b)
 	}
 }
 
-func TestToIntToFloat(t *testing.T) {
+func TestClipFluffVoice(t *testing.T) {
 	got := runMeow(t, `
-nya(to_int(3.14))
-nya(to_float(42))
-nya(to_string(123))
+nya(clip(3.14))
+nya(fluff(42))
+nya(voice(123))
 `)
 	expected := "3\n42\n123\n"
 	if got != expected {
@@ -422,26 +360,6 @@ nyan result = xs |=| lick(paw(x int) { x * 10 })
 nya(result)
 `)
 	if strings.TrimSpace(got) != "[10, 20, 30]" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestCatch(t *testing.T) {
-	got := runMeow(t, `
-nyan result = hiss("boom") ~> 42
-nya(result)
-`)
-	if strings.TrimSpace(got) != "42" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestCatchWithFunction(t *testing.T) {
-	got := runMeow(t, `
-nyan result = hiss("error") ~> err { "caught" }
-nya(result)
-`)
-	if strings.TrimSpace(got) != "caught" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -518,47 +436,6 @@ nya(id.value)
 	}
 }
 
-func TestGroom(t *testing.T) {
-	got := runMeow(t, `
-kitty Nyantyu {
-    name: string
-    age: int
-}
-
-groom Nyantyu {
-    meow greet() string {
-        bring "I am " + self.name
-    }
-}
-
-nyan c = Nyantyu("Nyantyu", 3)
-nya(c.greet())
-`)
-	if strings.TrimSpace(got) != "I am Nyantyu" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestGroomWithParams(t *testing.T) {
-	got := runMeow(t, `
-kitty Counter {
-    val: int
-}
-
-groom Counter {
-    meow add(n int) int {
-        bring self.val + n
-    }
-}
-
-nyan c = Counter(10)
-nya(c.add(5))
-`)
-	if strings.TrimSpace(got) != "15" {
-		t.Errorf("got %q", got)
-	}
-}
-
 func TestHissError(t *testing.T) {
 	errMsg := runMeowError(t, `hiss("something went wrong")?`)
 	if !strings.Contains(errMsg, "Hiss!") {
@@ -629,7 +506,7 @@ loop()
 
 func TestFizzBuzz(t *testing.T) {
 	got := runMeow(t, `
-purr i (1..15) {
+prowl(pace(1, 16), paw(i) {
     sniff (i % 15 == 0) {
         nya("FizzBuzz")
     } scratch {
@@ -643,7 +520,7 @@ purr i (1..15) {
             }
         }
     }
-}
+})
 `)
 	lines := strings.Split(strings.TrimSpace(got), "\n")
 	if len(lines) != 15 {
@@ -744,12 +621,40 @@ nya(grid[1][0])
 }
 
 func TestIndexMapMissingKey(t *testing.T) {
-	got := runMeow(t, `
+	err := runMeowExpectingFailure(t, `
 nyan m = {"name": "Nyantyu"}
 nya(m["collar"])
 `)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("got %v, want a defect naming the missing key", err)
+	}
+}
+
+func TestGetGivesAnOption(t *testing.T) {
+	got := runMeow(t, `
+nyan m = {"name": "Nyantyu"}
+nya(snag(m, "name"))
+nya(snag(m, "collar"))
+nya(settle(snag(m, "collar"), "none"))
+`)
+	if want := "caught(Nyantyu)\nmissed\nnone\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestUnitInEveryPlaceThatHasNoValue(t *testing.T) {
+	got := runMeow(t, `
+meow quiet() { nyan x = 1 }
+nya(quiet())
+nya(nya("a"))
+nya(sniff (hairball) { nya("never") })
+nya(paw() { }())
+nya(prowl([1], paw(x) { x }))
+nya(() == ())
+nya([()])
+`)
+	if want := "()\na\n()\n()\n()\n()\ntrue\n[()]\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -809,25 +714,15 @@ nya(nibble(s, -4, 16))
 	}
 }
 
-func TestStringConversionsRoundTrip(t *testing.T) {
-	got := runMeow(t, `
-nya(to_string(to_bytes("hello")))
-nya(tangle(to_runes("hello"), ""))
-`)
-	if got != "hello\nhello\n" {
-		t.Errorf("got %q, want %q", got, "hello\nhello\n")
-	}
-}
-
-// paw() {} has an empty block body, which must yield catnap rather than being
+// paw() {} has an empty block body, which must yield () rather than being
 // mistaken for an expression body.
 func TestLambdaEmptyBlockBody(t *testing.T) {
 	got := runMeow(t, `
 nyan nothing = paw() { }
 nya(nothing())
 `)
-	if got != "catnap\n" {
-		t.Errorf("got %q, want %q", got, "catnap\n")
+	if got != "()\n" {
+		t.Errorf("got %q, want %q", got, "()\n")
 	}
 }
 
@@ -844,87 +739,20 @@ nya(x)
 	}
 }
 
-// The body need not mention the loop variable. Compiled output used to fail
-// with "declared and not used" for the count form.
-func TestRangeUnusedLoopVariable(t *testing.T) {
-	got := runMeow(t, `
-purr unused (2) {
-  nya("tick")
-}
-`)
-	if got != "tick\ntick\n" {
-		t.Errorf("got %q, want %q", got, "tick\ntick\n")
-	}
-}
-
-// A list-form purr inside a fully-typed function. Compiled output used to fail
-// to build, because the body was generated by the untyped statement generator
-// whose Furball short-circuit returns a value the typed function cannot.
-func TestTypedFunctionListRange(t *testing.T) {
-	got := runMeow(t, `
-meow each(n int) int {
-  purr item (["a", "b"]) {
-    nya(item)
-  }
-  bring n
-}
-nya(each(0))
-`)
-	if got != "a\nb\n0\n" {
-		t.Errorf("got %q, want %q", got, "a\nb\n0\n")
-	}
-}
-
-// The element is held as a meow.Value even where the checker knows its element
-// type, so using it as a native must unbox rather than box it again.
-func TestTypedFunctionListRangeElementAsNative(t *testing.T) {
-	got := runMeow(t, `
-meow suffix(sep string) string {
-  purr word (["a", "b"]) {
-    nya(word + sep)
-  }
-  bring sep
-}
-nya(suffix("-"))
-`)
-	if got != "a-\nb-\n-\n" {
-		t.Errorf("got %q, want %q", got, "a-\nb-\n-\n")
-	}
-}
-
-func TestTypedFunctionListRangeWithIndex(t *testing.T) {
-	got := runMeow(t, `
-meow indexed(n int) int {
-  purr i, word (["x", "y"]) {
-    nya(i)
-    nya(word)
-  }
-  bring n
-}
-nya(indexed(7))
-`)
-	if got != "0\nx\n1\ny\n7\n" {
-		t.Errorf("got %q, want %q", got, "0\nx\n1\ny\n7\n")
-	}
-}
-
-// The interpreter has always decided a purr's form at run time. These lock that
-// in alongside the compiler, which used to decide it statically and guess wrong
-// whenever the subject's type was unknown.
-func TestRangeOverUntypedListExpressions(t *testing.T) {
+// each walks whatever list it is given, whose type the checker may not know:
+// the call of a builtin, or a lookup in a basket.
+func TestEachOverUntypedListExpressions(t *testing.T) {
 	tests := []struct {
 		name string
 		src  string
 		want string
 	}{
-		{"append", `purr w (append(["a"], "b")) { nya(w) }`, "a\nb\n"},
-		{"lick", `purr w (lick(["a"], paw(x) { x + x })) { nya(w) }`, "aa\n"},
-		{"picky", `purr w (picky(["a", "bb"], paw(x) { len(x) > 1 })) { nya(w) }`, "bb\n"},
-		{"tail", `purr w (tail(["x", "y"])) { nya(w) }`, "y\n"},
+		{"append", `prowl(append(["a"], "b"), paw(w) { nya(w) })`, "a\nb\n"},
+		{"lick", `prowl(lick(["a"], paw(x) { x + x }), paw(w) { nya(w) })`, "aa\n"},
+		{"picky", `prowl(picky(["a", "bb"], paw(x) { len(x) > 1 }), paw(w) { nya(w) })`, "bb\n"},
+		{"tail", `prowl(tail(["x", "y"]), paw(w) { nya(w) })`, "y\n"},
 		{"litter inside a map", `nyan c = {"h": ["p", "q"]}
-purr w (c["h"]) { nya(w) }`, "p\nq\n"},
-		{"number inside a map", `nyan c = {"n": 2}
-purr i (c["n"]) { nya(i) }`, "0\n1\n"},
+prowl(c["h"], paw(w) { nya(w) })`, "p\nq\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -972,8 +800,8 @@ nya(under(3))`, "true\n"},
 meow shadow(limit int) int { bring limit }
 nya(shadow(99))`, "99\n"},
 		{"walk a global litter", `nyan hosts = ["h1", "h2"]
-meow show() int {
-  purr h (hosts) { nya(h) }
+pounce meow show() int {
+  prowl(hosts, paw(h) { nya(h) })
   bring len(hosts)
 }
 nya(show())`, "h1\nh2\n2\n"},
@@ -991,7 +819,7 @@ nya(show())`, "h1\nh2\n2\n"},
 // does is a mistake, and both backends have to name it the same way — as a
 // binding not there yet, not as an undefined name (#161).
 func TestGlobalBindingBeforeItIsBound(t *testing.T) {
-	got := runMeowError(t, `meow f() int { bring to_int(limit) }
+	got := runMeowError(t, `meow f() int { bring clip(limit) }
 nya(f())
 nyan limit = 5`)
 	if !strings.Contains(got, "limit is used before it is bound") {
@@ -999,28 +827,25 @@ nyan limit = 5`)
 	}
 }
 
-// `&&` and `||` weigh their operands by truthiness and yield one of them, so an
-// operand whose type is unknown has to stay boxed. Reading it as the other
-// side's Go type demanded a bool of it, and the compiler answered
-// "expected bool but got String" where the interpreter answered the flag.
-func TestLogicalOperandsKeepTruthiness(t *testing.T) {
+// `&&` and `||` take bools and give one. An operand whose type is unknown stays
+// boxed rather than being read as the other side's Go type, and what it holds
+// is tested when it is used.
+func TestLogicalOperandsAreBools(t *testing.T) {
 	tests := []struct {
 		name string
 		src  string
 		want string
 	}{
-		{"string on the left of and", `meow either(flag bool) bool {
+		{"comparison on the left of and", `meow either(flag bool) bool {
   nyan m = {"x": "yes"}
-  bring m["x"] && flag
+  bring m["x"] != "" && flag
 }
 nya(either(yarn))`, "true\n"},
-		// `&&` yields the left operand when it is falsy, whatever its type, so
-		// this is asserted where no declared return type is in the way.
-		{"and yields a falsy left operand", `nyan m = {"x": ""}
-nya(m["x"] && yarn)`, "\n"},
-		{"empty string on the left of or", `meow fallback(flag bool) bool {
+		{"and gives a bool", `nyan a = yarn
+nya(a && hairball)`, "false\n"},
+		{"empty string compared on the left of or", `meow fallback(flag bool) bool {
   nyan m = {"x": ""}
-  bring m["x"] || flag
+  bring m["x"] == "" || flag
 }
 nya(fallback(yarn))`, "true\n"},
 	}
@@ -1033,26 +858,50 @@ nya(fallback(yarn))`, "true\n"},
 	}
 }
 
-// A basket walks by key, in sorted order, and its two-variable form binds key
-// then value. Both backends use the same runtime iterators, so they agree on
-// the order as well as the bindings.
-func TestBasketIteration(t *testing.T) {
+// Where the checker cannot see what a condition is, the run does not take a
+// string, a number or a list for a bool: it is a defect.
+func TestAConditionThatIsNotABoolIsADefect(t *testing.T) {
+	tests := []struct{ name, src string }{
+		{"and", "nyan m = {\"x\": \"yes\"}\nnya(m[\"x\"] && yarn)"},
+		{"or", "nyan m = {\"x\": 1}\nnya(m[\"x\"] || yarn)"},
+		{"not", "nyan m = {\"x\": 1}\nnya(!m[\"x\"])"},
+		{"if", "nyan m = {\"x\": 1}\nsniff (m[\"x\"]) { nya(1) }"},
+		{"guard", "nyan m = {\"x\": 1}\nnya(peek(1) { _ sniff (m[\"x\"]) => 1, _ => 2 })"},
+		{"right of and", "nyan m = {\"x\": 1}\nnya(yarn && m[\"x\"])"},
+		{"judge", "nyan m = {\"x\": 1}\njudge(m[\"x\"])"},
+		{"refuse", "nyan m = {\"x\": 1}\nrefuse(m[\"x\"])"},
+		{"a requires clause", "nyan m = {\"x\": 1}\nmeow f(n int) int\n  beg m[\"x\"]\n{\n  n\n}\nnya(f(1))"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := runMeowErr(t, tt.src)
+			if err == nil || !strings.Contains(err.Error(), "condition must be bool, got Int") && !strings.Contains(err.Error(), "condition must be bool, got String") {
+				t.Errorf("got %v, want a defect naming the condition", err)
+			}
+		})
+	}
+}
+
+// keys lists a basket's keys in sorted order, and the value of each is one
+// lookup away. Both backends use the same runtime function, so they agree on
+// the order.
+func TestBasketKeys(t *testing.T) {
 	tests := []struct {
 		name string
 		src  string
 		want string
 	}{
 		{"keys in sorted order", `nyan m = {"b": 2, "a": 1}
-purr k (m) { nya(k) }`, "a\nb\n"},
+prowl(scent(m), paw(k) { nya(k) })`, "a\nb\n"},
 		{"key and value", `nyan m = {"b": 2, "a": 1}
-purr k, v (m) { nya(k + "=" + to_string(v)) }`, "a=1\nb=2\n"},
+prowl(scent(m), paw(k) { nya(k + "=" + voice(m[k])) })`, "a=1\nb=2\n"},
 		{"length", `nya(len({"a": 1, "b": 2}))`, "2\n"},
-		{"empty basket", `purr k ({}) { nya(k) }
+		{"empty basket", `prowl(scent({}), paw(k) { nya(k) })
 nya("done")`, "done\n"},
 		{"basket from a call", `meow settings() basket { bring {"x": 1} }
-purr k (settings()) { nya(k) }`, "x\n"},
+prowl(scent(settings()), paw(k) { nya(k) })`, "x\n"},
 		{"nested basket", `nyan t = {"outer": {"inner": "leaf"}}
-purr k (t["outer"]) { nya(k) }`, "inner\n"},
+prowl(scent(t["outer"]), paw(k) { nya(k) })`, "inner\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1081,9 +930,6 @@ func TestTextAndListHelpers(t *testing.T) {
 		{"sort numbers", `nya(sort([3, 1, 2]))`, "[1, 2, 3]\n"},
 		{"sort strings", `nya(sort(["pear", "apple"]))`, "[apple, pear]\n"},
 		{"reverse", `nya(reverse([1, 2, 3]))`, "[3, 2, 1]\n"},
-		{"round", `nya(round(3.14159, 2))`, "3.14\n"},
-		{"round half away from zero", `nya(round(2.5, 0))`, "3\n"},
-		{"round leaves an int an int", `nya(round(42, 2))`, "42\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1145,7 +991,7 @@ func TestScramReportsItsStatus(t *testing.T) {
 func TestScramRefusesAStatusAProcessCannotReport(t *testing.T) {
 	out, err := runMeowErr(t, `
 nya("before")
-nya(scram(300) ~> "status out of range")
+nya(scram(300))
 nya("still running")
 `)
 	if out != "before\n" {
@@ -1156,49 +1002,34 @@ nya("still running")
 	}
 }
 
-// ~> catches failures, and a program asking to end is not one — a compiled
-// program cannot catch os.Exit either.
-func TestScramIsNotCaught(t *testing.T) {
-	tests := []struct {
-		name   string
-		source string
-	}{
-		{"handler", "nya(\"before\")\nnya(scram(3) ~> err { err })\nnya(\"after\")\n"},
-		{"catch", "nya(\"before\")\nnya(scram(3) ~> \"caught\")\nnya(\"after\")\n"},
+// A program asking to end ends, whatever surrounds the call.
+func TestScramEndsTheProgram(t *testing.T) {
+	l := lexer.New("nya(\"before\")\nnya(scram(3))\nnya(\"after\")\n", "test.nyan")
+	prog, parseErrs := parser.New(l.Tokens()).Parse()
+	if len(parseErrs) > 0 {
+		t.Fatalf("parse errors: %v", parseErrs)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			l := lexer.New(tt.source, "test.nyan")
-			p := parser.New(l.Tokens())
-			prog, parseErrs := p.Parse()
-			if len(parseErrs) > 0 {
-				t.Fatalf("parse errors: %v", parseErrs)
-			}
-			var buf bytes.Buffer
-			interp := New(&buf)
-			if err := interp.RunSafe(prog); err != nil {
-				t.Fatalf("runtime error: %v", err)
-			}
-
-			if buf.String() != "before\n" {
-				t.Errorf("got %q, want %q", buf.String(), "before\n")
-			}
-			if interp.ExitCode() != 3 {
-				t.Errorf("exit code %d, want 3", interp.ExitCode())
-			}
-		})
+	var buf bytes.Buffer
+	interp := New(&buf)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if buf.String() != "before\n" {
+		t.Errorf("got %q, want %q", buf.String(), "before\n")
+	}
+	if interp.ExitCode() != 3 {
+		t.Errorf("exit code %d, want 3", interp.ExitCode())
 	}
 }
 
 // The playground reports a failure the same way a compiled program does, down
-// to the position — the same note, made in the same place, read by the same
-// runtime.
+// to the position: the statement where the top-level ? ended the program.
 func TestAFailureSaysWhereItHappened(t *testing.T) {
-	source := "meow read(s string) float | furball {\n  bring hiss(\"Cannot read \\\"\" + s + \"\\\" as a Float\")\n}\nnya(\"starting\")\nnya(to_string(read(\"not a number\")?))\n"
+	source := "meow read(s string) landing[float, string] {\n  bring tumbled(\"Cannot read \\\"\" + s + \"\\\" as a Float\")\n}\nnya(\"starting\")\nnya(voice(read(\"not a number\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:2:3: Hiss! Cannot read \"not a number\" as a Float"
+	want := "test.nyan:5:1: Hiss! Cannot read \"not a number\" as a Float"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1207,7 +1038,7 @@ func TestAFailureSaysWhereItHappened(t *testing.T) {
 // A failure is not something to print. Printing it would put the message in the
 // program's output and let the program run on, where a compiled one stops.
 func TestNyaDoesNotPrintAFailure(t *testing.T) {
-	source := "meow read(s string) float | furball {\n  bring hiss(s)\n}\nnya(\"before\")\nnya(read(\"not a number\")?)\nnya(\"after\")\n"
+	source := "meow read(s string) landing[float, string] {\n  bring tumbled(s)\n}\nnya(\"before\")\nnya(read(\"not a number\")?)\nnya(\"after\")\n"
 
 	var buf bytes.Buffer
 	prog := parseForTest(t, source)
@@ -1226,7 +1057,14 @@ func TestNyaDoesNotPrintAFailure(t *testing.T) {
 func runMeowExpectingFailure(t *testing.T, source string) error {
 	t.Helper()
 	var buf bytes.Buffer
-	err := New(&buf).RunSafe(parseForTest(t, source))
+	prog := parseForTest(t, source)
+	ti, errs := checker.New().Check(prog)
+	if len(errs) > 0 {
+		t.Fatalf("checker errors: %v", errs)
+	}
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	err := interp.RunSafe(prog)
 	if err == nil {
 		t.Fatal("expected the program to fail")
 	}
@@ -1249,11 +1087,11 @@ func parseForTest(t *testing.T, source string) *ast.Program {
 // used to leave it inside the function it returned from, so a failure later in
 // the same statement was blamed on the callee's last line — code that worked.
 func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
-	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nmeow bad(n int) int | furball {\n  bring hiss(\"bad\")\n}\nnya(\"starting\")\nnya(to_string(ok(1)), to_string(bad(1)?))\n"
+	source := "meow ok(n int) int {\n  nyan doubled = n * 2\n  bring doubled\n}\nmeow bad(n int) landing[int, string] {\n  bring tumbled(\"bad\")\n}\nnya(\"starting\")\nnya(voice(ok(1)), voice(bad(1)?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:6:3: Hiss! bad"
+	want := "test.nyan:9:1: Hiss! bad"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1261,11 +1099,11 @@ func TestAFailureAfterACallBlamesTheCaller(t *testing.T) {
 
 // A failure inside the call keeps the callee's line: that is where it happened.
 func TestAFailureInsideACallBlamesTheCallee(t *testing.T) {
-	source := "meow bad(s string) float | furball {\n  nya(\"converting\")\n  bring hiss(s)\n}\nnya(to_string(bad(\"nope\")?))\n"
+	source := "pounce meow bad(s string) landing[float, string] {\n  nya(\"converting\")\n  bring tumbled(s)\n}\nnya(voice(bad(\"nope\")?))\n"
 
 	err := runMeowExpectingFailure(t, source)
 
-	want := "test.nyan:3:3: Hiss! nope"
+	want := "test.nyan:5:1: Hiss! nope"
 	if err.Error() != want {
 		t.Errorf("got %q, want %q", err.Error(), want)
 	}
@@ -1274,7 +1112,7 @@ func TestAFailureInsideACallBlamesTheCallee(t *testing.T) {
 // A program that will not stop is exactly the one whose reader needs to know
 // which line it is going round.
 func TestTheStepLimitSaysWhereItGaveUp(t *testing.T) {
-	source := "meow forever(n int) int {\n  bring forever(n + 1)\n}\nnya(to_string(forever(1)))\n"
+	source := "meow forever(n int) int {\n  bring forever(n + 1)\n}\nnya(voice(forever(1)))\n"
 
 	var buf bytes.Buffer
 	interp := New(&buf)
@@ -1289,28 +1127,6 @@ func TestTheStepLimitSaysWhereItGaveUp(t *testing.T) {
 	}
 }
 
-// A member read rather than called is the method bound to what it was reached
-// through, which is a function like any other. The playground evaluates the
-// same programs the CLI compiles, so it answers this the same way.
-func TestAGroomedMethodIsAValueOfItsOwn(t *testing.T) {
-	got := runMeow(t, `
-kitty Cat { name: string, age: int }
-groom Cat {
-  meow older(by int) string { bring self.name + " turns " + to_string(self.age + by) }
-}
-nyan tell = paw(c) { bring c.older }
-nyan older = tell(Cat("nyan", 3))
-nya(older(1))
-nya(lick([1, 2], older))
-`)
-	want := "nyan turns 4\n[nyan turns 4, nyan turns 5]\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-// Reading a member that is neither a field nor a method says so, rather than
-// coming apart.
 func TestReadingAMemberThatIsNotThere(t *testing.T) {
 	got := runMeowError(t, `
 kitty Cat { name: string }
@@ -1322,29 +1138,6 @@ nya(pick(Cat("nyan")))
 	}
 }
 
-// The playground checks types too, so a method read where the type is known
-// has to be allowed there as much as in the compiler.
-func TestAGroomedMethodIsAValueWhenTheTypeIsKnown(t *testing.T) {
-	got := runMeow(t, `
-kitty Cat { name: string, age: int }
-groom Cat {
-  meow older(by int) string { bring self.name + " turns " + to_string(self.age + by) }
-}
-nyan c = Cat("nyan", 3)
-nyan older = c.older
-nya(older(1))
-nya(2 |=| c.older)
-nya(lick([1, 2], c.older))
-`)
-	want := "nyan turns 4\nnyan turns 5\n[nyan turns 4, nyan turns 5]\n"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-// A function named rather than called is the function itself. The playground
-// evaluates the same programs the CLI compiles, so it answers this the same
-// way.
 func TestAFunctionNamedRatherThanCalledIsAValue(t *testing.T) {
 	got := runMeow(t, `
 meow double(n int) int { bring n * 2 }
@@ -1419,7 +1212,7 @@ meow caller(n int) int {
   nya("kept going")
   bring n
 }
-nya(to_string(caller(5)) ~> "recovered")
+nya(voice(caller(5)))
 `)
 			var buf bytes.Buffer
 			interp := New(&buf)
@@ -1494,11 +1287,11 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 		call string
 		want string
 	}{
-		{"judge", `judge(hairball)`, "assertion failed: expected truthy value"},
+		{"judge", `judge(hairball)`, "assertion failed: expected true"},
 		{"judge with a message", `judge(hairball, "nope")`, "nope"},
 		{"expect", `expect(1, 2)`, "expected 2, got 1"},
 		{"expect with a message", `expect(1, 2, "counting")`, "counting: expected 2, got 1"},
-		{"refuse", `refuse(yarn)`, "assertion failed: expected falsy value"},
+		{"refuse", `refuse(yarn)`, "assertion failed: expected false"},
 		{"refuse with a message", `refuse(yarn, "should not hold")`, "should not hold"},
 	}
 	for _, tt := range tests {
@@ -1518,14 +1311,14 @@ func TestAnAssertionThatFailsStopsTheProgram(t *testing.T) {
 }
 
 // A failed assertion ends the program, or the test it is in; nothing catches
-// it. One that holds answers with catnap.
+// it. One that holds answers with ().
 func TestAFailedAssertionEndsTheRun(t *testing.T) {
 	out, err := runMeowErr(t, `
 nya(judge(yarn))
 nya(judge(hairball, "nope"))
 nya("unreachable")
 `)
-	if out != "catnap\n" {
+	if out != "()\n" {
 		t.Errorf("printed %q", out)
 	}
 	if err == nil || !strings.Contains(err.Error(), "nope") {
@@ -1555,7 +1348,7 @@ func TestAnAssertionNeedsItsArguments(t *testing.T) {
 }
 
 // seed states a fuzz corpus entry. Only `meow test -fuzz` has anything to do
-// with one, and the compiled path outside that context answers catnap and
+// with one, and the compiled path outside that context answers () and
 // carries on, so this does too rather than dying as an undefined name.
 func TestSeedIsCatnapOutsideAFuzzRun(t *testing.T) {
 	got := runMeow(t, `
@@ -1564,7 +1357,7 @@ seed("abc")
 nya(seed(3))
 nya("after seed")
 `)
-	want := "catnap\nafter seed\n"
+	want := "()\nafter seed\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -1582,7 +1375,7 @@ nyan nums = [1, 2, 3]
 nums |=| lick(paw(x) { bring x * 2 }) |=| nya
 "zz" |=| upper |=| nya
 [3, 1, 2] |=| sort |=| nya
-42 |=| to_string |=| nya
+42 |=| voice |=| nya
 [1, 2, 3] |=| len |=| nya
 `)
 	want := "[2, 4, 6]\nZZ\n[1, 2, 3]\n42\n3\n"
@@ -1872,6 +1665,10 @@ nya(g())`)
 // of those.
 func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 	for _, name := range []string{
+		// A failure is a value of a type the program names, and ? takes the
+		// forms the function around it allows.
+		"error_types",
+		"question",
 		// A binding takes a builtin's or a constructor's name wherever it is
 		// written (#154).
 		"binding_shadows_builtin",
@@ -1888,17 +1685,23 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 		"peek_patterns",
 		"breed_signatures",
 		"typed_div_zero",
-		"pose_types",
 		"ident_collisions",
-		// Function types: paw(int) int on parameters, returns, fields and poses.
+		// Function types: paw(int) int on parameters, returns and fields.
 		"func_types",
 		// A self tail call runs past the depth limit without growing it.
 		"tail_calls",
+		// sniff is an expression, and a block is worth its last expression.
+		"if_expr",
+		// A self tail call in the arm of a peek that ends a function is a loop.
+		"tail_match",
 		// Sum kitties taken apart by peek, with guards and nested patterns.
 		"sum_kitty",
-		// ~> takes a default value or a handler block; a function after it is
-		// a value, not called (#238).
-		"catch_forms",
+		// Result is an ordinary sum, ? binds over the rest of the block.
+		"result", "try_question", "unwrap_or_forms",
+		// Type parameters are checked and erased: nothing generic at run time.
+		"generics",
+		// Option and Result are predeclared; Ok and Err take a `T | furball` apart.
+		"prelude",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src, err := os.ReadFile(filepath.Join("..", "..", "testdata", name+".nyan"))
@@ -1913,5 +1716,156 @@ func TestTheseGoldensPrintTheSameUnderTheInterpreter(t *testing.T) {
 				t.Errorf("the interpreter prints\n%s\nthe compiled program prints\n%s", got, want)
 			}
 		})
+	}
+}
+
+// A self tail call that is the value of a sniff branch is still a tail call: it
+// runs a million turns, more than the depth limit allows calls, without
+// growing the stack or the depth.
+func TestTailCallInAnIfValueRunsInConstantDepth(t *testing.T) {
+	prog := parseForTest(t, `
+meow count(n int, acc int) int {
+  sniff (n == 0) { acc } scratch { count(n - 1, acc + 1) }
+}
+nya(count(1000000, 0))
+`)
+	ti, checkErrs := checker.New().Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	interp.SetStepLimit(100_000_000)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if got := buf.String(); got != "1000000\n" {
+		t.Errorf("printed %q", got)
+	}
+}
+
+// A self tail call that ends an arm of a peek that ends a function is a tail
+// call: it runs a million turns, more than the depth limit allows calls,
+// without growing the stack or the depth.
+func TestTailCallInAPeekArmRunsInConstantDepth(t *testing.T) {
+	prog := parseForTest(t, `
+meow count(n int, acc int) int {
+  peek(n) {
+    0 => acc,
+    _ => count(n - 1, acc + 1)
+  }
+}
+nya(count(1000000, 0))
+`)
+	ti, checkErrs := checker.New().Check(prog)
+	if len(checkErrs) > 0 {
+		t.Fatalf("checker errors: %v", checkErrs)
+	}
+	var buf bytes.Buffer
+	interp := New(&buf)
+	interp.SetTypeInfo(ti)
+	interp.SetStepLimit(100_000_000)
+	if err := interp.RunSafe(prog); err != nil {
+		t.Fatalf("runtime error: %v", err)
+	}
+	if got := buf.String(); got != "1000000\n" {
+		t.Errorf("printed %q", got)
+	}
+}
+
+func TestPreludeOptionFromHeadAndFind(t *testing.T) {
+	got := runMeow(t, `
+nya(head([5, 6]))
+nya(head([]))
+nya(stalk([1, 2, 3], paw(x) { x > 1 }))
+nya(stalk([1, 2, 3], paw(x) { x > 5 }))
+nya(settle(head([]), "none"))
+nya(settle(stalk([1, 2, 3], paw(x) { x > 1 }), 0))
+nya(peek(head([9])) { caught(x) => x + 1, missed => 0 })
+`)
+	want := "caught(5)\nmissed\ncaught(2)\nmissed\nnone\n2\n10\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestOkAndErrTakeAResultApart(t *testing.T) {
+	got := runMeow(t, `
+meow half(n int) landing[int, string] {
+  sniff (n % 2 != 0) { bring tumbled("odd") }
+  bring landed(n / 2)
+}
+meow show(r landing[int, string]) string {
+  bring peek(r) {
+    landed(v) => "ok " + voice(v),
+    tumbled(_) => "failed"
+  }
+}
+nya(show(half(8)))
+nya(show(half(3)))
+nya(settle(half(3), -1))
+meow quarter(n int) landing[int, string] {
+  nyan h = half(n)?
+  bring half(h)
+}
+nya(show(quarter(12)))
+nya(show(quarter(6)))
+`)
+	want := "ok 4\nfailed\n-1\nok 3\nfailed\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A ? that finds an Err ends a function with it and runs nothing after it; a
+// ? that finds an Ok goes on with the value, in the order the program wrote.
+func TestATryBindsTheRestOfTheBlock(t *testing.T) {
+	got := runMeow(t, `
+pounce meow half(n int) landing[int, string] {
+  nya("half " + voice(n))
+  sniff (n % 2 != 0) { bring tumbled("odd") }
+  bring landed(n / 2)
+}
+pounce meow both(a int, b int) landing[int, string] {
+  nyan s = half(a)? + half(b)?
+  nya("sum " + voice(s))
+  bring landed(s)
+}
+nya(both(4, 8))
+nya(both(3, 8))
+nya(both(4, 7))
+`)
+	want := "half 4\nhalf 8\nsum 6\nlanded(6)\nhalf 3\ntumbled(odd)\nhalf 4\nhalf 7\ntumbled(odd)\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAProgramMayDeclareItsOwnOptionAndResult(t *testing.T) {
+	got := runMeow(t, `
+kitty Option { Some(value), None }
+kitty Result { Ok(value), Err(why) }
+meow f(o Option) int { bring peek(o) { Some(x) => x, None => 0 } }
+nya(f(Some(3)))
+nya(peek(head([4])) { caught(x) => x, missed => 0 })
+nya(peek(Ok(1)) { Ok(x) => x, Err(w) => 0 })
+`)
+	if want := "3\n4\n1\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAnOptionQuestionMarkAtTheTopEndsTheProgram(t *testing.T) {
+	// A None ends the program the way an Err does: nothing after it runs.
+	got, err := runMeowErr(t, `nya("before")
+nya(head([])?)
+nya("after")
+`)
+	if err == nil {
+		t.Fatalf("the program went on: %q", got)
+	}
+	if got != "before\n" {
+		t.Errorf("printed %q before ending, want only the first line", got)
 	}
 }

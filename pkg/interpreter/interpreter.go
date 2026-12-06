@@ -14,18 +14,6 @@ import (
 	"github.com/135yshr/meow/runtime/meowrt"
 )
 
-// failTop ends the run with the failure f, which reached the top of the
-// program with nothing to pass it on to. RunSafe's deferred recover surfaces
-// this as the program's error result.
-func failTop(f *meowrt.Furball) {
-	panic(topFailure{f})
-}
-
-// topFailure is the panic failTop raises: the failure that ended the run.
-type topFailure struct {
-	failure *meowrt.Furball
-}
-
 // tailCallSignal carries the arguments of a call a function makes to itself
 // in tail position (see checker.TypeInfo.TailCalls). callUserFunc answers it by
 // running the body again with them, so the recursion takes no stack.
@@ -40,13 +28,6 @@ type returnSignal struct {
 
 // stepLimitExceeded signals that the step limit was reached.
 type stepLimitExceeded struct{}
-
-// boltSignal signals that the loop should be left, and slinkSignal that this
-// turn is over. They are raised where they are written and caught by the
-// enclosing loop, the way bring is caught by the enclosing function.
-type boltSignal struct{}
-
-type slinkSignal struct{}
 
 // Interpreter executes a Meow AST directly.
 type Interpreter struct {
@@ -108,10 +89,10 @@ func (interp *Interpreter) SetDialect(d *dialect.Dialect) {
 }
 
 // runtimeWords is the word table the runtime's messages use while this
-// interpreter runs: its dialect's, or nil — meow's — when it has none.
+// interpreter runs: its dialect's, or meow's when it has none.
 func (interp *Interpreter) runtimeWords() map[string]string {
 	if interp.dialect == nil {
-		return nil
+		return dialect.Meow.RuntimeWords()
 	}
 	return interp.dialect.RuntimeWords()
 }
@@ -148,8 +129,6 @@ func (interp *Interpreter) RunSafe(prog *ast.Program) (err error) {
 				switch v := r.(type) {
 				case string:
 					err = fmt.Errorf("%s", meowrt.Located(v))
-				case topFailure:
-					err = fmt.Errorf("%s", meowrt.Located(v.failure.Msg()))
 				case meowrt.AssertionFailure:
 					err = fmt.Errorf("%s", meowrt.Located(v.Message))
 				default:
@@ -219,7 +198,6 @@ func (interp *Interpreter) ExitCode() int {
 // scram raises: a program asking to end is not a failure, so the run stops
 // where it asked to and keeps whatever it printed on the way.
 func (interp *Interpreter) Run(prog *ast.Program) {
-	meowrt.ClearMethods()
 	interp.stepCount = 0
 	interp.exitCode = 0
 	// The playground runs one program after another in the same process, so a
@@ -231,12 +209,6 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 
 	defer func() {
 		if r := recover(); r != nil {
-			if sig, ok := r.(returnSignal); ok {
-				// A ? at the top of the program has no function to return from.
-				if f, ok := sig.Value.(*meowrt.Furball); ok {
-					failTop(f)
-				}
-			}
 			sig, ok := r.(meowrt.ScramSignal)
 			if !ok {
 				panic(r)
@@ -261,11 +233,15 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 			interp.collarDefs[s.Name] = s
 		case *ast.FuncStmt:
 			interp.registerFunc(s, interp.globals)
-		case *ast.LearnStmt:
-			interp.registerLearnMethods(s)
 		case *ast.VarStmt:
-			interp.topLevelBindings[s.Name] = true
-		case *ast.BreedStmt, *ast.TrickStmt:
+			if s.Name != "_" {
+				interp.topLevelBindings[s.Name] = true
+			}
+		case *ast.DestructStmt:
+			for _, b := range ast.PatternBindings(s.Pattern) {
+				interp.topLevelBindings[b.Name] = true
+			}
+		case *ast.BreedStmt:
 			// type-level declarations, nothing to do at runtime
 		}
 	}
@@ -274,7 +250,7 @@ func (interp *Interpreter) Run(prog *ast.Program) {
 	for _, stmt := range prog.Stmts {
 		switch stmt.(type) {
 		case *ast.KittyStmt, *ast.CollarStmt, *ast.FuncStmt,
-			*ast.LearnStmt, *ast.BreedStmt, *ast.TrickStmt:
+			*ast.BreedStmt:
 			continue
 		}
 		interp.execStmt(stmt, interp.globals)
@@ -304,7 +280,12 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 	interp.checkStep()
 	switch s := stmt.(type) {
 	case *ast.VarStmt:
-		env.Define(s.Name, interp.evalExpr(s.Value, env))
+		v := interp.evalExpr(s.Value, env)
+		if s.Name != "_" {
+			env.Define(s.Name, v)
+		}
+	case *ast.DestructStmt:
+		interp.destruct(s.Pattern, interp.evalExpr(s.Value, env), env)
 	case *ast.ExprStmt:
 		interp.evalExpr(s.Expr, env)
 	case *ast.ReturnStmt:
@@ -318,23 +299,19 @@ func (interp *Interpreter) execStmt(stmt ast.Stmt, env *Environment) {
 			}
 			panic(tailCallSignal{Args: args})
 		}
+		if m, ok := s.Value.(*ast.MatchExpr); ok && m.Tail {
+			// Each arm returns on its own: whichever is taken ends the call.
+			interp.execTailMatch(m, env)
+		}
 		var val meowrt.Value
 		if s.Value != nil {
 			val = interp.evalExpr(s.Value, env)
 		} else {
-			val = meowrt.NewNil()
+			val = meowrt.NewUnit()
 		}
 		panic(returnSignal{Value: val})
 	case *ast.IfStmt:
 		interp.execIf(s, env)
-	case *ast.RangeStmt:
-		interp.execRange(s, env)
-	case *ast.WhileStmt:
-		interp.execWhile(s, env)
-	case *ast.BoltStmt:
-		panic(boltSignal{})
-	case *ast.SlinkStmt:
-		panic(slinkSignal{})
 	case *ast.FuncStmt:
 		// Nested function definition
 		interp.registerFunc(s, env)
@@ -359,9 +336,14 @@ func (interp *Interpreter) execBlock(stmts []ast.Stmt, env *Environment) {
 	}
 }
 
+// condition works out a condition, which is a bool: a value of any other kind
+// is a defect.
+func (interp *Interpreter) condition(e ast.Expr, env *Environment) bool {
+	return meowrt.Cond(interp.evalExpr(e, env))
+}
+
 func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
-	cond := interp.evalExpr(s.Condition, env)
-	if cond.IsTruthy() {
+	if interp.condition(s.Condition, env) {
 		child := env.Child()
 		interp.execBlock(s.Body, child)
 	} else if len(s.ElseBody) > 0 {
@@ -370,84 +352,32 @@ func (interp *Interpreter) execIf(s *ast.IfStmt, env *Environment) {
 	}
 }
 
-// isWalkable reports whether a value is walked element by element rather than
-// counted to.
-func isWalkable(v meowrt.Value) bool {
-	switch v.(type) {
-	case *meowrt.List, *meowrt.Map:
-		return true
+// evalIfValue is an if written where a value is wanted: the value of the
+// branch it takes, which is that branch's last expression. An if with no else
+// whose condition fails has none, which is unit, held as catnap.
+func (interp *Interpreter) evalIfValue(s *ast.IfStmt, env *Environment) meowrt.Value {
+	if interp.condition(s.Condition, env) {
+		return interp.evalValueBlock(s.Body, env.Child())
 	}
-	return false
+	if len(s.ElseBody) > 0 {
+		return interp.evalValueBlock(s.ElseBody, env.Child())
+	}
+	return meowrt.NewUnit()
 }
 
-func (interp *Interpreter) execRange(s *ast.RangeStmt, env *Environment) {
-	endVal := interp.evalExpr(s.End, env)
-
-	// Elementwise iteration: a litter's elements, or a basket's keys. The same
-	// runtime iterators the compiler emits are used here, so a program walks
-	// them in the same order — a basket by sorted key — whichever backend runs.
-	if s.Start == nil && !s.Inclusive && isWalkable(endVal) {
-		if s.IndexVar != "" {
-			for a, b := range meowrt.RangePair(endVal) {
-				interp.checkStep()
-				child := env.Child()
-				child.Define(s.IndexVar, a)
-				child.Define(s.Var, b)
-				if interp.runLoopBody(s.Body, child) {
-					break
-				}
+// evalValueBlock runs a block and gives its last expression.
+func (interp *Interpreter) evalValueBlock(stmts []ast.Stmt, env *Environment) meowrt.Value {
+	for i, stmt := range stmts {
+		if es, ok := stmt.(*ast.ExprStmt); ok && i == len(stmts)-1 {
+			if pos := es.Pos(); pos.Line != 0 {
+				meowrt.Here(pos.String())
 			}
-			return
-		}
-		for elem := range meowrt.RangeSolo(endVal) {
 			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, elem)
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
+			return interp.evalExpr(es.Expr, env)
 		}
-		return
+		interp.execStmt(stmt, env)
 	}
-
-	var start int64
-	if s.Start != nil {
-		start = meowrt.AsInt(interp.evalExpr(s.Start, env))
-	}
-	end := meowrt.AsInt(endVal)
-
-	switch {
-	case s.Start == nil:
-		// count form: purr i (n) → i = 0..n-1
-		for i := range end {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-	case s.Inclusive:
-		// range form inclusive: purr i (a..b) → i = a..b
-		for i := start; i <= end; i++ {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-	default:
-		// range form exclusive
-		for i := start; i < end; i++ {
-			interp.checkStep()
-			child := env.Child()
-			child.Define(s.Var, meowrt.NewInt(i))
-			if interp.runLoopBody(s.Body, child) {
-				break
-			}
-		}
-	}
+	return meowrt.NewUnit()
 }
 
 // --- Function Registration ---
@@ -502,16 +432,12 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		child := closure.Child()
 		for i, p := range fn.Params {
 			if i < len(args) {
-				child.Define(p.Name, interp.sizedParam(fn, i, args[i]))
+				child.Define(p.Name, args[i])
 			} else {
-				child.Define(p.Name, meowrt.NewNil())
+				child.Define(p.Name, meowrt.NewUnit())
 			}
 		}
-		if f := interp.checkRequires(fn, child, site); f != nil {
-			// A precondition that fails ends the call before the body runs.
-			result = f
-			break
-		}
+		interp.checkRequires(fn, child, site)
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -531,20 +457,14 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 	}
 
 	if result == nil {
-		result = meowrt.NewNil()
+		result = meowrt.NewUnit()
 	}
 	// Held to its declared type first, so a mismatch is blamed on the line that
-	// returned it; only a call that succeeded goes back to where it was called
-	// from. One that answers with a Furball has failed, and the line it failed
-	// on is the one worth reporting — the same rule the compiled path follows,
-	// where a failure raises before it can restore anything.
+	// returned it; only a call that got through goes back to where it was
+	// called from.
 	result = interp.checkTypedReturn(fn, result)
-	if _, failed := meowrt.AsFurball(result); !failed {
-		result = interp.checkEnsures(fn, closure, args, result)
-	}
-	if _, failed := meowrt.AsFurball(result); !failed {
-		meowrt.Here(caller)
-	}
+	result = interp.checkEnsures(fn, closure, args, result)
+	meowrt.Here(caller)
 	return result
 }
 
@@ -554,24 +474,19 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 const resultName = "\x00result"
 
 // checkRequires holds a call's arguments, bound in env, to the function's
-// preconditions. It answers the Furball for a clause that is itself a failure,
-// and nil when all hold; one that does not hold is a defect, reported at site,
-// the call that broke it.
-func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment, site string) *meowrt.Furball {
+// preconditions. One that does not hold is a defect, reported at site, the call
+// that broke it.
+func (interp *Interpreter) checkRequires(fn *ast.FuncStmt, env *Environment, site string) {
 	for _, e := range fn.Requires {
-		if f := interp.contractFailure(e, env, func() {
+		interp.holds(e, env, func() {
 			interp.violated(meowrt.KindBeg, fn, e, site, env)
-		}); f != nil {
-			return f
-		}
+		})
 	}
-	return nil
 }
 
 // checkEnsures holds the value a function is about to return to its
-// postconditions, with `result` bound to it. It answers the value itself when
-// all hold, and a Furball when a clause is itself a failure; one that does not
-// hold is a defect, reported at the function.
+// postconditions, with `result` bound to it. It answers the value itself; a
+// clause that does not hold is a defect, reported at the function.
 func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, args []meowrt.Value, result meowrt.Value) meowrt.Value {
 	if len(fn.Ensures) == 0 {
 		return result
@@ -579,32 +494,24 @@ func (interp *Interpreter) checkEnsures(fn *ast.FuncStmt, closure *Environment, 
 	env := closure.Child()
 	for i, p := range fn.Params {
 		if i < len(args) {
-			env.Define(p.Name, interp.sizedParam(fn, i, args[i]))
+			env.Define(p.Name, args[i])
 		}
 	}
 	env.Define(resultName, result)
 	for _, e := range fn.Ensures {
-		if f := interp.contractFailure(e, env, func() {
+		interp.holds(e, env, func() {
 			interp.violated(meowrt.KindVow, fn, e, fn.Pos().String(), env)
-		}); f != nil {
-			return f
-		}
+		})
 	}
 	return result
 }
 
-// contractFailure evaluates one clause. It is nil when the clause holds, the
-// Furball the clause itself became when evaluating it failed, and when it is
-// false it calls violated, which does not return.
-func (interp *Interpreter) contractFailure(e ast.Expr, env *Environment, violated func()) *meowrt.Furball {
-	v := interp.evalExpr(e, env)
-	if f, ok := meowrt.AsFurball(v); ok {
-		return f
-	}
-	if !v.IsTruthy() {
+// holds evaluates one clause; when it is false it calls violated, which does
+// not return.
+func (interp *Interpreter) holds(e ast.Expr, env *Environment, violated func()) {
+	if !meowrt.Cond(interp.evalExpr(e, env)) {
 		violated()
 	}
-	return nil
 }
 
 // resultWord is how the program's dialect writes the returned value in a
@@ -641,8 +548,7 @@ func (interp *Interpreter) violated(kind string, fn *ast.FuncStmt, e ast.Expr, p
 // checkTypedReturn holds a fully native-typed function to its declared return
 // type, as the compiled program does when it unboxes the result: a `peek` with
 // no matching arm, say, answers catnap, which an `int` function cannot return.
-// A value that is not of that type is a defect, as it is there; a failure is
-// passed through untouched.
+// A value that is not of that type is a defect, as it is there.
 func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Value) meowrt.Value {
 	if interp.typeInfo == nil {
 		return result
@@ -657,18 +563,10 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 	if !ok || !nativeSig(ft) {
 		return result
 	}
-	// A failure it returns is its result, not a mismatch.
-	if _, failed := meowrt.AsFurball(result); failed {
-		return result
-	}
 	var f *meowrt.Furball
-	switch rt := types.Unwrap(ft.Return).(type) {
-	case types.NumType:
-		return coerceSized(result, rt)
+	switch types.Unwrap(ft.Return).(type) {
 	case types.IntType:
 		_, f = meowrt.TryAsInt(result)
-	case types.ByteType:
-		_, f = meowrt.TryAsByte(result)
 	case types.FloatType:
 		_, f = meowrt.TryAsFloat(result)
 	case types.StringType:
@@ -685,7 +583,7 @@ func (interp *Interpreter) checkTypedReturn(fn *ast.FuncStmt, result meowrt.Valu
 func nativeSig(ft types.FuncType) bool {
 	native := func(t types.Type) bool {
 		switch types.Unwrap(t).(type) {
-		case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType, types.NumType:
+		case types.IntType, types.FloatType, types.StringType, types.BoolType:
 			return true
 		}
 		return false
@@ -701,91 +599,21 @@ func nativeSig(ft types.FuncType) bool {
 	return true
 }
 
-func (interp *Interpreter) registerLearnMethods(ls *ast.LearnStmt) {
-	for i := range ls.Methods {
-		m := &ls.Methods[i]
-		typeName := ls.TypeName
-		method := m
-		meowrt.RegisterMethod(typeName, method.Name, func(args ...meowrt.Value) meowrt.Value {
-			site := meowrt.TakeSite()
-			child := interp.globals.Child()
-			if len(args) > 0 {
-				child.Define("self", args[0])
-			}
-			for j, p := range method.Params {
-				if j+1 < len(args) {
-					child.Define(p.Name, args[j+1])
-				} else {
-					child.Define(p.Name, meowrt.NewNil())
-				}
-			}
-
-			if f := interp.checkRequires(method, child, site); f != nil {
-				return f
-			}
-			var result meowrt.Value
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						if sig, ok := r.(returnSignal); ok {
-							result = sig.Value
-						} else {
-							panic(r)
-						}
-					}
-				}()
-				interp.execBlock(method.Body, child)
-			}()
-
-			if result == nil {
-				result = meowrt.NewNil()
-			}
-			if _, failed := meowrt.AsFurball(result); failed || len(method.Ensures) == 0 {
-				return result
-			}
-			env := interp.globals.Child()
-			if len(args) > 0 {
-				env.Define("self", args[0])
-			}
-			for j, p := range method.Params {
-				if j+1 < len(args) {
-					env.Define(p.Name, args[j+1])
-				}
-			}
-			env.Define(resultName, result)
-			for _, e := range method.Ensures {
-				if f := interp.contractFailure(e, env, func() {
-					interp.violated(meowrt.KindVow, method, e, method.Pos().String(), env)
-				}); f != nil {
-					return f
-				}
-			}
-			return result
-		})
-	}
-}
-
 // --- Expression Evaluation ---
 
 func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Value {
 	interp.checkStep()
 	switch e := expr.(type) {
 	case *ast.IntLit:
-		if v, ok := interp.sizedConst(e); ok {
-			return v
-		}
 		return meowrt.NewInt(e.Value)
 	case *ast.FloatLit:
-		if v, ok := interp.sizedConst(e); ok {
-			return v
-		}
 		return meowrt.NewFloat(e.Value)
 	case *ast.StringLit:
 		return meowrt.NewString(e.Value)
 	case *ast.BoolLit:
 		return meowrt.NewBool(e.Value)
-	case *ast.NilLit:
-		return meowrt.NewNil()
+	case *ast.UnitLit:
+		return meowrt.NewUnit()
 	case *ast.Ident:
 		// A binding takes the name in value position, so it is asked first;
 		// only a name nothing has bound reaches the builtin. A top-level
@@ -810,8 +638,6 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 			}
 		}
 		return env.Get(e.Name)
-	case *ast.SelfExpr:
-		return env.Get("self")
 	case *ast.ResultExpr:
 		return env.Get(resultName)
 	case *ast.UnaryExpr:
@@ -824,27 +650,31 @@ func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Valu
 		return interp.evalLambda(e, env)
 	case *ast.ListLit:
 		return interp.evalList(e, env)
+	case *ast.TupleLit:
+		elems := make([]meowrt.Value, len(e.Elems))
+		for i, el := range e.Elems {
+			elems[i] = interp.evalExpr(el, env)
+		}
+		return meowrt.NewTuple(elems...)
 	case *ast.MapLit:
 		return interp.evalMap(e, env)
+	case *ast.UpdateExpr:
+		return interp.evalUpdate(e, env)
 	case *ast.IndexExpr:
 		return interp.evalIndex(e, env)
 	case *ast.MemberExpr:
 		return interp.evalMember(e, env)
 	case *ast.PipeExpr:
 		return interp.evalPipe(e, env)
-	case *ast.CatchExpr:
-		return interp.evalCatch(e, env)
-	case *ast.TryExpr:
-		// x? is x; a failure it holds is returned from the function that
-		// holds the ?, as bring would return it. At the top of the program
-		// that function is the run itself, which Run ends with the failure.
-		v := interp.evalExpr(e.X, env)
-		if f, ok := v.(*meowrt.Furball); ok {
-			panic(returnSignal{Value: f})
-		}
-		return v
 	case *ast.MatchExpr:
+		if e.Try != nil && e.Try.Exit {
+			return interp.evalTry(e, env)
+		}
 		return interp.evalMatch(e, env)
+	case *ast.IfStmt:
+		return interp.evalIfValue(e, env)
+	case *ast.BlockExpr:
+		return interp.evalValueBlock(e.Stmts, env.Child())
 	default:
 		panic(meowrt.Defect("Hiss! unsupported expression: %T, nya~", expr))
 	}
@@ -865,24 +695,26 @@ func (interp *Interpreter) evalUnary(e *ast.UnaryExpr, env *Environment) meowrt.
 func (interp *Interpreter) evalBinary(e *ast.BinaryExpr, env *Environment) meowrt.Value {
 	// Short-circuit for AND/OR
 	if e.Op == token.AND {
-		left := interp.evalExpr(e.Left, env)
-		if !left.IsTruthy() {
-			return left
+		if !interp.condition(e.Left, env) {
+			return meowrt.NewBool(false)
 		}
-		return interp.evalExpr(e.Right, env)
+		return meowrt.NewBool(interp.condition(e.Right, env))
 	}
 	if e.Op == token.OR {
-		left := interp.evalExpr(e.Left, env)
-		if left.IsTruthy() {
-			return left
+		if interp.condition(e.Left, env) {
+			return meowrt.NewBool(true)
 		}
-		return interp.evalExpr(e.Right, env)
+		return meowrt.NewBool(interp.condition(e.Right, env))
 	}
 
 	left := interp.evalExpr(e.Left, env)
 	right := interp.evalExpr(e.Right, env)
 
 	switch e.Op {
+	case token.COMPOSE_R:
+		return meowrt.Compose(left, right)
+	case token.COMPOSE_L:
+		return meowrt.Compose(right, left)
 	case token.PLUS:
 		return meowrt.Add(left, right)
 	case token.MINUS:
@@ -998,9 +830,6 @@ func (interp *Interpreter) dispatchBuiltin(name string, args []meowrt.Value) (me
 // --- Call Expression ---
 
 func (interp *Interpreter) evalCall(e *ast.CallExpr, env *Environment) meowrt.Value {
-	if target, ok := interp.conversion(e); ok {
-		return interp.evalConversion(e, target, env)
-	}
 	// Handle member calls (method dispatch and stdlib)
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		return interp.evalMemberCall(member, e.Args, env)
@@ -1059,11 +888,7 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 		args[i] = interp.evalExpr(a, env)
 	}
 
-	// Method dispatch via registry
 	if k, ok := obj.(*meowrt.Kitty); ok {
-		if meowrt.HasMethod(k, member.Member) {
-			return meowrt.DispatchMethod(obj, member.Member, args...)
-		}
 		// Kitty field that is a function
 		field := k.GetField(member.Member)
 		if fn, ok := field.(*meowrt.Func); ok {
@@ -1086,7 +911,7 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 			if i < len(args) {
 				child.Define(p.Name, args[i])
 			} else {
-				child.Define(p.Name, meowrt.NewNil())
+				child.Define(p.Name, meowrt.NewUnit())
 			}
 		}
 		if e.Block == nil {
@@ -1152,7 +977,7 @@ func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) m
 	if result != nil {
 		return result
 	}
-	return meowrt.NewNil()
+	return meowrt.NewUnit()
 }
 
 // --- Collections ---
@@ -1173,6 +998,20 @@ func (interp *Interpreter) evalMap(e *ast.MapLit, env *Environment) meowrt.Value
 		items[meowrt.AsString(key)] = val
 	}
 	return meowrt.NewMap(items)
+}
+
+// evalUpdate is { base | f: v }. It is a method of its own, not a case of
+// evalExpr, so that evalExpr's frame stays as small as it was: the depth limit
+// is counted in frames.
+func (interp *Interpreter) evalUpdate(e *ast.UpdateExpr, env *Environment) meowrt.Value {
+	base := interp.evalExpr(e.Base, env)
+	names := make([]string, len(e.Fields))
+	vals := make([]meowrt.Value, len(e.Fields))
+	for i, f := range e.Fields {
+		names[i] = f.Name
+		vals[i] = interp.evalExpr(f.Value, env)
+	}
+	return meowrt.UpdateKitty(base, names, vals...)
 }
 
 func (interp *Interpreter) evalIndex(e *ast.IndexExpr, env *Environment) meowrt.Value {
@@ -1198,27 +1037,10 @@ func (interp *Interpreter) evalPipe(e *ast.PipeExpr, env *Environment) meowrt.Va
 
 	// x |=| f(y) → f(x, y)
 	if call, ok := e.Right.(*ast.CallExpr); ok {
-		// `"42" |> int()` converts the piped value.
-		if target, ok := interp.conversion(call); ok {
-			if len(call.Args) != 0 {
-				return meowrt.NewFurball("Hiss! a conversion takes one argument, nya~")
-			}
-			return convertTo(left, target)
-		}
 		args := make([]meowrt.Value, 0, len(call.Args)+1)
 		args = append(args, left)
 		for _, a := range call.Args {
 			args = append(args, interp.evalExpr(a, env))
-		}
-
-		// Handle member call
-		if member, ok := call.Fn.(*ast.MemberExpr); ok {
-			obj := interp.evalExpr(member.Object, env)
-			if k, ok := obj.(*meowrt.Kitty); ok {
-				if meowrt.HasMethod(k, member.Member) {
-					return meowrt.DispatchMethod(obj, member.Member, args...)
-				}
-			}
 		}
 
 		// Handle ident call
@@ -1309,7 +1131,7 @@ func (interp *Interpreter) evalCallByName(ident *ast.Ident, args []meowrt.Value,
 // looking for a missing declaration rather than at the order of the lines, and
 // a call said "undefined function" where the compiled program said "undefined
 // variable" (#161). The compiled program starts every top-level binding as
-// this Furball, so it is a value here too, one `~>` can catch.
+// this Furball, so it is a value here too.
 //
 // It is asked only once the environment has nothing under the name: anything
 // bound in the meantime, at any depth, is what the name reaches.
@@ -1320,16 +1142,21 @@ func (interp *Interpreter) notYetBound(name string) (meowrt.Value, bool) {
 	return meowrt.Defect("Hiss! %s is used before it is bound, nya~", name), true
 }
 
-// --- Catch ---
+// --- Try ---
 
-func (interp *Interpreter) evalCatch(e *ast.CatchExpr, env *Environment) meowrt.Value {
-	left := interp.evalExpr(e.Left, env)
-	// `x catch e { ... }` calls the handler with the error. `x catch value`
-	// yields the value as it stands: a function there is not called.
-	if e.Handler != nil {
-		return meowrt.RecoverWith(left, interp.evalExpr(e.Handler, env))
+// evalTry works out the exit form of `x?` and `x ? f`: the value inside the Ok
+// (or the Some) x holds, or, when x is an Err (or a None), the end of the
+// program (or the test) with the error reported, which is f of it for `x ? f`.
+// A `?` in a function is an ordinary match (see pkg/desugar).
+func (interp *Interpreter) evalTry(e *ast.MatchExpr, env *Environment) meowrt.Value {
+	v := interp.evalExpr(e.Subject, env)
+	if meowrt.TryIsErr(v) {
+		if e.Try.Map != nil {
+			meowrt.TryEnd(meowrt.TryMapped(v, interp.evalExpr(e.Try.Map, env)))
+		}
+		meowrt.TryEnd(meowrt.TryError(v))
 	}
-	return meowrt.Recover(left, interp.evalExpr(e.Right, env))
+	return meowrt.TryValue(v)
 }
 
 // --- Pattern Match ---
@@ -1345,12 +1172,32 @@ func (interp *Interpreter) evalMatch(e *ast.MatchExpr, env *Environment) meowrt.
 		if !interp.matchPattern(subject, arm.Pattern, armEnv) {
 			continue
 		}
-		if arm.Guard != nil && !interp.evalExpr(arm.Guard, armEnv).IsTruthy() {
+		if arm.Guard != nil && !interp.condition(arm.Guard, armEnv) {
 			continue
 		}
 		return interp.evalExpr(arm.Body, armEnv)
 	}
-	return meowrt.NewNil()
+	return meowrt.NoArm()
+}
+
+// execTailMatch runs the arm of a match that a function returns. The arm's
+// statements end in a return, which leaves the function by the signal a return
+// raises, so this comes back only when no arm was taken.
+func (interp *Interpreter) execTailMatch(e *ast.MatchExpr, env *Environment) {
+	subject := interp.evalExpr(e.Subject, env)
+	for _, arm := range e.Arms {
+		armEnv := env.Child()
+		if !interp.matchPattern(subject, arm.Pattern, armEnv) {
+			continue
+		}
+		if arm.Guard != nil && !interp.condition(arm.Guard, armEnv) {
+			continue
+		}
+		interp.execBlock(arm.Tail, armEnv)
+		// The arm's statements end in a return, which has left by now.
+		panic(returnSignal{Value: meowrt.NewUnit()})
+	}
+	panic(meowrt.NoArm())
 }
 
 // matchPattern tests subject against a pattern, defining what the pattern
@@ -1377,8 +1224,47 @@ func (interp *Interpreter) matchPattern(subject meowrt.Value, pattern ast.Patter
 			}
 		}
 		return true
+	case *ast.ListPattern:
+		if !meowrt.MatchList(subject, len(p.Elems), p.Rest != nil) {
+			return false
+		}
+		for i, a := range p.Elems {
+			if !interp.matchPattern(meowrt.ListElem(subject, i), a, env) {
+				return false
+			}
+		}
+		if p.Rest != nil {
+			return interp.matchPattern(meowrt.ListRest(subject, len(p.Elems)), p.Rest, env)
+		}
+		return true
+	case *ast.TuplePattern:
+		if !meowrt.MatchTuple(subject, len(p.Elems)) {
+			return false
+		}
+		for i, a := range p.Elems {
+			if !interp.matchPattern(meowrt.TupleElem(subject, i), a, env) {
+				return false
+			}
+		}
+		return true
 	default:
 		return false
+	}
+}
+
+// destruct binds what a tuple binding names: each name to its element, nested
+// tuples taken apart in turn. A value that is not a tuple of the size the
+// pattern writes is a defect, which the checker rules out where it knows the
+// type.
+func (interp *Interpreter) destruct(pat ast.Pattern, v meowrt.Value, env *Environment) {
+	switch p := pat.(type) {
+	case *ast.BindPattern:
+		env.Define(p.Name, v)
+	case *ast.TuplePattern:
+		v = meowrt.TupleOf(v, len(p.Elems))
+		for i, e := range p.Elems {
+			interp.destruct(e, meowrt.TupleElem(v, i), env)
+		}
 	}
 }
 
@@ -1423,48 +1309,7 @@ func (interp *Interpreter) builtinNya(args []meowrt.Value) meowrt.Value {
 		fmt.Fprint(interp.output, p)
 	}
 	fmt.Fprintln(interp.output)
-	return meowrt.NewNil()
-}
-
-// execWhile runs the conditional form of purr.
-//
-// The condition is checked for failure rather than only for truthiness: read as
-// a plain truthiness test a Furball is false, which would end the loop quietly
-// and let the program carry on as though the condition had stopped holding.
-func (interp *Interpreter) execWhile(s *ast.WhileStmt, env *Environment) {
-	for {
-		interp.checkStep()
-		cond := interp.evalExpr(s.Cond, env)
-		if !cond.IsTruthy() {
-			return
-		}
-		if interp.runLoopBody(s.Body, env.Child()) {
-			return
-		}
-	}
-}
-
-// runLoopBody runs one turn of a loop, reporting whether the loop should stop.
-//
-// bolt and slink are raised where they are written, so this is where they are
-// caught — the same shape as bring, which the enclosing function catches.
-func (interp *Interpreter) runLoopBody(stmts []ast.Stmt, env *Environment) (stop bool) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		switch r.(type) {
-		case boltSignal:
-			stop = true
-		case slinkSignal:
-			// This turn is over; the next one starts as usual.
-		default:
-			panic(r)
-		}
-	}()
-	interp.execBlock(stmts, env)
-	return false
+	return meowrt.NewUnit()
 }
 
 // importAsWritten says an import back the way its dialect writes it: meow's

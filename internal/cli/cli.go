@@ -782,18 +782,17 @@ Examples:
 
 		"export": `Usage: meow export lean <file.nyan> [-o out.lean]
 
-Write the pure functions (trill) of a file as Lean 4, so that they can be proved
-about there. Each function becomes a def, ordered so that every one comes after
+Write the pure functions of a file (those not marked pounce) as Lean 4, so that they
+can be proved about there. Each function becomes a def, ordered so that every one comes after
 those it calls; for each beg / vow of a function, a theorem whose proof is left as
 sorry:
 
   theorem abs_ensures_1 (x : Int64) (h1 : x > 0) : abs x >= 0 := by sorry
 
 The output goes to standard output, or to the file given with -o. A function that
-cannot be written (it has a loop, uses a litter or a basket, or has a parameter
+cannot be written (it uses a litter or a basket, or has a parameter
 with no type) is reported on standard error as "skipped: f (reason)". So is
-a function that is not trill ("skipped: f (not pure)") and a method of a groom
-block ("skipped: T.m (a method)"), in the order they appear in the file. None of
+a function with side effects ("skipped: f (has side effects)"), in the order they appear in the file. None of
 them changes the exit status; the command fails only when nothing can be written.
 
 Lean's fixed-width integers divide by zero to 0 where Meow raises a Furball, and
@@ -817,7 +816,7 @@ Each function is reported as one of:
   proved: f                           no input breaks its contract
   counterexample: f (x = -128)        this input does; the exit status is 1
   unknown: f (reason)                 z3 did not decide in time; the exit status is 1
-  skipped: f (reason)                 outside what can be proved (loops, recursion,
+  skipped: f (reason)                 outside what can be proved (recursion,
                                       float, string, litter, basket); no effect on the
                                       exit status
 
@@ -847,7 +846,8 @@ Rules:
   snake-case             Identifiers must use snake_case
   unused-var             Declared variables must be used
   unreachable-code       Code after bring is unreachable
-  empty-block            Function/if/while bodies must not be empty
+  unreachable-arm        A peek arm the arms before it already cover
+  empty-block            Function/if bodies must not be empty
   shadows-builtin        A binding must not take a builtin's name
 
 Examples:
@@ -942,9 +942,7 @@ func say(s string) string {
 		// Words only meow spells this way; whisker writes the neutral ones.
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
-		"pure functions (trill)", "pure functions (pure fn)",
-		"a function that is not trill", "a function that is not pure fn",
-		"a method of a groom\nblock", "a method",
+		"(those not marked pounce)", "(those not marked effect)",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,

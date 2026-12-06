@@ -22,6 +22,17 @@ func (r *SnakeCaseRule) Check(prog *ast.Program, report func(Diagnostic)) {
 					Message:  "variable name \"" + n.Name + "\" should be snake_case",
 				})
 			}
+		case *ast.DestructStmt:
+			for _, b := range ast.PatternBindings(n.Pattern) {
+				if !isSnakeCase(b.Name) {
+					report(Diagnostic{
+						Pos:      b.Token.Pos,
+						Severity: Warning,
+						Rule:     r.Name(),
+						Message:  "variable name \"" + b.Name + "\" should be snake_case",
+					})
+				}
+			}
 		case *ast.FuncStmt:
 			if !isSnakeCase(n.Name) {
 				report(Diagnostic{

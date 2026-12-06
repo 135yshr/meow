@@ -1,0 +1,29 @@
+# The unit value, written (): what a call with nothing to say answers with. It
+# is not a missing value (hunt's missed is) and nothing stands for it but ().
+
+nya(())
+nya(() == ())
+nya(voice(()))
+
+# print answers with unit, and so does a function that declares no result.
+meow quiet() {
+  nyan x = 1
+}
+nya(quiet())
+nya(nya("shown"))
+
+# A branch with no value and an if with no else are unit.
+nyan r = sniff (yarn) { nyan y = 2 }
+nya(r)
+nya(sniff (hairball) { nya("never") })
+
+# Unit is a value like any other: held, listed, compared.
+nyan held = ()
+nya(held == ())
+nya([(), 1])
+
+# A missing basket key is a defect; get asks for an hunt instead.
+nyan m = {"a": "A"}
+nya(snag(m, "a"))
+nya(snag(m, "b"))
+nya(settle(snag(m, "b"), "none"))

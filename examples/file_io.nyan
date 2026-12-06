@@ -1,12 +1,22 @@
-nab "file"
+nab go "os"
+nab go "strings"
 
-# Reading a file can fail, so what file.snoop gives is a result: ? passes the
-# failure on, and at the top of a program that ends it with the failure said.
+# Files are Go's: os.read_file and os.write_file, reached with nab go. Reading
+# can fail, so what os.read_file gives is a result: ? passes the failure on, and
+# at the top of a program that ends it with the failure said. A string goes
+# where Go wants bytes, and the bytes of a file come back as a string.
 
 # Read entire file as a single string
-nyan text = file.snoop("examples/data.txt")?
+nyan text = os.read_file("examples/data.txt")?
 nya(text)
 
 # Read file line by line and print with prefix
-nyan lines = file.stalk("examples/data.txt")?
+nyan lines = strings.split(trim(text), "\n")
 lines |=| lick(paw(line string) { "=> " + line }) |=| nya
+
+# Write a file, then read back what was written. 420 is 0644, the permission
+# bits of a plain file.
+nyan path = os.temp_dir() + "/meow_file_io.txt"
+os.write_file(path, "Tama\nMochi\n", 420)?
+nya(os.read_file(path)?)
+os.remove(path)?
