@@ -380,7 +380,7 @@ func callAndRecover(what string, fn reflect.Value, in, targets []reflect.Value) 
 //
 // A function whose last result is an error answers a Result: an Err of the text
 // of that error when it is not nil, and otherwise an Ok of the rest (nothing at
-// all, one value, or a list of them).
+// all, one value, or a tuple of them).
 func resultOf(what string, t reflect.Type, out []reflect.Value) Value {
 	if !returnsError(t) {
 		return valuesOf(out)
@@ -404,7 +404,7 @@ func valuesOf(out []reflect.Value) Value {
 		for i, o := range out {
 			items[i] = fromGo(o)
 		}
-		return NewList(items...)
+		return NewTuple(items...)
 	}
 }
 
