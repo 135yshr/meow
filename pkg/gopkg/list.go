@@ -40,7 +40,7 @@ type listed struct {
 	GoFiles    []string
 	CgoFiles   []string
 	Export     string
-	Error     *struct{ Err string }
+	Error      *struct{ Err string }
 }
 
 // Load asks lister about paths in one call and returns what it found, by
