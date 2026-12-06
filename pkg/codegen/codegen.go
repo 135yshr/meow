@@ -962,6 +962,8 @@ func goTypeString(t types.Type) string {
 	switch t := t.(type) {
 	case types.IntType:
 		return "int64"
+	case types.UIntType:
+		return "uint64"
 	case types.FloatType:
 		return "float64"
 	case types.StringType:
@@ -1143,6 +1145,8 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("int64(%d)", e.Value)
+	case *ast.UIntLit:
+		return fmt.Sprintf("uint64(%d)", e.Value)
 	case *ast.FloatLit:
 		return fmt.Sprintf("float64(%g)", e.Value)
 	case *ast.StringLit:
@@ -1206,6 +1210,8 @@ func (g *Generator) boxNative(name string, t types.Type) string {
 	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", name)
+	case types.UIntType:
+		return fmt.Sprintf("meow.NewUInt(%s)", name)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", name)
 	case types.StringType:
@@ -1358,8 +1364,13 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 	// a defect where Go would wrap, or panic with a bare runtime error.
 	if fn, ok := checkedIntOp(e.Op); ok {
 		if t, ok := g.operandKind(e); ok {
-			if _, isInt := t.(types.IntType); isInt {
+			_, isInt := t.(types.IntType)
+			_, isUInt := t.(types.UIntType)
+			if isInt || isUInt {
 				if left, right, native := g.genTypedOperands(e); native {
+					if isUInt {
+						fn = strings.Replace(fn, "Int", "UInt", 1)
+					}
 					return fmt.Sprintf("meow.%s(%s, %s)", fn, left, right)
 				}
 			}
@@ -1438,6 +1449,8 @@ func nonZeroLiteral(e ast.Expr) bool {
 	switch l := e.(type) {
 	case *ast.IntLit:
 		return l.Value != 0
+	case *ast.UIntLit:
+		return l.Value != 0
 	case *ast.FloatLit:
 		return l.Value != 0
 	}
@@ -1493,7 +1506,7 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 			args[i] = g.boxValue(a)
 		}
 		return fmt.Sprintf("meow_testing.%s(%s)", fn, strings.Join(args, ", "))
-	case "voice", "fluff", "chew_int", "chew_float", "clip", "len",
+	case "voice", "fluff", "chew_int", "chew_float", "clip", "sheathe", "unsheathe", "len",
 		"head", "tail", "append", "sift", "lick", "picky", "curl", "pace", "prowl", "knead", "stalk", "snag", "settle",
 		"whiff", "track", "shred", "tangle", "nibble",
 		"upper", "lower", "trim", "replace", "pad", "sort", "reverse", "scent":
@@ -1598,6 +1611,8 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 	switch types.Unwrap(t).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", typed)
+	case types.UIntType:
+		return fmt.Sprintf("meow.NewUInt(%s)", typed)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", typed)
 	case types.StringType:
@@ -1613,7 +1628,7 @@ func (g *Generator) boxValue(expr ast.Expr) string {
 // ListType and AnyType are NOT native types; they use meow.Value.
 func isNativeType(t types.Type) bool {
 	switch t.(type) {
-	case types.IntType, types.FloatType, types.StringType, types.BoolType:
+	case types.IntType, types.UIntType, types.FloatType, types.StringType, types.BoolType:
 		return true
 	case types.AliasType:
 		return isNativeType(types.Unwrap(t))
@@ -1635,7 +1650,7 @@ func isFullyTypedFuncType(ft types.FuncType) bool {
 
 func isLiteralExpr(expr ast.Expr) bool {
 	switch e := expr.(type) {
-	case *ast.IntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit:
+	case *ast.IntLit, *ast.UIntLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit:
 		return true
 	case *ast.UnaryExpr:
 		return isLiteralExpr(e.Right)
@@ -1648,6 +1663,8 @@ func unboxToNative(boxedExpr string, targetType types.Type) string {
 	switch types.Unwrap(targetType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.AsInt(%s)", boxedExpr)
+	case types.UIntType:
+		return fmt.Sprintf("meow.AsUInt(%s)", boxedExpr)
 	case types.FloatType:
 		return fmt.Sprintf("meow.AsFloat(%s)", boxedExpr)
 	case types.StringType:
@@ -1663,6 +1680,8 @@ func boxNativeCall(call string, retType types.Type) string {
 	switch types.Unwrap(retType).(type) {
 	case types.IntType:
 		return fmt.Sprintf("meow.NewInt(%s)", call)
+	case types.UIntType:
+		return fmt.Sprintf("meow.NewUInt(%s)", call)
 	case types.FloatType:
 		return fmt.Sprintf("meow.NewFloat(%s)", call)
 	case types.StringType:
@@ -1899,6 +1918,8 @@ func (g *Generator) genExpr(expr ast.Expr) string {
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return fmt.Sprintf("meow.NewInt(%d)", e.Value)
+	case *ast.UIntLit:
+		return fmt.Sprintf("meow.NewUInt(%d)", e.Value)
 	case *ast.FloatLit:
 		return fmt.Sprintf("meow.NewFloat(%g)", e.Value)
 	case *ast.StringLit:

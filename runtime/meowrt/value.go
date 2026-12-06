@@ -476,6 +476,20 @@ func TryAsInt(v Value) (int64, *Furball) {
 	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected int but got %s, nya~", v.Type())}
 }
 
+// TryAsUInt extracts a uint64 from a Value, returning a Furball on type mismatch.
+func TryAsUInt(v Value) (uint64, *Furball) {
+	if f, ok := v.(*Furball); ok {
+		return 0, f
+	}
+	if u, ok := v.(*UInt); ok {
+		return u.Val, nil
+	}
+	if v == nil {
+		return 0, &Furball{Message: "Hiss! expected uint but got nil, nya~"}
+	}
+	return 0, &Furball{Message: fmt.Sprintf("Hiss! expected uint but got %s, nya~", v.Type())}
+}
+
 // TryAsFloat extracts a float64 from a Value, returning a Furball on type mismatch.
 func TryAsFloat(v Value) (float64, *Furball) {
 	if fb, ok := v.(*Furball); ok {
@@ -537,6 +551,16 @@ func TryAsBool(v Value) (bool, *Furball) {
 // zero value.
 func AsInt(v Value) int64 {
 	n, f := TryAsInt(v)
+	if f != nil {
+		panicWith(f)
+	}
+	return n
+}
+
+// AsUInt extracts a uint64 from a Value; like AsInt it is a defect on
+// anything else.
+func AsUInt(v Value) uint64 {
+	n, f := TryAsUInt(v)
 	if f != nil {
 		panicWith(f)
 	}
