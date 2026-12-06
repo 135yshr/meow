@@ -494,9 +494,12 @@ func runFmtCommand(args []string) {
 		checkSource(f)
 		// Old syntax is migrated first, since only source that parses can have
 		// its Go struct field indexes read; those become dots, and the result
-		// is laid out once more. Files with no `nab go` never reach the toolchain.
+		// is laid out once more if any were. Files with no `nab go` never reach
+		// the toolchain.
 		formatted := formatter.FormatSourceIn(d, string(source), f)
-		formatted = formatter.FormatSourceIn(d, compiler.RewriteGoFieldIndexes(formatted, f, d), f)
+		if rewritten := compiler.RewriteGoFieldIndexes(formatted, f, d); rewritten != formatted {
+			formatted = formatter.FormatSourceIn(d, rewritten, f)
+		}
 		if write {
 			info, err := os.Stat(f)
 			if err != nil {
