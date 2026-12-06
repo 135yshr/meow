@@ -71,7 +71,12 @@ existing programs.**
 - Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
 - Generics, with `comparable` and `ordered` constraints.
 - List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple
-  patterns and destructuring.
+  patterns and destructuring. `verify`, `export lean` and `test -mutate`
+  handle them too: `verify` proves a function that calls itself on the rest of
+  a list by induction on its length, `export lean` writes them as Lean's
+  `List` and `×` with structural recursion, and `test -mutate` mutates tuple
+  elements, pattern literals and ranges, and whether a list pattern has a
+  rest.
 - `sift` (Whisker: `partition`), which splits a list of results into values and
   errors.
 
@@ -131,7 +136,9 @@ existing programs.**
 
 ### Known gaps
 
-- `verify` and `export lean` do not handle list patterns or tuples.
+- `verify` skips a list of tuples and any recursion other than on the rest of
+  a list; `export lean` skips a range or a compared name inside a list or
+  tuple pattern. Each is reported as `skipped`, with the reason.
 - How to read JSON into your own types with decoders, as Elm does, is undecided;
   for now use `json.unmarshal(text, _)` from Go's `encoding/json`.
 - `return` / `bring` is deprecated, not yet removed.

@@ -1,3 +1,18 @@
+# [v0.48.0](https://github.com/135yshr/meow/compare/v0.47.0...v0.48.0) (2026-12-06)
+
+## ✨ New Features
+- [`39298bf`](https://github.com/135yshr/meow/commit/39298bf)  feat: Go の関数の引数と結果に型を付ける（#278 C） (#306) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#306`](https://github.com/135yshr/meow/issues/306) [`#278`](https://github.com/135yshr/meow/issues/278) [`#304`](https://github.com/135yshr/meow/issues/304) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278) [`#273`](https://github.com/135yshr/meow/issues/273) [`#279`](https://github.com/135yshr/meow/issues/279))
+
+# [v0.47.0](https://github.com/135yshr/meow/compare/v0.46.0...v0.47.0) (2026-12-06)
+
+## ✨ New Features
+- [`7048117`](https://github.com/135yshr/meow/commit/7048117)  feat: Go の型をチェッカーの型として表し、pkg.Type と書けるようにする (#278 B) (#304) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#304`](https://github.com/135yshr/meow/issues/304) [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#297`](https://github.com/135yshr/meow/issues/297) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278))
+
+# [v0.46.0](https://github.com/135yshr/meow/compare/v0.45.0...v0.46.0) (2026-12-06)
+
+## ✨ New Features
+- [`aa3e248`](https://github.com/135yshr/meow/commit/aa3e248)  feat: チェッカーが Go のパッケージの型を読む入口とローダを作る (#278 A) (#302) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#302`](https://github.com/135yshr/meow/issues/302) [`#278`](https://github.com/135yshr/meow/issues/278) [`#272`](https://github.com/135yshr/meow/issues/272) [`#297`](https://github.com/135yshr/meow/issues/297) [`#297`](https://github.com/135yshr/meow/issues/297) [`#272`](https://github.com/135yshr/meow/issues/272) [`#272`](https://github.com/135yshr/meow/issues/272) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278))
+
 # [v0.45.0](https://github.com/135yshr/meow/compare/v0.44.0...v0.45.0) (2026-12-06)
 
 ## ✨ New Features

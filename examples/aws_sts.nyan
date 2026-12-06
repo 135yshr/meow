@@ -16,20 +16,19 @@ nab go "github.com/aws/aws-sdk-go-v2/service/sts"
 # handle by its use. It comes back as a basket that also remembers what it came
 # from, so both work.
 nyan conf = cfg.load_default_config()?
-nya(conf["region"])
+nya(conf.region)
 
 # The client is a handle: state of its own, nothing to read, everything by
 # method. It is held whole, so the next call is made on it.
 nyan client = sts.new_from_config(conf)
 
 # A call that can fail in the SDK gives a landing, which is taken apart like any
-# other.
-nyan who = peek(client.get_caller_identity({})) {
-  landed(identity) => identity,
+# other. What it lands with is a record, whose fields are read with a dot.
+peek(client.get_caller_identity({})) {
+  landed(who) => {
+    nya(who.account)
+    nya(who.arn)
+    nya(who.user_id)
+  },
   tumbled(e) => nya("could not ask who we are:", e)
-}
-sniff (who != ()) {
-  nya(who["account"])
-  nya(who["arn"])
-  nya(who["user_id"])
 }

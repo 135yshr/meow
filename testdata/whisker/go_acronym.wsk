@@ -8,6 +8,6 @@ import go "time"
 import go "strings"
 
 parsed := url.parseRequestURI("/cats?name=tama")?
-print(parsed["path"])
+print(parsed.path)
 print(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))
 print(strings.toUpper("nyan"))

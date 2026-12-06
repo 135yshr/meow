@@ -49,6 +49,11 @@ type TypeInfo struct {
 	// bound, which is what #154 was. Recorded here, the scope the call was
 	// written in settles it once for both of them.
 	TakenByBinding map[*ast.Ident]bool
+	// GoFieldIndexes holds the indexes `v["host"]` that the checker refused
+	// because v is a Go struct, with the name of the field spelled the way the
+	// program's dialect writes a member (host, rawQuery): the formatter
+	// rewrites the index as `v.<name>`.
+	GoFieldIndexes map[*ast.IndexExpr]string
 	// TailCalls holds the `bring f(...)` statements of a top-level function f
 	// that call f itself with every argument. Such a call is the last thing f
 	// does, so both backends run it by starting f over with the new arguments
@@ -1595,6 +1600,10 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.IndexExpr:
 		leftType := c.inferValue(e.Left)
 		c.inferValue(e.Index)
+		if owner, ok := goOwnerOf(leftType); ok && owner.Repr == nil {
+			c.inferGoIndex(e, owner)
+			return types.AnyType{}
+		}
 		if lt, ok := leftType.(types.ListType); ok {
 			return lt.Elem
 		}
@@ -1621,6 +1630,13 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 				// A bare name piped into is called with the value on the left,
 				// which has to be what the function takes first.
 				c.checkPipedArg(e, ft, leftType)
+			}
+			if m, isMember := e.Right.(*ast.MemberExpr); isMember && len(ft.Params) > 0 {
+				// A method of a Go value named on the right is called with the
+				// value on the left, which has to be what it takes first.
+				if _, ok := goOwnerOf(c.typeOf(m.Object)); ok {
+					c.checkPipedArg(e, ft, leftType)
+				}
 			}
 			return ft.Return
 		}
@@ -1655,6 +1671,9 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 			return m.Type
 		}
 		objType := c.completeType(types.Unwrap(c.inferValue(e.Object)))
+		if owner, ok := goOwnerOf(objType); ok {
+			return c.inferGoField(e, owner)
+		}
 		if ct, ok := objType.(types.CollarType); ok {
 			if e.Member == "value" {
 				return ct.Underlying
@@ -2106,8 +2125,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
 		objType := types.Unwrap(recv)
+		if owner, ok := goOwnerOf(objType); ok {
+			return c.checkGoMethodCall(e, member, owner)
+		}
 		if gf, gname := c.goFuncOf(e); gf != nil {
-			return c.checkGoCall(e, gf, gname)
+			return c.checkGoCall(e, gf, gname, nil)
 		}
 		typeName := ""
 		switch tt := objType.(type) {

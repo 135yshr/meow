@@ -160,3 +160,17 @@ func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsUInt(t *testing.T) {
 		t.Error("url.Values must have Get")
 	}
 }
+
+// A uint64 field is typed as the runtime holds it: a value past MaxInt64 is an
+// opaque value, so it cannot be called an Int (the rule a uint64 result has).
+func TestAWideUnsignedFieldIsDynamic(t *testing.T) {
+	stats := stdType(t, "runtime", "MemStats")
+	alloc, ok := stats.Members.Lookup("Alloc")
+	if !ok || !types.IsAny(alloc.Type) {
+		t.Errorf("MemStats.Alloc (uint64): %+v, %v; want any", alloc, ok)
+	}
+	numGC, ok := stats.Members.Lookup("NumGC")
+	if !ok || !numGC.Type.Equals(types.IntType{}) {
+		t.Errorf("MemStats.NumGC (uint32): %+v, %v; want int", numGC, ok)
+	}
+}
