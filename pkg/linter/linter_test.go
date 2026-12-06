@@ -264,3 +264,16 @@ nya(f(P(1, 1)))`)
 		}
 	}
 }
+
+func TestTupleBindingsAreLinted(t *testing.T) {
+	got := findByRule(lint(t, "meow f() int {\n  nyan (a, b) = (1, 2)\n  bring a\n}\n"), "unused-var")
+	if len(got) != 1 || !strings.Contains(got[0].Message, `"b"`) {
+		t.Errorf("want b reported unused, got %v", got)
+	}
+	if got := findByRule(lint(t, "meow f() int {\n  nyan (a, _) = (1, 2)\n  bring a\n}\n"), "unused-var"); len(got) != 0 {
+		t.Errorf("_ is for what is not wanted, got %v", got)
+	}
+	if got := findByRule(lint(t, "nyan (oneThing, b) = (1, 2)\nnya(oneThing, b)\n"), "snake-case"); len(got) != 1 {
+		t.Errorf("want oneThing flagged, got %v", got)
+	}
+}

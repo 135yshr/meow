@@ -60,3 +60,28 @@ func TestVariablesInAnArmBlockAreChecked(t *testing.T) {
 		t.Fatalf("got %v, want spare reported on line 6", got)
 	}
 }
+
+func TestUnreachableTupleArm(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want int
+	}{
+		{"a narrower tuple after a wider one", "nya(peek((1, 2)) { (a, 0) => a, (1, 0) => 1, (_, _) => 2 })", 1},
+		{"the same tuple twice", "nya(peek((1, 2)) { (0, a) => a, (0, b) => b, (_, _) => 2 })", 1},
+		{"a tuple after _", "nya(peek((1, 2)) { _ => 1, (a, b) => 2 })", 1},
+		{"a nested constructor after its whole variant", armDecl + "nya(peek((Some(1), 2)) { (Some(a), _) => a, (Some(0), 1) => 1, (None, _) => 0 })", 1},
+		{"a wider tuple after a narrower one", "nya(peek((1, 2)) { (1, 0) => 1, (a, 0) => a, (_, _) => 2 })", 0},
+		{"different literals", "nya(peek((1, 2)) { (0, _) => 0, (1, _) => 1, (_, _) => 2 })", 0},
+		{"a guard covers nothing", "nya(peek((1, 2)) { (a, b) sniff (a > b) => 1, (a, b) => 2 })", 0},
+		{"each variant on its own", armDecl + "nya(peek((Some(1), None)) { (Some(a), _) => a, (None, _) => 0 })", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := findByRule(lint(t, tt.src), "unreachable-arm")
+			if len(got) != tt.want {
+				t.Fatalf("got %d diagnostics %v, want %d", len(got), got, tt.want)
+			}
+		})
+	}
+}

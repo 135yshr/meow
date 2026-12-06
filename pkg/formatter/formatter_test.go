@@ -549,3 +549,62 @@ peek(xs) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestFormatTuples(t *testing.T) {
+	input := `nyan   p=(1,"a")
+nyan (  a ,b)=p
+nyan ((x,y),_ )=((1,2),3)
+meow f(p (int,string), q litter[(int,int)]) (string,int) {
+peek(p) {
+(a,b)=>(b,a),
+}
+}
+nyan xs litter[(int,int)]=[(1,2)]
+nyan z (int,bool)=(1,yarn)
+`
+	want := `nyan p = (1, "a")
+nyan (a, b) = p
+nyan ((x, y), _) = ((1, 2), 3)
+meow f(p (int, string), q litter[(int, int)]) (string, int) {
+  peek(p) {
+    (a, b) => (b, a),
+  }
+}
+nyan xs litter[(int, int)] = [(1, 2)]
+nyan z (int, bool) = (1, yarn)
+`
+	got := format(t, input)
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if again := format(t, got); again != got {
+		t.Errorf("formatting is not stable:\n%s", again)
+	}
+}
+
+func TestFormatTuplesInWhisker(t *testing.T) {
+	input := `(oks,errs):=partition(xs)
+x (Int,Bool):=(1,true)
+type P struct { at (Int,Int), tag String }
+fn f(p (Int,String)) (String,Int) {
+  match (p, 1) {
+    ((a,b), n) => (b, a),
+  }
+}
+f(1, 2)
+`
+	want := `(oks, errs) := partition(xs)
+x (Int, Bool) := (1, true)
+type P struct { at (Int, Int), tag String }
+fn f(p (Int, String)) (String, Int) {
+  match (p, 1) {
+    ((a, b), n) => (b, a),
+  }
+}
+f(1, 2)
+`
+	got := FormatSourceIn(dialect.Whisker, input, "t.wsk")
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

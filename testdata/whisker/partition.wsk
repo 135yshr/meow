@@ -1,0 +1,61 @@
+// equivalent: testdata/sift.nyan
+// `?` stops at the first failure. A match on a tuple looks at a fixed number of
+// results. partition looks at a whole list of them: it splits it into the
+// values of the Ok ones and the errors of the Err ones, each in the order they
+// came.
+(oks, errs) := partition([Ok(1), Err("a"), Ok(2), Err("b"), Ok(3)])
+print(oks)
+print(errs)
+
+(noneOk, noneErr) := partition([])
+print(len(noneOk), len(noneErr))
+
+// Validate two inputs and collect every error.
+type FormError struct {
+  EmptyName
+  BadAge(age Int)
+}
+
+fn parseName(s String) Result[String, FormError] {
+  if s == "" { Err(EmptyName) } else { Ok(s) }
+}
+
+fn parseAge(n Int) Result[Int, FormError] {
+  if n < 0 || n > 150 { Err(BadAge(n)) } else { Ok(n) }
+}
+
+fn showError(e FormError) String {
+  match e {
+    EmptyName => "name is empty",
+    BadAge(n) => "bad age " + toString(n)
+  }
+}
+
+// Every case of two results is a shape of its own, and all four are written.
+fn register(name String, age Int) String {
+  match (parseName(name), parseAge(age)) {
+    (Ok(n), Ok(a)) => n + " is " + toString(a),
+    (Err(e), Ok(_)) => showError(e),
+    (Ok(_), Err(e)) => showError(e),
+    (Err(e1), Err(e2)) => showError(e1) + " and " + showError(e2)
+  }
+}
+
+print(register("Tama", 3))
+print(register("", 3))
+print(register("Tama", -1))
+print(register("", 200))
+
+// A list of results of any length is partitioned: every error is kept, not the
+// first.
+fn checkAll(names List[String]) String {
+  (good, bad) := partition(map(names, parseName))
+  if len(bad) == 0 {
+    "all " + toString(len(good)) + " are fine"
+  } else {
+    toString(len(bad)) + " of " + toString(len(names)) + " are empty"
+  }
+}
+
+print(checkAll(["a", "b"]))
+print(checkAll(["a", "", "c", ""]))
