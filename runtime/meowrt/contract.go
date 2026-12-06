@@ -18,12 +18,12 @@ import (
 // means a function was called wrongly (beg) or answered wrongly (vow), and
 // there is no correct program in which that happens. Handling it would turn a
 // bug into a default value, so nothing in the language handles it: it is not a
-// Furball, `~>` lets it past, and the run ends with the report and exit
-// status 3.
+// Furball, nothing that handles a failure (`?`, a match on a Result) lets it
+// past, and the run ends with the report and exit status 3.
 //
 // It travels as a panic carrying a *Violation, in boxed and typed code alike,
 // because a panic is the one way out that no Furball-shaped check stops. The
-// places that recover a panic — Recover, the reflection bridge — pass it on, and
+// place that recovers a panic — the reflection bridge — passes it on, and
 // RunMain, the test runner and the playground are the places that end at it.
 
 // Violation kinds, in meow's words: a beg is a precondition and a vow a

@@ -13,7 +13,6 @@
 //   - [UnitValue]  the unit value, ()
 //   - [Func]      callable function
 //   - [List]      ordered collection of values
-//   - [Furball]   error value (handled by Recover and RecoverWith)
 //
 // # Constructors
 //
@@ -28,9 +27,6 @@
 // # Built-in Functions
 //
 //   - [Nya]       print values to stdout (like fmt.Println)
-//   - [Hiss]      raise an error with a message
-//   - [Recover]     a default value for a failure (x ~> value)
-//   - [RecoverWith] a handler for a failure (x ~> err { ... })
 //   - [Call]      invoke a Func value
 //   - [Len]       return the length of a String or List
 //   - [ToInt]     convert to Int
