@@ -142,6 +142,8 @@ type Checker struct {
 	// nil when the checker was given none, in which case whatever comes from Go
 	// is dynamic.
 	goPackages types.GoPackages
+	// goMembers remembers what goPackages answered, by path and name written.
+	goMembers map[string]goMemberResult
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -1978,6 +1980,9 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
 		objType := types.Unwrap(c.inferValue(member.Object))
+		if gf, gname := c.goFuncOf(e); gf != nil {
+			return c.checkGoCall(e, gf, gname)
+		}
 		typeName := ""
 		switch tt := objType.(type) {
 		case types.KittyType:

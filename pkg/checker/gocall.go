@@ -1,0 +1,98 @@
+package checker
+
+import (
+	"strconv"
+
+	"github.com/135yshr/meow/pkg/ast"
+	"github.com/135yshr/meow/pkg/prelude"
+	"github.com/135yshr/meow/pkg/types"
+)
+
+// This file is the checker's half of calling Go: a function of a package
+// imported with `nab go` is checked against the signature Go gives it, and its
+// result takes the type the bridge gives what the function returns. Where
+// nothing is known (no Go packages, a package that could not be read, a
+// generic function) the call is left as it always was, to be answered when the
+// program runs.
+
+// goMember finds what the member expression m names in a Go package imported
+// with `nab go`, when that can be known.
+func (c *Checker) goMember(m *ast.MemberExpr) (types.GoMember, bool) {
+	id, ok := m.Object.(*ast.Ident)
+	if !ok || c.goPackages == nil || c.bound(id.Name) || !c.goImports[id.Name] {
+		return types.GoMember{}, false
+	}
+	path := c.info.ImportNames[id.Name]
+	key := path + "\x00" + m.Member
+	if r, seen := c.goMembers[key]; seen {
+		return r.member, r.ok
+	}
+	member, err := c.goPackages.Member(path, m.Member)
+	if c.goMembers == nil {
+		c.goMembers = make(map[string]goMemberResult)
+	}
+	c.goMembers[key] = goMemberResult{member, err == nil}
+	return member, err == nil
+}
+
+type goMemberResult struct {
+	member types.GoMember
+	ok     bool
+}
+
+// goFuncOf is the signature of the Go function a call names, and what to call
+// it in a message.
+func (c *Checker) goFuncOf(e *ast.CallExpr) (*types.GoFunc, string) {
+	m, ok := e.Fn.(*ast.MemberExpr)
+	if !ok {
+		return nil, ""
+	}
+	member, ok := c.goMember(m)
+	if !ok || member.Kind != types.GoFuncMember || member.Func == nil {
+		return nil, ""
+	}
+	return member.Func, ast.ExprStringIn(e.Fn, c.dialect)
+}
+
+// resultType is the type Result[value, String].
+func (c *Checker) resultType(value types.Type) types.Type {
+	st, ok := c.info.SumTypes[prelude.Result]
+	if !ok {
+		return types.AnyType{}
+	}
+	st.Args = []types.Type{value, types.StringType{}}
+	return st
+}
+
+// checkGoCall checks a call of a Go function against its signature, and gives
+// the type of what it answers.
+func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string) types.Type {
+	args := c.callArgs(e)
+	var outAt []int
+	for i, a := range args {
+		if isOutParam(a) {
+			outAt = append(outAt, i)
+		}
+	}
+	value, fails := f.Outcome(outAt...)
+	if fails {
+		value = c.resultType(value)
+	}
+	lo, hi := f.Arity()
+	switch {
+	case len(args) < lo && hi == -1:
+		c.addError(e.Token.Pos, "%s expects at least %s but got %d", name, plural(lo, "argument"), len(args))
+		return value
+	case len(args) < lo || (hi >= 0 && len(args) > hi):
+		c.addError(e.Token.Pos, "%s expects %s but got %d", name, plural(lo, "argument"), len(args))
+		return value
+	}
+	return value
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
