@@ -1,3 +1,8 @@
+# [v0.48.0](https://github.com/135yshr/meow/compare/v0.47.0...v0.48.0) (2026-12-06)
+
+## ✨ New Features
+- [`39298bf`](https://github.com/135yshr/meow/commit/39298bf)  feat: Go の関数の引数と結果に型を付ける（#278 C） (#306) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#306`](https://github.com/135yshr/meow/issues/306) [`#278`](https://github.com/135yshr/meow/issues/278) [`#304`](https://github.com/135yshr/meow/issues/304) [`#278`](https://github.com/135yshr/meow/issues/278) [`#278`](https://github.com/135yshr/meow/issues/278) [`#273`](https://github.com/135yshr/meow/issues/273) [`#279`](https://github.com/135yshr/meow/issues/279))
+
 # [v0.47.0](https://github.com/135yshr/meow/compare/v0.46.0...v0.47.0) (2026-12-06)
 
 ## ✨ New Features

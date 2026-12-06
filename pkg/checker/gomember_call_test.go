@@ -92,7 +92,7 @@ func TestOutParameterInAGoMethodCall(t *testing.T) {
 		t.Errorf("a pointer parameter takes _: %s", errs)
 	}
 	// Started green: nothing is known of a value that came out of a dict.
-	if _, errs := goCheck(t, "nab go \"strings\"\nnyan d = {\"k\": 1}\nnyan x = d[\"k\"].load(_)\n", callGo); errs != nil && len(errs) > 0 {
+	if _, errs := goCheck(t, "nab go \"strings\"\nnyan d = {\"k\": 1}\nnyan x = d[\"k\"].load(_)\n", callGo); len(errs) > 0 {
 		t.Errorf("a call on an unknown value takes _: %s", messages(errs))
 	}
 }
