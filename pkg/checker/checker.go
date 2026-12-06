@@ -49,6 +49,11 @@ type TypeInfo struct {
 	// bound, which is what #154 was. Recorded here, the scope the call was
 	// written in settles it once for both of them.
 	TakenByBinding map[*ast.Ident]bool
+	// GoFieldIndexes holds the indexes `v["host"]` that the checker refused
+	// because v is a Go struct, with the name of the field spelled the way the
+	// program's dialect writes a member (host, rawQuery): the formatter
+	// rewrites the index as `v.<name>`.
+	GoFieldIndexes map[*ast.IndexExpr]string
 	// TailCalls holds the `bring f(...)` statements of a top-level function f
 	// that call f itself with every argument. Such a call is the last thing f
 	// does, so both backends run it by starting f over with the new arguments
@@ -1587,6 +1592,10 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	case *ast.IndexExpr:
 		leftType := c.inferValue(e.Left)
 		c.inferValue(e.Index)
+		if owner, ok := goOwnerOf(leftType); ok && owner.Repr == nil {
+			c.inferGoIndex(e, owner)
+			return types.AnyType{}
+		}
 		if lt, ok := leftType.(types.ListType); ok {
 			return lt.Elem
 		}

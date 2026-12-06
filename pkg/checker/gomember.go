@@ -169,3 +169,30 @@ func snakeName(name string) string {
 	}
 	return b.String()
 }
+
+// inferGoIndex refuses an index into a value of a Go type that has fields. A
+// struct is read with a dot: the brackets are for a dict, a list, and values
+// of no known type. A string literal naming a field says how to write it; any
+// other index only says that a struct is not indexed.
+func (c *Checker) inferGoIndex(e *ast.IndexExpr, owner types.GoType) {
+	left := ast.ExprStringIn(e.Left, c.dialect)
+	lit, isLit := e.Index.(*ast.StringLit)
+	if !isLit {
+		c.addError(e.Token.Pos, "%s is a Go struct, which is read with a dot, not with an index that is worked out at run time", owner)
+		return
+	}
+	for _, n := range owner.Members.Names() {
+		sel, ok := owner.Members.Lookup(n)
+		if !ok || sel.Kind != types.GoFieldMember || snakeName(n) != lit.Value {
+			continue
+		}
+		spelled := c.goSpelling(n)
+		if c.info.GoFieldIndexes == nil {
+			c.info.GoFieldIndexes = make(map[*ast.IndexExpr]string)
+		}
+		c.info.GoFieldIndexes[e] = spelled
+		c.addError(e.Token.Pos, "%s is a Go struct, so a field is read with a dot: write %s.%s", owner, left, spelled)
+		return
+	}
+	c.addError(e.Token.Pos, "%s is a Go struct with no field %q, and is not read with an index", owner, lit.Value)
+}
