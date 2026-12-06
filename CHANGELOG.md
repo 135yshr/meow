@@ -1,3 +1,8 @@
+# [v0.43.0](https://github.com/135yshr/meow/compare/v0.42.0...v0.43.0) (2026-12-06)
+
+## ✨ New Features
+- [`201a9d1`](https://github.com/135yshr/meow/commit/201a9d1)  feat: make meow and Whisker a purely functional language (#287) (Issues: [`#287`](https://github.com/135yshr/meow/issues/287) [`135yshr/meow#268`](https://github.com/135yshr/meow/issues/268) [`135yshr/meow#286`](https://github.com/135yshr/meow/issues/286) [`135yshr/whisker-site#14`](https://github.com/135yshr/whisker-site/issues/14) [`135yshr/meow#285`](https://github.com/135yshr/meow/issues/285))
+
 # [v0.42.0](https://github.com/135yshr/meow/compare/v0.41.0...v0.42.0) (2026-12-05)
 
 ## ✨ New Features
