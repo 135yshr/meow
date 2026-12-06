@@ -1476,8 +1476,11 @@ func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 	// A member call is boxed: unbox the result if the type is known
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
 		call := g.genMemberCall(member, e.Args)
-		if t := g.getExprType(e); t != nil && !types.IsAny(t) && isNativeType(t) {
-			return unboxToNative(call, t)
+		// A Go method's named result (time.Duration) is the number it is read as.
+		if t := g.getExprType(e); t != nil && !types.IsAny(t) {
+			if n := numberOf(t); n != nil {
+				return unboxToNative(call, n)
+			}
 		}
 		return call
 	}
