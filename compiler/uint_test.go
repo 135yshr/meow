@@ -111,4 +111,21 @@ func TestUIntTranspilesToUint64(t *testing.T) {
 			t.Errorf("generated Go lacks %q:\n%s", want, out)
 		}
 	}
+	// An untyped function is boxed: a literal is a meow.UInt.
+	out, err = c.CompileToGo("nyan g = paw(a) { a + 1u }\nnya(g(2u))\n", "u.nyan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "meow.NewUInt(1)") {
+		t.Errorf("boxed output lacks meow.NewUInt(1):\n%s", out)
+	}
+	// Whisker spells it the same way and generates the same Go.
+	c.SetDialect(dialect.Whisker)
+	out, err = c.CompileToGo("fn f(a UInt, b UInt) UInt { return a * b + 1u }\nprint(f(2u, 3u))\n", "u.wsk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "func f(a uint64, b uint64) uint64") {
+		t.Errorf("whisker output:\n%s", out)
+	}
 }

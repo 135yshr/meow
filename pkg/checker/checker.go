@@ -592,11 +592,14 @@ func (c *Checker) removedTypeHint(name string) string {
 }
 
 // removedNumericHint answers, for a numeric type name Whisker no longer has,
-// the one it has instead: every integer is an Int, and every float is a Float.
+// the one it has instead: every integer is an Int, except the 64-bit unsigned
+// ones, which are a UInt, and every float is a Float.
 // Empty for any other name.
 func removedNumericHint(name string) string {
 	switch name {
-	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+	case "uint64", "uintptr":
+		return fmt.Sprintf("; %s is gone: a 64-bit unsigned integer is a UInt (an overflow is a defect), so write UInt", name)
+	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "byte", "rune":
 		return fmt.Sprintf("; %s is gone: every integer is an Int (64 bits, and an overflow is a defect), so write Int", name)
 	case "float32", "float64":
 		return fmt.Sprintf("; %s is gone: every floating-point number is a Float (64 bits), so write Float", name)

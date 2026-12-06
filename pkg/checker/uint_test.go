@@ -42,6 +42,16 @@ func TestWhiskerUIntIsSpelledUInt(t *testing.T) {
 	}
 }
 
+// The Go sized names that are a UInt now say so, and the narrow ones still say Int.
+func TestWhiskerRefusedSizedNamesPointToUIntOrInt(t *testing.T) {
+	for name, want := range map[string]string{"uint64": "write UInt", "uintptr": "write UInt", "uint8": "write Int", "int64": "write Int"} {
+		errs := wskCheck(t, "fn f(x "+name+") Int { return 1 }\n")
+		if !strings.Contains(messages(errs), want) {
+			t.Errorf("%s: errors %q, want %q", name, messages(errs), want)
+		}
+	}
+}
+
 func TestUIntConversionsAreTyped(t *testing.T) {
 	ok := "nyan a hunt[uint] = sheathe(5)\nnyan b hunt[int] = unsheathe(5u)\nnyan c = fluff(5u)\nnyan d string = voice(5u)\nnyan e float = fluff(1)\n"
 	if _, errs := check(t, ok); len(errs) > 0 {
