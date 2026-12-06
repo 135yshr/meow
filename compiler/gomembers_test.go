@@ -19,6 +19,54 @@ func compileToGo(t *testing.T, d *dialect.Dialect, src string) (string, error) {
 	return c.CompileToGo(src, name)
 }
 
+// Starts Green: a member the package does not have is a compile error of its
+// own, said before any go build.
+func TestCompileToGoRefusesAMemberThePackageLacks(t *testing.T) {
+	tests := []struct {
+		d    *dialect.Dialect
+		src  string
+		want []string
+	}{
+		{dialect.Meow, "nab go \"time\"\nnyan x = time.nope\n", []string{"Hiss!", "time.nope", `"time"`, "nya~"}},
+		{dialect.Whisker, "import go \"time\"\n\nx := time.nope\n", []string{"error:", "time.nope", `"time"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.d.Name, func(t *testing.T) {
+			_, err := compileToGo(t, tt.d, tt.src)
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q lacks %q", err, w)
+				}
+			}
+		})
+	}
+}
+
+// Starts Green: the test and fuzz entry points read the package as well.
+func TestCompileTestAndFuzzReadTheStandardLibrary(t *testing.T) {
+	c := compiler.New(nil)
+	c.SetDialect(dialect.Whisker)
+	out, err := c.CompileTestToGo("import go \"time\"\n\nfn testLayout() {\n  assertEq(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n", "t_test.wsk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "go_time.RFC3339") {
+		t.Errorf("CompileTestToGo: want go_time.RFC3339:\n%s", out)
+	}
+
+	m := compiler.New(nil)
+	helpers, tests, _, err := m.CompileFuzzToGo("nab go \"time\"\nmeow fuzz_a(x int) {\n  expect(time.rfc3339, x)\n}\n", "t.nyan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(helpers+tests, "go_time.RFC3339") {
+		t.Errorf("CompileFuzzToGo: want go_time.RFC3339:\n%s\n%s", helpers, tests)
+	}
+}
+
 // A member is matched against what the real package exports, read with go
 // list, so the spelling the checker suggests is the one that builds.
 func TestCompileToGoReadsTheRealStandardLibrary(t *testing.T) {
