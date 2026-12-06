@@ -1,3 +1,8 @@
+# [v0.50.1](https://github.com/135yshr/meow/compare/v0.50.0...v0.50.1) (2026-12-06)
+
+## 🐛 Bug Fixes
+- [`beb171d`](https://github.com/135yshr/meow/commit/beb171d)  fix: fmt の Go フィールドの書き換えを、長い連鎖・BOM・構文の移行でも 1 回で済ませる（#278 E のあと） (#313) (Issues: [`#278`](https://github.com/135yshr/meow/issues/278) [`#313`](https://github.com/135yshr/meow/issues/313) [`#278`](https://github.com/135yshr/meow/issues/278) [`#309`](https://github.com/135yshr/meow/issues/309) [`#278`](https://github.com/135yshr/meow/issues/278) [`#310`](https://github.com/135yshr/meow/issues/310) [`#309`](https://github.com/135yshr/meow/issues/309))
+
 # [v0.50.0](https://github.com/135yshr/meow/compare/v0.49.0...v0.50.0) (2026-12-06)
 
 ## ✨ New Features
