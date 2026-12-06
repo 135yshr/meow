@@ -53,10 +53,10 @@ A `*dialect.Dialect` holds what a language spells its own way:
 - **Reserved words.** The token each word lexes to (`nyan` and `let` both lex to `LET`). Token types are named by what they do, not by any one dialect's spelling. Whisker binds with `:=` (the token `DEFINE`) and keeps `let` reserved only to refuse it, pointing at `:=`.
 - **Builtin names.** The name of each builtin in that dialect, resolved to its canonical (meow) name in `pkg/builtins`. Whisker's `print` reaches `nya`.
 - **Syntax.** Comment syntax (`#` / `-~ ~-` or `//` / `/* */`) and the pipe (`|=|` or `|>`).
-- **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `return used outside function` and `fn(int) int` where a meow one reads `bring` and `paw(int) int`. The `Hiss! … nya~` voice is shared.
+- **Error wording.** How an error names a token (`tokenNames`), and the dialect's word for a meow word in a checker message (`Dialect.Term`). A Whisker program reads `fn(int) int` where a meow one reads `paw(int) int`. The `Hiss! … nya~` voice is shared.
 - **Runtime words.** `Dialect.RuntimeWords` gives the runtime the same table, read through `meowrt.Word`. A compiled program installs it from a `dialect_words.go` the compiler writes beside `main.go`, so both dialects still transpile to the same Go. The interpreter installs it at the start of every run. A Whisker `map` on a non-list says `map requires a List`, not `lick`, and a function value prints as `<fn name>`.
 
-Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method declaration is refused, and a function whose body is one expression gets a `return`. `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
+Whisker's grammar differs enough that it has its own parser, `pkg/whisker`, which builds the same AST: a method declaration is refused, and a function's last expression becomes its returned value (an `ast.ImplicitReturn`, the same node meow's parser makes). `checker.NewWithDialect` resolves each builtin name to its canonical name and rewrites the identifier, so codegen and the interpreter see one language. `interpreter.SetDialect` lets the playground name an import the way the program wrote it.
 
 Both dialects have the same two numeric types, `int` (64-bit, overflow is a defect) and `float`; see [`docs/dialects.md`](https://github.com/135yshr/meow/blob/main/docs/dialects.md#numbers).
 
@@ -169,7 +169,7 @@ Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is re
 | `NYAN` | `parseVarStmt` |
 | `MEOW` | `parseFuncStmt` |
 | `TRILL` | `parsePureFuncStmt` |
-| `BRING` | `parseReturnStmt` |
+| `BRING` (`bring` / `return`) | a retired word: the parser reports a compile error that says what to write instead (see below) |
 | `SNIFF` | `parseIfStmt` |
 | `PURR` | `parsePurrStmt` |
 | `BOLT` | inline — `ast.BoltStmt` |
@@ -181,6 +181,7 @@ Infix parsers handle: binary operators and the pipe `|=|`. The postfix `?` is re
 | `RETIRED` (`pose`, `groom`, ...) | `parseRetiredStmt`, which says what replaced the word |
 | other | `parseExprStmtOrAssign` |
 
+`bring` (Whisker: `return`) is no longer a statement. The word stays reserved and lexes to `RETURN`, so the parser can refuse it with an error that names `sniff`/`scratch` or `peek` (Whisker: `if`/`else`, `match`) and `fmt`. A `ReturnStmt` now comes from one place only: `ast.ImplicitReturn`, which the parser builds when it makes a body's last expression the returned value (a function with a result type other than `unit`; a function with none returns nothing). The formatter does not use the parser's refusal: it reads old sources with the word still mapped to `RETURN`, so `meow fmt` and `whisker fmt` can migrate them.
 ### Newline Handling
 
 Newlines are significant as statement terminators. The parser skips consecutive newlines and comments between statements via `skipNewlines()`. Inside a list literal `[...]` or a map literal `{...}`, newlines after the opening bracket, after each comma, and before the closing bracket are skipped, so those literals can be written down the page. An argument list `(...)` does not skip newlines.
@@ -316,12 +317,12 @@ for _, p := range fn.Params {
 }
 ```
 
-and to annotate its return type whenever its body contains a `bring`. Once it declares a return type, it must return on every path.
+and to annotate its result type whenever it gives a value. Once it declares a result type, its body must give a value on every path.
 
 What stays gradual is everything else:
 
 - `nyan` takes its type from the value bound to it when no annotation is written
-- `paw` lambdas annotate nothing: unannotated parameters are `AnyType`, and the result type is inferred from the body (a block body with no trailing expression stays open, since `bring` may return from anywhere in it)
+- `paw` lambdas annotate nothing: unannotated parameters are `AnyType`, and the result type is inferred from the body (a block body with no trailing expression stays open)
 - The annotation you choose may itself be imprecise. `litter` is `ListType{Elem: AnyType}` and `basket` is `MapType{Val: AnyType}` — annotated, but saying nothing about what is inside
 
 `AnyType` represents a dynamically-typed value, and `types.IsAny` is what the checker consults before comparing two types: a comparison with `AnyType` on either side is skipped rather than failed.
@@ -678,7 +679,7 @@ Like the codegen, the interpreter uses a two-pass approach:
 
 ### Return Signal
 
-`bring` (return) is implemented via `panic(returnSignal{Value: val})`. Each function call wraps its body in a `defer/recover` block that catches `returnSignal` and extracts the return value. Other panics (e.g., `Hiss!` errors) propagate normally.
+A return is implemented via `panic(returnSignal{Value: val})`: the interpreter raises it for a `ReturnStmt` (which only `ast.ImplicitReturn` produces now). Each function call wraps its body in a `defer/recover` block that catches `returnSignal` and extracts the return value. Other panics (e.g., `Hiss!` errors) propagate normally.
 
 ### Output Capture
 

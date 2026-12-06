@@ -8,7 +8,6 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 |------|---------|---------|
 | `nyan` | Variable declaration | `nyan x = 42` |
 | `meow` | Function definition (gives its last expression) | `meow add(a int, b int) int { a + b }` |
-| `bring` | Return a value (deprecated: make the value the last expression) | `bring x + 1` |
 | `sniff` | Conditional branch (if) | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
 | `paw` | Lambda (anonymous function) | `paw(x int) { x * 2 }` |
@@ -31,6 +30,8 @@ A complete reference of all keywords, operators, and syntax in the Meow language
 | `vow` | Postcondition of a function (ensures) | `vow prey >= 0` |
 | `prey` | The returned value, inside a `vow` | `vow prey >= x` |
 
+`bring` was the return statement and has been removed; it is reserved too, and writing it is a compile error that says a function gives the value of its last expression and names `sniff`/`scratch`, `peek` and `meow fmt` instead.
+
 `purr`, `bolt`, `slink` and `trill` are reserved too, but only so that the parser can refuse them: a loop is a syntax error that names the functions to iterate with instead, and `trill` (which marked a pure function) says that functions are pure by default now.
 
 ## Type Keywords
@@ -40,12 +41,11 @@ parameters, and return values.
 
 Annotations are **optional on variables**, where the type is inferred from the
 initializer, but **required on function signatures**: every parameter of a
-`meow` function must have a type, and a function containing `bring` must
-declare its return type. Omitting either is a compile error:
+`meow` function must have a type, and a function that gives a value must
+declare its result type (one with none gives nothing). Omitting a parameter type is a compile error:
 
 ```text
 Hiss! Parameter "a" of function add must have a type annotation, nya~
-Hiss! Function add has bring statements but no return type annotation, nya~
 ```
 
 Grouped parameters satisfy the requirement without repeating the type: in
@@ -498,7 +498,7 @@ meow classify(n int) string {
 }
 ```
 
-A function that declares a result type returns the last expression of its body, so `bring` may be left out; a path that ends in `bring` still returns.
+A function that declares a result type returns the last expression of its body. An early exit is written as `sniff (c) { a } scratch { rest }`, or with `peek` or `?`.
 
 ```meow
 pounce meow shout(name string) string {

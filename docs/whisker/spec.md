@@ -54,14 +54,14 @@ comments do not nest. Comments are treated as whitespace.
 
 ### Reserved Words
 
-Eleven words are reserved, and none of them can be used as a name. Eight are keywords:
+Eleven words are reserved, and none of them can be used as a name. Seven are keywords:
 
 ```ebnf
-keyword = "let" | "fn"    | "return"   | "if"    | "else"   | "match"
+keyword = "let" | "fn"    | "if"       | "else"   | "match"
         | "type" | "import" .
 ```
 
-`for`, `break` and `continue` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead.
+`for`, `break`, `continue` and `return` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead, and `return` (removed; see [Returning a Value](#returning-a-value)) is one that says a function gives the value of its last expression and names `if`/`else`, `match` and `whisker fmt`.
 
 `x := 1` binds `x`; `match := 1` is a syntax error. `let` is reserved but begins
 nothing: it was once how a binding was written, and it is kept only so that
@@ -594,8 +594,8 @@ binding hides a built-in.
 **Recursion.** A compiled program recurses as deep as Go's stack allows; the
 playground, which runs programs without a Go toolchain, bounds the depth, and a
 call nested deeper than its limit is an error. A *self tail call* takes no
-depth at all: when a top-level function's `return` calls that same function
-with every argument, the function starts over with the new arguments instead
+depth at all: when a top-level function's body ends in a call to that same
+function with every argument, the function starts over with the new arguments instead
 of nesting a call, and runs in constant space however deep it goes:
 
 ```whisker
@@ -620,10 +620,9 @@ LambdaExpr = "fn" "(" [ ParamList ] ")" Block .
 
 A lambda is `fn` without a name, and declares no result type: its result type
 is inferred. A body that is one expression yields that expression. A longer
-body yields what `return` hands back, or, when it ends with an expression
-statement, that expression's value (when that is an `if` with an `else`, the
-value of the branch taken); a body that does neither yields `()`.
-`return` in a lambda returns from the lambda, not from the function around it.
+body yields, when it ends with an expression statement, that expression's
+value (when that is an `if` with an `else`, the value of the branch taken); a
+body that does not end in one yields `()`.
 
 ```whisker
 double := fn(x) { x * 2 }
@@ -823,7 +822,7 @@ fn plusOne(n Int) Result[Int, String] {
 }
 ```
 
-When `half(n)` fails, `plusOne` gives that `Err`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and an `if` with no `else` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. A nested `if` or `match` works the same, from the inside out. An `if` that has both a `return` and a `?` in it is refused.
+When `half(n)` fails, `plusOne` gives that `Err`; the branch that is not taken never runs `half`, which writing `half(n)?` on a line of its own first would not give. Every branch gives the value of its last expression, and an `if` with no `else` gives nothing, so the branches have to agree in their types as they do without a `?`; the failure the `?` passes on is not one of them. A nested `if` or `match` works the same, from the inside out.
 
 `?` may not stand where its operand may not run: on the right of `&&` or `||`, or in the guard of a `match` arm, nor in a `requires` or `ensures` clause, which states what is true and does not leave the function. The compiler refuses it; handle the result in a binding first.
 
@@ -865,8 +864,8 @@ A `{` after `=>` opens a block, unless what follows it is a dict literal: `{}`,
 or a string and a colon, `{ "a": 1 }`. Those two shapes are dicts, so a dict in
 an arm stays possible; a [record update](#record-update) in an arm is written in
 parentheses, `=> ({ u | age: 2 })`; a dict whose first key is not a string literal is written
-in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm may not use
-`return`, for the same reason the branches of an `if` that is a value may not.
+in a block (`{ d := { k: 1 }; d }`) or bound first. A block arm is worth its
+last expression.
 
 When a `match` is the last expression of a function body (or of a branch of an
 `if` that is), each arm is in tail position: a call an arm ends in to the
@@ -1145,11 +1144,10 @@ returns `()`: its result type is `Unit`.
 
 A block has a value: its last expression. A function that declares a result
 type returns the last expression of its body, however many statements come
-before it, so `return` may be left out. What counts is one expression, not one
-line, so a pipe that spans lines qualifies. The last statement may be an `if`
-with an `else`, or a `match`, whose branches give the value. A path that ends
-in `return` returns what that gives and a path that ends in an expression
-returns it, so the two may be mixed. A body that ends in anything else (a
+before it. What counts is one expression, not one line, so a pipe that spans
+lines qualifies. The last statement may be an `if` with an `else`, or a
+`match`, whose branches give the value; an early exit is written as
+`if c { a } else { rest }`. A body that ends in anything else (a
 binding, a function) has no value to return, and is refused with `does not
 return on all paths`. A function without a result type returns nothing,
 whatever its body ends with, and one declared `Unit` has no value to give
@@ -1167,7 +1165,7 @@ fn greet(name String) String {
   "Hello, " + name + "!"
 }
 
-fn square(x Int) Int { x * x } // the same as { return x * x }
+fn square(x Int) Int { x * x }
 
 fn total(xs List) Int {
   xs
@@ -1560,17 +1558,15 @@ program stops with a defect). A file with no pure function
 that has a contract says so and exits 0. Without `z3` on the `PATH` the command
 says how to install it and exits 1.
 
-### Return Statement
+### Returning a Value
 
-```ebnf
-ReturnStmt = "return" [ Expr ] newline .
-```
+A function has no return statement. It gives the value of the last expression of its body, and a lambda block, an `if` branch and a block `match` arm are each worth their last expression the same way. A function with a result type (other than `Unit`) returns that expression; a function with no result type, or `Unit`, returns nothing.
 
-Returns from the innermost function or lambda, with the value if one is given.
+An early exit is written by giving each path its value: `if c { a } else { rest }`, or a `match`, or `?` (see [Try](#try)); `f()?` passes on a failure of `f` and gives its value otherwise.
 
-> **Deprecated.** `return` is deprecated and will be removed in a later release. A body is an expression, and a function gives its last expression, so write the value last; for an early exit, give each path its value with `if`/`else` or `match`. `whisker lint` warns on every `return` (`no-return`), and `whisker fmt` rewrites the ones that can go mechanically: a `return` that ends a body, one in each branch of a trailing `if`/`else` or `match`, and an early exit `if c { return a }` followed by the rest of the body.
+`return` was the return statement and has been removed. The word stays reserved: writing it is a compile error from the parser that says what to write instead (`return was removed: a function gives the value of the last expression of its body; ...`). `whisker fmt` still reads old sources and rewrites the returns that can go without copying code: a `return` that ends a body, one in each branch of a final `if`/`else` or `match`, an early exit at any depth (it becomes an `else`), an else-if chain, and a bare `return` in a function that gives nothing. In a lambda it rewrites only a final `return`, or branches whose values are all literals of one kind, because a lambda declares no type and its branches must agree. A `return` whose removal would need the rest of a block copied into more than one branch, such as `if a { if b { return 1 } } return 2`, is left as written, and the compiler refuses it; rewrite those by hand.
 
-A function that returns a `Result[T, E]` or an `Option[T]` gives `Ok(v)` or `Err(e)` (or `Some(v)` or `None`) as its last expression, or with `return`; `return f()?` passes on a failure of `f` and returns its value otherwise (see [Try](#try)).
+A function whose result is a `Result[T, E]` or an `Option[T]` ends in `Ok(v)` or `Err(e)` (or `Some(v)` or `None`).
 
 ### If Expression
 
@@ -1621,12 +1617,9 @@ if n % 15 == 0 {
 // Fizz
 ```
 
-In a branch used as a value, `return` is refused, since it would leave the
-branch and not the function around it. Give each branch its value as its last
-expression. A `?` is allowed there (see [Try](#try)): it passes its failure on
+Give each branch its value as its last expression. A `?` is allowed there (see [Try](#try)): it passes its failure on
 as the value of the whole `if`, and the rest of that branch runs only when there
-is none. An `if` at the end of a function body whose branches `return`
-or end in expressions is not affected: each path returns.
+is none. An `if` at the end of a function body is the value of the function when each branch ends in an expression.
 
 A self call that is the last expression of a function body, or of a branch of
 an `if` that ends the body, is a tail call and runs in constant stack.

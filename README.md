@@ -348,7 +348,6 @@ nyan (q, r) = (17 / 5, 17 % 5)    # a tuple, taken apart by a binding
 | `nyan` | Variable declaration | `nyan x = 42` |
 | `meow` | Function definition (it gives its last expression) | `meow add(a int, b int) int { a + b }` |
 | `pounce` | Marks a function that has side effects | `pounce meow log(s string) { nya(s) }` |
-| `bring` | Return value (deprecated: write the value last) | `bring x + 1` |
 | `sniff` | If condition | `sniff (x > 0) { ... }` |
 | `scratch` | Else branch | `} scratch { ... }` |
 | `paw` | Lambda (anonymous function) | `paw(x) { x * 2 }` |

@@ -12,14 +12,13 @@ These eleven words cannot be used as names.
 |------|---------|---------|
 | `let` | Reserved, but binds nothing: write `x := 42` | `x := 42` |
 | `fn` | Function or lambda | `fn add(a Int, b Int) Int { a + b }` |
-| `return` | Return a value (deprecated: make the value the last expression) | `return x + 1` |
 | `if` | Conditional branch | `if x > 0 { ... }` |
 | `else` | Else branch | `} else { ... }` |
 | `match` | Branch on a value (pattern match) | `match v { 0 => "zero", _ => "other" }` |
 | `type` | Declare a type | `type Point struct { x Int, y Int }` |
 | `import` | Import a Go package | `import go "net/http"` |
 
-`for`, `break` and `continue` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead.
+`for`, `break`, `continue` and `return` are reserved too, but only so that the compiler can refuse them: a loop is a compile error that names `map`, `filter`, `fold`, `each` and recursion instead, and `return` (removed) is one that says a function gives the value of its last expression and names `if`/`else`, `match` and `whisker fmt`.
 
 ## Contextual Keywords
 
@@ -66,7 +65,7 @@ Bound before the program starts, and bindable again.
 Annotations are optional on bindings and lambda parameters. A named function's
 parameters need a type, and so does its result when it returns a value.
 `fn add(a, b Int)` gives both parameters `Int`. A function with a result type
-whose body is one expression returns it without `return`.
+whose body is one expression returns it.
 
 A function that can fail says so in its result type: `Result[T, E]` is a `T` or an `E`, and `Option[T]` is a `T` or `None`. There is no built-in error type: `E` is a `String` for a message, or a type of your own with a variant for each way the call can fail (`Int | Error` and `Error` are compile errors that say so).
 
@@ -163,7 +162,7 @@ reserved, but it no longer binds anything.
 fn greet(name String) String {
   "Hello, " + name + "!"
 }
-fn square(x Int) Int { x * x } // one expression: return may be left out
+fn square(x Int) Int { x * x } // one expression
 
 double := fn(x) { x * 2 }
 add := fn(a Int, b Int) { a + b }
@@ -196,7 +195,7 @@ fn classify(n Int) String {
 }
 ```
 
-A function that declares a result type returns the last expression of its body, so `return` may be left out; a path that ends in `return` still returns.
+A function that declares a result type returns the last expression of its body. An early exit is written as `if c { a } else { rest }`, or with `match` or `?`.
 
 ```whisker
 effect fn shout(name String) String {

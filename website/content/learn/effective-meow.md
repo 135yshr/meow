@@ -105,14 +105,9 @@ A function gives its last expression, so there is nothing to `return`. `sniff`/`
 meow sign(n int) string {
   sniff (n < 0) { "negative" } scratch sniff (n == 0) { "zero" } scratch { "positive" }
 }
-
-# Deprecated — `bring` still works, but `meow lint` warns and `meow fmt` rewrites it
-meow sign(n int) string {
-  sniff (n < 0) { bring "negative" }
-  sniff (n == 0) { bring "zero" }
-  bring "positive"
-}
 ```
+
+`bring`, meow's return statement, was removed: writing it is a compile error, and `meow fmt` rewrites old sources to the form above where it can. For an early exit, use `sniff`/`scratch` or `peek`, or `?`.
 
 A value nobody uses is a compile error, so a value you compute for its own sake is discarded on purpose with `nyan _ = ...`:
 
@@ -596,8 +591,6 @@ meow lint .       # lint all .nyan files
 Current lint rules:
 - `snake-case` — identifiers must be snake_case
 - `unused-var` — a binding that is declared and never read
-- `no-return` — a `bring`: write the value as the last expression instead
-- `unreachable-code` — statements after a `bring`
 - `unreachable-arm` — an arm of a `peek` that the arms before it already cover
 - `empty-block` — a function or `sniff` body with nothing in it
 - `shadows-builtin` — a binding or parameter that takes a
