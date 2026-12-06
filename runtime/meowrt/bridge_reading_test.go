@@ -340,3 +340,22 @@ func TestATupleMarshalsAsAJSONArray(t *testing.T) {
 		t.Errorf("got %q, want [1,\"a\"]", got.String())
 	}
 }
+
+// Tuples inside tuples and inside lists are read the same way, all the way down.
+func TestNestedTuplesGoIntoAnyAllTheWayDown(t *testing.T) {
+	inner := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewTuple(meowrt.NewInt(2), meowrt.NewString("b")))
+	list := meowrt.NewList(meowrt.NewInt(3), meowrt.NewTuple(meowrt.NewInt(4), meowrt.NewInt(5)))
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, meowrt.NewTuple(inner, list))
+	if got.String() != "[[1 [2 b]] [3 [4 5]]]" {
+		t.Errorf("got %q, want [[1 [2 b]] [3 [4 5]]]", got.String())
+	}
+}
+
+// Nothing in a tuple goes in as nil, as it does in a list.
+func TestNothingInATupleGoesIntoAnyAsNil(t *testing.T) {
+	pair := meowrt.NewTuple(meowrt.NewInt(1), meowrt.NewUnit())
+	got := meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	if got.String() != "[1 <nil>]" {
+		t.Errorf("got %q, want [1 <nil>]", got.String())
+	}
+}
