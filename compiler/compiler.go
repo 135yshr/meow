@@ -117,11 +117,11 @@ func (c *Compiler) compileToGo(source, filename string, site *buildSite) (string
 	// The generator says a contract's clause in the program's own words.
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
+	goSrc, err := c.goEnv(prog, site)
 	if err != nil {
 		return "", err
 	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	raw, err := gen.Generate(prog)
 	if err != nil {
 		return "", err
@@ -354,11 +354,11 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
+	goSrc, err := c.goEnv(prog, site)
 	if err != nil {
 		return "", err
 	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	gen.SetContractTargets(contractTargets)
 	if c.coverEnabled {
 		gen.EnableCoverage(filename)
@@ -463,11 +463,11 @@ func (c *Compiler) compileFuzzToGo(source, filename string, site *buildSite) (he
 	gen := codegen.New()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(prog, site)
+	goSrc, err := c.goEnv(prog, site)
 	if err != nil {
 		return "", "", nil, err
 	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	helpers, fuzzTests, fuzzNames, err = gen.GenerateFuzz(prog)
 	if err != nil {
 		return "", "", nil, err
@@ -650,11 +650,11 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	gen := codegen.NewTest()
 	gen.SetDialect(c.Dialect())
 	gen.SetTypeInfo(typeInfo)
-	goSrc, err := c.goPackages(combinedProg, site)
+	goSrc, err := c.goEnv(combinedProg, site)
 	if err != nil {
 		return err
 	}
-	gen.SetGoPackages(goSrc)
+	gen.SetGoPackages(goSrc.src)
 	gen.SetMutations(schema)
 	raw, err := gen.GenerateTest(combinedProg)
 	if err != nil {

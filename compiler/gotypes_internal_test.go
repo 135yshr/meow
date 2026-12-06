@@ -1,12 +1,15 @@
 package compiler
 
 import (
+	"archive/zip"
+	"bytes"
 	"errors"
 	"go/ast"
 	"go/importer"
 	"go/parser"
 	"go/token"
 	gotypes "go/types"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -206,6 +209,74 @@ func TestGoPackagesStandardLibraryNeedsNoModule(t *testing.T) {
 	m, err := gp.Member("net/url", "parse")
 	if err != nil || m.Name != "Parse" || m.Kind != types.GoFuncMember {
 		t.Errorf("got %+v, %v; want func Parse", m, err)
+	}
+}
+
+// fakeProxy serves module example.com/fakemod at v1.0.0 from a directory, as a
+// file: GOPROXY, so a pinned third-party package can be fetched with no network.
+func fakeProxy(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	v := filepath.Join(root, "example.com", "fakemod", "@v")
+	if err := os.MkdirAll(v, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gomod := "module example.com/fakemod\n\ngo 1.21\n"
+	src := "package fakemod\n\n// Greet says hello.\nfunc Greet(name string) string { return \"hello \" + name }\n"
+	var zbuf bytes.Buffer
+	zw := zip.NewWriter(&zbuf)
+	for name, body := range map[string]string{"go.mod": gomod, "fakemod.go": src} {
+		w, err := zw.Create("example.com/fakemod@v1.0.0/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string][]byte{
+		"v1.0.0.zip":  zbuf.Bytes(),
+		"v1.0.0.mod":  []byte(gomod),
+		"v1.0.0.info": []byte(`{"Version":"v1.0.0","Time":"2024-01-01T00:00:00Z"}`),
+		"list":        []byte("v1.0.0\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(v, name), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "file://" + root
+}
+
+// A pinned package that has to be fetched is there to read when the program is
+// checked: the build directory is made a module and the pin fetched first.
+func TestPinnedPackageTypesAreReadableBeforeTheCheck(t *testing.T) {
+	t.Setenv("GOPROXY", fakeProxy(t))
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOFLAGS", "-mod=mod -modcacherw")
+	t.Setenv("GOMODCACHE", t.TempDir())
+	c := New(nil)
+	prog, err := c.parse("nab go \"example.com/fakemod@v1.0.0\" tag fakemod\nnya(fakemod.greet(\"x\"))\n", "p.nyan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.recordGoPins(prog); err != nil {
+		t.Fatal(err)
+	}
+	site, err := newBuildSite("meow-order-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(site.dir)
+	env, err := c.goEnv(prog, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := env.pkgs.Member("example.com/fakemod", "greet")
+	if err != nil || m.Name != "Greet" || m.Kind != types.GoFuncMember {
+		t.Errorf("got %+v, %v; want func Greet", m, err)
 	}
 }
 

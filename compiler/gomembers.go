@@ -10,6 +10,7 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/gopkg"
+	"github.com/135yshr/meow/pkg/types"
 )
 
 // goImportPaths lists the Go packages a program imports with `nab go`, once
@@ -44,7 +45,7 @@ func newBuildSite(pattern string) (*buildSite, error) {
 	return &buildSite{dir: dir}, nil
 }
 
-// goPackages gives the generator a way to read the names of the Go packages the
+// goEnv gives the generator a way to read the names of the Go packages the
 // program imports. It is nil for a program that imports none, which keeps the
 // flow it always had.
 //
@@ -54,22 +55,38 @@ func newBuildSite(pattern string) (*buildSite, error) {
 // standard library is read with go list outside any module, and a package that
 // cannot be found that way leaves its members to the spelling rule rather than
 // failing, since nothing is being built.
-func (c *Compiler) goPackages(prog *ast.Program, site *buildSite) (gopkg.Source, error) {
+func (c *Compiler) goEnv(prog *ast.Program, site *buildSite) (goEnv, error) {
 	paths := goImportPaths(prog)
 	if len(paths) == 0 {
-		return nil, nil
+		return goEnv{}, nil
 	}
-	if site == nil {
-		return gopkg.Lenient(gopkg.NewSource(gopkg.GoList(""), paths...)), nil
+	var src gopkg.Source
+	dir := ""
+	switch {
+	case site == nil:
+		src = gopkg.Lenient(gopkg.NewSource(gopkg.GoList(""), paths...))
+	default:
+		if err := c.prepareBuildDir(site.dir, paths); err != nil {
+			return goEnv{}, err
+		}
+		site.prepared = true
+		dir = site.dir
+		if c.newGoSource != nil {
+			src = c.newGoSource(dir)
+		} else {
+			src = gopkg.NewSource(gopkg.GoList(dir), paths...)
+		}
 	}
-	if err := c.prepareBuildDir(site.dir, paths); err != nil {
-		return nil, err
-	}
-	site.prepared = true
-	if c.newGoSource != nil {
-		return c.newGoSource(site.dir), nil
-	}
-	return gopkg.NewSource(gopkg.GoList(site.dir), paths...), nil
+	// The types are read when a member is asked for, from the same directory.
+	return goEnv{src: src, pkgs: newGoPackages(src, newTypesLoader(dir, nil))}, nil
+}
+
+// goEnv is what a program's Go imports are read through: the names for the
+// generator and the same packages for the checker. Both are nil for a program
+// that imports no Go.
+type goEnv struct {
+	src  gopkg.Source
+	pkgs types.GoPackages
 }
 
 // prepareBuildDir makes dir a module that imports paths: go.mod, the pinned
