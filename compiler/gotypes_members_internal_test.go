@@ -141,7 +141,7 @@ func TestNamedBasicTypesAreIntCompatibleAndKeepTheirMethods(t *testing.T) {
 	}
 }
 
-func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsInt(t *testing.T) {
+func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsUInt(t *testing.T) {
 	tm := stdType(t, "time", "Time")
 	if !tm.Equals(types.StringType{}) || !(types.StringType{}).Equals(tm) {
 		t.Error("time.Time must be string-compatible both ways")
@@ -149,7 +149,7 @@ func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsInt(t *testing.T) {
 	if _, ok := tm.Members.Lookup("Year"); !ok {
 		t.Error("time.Time must have Year")
 	}
-	if got := mapped(t, "", "uint64"); !got.Equals(types.IntType{}) {
+	if got := mapped(t, "", "uint64"); !got.Equals(types.UIntType{}) {
 		t.Errorf("uint64 maps to %s", got)
 	}
 	vals := stdType(t, "net/url", "Values")
@@ -163,11 +163,12 @@ func TestTimeIsStringCompatibleAndKeepsItsMethodsAndUint64IsInt(t *testing.T) {
 
 // A uint64 field is typed as the runtime holds it: a value past MaxInt64 is an
 // opaque value, so it cannot be called an Int (the rule a uint64 result has).
-func TestAWideUnsignedFieldIsDynamic(t *testing.T) {
+// A uint64 field is a UInt, as a uint64 result is (#278's UInt).
+func TestAWideUnsignedFieldIsAUInt(t *testing.T) {
 	stats := stdType(t, "runtime", "MemStats")
 	alloc, ok := stats.Members.Lookup("Alloc")
-	if !ok || !types.IsAny(alloc.Type) {
-		t.Errorf("MemStats.Alloc (uint64): %+v, %v; want any", alloc, ok)
+	if !ok || !alloc.Type.Equals(types.UIntType{}) {
+		t.Errorf("MemStats.Alloc (uint64): %+v, %v; want uint", alloc, ok)
 	}
 	numGC, ok := stats.Members.Lookup("NumGC")
 	if !ok || !numGC.Type.Equals(types.IntType{}) {

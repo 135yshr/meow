@@ -69,9 +69,9 @@ func TestAProgramMayStillDefineRound(t *testing.T) {
 	}
 }
 
-// The five conversions are still there.
-func TestTheFiveConversionsAreStillBuiltins(t *testing.T) {
-	src := "nya(chew_int(\"4\"))\nnya(chew_float(\"4.5\"))\nnya(voice(4))\nnya(fluff(4))\nnya(clip(4.5))\n"
+// The seven conversions are still there.
+func TestTheSevenConversionsAreStillBuiltins(t *testing.T) {
+	src := "nya(chew_int(\"4\"))\nnya(chew_float(\"4.5\"))\nnya(voice(4))\nnya(fluff(4))\nnya(clip(4.5))\nnya(sheathe(4))\nnya(unsheathe(4u))\n"
 	if _, errs := check(t, src); len(errs) > 0 {
 		t.Errorf("got %v", errs)
 	}

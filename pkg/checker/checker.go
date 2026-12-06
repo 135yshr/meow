@@ -598,11 +598,14 @@ func (c *Checker) removedTypeHint(name string) string {
 }
 
 // removedNumericHint answers, for a numeric type name Whisker no longer has,
-// the one it has instead: every integer is an Int, and every float is a Float.
+// the one it has instead: every integer is an Int, except the 64-bit unsigned
+// ones, which are a UInt, and every float is a Float.
 // Empty for any other name.
 func removedNumericHint(name string) string {
 	switch name {
-	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+	case "uint", "uint64", "uintptr":
+		return fmt.Sprintf("; %s is gone: a 64-bit unsigned integer is a UInt (an overflow is a defect), so write UInt", name)
+	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "byte", "rune":
 		return fmt.Sprintf("; %s is gone: every integer is an Int (64 bits, and an overflow is a defect), so write Int", name)
 	case "float32", "float64":
 		return fmt.Sprintf("; %s is gone: every floating-point number is a Float (64 bits), so write Float", name)
@@ -1058,6 +1061,9 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		case "float":
 			c.noTypeArgs(t)
 			return types.FloatType{}
+		case "uint":
+			c.noTypeArgs(t)
+			return types.UIntType{}
 		case "string":
 			c.noTypeArgs(t)
 			return types.StringType{}
@@ -1524,6 +1530,8 @@ func (c *Checker) inferExprInner(expr ast.Expr) types.Type {
 	switch e := expr.(type) {
 	case *ast.IntLit:
 		return types.IntType{}
+	case *ast.UIntLit:
+		return types.UIntType{}
 	case *ast.FloatLit:
 		return types.FloatType{}
 	case *ast.StringLit:
@@ -1706,6 +1714,12 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		if types.IsAny(operand) {
 			return types.AnyType{}
 		}
+		if _, ok := types.Peel(operand).(types.UIntType); ok {
+			// An unsigned value has no negative, and 0u - x is an overflow
+			// defect for any x above zero, so no spelling is offered.
+			c.addError(e.Token.Pos, "Cannot negate %s; an unsigned integer has no negative, so use a signed integer", operand)
+			return types.AnyType{}
+		}
 		if types.IsNumeric(types.Peel(operand)) {
 			return operand
 		}
@@ -1784,7 +1798,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	case token.PLUS:
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
-			case types.IntType, types.FloatType, types.StringType:
+			case types.IntType, types.UIntType, types.FloatType, types.StringType:
 				return left
 			}
 		}
@@ -1801,7 +1815,8 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 	case token.PERCENT:
 		if uleft.Equals(uright) {
-			if _, ok := uleft.(types.IntType); ok {
+			switch uleft.(type) {
+			case types.IntType, types.UIntType:
 				return left
 			}
 		}
@@ -1967,6 +1982,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				return c.parsedFrom(e, args, types.FloatType{})
 			case "clip":
 				return c.truncatedFrom(e, args)
+			case "sheathe":
+				return c.reboundFrom(e, args, types.IntType{}, types.UIntType{}, "an Int")
+			case "unsheathe":
+				return c.reboundFrom(e, args, types.UIntType{}, types.IntType{}, "a UInt")
 			case "voice":
 				return types.StringType{}
 			case "len":

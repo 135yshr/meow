@@ -87,7 +87,7 @@ The lexer operates character-by-character:
 1. Skips whitespace (spaces, tabs, carriage returns)
 2. Recognizes single/multi-character operators (`==`, `!=`, `|=|`, `..`, `=>`)
 3. Scans identifiers and looks them up in the keyword table (`token.LookupIdent`)
-4. Scans numeric literals (integers and floats)
+4. Scans numeric literals (integers, floats, and an integer followed by `u`, which is a `UINT` token that keeps its suffix; the parser reads it into an `ast.UIntLit` holding a `uint64`)
 5. Scans string literals (double-quoted, with escape sequences)
 6. Handles line comments (`#`) and block comments (`-~ ... ~-`)
 7. Emits `NEWLINE` tokens as statement separators
@@ -223,6 +223,7 @@ classDiagram
     Node <|-- TypeExpr
 
     Expr <|-- IntLit
+    Expr <|-- UIntLit
     Expr <|-- FloatLit
     Expr <|-- StringLit
     Expr <|-- BoolLit
@@ -332,6 +333,16 @@ What comes from outside is typed the same way. `chew_int` and `chew_float` (and 
 
 A result is an ordinary value: it can be bound, stored and passed, and a `peek` is exhaustive when it covers the variants, including variants nested in the `Err` (`sumConstructors` carries the field types of the instantiated sum).
 
+### Go Types
+
+The checker knows what a Go function and a Go value are, not only the name of their package. `Checker.goPackages` is a `types.GoPackages`, an interface the checker has no implementation of: `Member(path, written)` answers what a member written on an imported package is (a function with its signature, a variable, a constant, a type). `compiler/gotypes.go` implements it. The exported names, and the matching of a written name against them, come from `pkg/gopkg` (the same `gopkg.Source` the generator reads); the types come from `go/types`, read from the export data `go list -deps -export` builds in the prepared build module, once for each package. `compiler/gotypes_map.go` (`convertGoType`) maps a Go type to a checker type: Go's `uint`, `uint64` and `uintptr` are `types.UIntType`, the other integers `IntType`, a byte slice `StringType`, any other slice or array `ListType`, a string-keyed map `MapType`, and a named type a `types.GoType` (`Pkg`, `Name`, and `Members`, which finds its fields and methods lazily so a type that refers to itself costs nothing). A named type the runtime reads as something else carries it as `GoType.Repr` (`time.Duration` as an `Int`, `time.Time` as a `String`, `url.Values` as a `Dict`) and is compatible with it both ways. A generic type or function, a channel, a function value and the like are `AnyType`, as before.
+
+`checkGoCall` (`pkg/checker/gocall.go`) checks a call against a `types.GoFunc`: its arity, where `_` stands (`GoParam.Out`), and each argument through `goFitsType`, which follows what the bridge accepts when the call runs (an `Int` goes where a `Float` is asked for, a basket where a struct is, `()` where Go has a nil, a tuple where Go wants a slice, an array or an `any`; a `UInt` goes only where Go has `uint`, `uint64` or `uintptr`). `GoFunc.Outcome` gives the type of the answer: the results as a tuple when there are several, a `Result[T, String]` when the last is an `error`, and the out-values ahead of them. A method with no results of its own answers its receiver, which is what the bridge does at run time. `pkg/checker/gomember.go` reads a field or a bound method of a `GoType` through the same matching rule as a package member, and `inferGoIndex` refuses `v["field"]` on a type with fields, recording the dot to write in `TypeInfo.GoFieldIndexes`.
+
+Where no `GoPackages` is given — the playground, `meow verify`, `meow export lean` — or a package could not be read (`ErrGoUnavailable`), what comes from Go stays `AnyType` and is checked when the program runs; the real cause is reported by `go build`.
+
+`compiler.RewriteGoFieldIndexes` is the other reader of `GoFieldIndexes`: `meow fmt` and `whisker fmt` run it before formatting. It prepares the build module as a build does, runs the checker, drops its errors, and replaces the brackets of each recorded index with a dot and the field spelled in the dialect's way, in the source text. A chain needs one pass for each link, since the type of the outer index is known only once the inner one reads as a field. A program with no `nab go` is answered as it came without starting the toolchain, and so is one whose packages cannot be read.
+
 ### The Prelude: Option and Result
 
 `pkg/prelude` declares `Option[T]` and `Result[T, E]` by building the `ast.KittyStmt`s (flagged `Prelude`) by hand, so one declaration serves both dialects. They are held under the internal names `__Option`, `__Some`, `__None`, `__Result`, `__Ok` and `__Err` (`prelude.Option` and the rest, `Prefix = "__"`). A user cannot write a name that starts with `__` (`checkReservedName`), so a program may declare its own `Option` or `Result`, with variants of any name, without a collision: the two are different types, and the built-in `head` still answers the built-in one.
@@ -357,6 +368,7 @@ In untyped mode, all values are boxed as `meow.Value`:
 | Meow | Generated Go |
 |------|-------------|
 | `42` | `meow.NewInt(42)` |
+| `1024u` | `meow.NewUInt(1024)` |
 | `3.14` | `meow.NewFloat(3.14)` |
 | `"hello"` | `meow.NewString("hello")` |
 | `yarn` | `meow.NewBool(true)` |
@@ -370,7 +382,7 @@ Being annotated is not enough to leave the boxed path. Codegen generates native 
 ```go
 func isNativeType(t types.Type) bool {
     switch t.(type) {
-    case types.IntType, types.ByteType, types.FloatType, types.StringType, types.BoolType:
+    case types.IntType, types.UIntType, types.ByteType, types.FloatType, types.StringType, types.BoolType:
         return true
     case types.AliasType:
         return isNativeType(types.Unwrap(t))
@@ -382,6 +394,7 @@ func isNativeType(t types.Type) bool {
 | Meow Type | Go Type |
 |-----------|---------|
 | `int` | `int64` |
+| `uint` | `uint64` |
 | `byte` | `byte` |
 | `float` | `float64` |
 | `string` | `string` |
@@ -530,9 +543,9 @@ A `prop_` function is collected in test mode and run by `testing.Prop` on genera
 
 ### Proofs (`pkg/verify/`, `pkg/leanexport/`)
 
-`verify.Translate` turns a pure function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another pure function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
+`verify.Translate` turns a pure function into SMT-LIB over fixed-width bit vectors (`QF_BV`), so that overflow wraps as it does in the program. An `int` is a signed 64-bit vector (`bvslt`, `bvsdiv`, `bvsrem`) and a `uint` an unsigned one (`bvult`, `bvudiv`, `bvurem`), so the comparison and the division pick the unsigned form for a `uint`. A function yields one obligation for each `vow`, one for each divisor that must not be zero, and one for each call whose `beg` must hold; an `if` becomes an `ite` and a join of two paths a constant defined on the paths that reach it. A call to another pure function is not inlined: its contract stands in for its body. `verify.Run` hands each script to z3 and answers `proved`, `counterexample`, `unknown` or `skipped` (the function uses a loop, a float, a string or another type outside the translation). Because a proof rests on the contracts of the functions it calls, `internal/cli/verify.go` does not report a function as proved while one it relies on is not.
 
-`leanexport.Export` writes the same functions as Lean 4: a `def` for each, ordered after what it calls (functions that call each other go in a `mutual` block), and a theorem `f_ensures_N` for each `vow`, with the `beg` clauses as hypotheses and `sorry` for the proof. Where Lean and Meow differ (division by zero is `0` in Lean) the file says so at the top. Both packages read the checked AST and never run the program.
+`leanexport.Export` writes the same functions as Lean 4: a `def` for each, ordered after what it calls (functions that call each other go in a `mutual` block), and a theorem `f_ensures_N` for each `vow`, with the `beg` clauses as hypotheses and `sorry` for the proof. An `int` is Lean's `Int64`; a `uint` is a `Nat`, not Lean's `UInt64`, which wraps around where Meow's overflow is a defect, and the theorem adds a hypothesis `x_lt : x < 2 ^ 64` for each `uint` parameter `x`, so it speaks of the values a `uint` can hold. A proof then agrees with the program wherever the program does not stop with a defect. Where Lean and Meow differ (division by zero is `0` in Lean) the file says so at the top. Both packages read the checked AST and never run the program.
 
 ## Compiler Orchestration (`compiler/`)
 
@@ -564,7 +577,7 @@ func (c *Compiler) CompileToGo(source, filename string) (string, error) {
 
 For `Build` and `Run`, the compiler:
 1. Creates a temporary directory, before any Go is generated
-2. If the program has a `nab go`: writes a `go.mod`, fetches the versions any `nab go` pinned, writes a stub `main.go` that only imports the Go packages, and runs `go mod tidy`; then `go list` and `go/parser` (`pkg/gopkg`) read the exported names of each package, which codegen matches a member written as `time.rfc3339` against (`RFC3339`). A program with no `nab go` skips this step
+2. If the program has a `nab go`: writes a `go.mod`, fetches the versions any `nab go` pinned, writes a stub `main.go` that only imports the Go packages, and runs `go mod tidy`; then `go list` and `go/parser` (`pkg/gopkg`) read the exported names of each package, which codegen matches a member written as `time.rfc3339` against (`RFC3339`), and `go list -export` with `go/types` reads their types for the checker (see [Go Types](#go-types)). The checker runs after this step, so that it has them. A program with no `nab go` skips this step
 3. Generates the Go and writes it as `main.go`, writes the `go.mod` and fetches the pins if step 2 did not, then runs `go mod tidy`
 4. Runs `go build` in the temp directory
 5. Copies or executes the resulting binary
@@ -588,6 +601,7 @@ type Value interface {
 ### Concrete Types
 
 - `Int` — wraps `int64`
+- `UInt` — wraps `uint64`; `NewUInt`, `AsUInt`, and the checked `AddUInt`, `SubUInt`, `MulUInt`, `DivUInt`, `ModUInt` (a result outside 0 … 2^64-1, and a division by zero, are defects)
 - `Byte` — wraps `byte`
 - `Float` — wraps `float64`
 - `String` — wraps `string`

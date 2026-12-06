@@ -1,0 +1,25 @@
+// equivalent: testdata/uint.nyan
+// UInt: an unsigned 64-bit integer, written with a u after the digits.
+max := 18446744073709551615u
+
+fn bucket(h UInt, n UInt) UInt {
+  return h % n
+}
+
+fn bump(n UInt) UInt {
+  return n + 1u
+}
+
+untyped := fn(a, b) { a * b - 1u }
+
+print(bucket(1000003u, 1024u))
+print(bump(41u), untyped(6u, 7u))
+print(max, max / 2u, max % 10u)
+print(1u < 2u, max >= max, 3u == 3u)
+print(toUInt(5), toUInt(-5), toInt(7u), toInt(max))
+print(toString(max), toFloat(10u))
+answer := match toUInt(9) {
+  Some(n) => n + 1u,
+  None => 0u,
+}
+print(answer)

@@ -83,16 +83,21 @@ func TestGoPackagesMemberCarriesTheSignatureOfAFunction(t *testing.T) {
 	}
 }
 
-// The runtime holds a uint64 too big for an Int as a handle, so a result that
-// may be one is not called an Int. A parameter is: an Int goes in as it is.
-func TestSignatureLeavesAWideUnsignedResultOpen(t *testing.T) {
-	for _, decl := range []string{"uint64", "uint", "uintptr", "[]uint64", "map[string]uint"} {
+// A uint, uint64 or uintptr is a UInt, as a parameter, a result, and an
+// element of a collection; the narrower unsigned kinds stay Int.
+func TestSignatureReadsAWideUnsignedAsUInt(t *testing.T) {
+	for decl, want := range map[string]string{"uint64": "uint", "uint": "uint", "uintptr": "uint", "[]uint64": "list[uint]", "map[string]uint": "basket[uint]"} {
 		f, got, _ := signature(t, "", "func F(n uint64) "+decl+" { return "+zero(decl)+" }")
-		if got != "any" {
-			t.Errorf("a result of %s is %s, want any", decl, got)
+		if got != want {
+			t.Errorf("a result of %s is %s, want %s", decl, got, want)
 		}
-		if f.Params[0].Type.String() != "int" {
-			t.Errorf("a parameter of uint64 is %s, want int", f.Params[0].Type)
+		if f.Params[0].Type.String() != "uint" {
+			t.Errorf("a parameter of uint64 is %s, want uint", f.Params[0].Type)
+		}
+	}
+	for _, decl := range []string{"uint8", "uint16", "uint32"} {
+		if _, got, _ := signature(t, "", "func F() "+decl+" { return 0 }"); got != "int" {
+			t.Errorf("a result of %s is %s, want int", decl, got)
 		}
 	}
 	if _, got, _ := signature(t, "", "func F() uint8 { return 0 }"); got != "int" {

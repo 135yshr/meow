@@ -118,11 +118,15 @@ var table = index(
 	unary("fluff", "meow.ToFloat", meow.ToFloat, Pure),
 	unary("voice", "meow.ToString", meow.ToString, Pure),
 	// voice, fluff, chew_int, chew_float and clip are meow's spellings of
-	// Whisker's five conversions (toString, toFloat, parseInt, parseFloat,
-	// truncate).
+	// Whisker's conversions (toString, toFloat, parseInt, parseFloat,
+	// truncate), and sheathe and unsheathe of toUInt and toInt.
 	unary("chew_int", "meow.ParseInt", meow.ParseInt, Pure),
 	unary("chew_float", "meow.ParseFloat", meow.ParseFloat, Pure),
 	unary("clip", "meow.Truncate", meow.Truncate, Pure),
+	// sheathe and unsheathe turn an Int into a UInt and back; each answers
+	// with an Option, since the value may not fit (Whisker: toUInt, toInt).
+	unary("sheathe", "meow.ToUInt", meow.ToUInt, Pure),
+	unary("unsheathe", "meow.UIntToInt", meow.UIntToInt, Pure),
 	unary("upper", "meow.Upper", meow.Upper, Pure),
 	unary("lower", "meow.Lower", meow.Lower, Pure),
 	unary("trim", "meow.Trim", meow.Trim, Pure),

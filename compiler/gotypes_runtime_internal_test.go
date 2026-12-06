@@ -32,6 +32,10 @@ func kindOf(t types.Type, v meow.Value) string {
 		if _, ok := v.(*meow.Int); !ok {
 			return "int, got " + v.Type()
 		}
+	case types.UIntType:
+		if _, ok := v.(*meow.UInt); !ok {
+			return "uint, got " + v.Type()
+		}
 	case types.FloatType:
 		if _, ok := v.(*meow.Float); !ok {
 			return "float, got " + v.Type()
@@ -116,7 +120,9 @@ func TestTheMappingMatchesWhatTheRuntimeBuilds(t *testing.T) {
 		{"strconv", "ParseUint", strconv.ParseUint, []meow.Value{str("5"), num(10), num(64)}},
 		{"strconv", "ParseFloat", strconv.ParseFloat, []meow.Value{str("1.5"), num(64)}},
 		{"strconv", "ParseBool", strconv.ParseBool, []meow.Value{str("true")}},
-		{"math/bits", "Reverse64", bits.Reverse64, []meow.Value{num(1)}},
+		{"math/bits", "Reverse64", bits.Reverse64, []meow.Value{meow.NewUInt(1)}},
+		{"math/bits", "Len64", bits.Len64, []meow.Value{meow.NewUInt(1)}},
+		{"math/bits", "Reverse8", bits.Reverse8, []meow.Value{num(1)}},
 		{"time", "ParseDuration", time.ParseDuration, []meow.Value{str("1s")}},
 		{"time", "Now", time.Now, nil},
 		{"time", "Sleep", time.Sleep, []meow.Value{num(0)}},

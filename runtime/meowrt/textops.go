@@ -117,6 +117,11 @@ func Sort(v Value) Value {
 		sort.SliceStable(items, func(i, j int) bool {
 			return items[i].(*String).Val < items[j].(*String).Val
 		})
+	case "UInt":
+		// Compared as uint64: past 2^53 a float cannot tell neighbors apart.
+		sort.SliceStable(items, func(i, j int) bool {
+			return items[i].(*UInt).Val < items[j].(*UInt).Val
+		})
 	default:
 		sort.SliceStable(items, lessNumber(items))
 	}
@@ -134,6 +139,8 @@ func sortableKind(items []Value) string {
 			this = "String"
 		case *Int, *Float:
 			this = "number"
+		case *UInt:
+			this = "UInt"
 		default:
 			Defect("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
 		}

@@ -71,25 +71,77 @@ func TestAVeryLongChainIsHeldBeyondADepth(t *testing.T) {
 	_ = got.String()
 }
 
-func TestAUint64PastInt64IsNotWrappedAround(t *testing.T) {
+func TestAUint64IsAUIntWhateverItsSize(t *testing.T) {
 	big := meowrt.CallGo("sum", func() uint64 { return math.MaxUint64 })
 	if strings.Contains(big.String(), "-") || !strings.Contains(big.String(), "18446744073709551615") {
 		t.Fatalf("got %q, want the number it is", big.String())
 	}
-	// Held, it goes back exactly as it came.
+	// It is a number a program can use, and it goes back as it came.
 	back := meowrt.CallGo("format", func(u uint64) string { return fmt.Sprint(u) }, big)
 	if back.String() != "18446744073709551615" {
 		t.Errorf("round trip gave %q", back.String())
 	}
-	// A small one is still a plain Int.
+	if u, ok := big.(*meowrt.UInt); !ok || u.Val != math.MaxUint64 {
+		t.Errorf("got %T %s, want the UInt", big, big)
+	}
+	// A small one is a UInt too: the type does not depend on the value.
 	small := meowrt.CallGo("small", func() uint64 { return 7 })
-	if _, ok := small.(*meowrt.Int); !ok || small.String() != "7" {
-		t.Errorf("got %T %s, want the Int 7", small, small)
+	if u, ok := small.(*meowrt.UInt); !ok || u.Val != 7 {
+		t.Errorf("got %T %s, want the UInt 7", small, small)
+	}
+	for name, v := range map[string]meowrt.Value{
+		"uint":    meowrt.CallGo("u", func() uint { return 7 }),
+		"uintptr": meowrt.CallGo("p", func() uintptr { return 7 }),
+	} {
+		if _, ok := v.(*meowrt.UInt); !ok {
+			t.Errorf("%s: got %T, want a UInt", name, v)
+		}
+	}
+	// The narrower unsigned kinds always fit an Int and stay one.
+	for name, v := range map[string]meowrt.Value{
+		"uint8":  meowrt.CallGo("a", func() uint8 { return 7 }),
+		"uint16": meowrt.CallGo("b", func() uint16 { return 7 }),
+		"uint32": meowrt.CallGo("c", func() uint32 { return 7 }),
+	} {
+		if _, ok := v.(*meowrt.Int); !ok {
+			t.Errorf("%s: got %T, want an Int", name, v)
+		}
+	}
+	// A list of them is a list of UInts.
+	list := meowrt.CallGo("l", func() []uint64 { return []uint64{1, math.MaxUint64} })
+	if l, ok := list.(*meowrt.List); !ok || len(l.Items) != 2 || l.Items[1].(*meowrt.UInt).Val != math.MaxUint64 {
+		t.Errorf("got %v", list)
+	}
+}
+
+// A parameter that is a uint, uint64 or uintptr takes a UInt and nothing else:
+// an Int does not go in, as it does not between the two in a program.
+func TestAWideUnsignedParameterTakesOnlyAUInt(t *testing.T) {
+	for name, fn := range map[string]any{
+		"uint64":  func(u uint64) string { return fmt.Sprint(u) },
+		"uint":    func(u uint) string { return fmt.Sprint(u) },
+		"uintptr": func(u uintptr) string { return fmt.Sprint(u) },
+	} {
+		if got := meowrt.CallGo(name, fn, meowrt.NewUInt(5)); got.String() != "5" {
+			t.Errorf("%s: got %q", name, got.String())
+		}
+		func() {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Errorf("%s: an Int went into a UInt parameter", name)
+				}
+			}()
+			meowrt.CallGo(name, fn, meowrt.NewInt(5))
+		}()
+	}
+	// The narrower kinds take an Int, as they did, and not a UInt.
+	if got := meowrt.CallGo("u32", func(u uint32) string { return fmt.Sprint(u) }, meowrt.NewInt(5)); got.String() != "5" {
+		t.Errorf("uint32: got %q", got.String())
 	}
 }
 
 func TestUintptrAndArraysCanBePassed(t *testing.T) {
-	got := meowrt.CallGo("ptr", func(p uintptr) uintptr { return p + 1 }, meowrt.NewInt(4))
+	got := meowrt.CallGo("ptr", func(p uintptr) uintptr { return p + 1 }, meowrt.NewUInt(4))
 	if got.String() != "5" {
 		t.Errorf("uintptr: got %q", got.String())
 	}

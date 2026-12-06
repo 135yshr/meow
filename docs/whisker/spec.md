@@ -124,6 +124,17 @@ An integer literal is a sequence of decimal digits. Its value is exact; the
 type is always `Int` (see [Integers](#integers)). A literal larger than
 `9223372036854775807`, the largest `Int`, is a compile error.
 
+### Unsigned Integer Literals
+
+```ebnf
+uint_lit = digit { digit } "u" .
+```
+
+An integer literal followed by `u` is a `UInt` (see [Integers](#integers)):
+`0u`, `1024u`, `18446744073709551615u`. A literal larger than
+`18446744073709551615` is a compile error. There is no negative one: `-1u` is a
+compile error, since an unsigned number has no negative. The suffix is written the same in meow.
+
 ### Float Literals
 
 ```ebnf
@@ -197,7 +208,8 @@ the parameters of a named function and on its result when it returns a value.
 
 | Type | Description |
 |------|-------------|
-| `Int` | 64-bit signed integer; the only integer type |
+| `Int` | 64-bit signed integer |
+| `UInt` | 64-bit unsigned integer, 0 up to 18446744073709551615 |
 | `Float` | IEEE 754 binary64; the only floating-point type |
 | `Bool` | `true` or `false` |
 | `String` | UTF-8 text |
@@ -208,7 +220,8 @@ the parameters of a named function and on its result when it returns a value.
 There are no other numeric types. `int8`, `int16`, `int32`, `int64`, `uint`,
 `uint8`, `uint16`, `uint32`, `uint64`, `byte`, `rune`, `float32` and `float64`
 are not names of anything: writing one is a compile error that says to write
-`Int` (or `Float`).
+`Int` or `Float`, or `UInt` for `uint`, `uint64` and `uintptr`. (`uint` is meow's
+spelling of `UInt`; Whisker's is PascalCase.)
 
 ### Other Types
 
@@ -393,11 +406,12 @@ A function type may say that a function can fail like any other: `fn(String) Res
 
 ## Integers
 
-### One integer type
+### Two integer types
 
-Every integer is an `Int`: a 64-bit signed number, from
-`-9223372036854775808` to `9223372036854775807`. There are no sized or
-unsigned integer types, and no byte or rune type.
+An integer is an `Int`, a 64-bit signed number from `-9223372036854775808` to
+`9223372036854775807`, or a `UInt`, a 64-bit unsigned number from `0` to
+`18446744073709551615`. There are no sized integer types (`Int8`, `Int32`, ...),
+and no byte or rune type.
 
 ```whisker
 n := 42          // int
@@ -416,13 +430,37 @@ do not mix: `1 + 2.5` is refused with `Cannot add Int and Float`, and
 types are known only at run time, the same operation is an error then (`Cannot
 add Int and Float`).
 
+### Unsigned integers
+
+A `UInt` is written with the suffix `u`, and is a number of its own kind, not an
+`Int` that happens to be positive. It is never mixed with an `Int` or a `Float`:
+`h % 1024` with a `UInt` `h` is refused (`Cannot modulo UInt and Int`), and `h % 1024u`
+is what to write. `+`, `-`, `*`, `/`, `%` and the comparisons work on two `UInt`s.
+There is no unary minus: `-x` of a `UInt` and `-1u` are compile errors, since an
+unsigned number has no negative. A subtraction that goes below `0u` is a
+defect; a number that can be negative is an `Int`.
+
+```whisker
+fn bucket(h UInt, n UInt) UInt { h % n }
+
+print(bucket(1000003u, 1024u))    // 579
+print(18446744073709551615u / 2u) // 9223372036854775807
+```
+
+`UInt` is where a Go `uint`, `uint64` or `uintptr` goes (see
+[Importing a Go package](#importing-a-go-package)), so a hash from `hash/fnv` is a
+number to calculate with rather than a value that cannot be used. A property test or a
+fuzz test does not take a `UInt` argument, and the mutation tester does not change a
+`UInt` literal.
+
 ### Overflow is a defect
 
 Arithmetic does not wrap around. An operation on `Int`s whose result does not
 fit in an `Int` is a defect (see [Defects](#defects)), like division by zero:
 nothing takes it, and it ends the program with exit status 3. The
 operations are `+`, `-`, `*`, unary `-` of the smallest `Int`, and `/` and `%`
-of the smallest `Int` by `-1`. Typed and untyped code, compiled and
+of the smallest `Int` by `-1`. A `UInt` is the same: `0u - 1u` and the largest
+`UInt` plus `1u` are defects, and so is a division by `0u`. Typed and untyped code, compiled and
 interpreted, all say the same:
 
 ```whisker
@@ -432,15 +470,17 @@ print(max + 1)      // ends here: error: Integer overflow, status 3
 
 ### Conversions
 
-The core has exactly five conversions, and no others:
+The core has exactly seven conversions, and no others:
 
 | Function | Type |
 |---|---|
 | `parseInt(s)` | `String -> Option[Int]` |
 | `parseFloat(s)` | `String -> Option[Float]` |
 | `toString(v)` | any value to a `String`, as it prints |
-| `toFloat(n)` | `Int -> Float` |
+| `toFloat(n)` | `Int -> Float`, or `UInt -> Float` |
 | `truncate(x)` | `Float -> Int`, toward zero |
+| `toUInt(n)` | `Int -> Option[UInt]`, `None` if `n` is negative |
+| `toInt(u)` | `UInt -> Option[Int]`, `None` if `u` is more than the largest `Int` |
 
 `int(v)`, `float(v)`, `string(v)` and `int(true)` are compile errors that name
 the function to write instead. A finer conversion (bytes, runes, a width) goes
@@ -448,7 +488,9 @@ through a Go package in effect code.
 
 A string is read as a number, ignoring space around it. Text that is not one,
 or one outside the range of the type, is a `None`, to handle with `?`,
-`unwrapOr` or `match`. `toFloat` and `truncate` cannot fail. The names are function
+`unwrapOr` or `match`. `toFloat` and `truncate` cannot fail; `toUInt` and `toInt` give
+`None` for a number the other type cannot hold. (`toFloat` of a `UInt` above 2^53 is
+rounded to the nearest `Float`.) The names are function
 values too, and `map(xs, toString)` takes the same inputs as `toString(x)`.
 
 ```whisker
@@ -464,6 +506,13 @@ outside the range of `Int` is not converted: that is a defect.
 ```whisker
 print(truncate(3.9))    // 3
 print(truncate(-3.9))   // -3
+```
+
+`toUInt` and `toInt` do not guess either:
+
+```whisker
+print(toUInt(5), toUInt(-5))                       // Some(5) None
+print(toInt(7u), toInt(18446744073709551615u))     // Some(7) None
 ```
 
 ### Division by zero
@@ -512,7 +561,7 @@ binary_op  = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
            | "&&" | "||" .
 ```
 
-- `-` negates a number. `!` negates a `Bool`; any other operand is an error
+- `-` negates an `Int` or a `Float`, and not a `UInt`. `!` negates a `Bool`; any other operand is an error
   (there is no [truthiness](#truthiness)).
 - Arithmetic (`+`, `-`, `*`, `/`, `%`) needs operands of the same type (see
   [Integers](#integers)). `+` also joins strings.
@@ -888,7 +937,8 @@ call or index. It is not an arbitrary binary expression: write `(k * 2) => ...`,
 not `k * 2 => ...`. A name in a literal pattern is compared with the subject,
 not bound to it. A range pattern `lo..hi` is inclusive, and its bounds are
 worked out when the `match` runs, so they may be negative or names; a bound or
-subject that is not a number never matches. `_` matches anything.
+subject that is not a number never matches. A `UInt` subject matches `UInt`
+bounds only, compared exactly; an `Int` bound never matches it. `_` matches anything.
 
 ```whisker
 size := fn(n) {
@@ -1518,7 +1568,9 @@ Three tools use contracts:
 asks whether some input satisfies every `requires` and still breaks an
 `ensures`. Integers are 64-bit vectors that wrap around on overflow, where the
 program stops with a defect, so a proof speaks of the inputs for which nothing
-overflows; no overflow side condition is generated yet. A division adds the question whether its
+overflows; no overflow side condition is generated yet. A `UInt` is an unsigned
+64-bit vector, compared, divided and taken the remainder of as one (`bvult`,
+`bvudiv`, `bvurem`). A division adds the question whether its
 divisor can be zero. A call of another pure function is not expanded: its
 `requires` is proved at the call and its `ensures` is assumed of the value it
 returns, so each function is proved once, against its own contract. A function
@@ -1676,13 +1728,72 @@ none is a compile error naming the package. Go's own capitalised spelling is a
 compile error that names the lowercase one. A Go method `String()` is written
 `.string()`. The playground has no Go to call, so it does not read any package.
 
+**Types.** The compiler reads the types of the Go packages a program imports,
+and a call of a Go function or method is checked against them: the number of
+arguments, the type of each, and where `_` may stand. What the call answers has
+the type Go gives it, so `strings.toUpper(5)` is a compile error (`Argument 1:
+expected String but got Int`) and `strings.repeat("a")` is one too
+(`strings.repeat expects 2 arguments but got 1`), rather than a defect when the
+program runs. A Go type maps to a Whisker type like this:
+
+| Go | Whisker |
+|----|---------|
+| `int`, `int8` … `int64`, `uint8`, `uint16`, `uint32` | `Int` |
+| `uint`, `uint64`, `uintptr` | `UInt` |
+| `float32`, `float64` | `Float` |
+| `string`, `[]byte` | `String` |
+| `bool` | `Bool` |
+| `[]T`, `[N]T` (but not a byte slice) | `List[T]` |
+| `map[string]T` | `Dict[T]` |
+| `any`, `interface{}` | `Dynamic` |
+| a trailing `error` | `Result[…, String]` |
+| several results | a tuple |
+| a struct, a pointer to one, an interface with methods | the Go type, written `pkg.Type` |
+
+A pointer and a value of a type are the same type. A named type whose underlying
+type is one of the first rows is read as that: `time.Duration` is an `Int`,
+`url.Values` a `Dict[List[String]]`, and `time.Time` a `String`. What the table does
+not cover — a generic function or type, a channel, a function value, a map keyed
+by anything but text — is a `Dynamic`, and is called as it always was, checked when
+the program runs.
+
+- Several results from a Go function are a tuple, `(a, b)`, not a list. A tuple
+  goes where Go wants a slice, an array or an `any`, its elements converted to
+  the element type.
+- A Go array is a `List`. Only a byte slice is a `String`.
+- A parameter of Go's `uint`, `uint64` or `uintptr` takes a `UInt` and nothing
+  else: an `Int` there is a compile error, so `strconv.formatUint(5, 10)` is
+  written `strconv.formatUint(5u, 10)`. A parameter of `uint8` … `uint32` takes an
+  `Int`. A `Float` parameter takes an `Int` or a `Float`, and not a `UInt`: write
+  `toFloat(x)`.
+- A `Dict` goes where Go wants a struct, as it did, and `()` goes where Go has a
+  nil (a pointer, an interface, a slice, a map). A value of a Go struct does not
+  go where a `Dict` is wanted: that is a compile error.
+- A type of an imported package is written `pkg.Type`, anywhere a type may be
+  written: `fn hostOf(x u.URL) String { x.host }`, with `u` the name the package
+  goes by. `url.URL` stands for `*url.URL` as well.
+- A member of a Go value is typed too. A field has the type Go gives it; a method
+  is checked like a function, and a method that has no result of its own answers
+  its receiver. A member that is read rather than called is a function of the
+  method's signature (`f := p.hostname` is an `fn() String`).
+- A call that can fail answers a `Result`, and a method is no different:
+  `p.unmarshalBinary(text)` as a statement of its own is a compile error (`this
+  Result[url.URL, String] is never used`), as it is for any other value dropped.
+  Take it apart with `?` or `match`, or discard it on purpose with `_ := …`.
+
+If the types of a package cannot be read (no Go toolchain, a package that will not
+load), its calls are left to be answered when the program runs, and the error comes
+from `go build`.
+
 **Results.** What comes back is read if Whisker has a shape for it and held if
-not. A record becomes a dict, under the names a Whisker program writes, and a
-field is read with a dot as well as by key: `p.host` and `p["host"]` are the
-same, and so is Go's own spelling, `resp.StatusCode` for `resp.statusCode`.
-Only a Go struct has fields read this way, and a method the name spells exactly
-is the method even when a field has the same name in lower case; that field is
-then read by key. A `time.Time` becomes its text; a trailing `error` becomes the
+not. A record is a value of its Go type, which the program reads with a dot,
+under the names a Whisker program writes — `p.host`, and Go's own spelling
+`resp.StatusCode` for `resp.statusCode`. It is not indexed: `p["host"]` is a
+compile error that says to write `p.host`, since the type is known and two ways
+of reading a field would be one too many. (A `Dynamic` — what
+`json.unmarshal(text, _)` gives back — is a `Dict`, and is read by key as ever.)
+A method the name spells exactly is the method even when a field has the same
+name in lower case. A `time.Time` becomes its text; a trailing `error` becomes the
 `Err` of a `Result[T, String]` that holds its text. A client, a connection, a handle — anything with methods and
 nothing to read — is held whole, and the next call is made on it:
 
@@ -1718,7 +1829,8 @@ What was read is a reading, taken when it was taken. A Whisker value cannot be
 changed once made, and the Go value behind it can be, by a call or a method;
 after such a call the two say different things. A method with nothing of its
 own to return gives back a fresh reading of what it was called on, so the
-change has somewhere to show:
+change has somewhere to show; the checker knows it, and types the call as the
+receiver's type:
 
 ```whisker
 import go u "net/url"
@@ -1734,21 +1846,36 @@ an error.
 
 Go has a nil and Whisker does not. What Go gives back as nothing (a function
 with no result, a nil pointer, interface, slice or map) arrives as the unit
-value `()`. The result of a Go call is dynamic, so a program that expects a
-value there checks for `()` or settles the type with a conversion or a `match`.
-JSON is read the same way: a `null` is `()`, and `()` is written as `null`.
+value `()`. A `List`, a `Dict` or a Go value may be compared with `()` for that
+(`xs == ()`), the one comparison between different types that is allowed; a value
+of any other type is never `()`, so asking is a compile error, and a `Dynamic`
+is asked `== ()` or settled first. JSON is read the same way: a `null` is `()`, and `()` is written as `null`.
 
-A Go integer of any width that an `Int` can say is read as an `Int`, and an `Int`
-given to a Go parameter of a narrower or unsigned integer type is checked against
-its range: one that does not fit is a defect, not a wrapped number.
+A Go `uint`, `uint64` or `uintptr` is a `UInt`, whatever its value, so a hash from
+`hash/fnv` or `strconv.parseUint` is a number like any other
+(`18446744073709551615u`) and is calculated with (`h.sum64() % 1024u`). A smaller
+Go integer is read as an `Int`, and an `Int` given to a Go parameter of a narrower
+unsigned type (`uint8` … `uint32`) is checked against its range: one that does not
+fit is a defect, not a wrapped number. A Go constant past the largest `Int`, such as
+`math.MaxUint64`, is still refused (`does not fit in an Int`).
 
-Some things are held where they would otherwise be read wrongly: a whole
-number past what an `Int` can say, which shows as
-`<uint64 18446744073709551615>` and goes back into a call exactly as it came; a
+Some things are held where they would otherwise be read wrongly: a
 record with no field to read and methods to call, which shows as what it says
 of itself; a record met again while it is being read, and anything more than 64
 levels down. A pointer to a plain number or text is read as that value, and
 `.deref()` reads it again.
+
+A program written before the dot was the one way to read a field can be moved by
+`whisker fmt` (and `meow fmt`), which writes `v["field"]` as `v.field` wherever the
+checker knows `v` is a Go struct. The index is matched against the field by the
+name the program reads it under, and the dot is spelled in the dialect's own way
+(`rawQuery` in Whisker, `raw_query` in meow). A chain is rewritten whole:
+`r["url"]["host"]` becomes `r.url.host`. A `Dict`, a `url.Values` and a `Dynamic` are
+indexed by key and are left as they are, as is every index that is not a string
+literal. `fmt` needs the Go packages' types to tell which is which, so a program
+with no `import go` is never touched, and when the packages cannot be read (no
+Go toolchain, a package that will not load) nothing is rewritten. Other type errors
+in the program do not stop it. Formatting the result again changes nothing.
 
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read
@@ -1826,7 +1953,8 @@ returns itself:
 
 With more than one `_` in a call, the out-values come back as a tuple in the
 order they are written, ahead of the function's own results. The type of an
-out-value is not known to the checker, like any result from Go. `_` is only an
+out-value is that of what the parameter points to (`*T` gives `T`), and a `Dynamic`
+for an `any`. `_` is only an
 argument of a Go call, a function of a package taken in with `import go` or a
 member of a Go value; anywhere else it is a compile error: `_ marks a Go
 out-parameter, so it only goes in a call to a Go function`. A Go call is an
@@ -2193,7 +2321,7 @@ runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
   types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
-  (of ints). The generated ints include the smallest and the largest `Int`, so a
+  (of ints); a `UInt` parameter is refused, and so is one of a fuzz function. The generated ints include the smallest and the largest `Int`, so a
   property that adds or multiplies them meets the overflow defect.
 - An input passes when the body returns with no failed assertion or error that
   `?` passed up to it. A defect and a panic fail it too.

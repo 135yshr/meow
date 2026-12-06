@@ -125,15 +125,17 @@ print(slice("こんにちは", 1, 3))           // んに
 
 ### Conversions
 
-The core has exactly five conversions:
+The core has exactly seven conversions:
 
 | Function | Meaning |
 |----------|---------|
 | `parseInt(s)` | `Option[Int]` from text, ignoring space around it |
 | `parseFloat(s)` | `Option[Float]` from text, ignoring space around it |
 | `toString(v)` | The value as it prints |
-| `toFloat(n)` | A `Float` from an `Int` |
+| `toFloat(n)` | A `Float` from an `Int` or a `UInt` |
 | `truncate(x)` | An `Int` from a `Float`, dropping the fraction toward zero |
+| `toUInt(n)` | `Option[UInt]` from an `Int`: `None` when `n` is negative |
+| `toInt(u)` | `Option[Int]` from a `UInt`: `None` when `u` is more than the largest `Int`, 9223372036854775807 |
 
 `int(v)`, `float(v)`, `string(v)`, `int(true)`, `toBytes`, `toRunes` and `round`
 are not in Whisker, and each is a compile error that names what to write. A
@@ -150,6 +152,8 @@ print(unwrapOr(parseInt("forty"), 0))    // 0
 print(truncate(3.7), toFloat(2))         // 3 2
 print(unwrapOr(parseFloat("3.5"), 0.0))  // 3.5
 print(toString(7) + " lives")            // 7 lives
+print(toUInt(5), toUInt(-5))             // Some(5) None
+print(toInt(7u), toInt(18446744073709551615u))   // Some(7) None
 ```
 
 ### Tests
@@ -396,8 +400,13 @@ Go's own capitalised spelling, `strings.ToUpper`, is a compile error that names
 `strings.toUpper`. A Go function whose last result is an `error` gives a
 `Result[T, String]` that holds `err.Error()`, to handle with `?` or `match` like any other;
 a function that returns only an `error` gives a `Result[Unit, String]`.
-A call into a Go package made wrongly, with the wrong kind of value or a method
-it does not have, is a defect.
+The compiler reads the types of the packages a program imports, so a call made
+wrongly, with the wrong number or kind of arguments, or a method the value does
+not have, is a compile error rather than a defect (see
+[Types](spec.md#importing-a-go-package) in the specification). A Go `uint`,
+`uint64` or `uintptr` is a `UInt`: `strconv.formatUint(255u, 16)`, and a parameter of
+that type takes a `UInt` and nothing else. Where a package's types cannot be read,
+the call is checked when the program runs.
 
 ### Files, HTTP and JSON
 
@@ -420,7 +429,7 @@ effect fn save(path String, text String) Result[Unit, String] {
 |----|--------|-------|
 | Read a file | `os` | `os.readFile(path)`, which is the text of the file |
 | Read a file's lines | `os`, `strings` | `strings.split(strings.trimSuffix(os.readFile(path), "\n"), "\n")` |
-| Read an environment variable | `os` | `os.getenv(name)`, or `os.lookupEnv(name)` for `[value, isSet]` |
+| Read an environment variable | `os` | `os.getenv(name)`, or `os.lookupEnv(name)` for the tuple `(value, isSet)` |
 | Read the program's arguments | `os` | `tail(os.args)`, since the first element is the program itself |
 | Tell the time | `time` | `time.now().unix()`, or `time.now().format(time.rfc3339)` |
 | Wait | `time` | `time.sleep(100 * time.millisecond)` |
@@ -518,8 +527,8 @@ client := sts.newFromConfig(conf)
 // A failure from the SDK is a result: `?` ends the program here, with the
 // SDK's own words and exit status 1, when there are no credentials.
 me := client.getCallerIdentity({})?
-print(me["account"])
-print(me["arn"])
+print(me.account)
+print(me.arn)
 ```
 
 A Go function whose first parameter is a `context.Context` is given one that

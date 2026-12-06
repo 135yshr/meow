@@ -334,7 +334,7 @@ func satisfies(constraint string, t types.Type) bool {
 		return satisfies(constraint, u.Underlying)
 	case types.FuncType:
 		return false
-	case types.IntType, types.FloatType:
+	case types.IntType, types.UIntType, types.FloatType:
 		return true
 	case types.StringType:
 		// Strings are compared for equality, but the language has no order on them.

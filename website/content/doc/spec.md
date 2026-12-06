@@ -67,11 +67,13 @@ keyword = "nyan"   | "meow"  | "bring"    | "sniff" | "scratch"
 
 ### Type Keywords
 
-The following 8 identifiers are reserved as type keywords:
+The following 9 identifiers are reserved as type keywords:
 
 ```ebnf
-type_keyword = "int" | "float" | "string" | "bool" | "litter" | "basket" | "unit" .
+type_keyword = "int" | "uint" | "float" | "string" | "bool" | "furball" | "litter" | "basket" | "unit" .
 ```
+
+`uint` is the newest of them: a program that used it as a name (`nyan uint = 1`) must rename it.
 
 ### Identifiers
 
@@ -92,6 +94,16 @@ int_lit = digit { digit } .
 Integer literals are sequences of decimal digits representing 64-bit signed integers. A literal larger than `9223372036854775807` is a compile error (`9223372036854775808 overflows int`).
 
 An `int` does not wrap around: an operation whose result does not fit in 64 bits (`+`, `-`, `*`, the negation of the smallest `int`, and the smallest `int` divided by `-1`, with `/` or `%`) is a defect, as a division by zero is, and ends the program with exit status 3.
+
+### Unsigned Integer Literals
+
+```ebnf
+uint_lit = digit { digit } "u" .
+```
+
+An integer literal followed by `u` is a `uint`: `0u`, `1024u`, `18446744073709551615u`. The suffix is written the same in Whisker. A literal larger than `18446744073709551615` is a compile error (`18446744073709551616u overflows uint`). There is no negative literal: `-1u` is a compile error, since an unsigned integer has no negative; a number that can be negative is an `int`.
+
+An `int` and a `uint` are different types and are never mixed (see [Binary Expressions](#binary-expressions)); `1024` is an `int` and `1024u` is a `uint`.
 
 ### Float Literals
 
@@ -141,6 +153,7 @@ Meow uses a gradual type system. Values are dynamically typed at runtime (boxed 
 | Type | Description | Examples |
 |------|-------------|---------|
 | `int` | 64-bit signed integer | `42`, `-7`, `0` |
+| `uint` | 64-bit unsigned integer, 0 up to 18446744073709551615 | `0u`, `1024u` |
 | `float` | 64-bit floating-point | `3.14`, `-0.5` |
 | `string` | UTF-8 text | `"hello"`, `""` |
 | `bool` | Boolean | `yarn` (true), `hairball` (false) |
@@ -444,7 +457,7 @@ Evaluates to the value bound to the identifier in the current scope.
 UnaryExpr = ( "-" | "!" ) Expr .
 ```
 
-- `-` negates an `int` or `float`.
+- `-` negates an `int` or `float`. It does not negate a `uint`, which has no negative.
 - `!` negates a `bool`. There is no [truthiness](#truthiness): any other operand
   is an error.
 
@@ -456,7 +469,9 @@ BinaryExpr = Expr op Expr .
 
 Arithmetic operators (`+`, `-`, `*`, `/`, `%`) require operands of the same type. `+` also concatenates strings.
 
-Comparison operators (`<`, `>`, `<=`, `>=`) work on `int` and `float`.
+Comparison operators (`<`, `>`, `<=`, `>=`) work on `int`, `uint` and `float`.
+
+A `uint` is not an `int` and is not a `float`, and the two are not mixed in an operation: `h % 1024` with a `uint` `h` is an error (`Cannot modulo uint and int`), and `h % 1024u` is what to write. A `uint` operation that leaves the range 0 up to 18446744073709551615 — `0u - 1u`, the largest `uint` plus `1u` — is a defect, as it is for an `int`: it ends the program with exit status 3 and `Hiss! Integer overflow`. Dividing a `uint` by `0u` is a defect as well. To move between the types, use `sheathe`, `unsheathe`, and `fluff` (see [Type Conversion](#type-conversion)).
 
 Equality operators (`==`, `!=`) require operands of the same type — comparing
 two different types, as in `1 == "one"`, is an error. One thing is excepted.
@@ -862,7 +877,8 @@ access, call or subscript. It is not an arbitrary binary expression — write
 binding: it is compared by value against the subject. The two bounds of a range
 pattern (`lo..hi`, inclusive) are evaluated when the `peek` runs, so they may be
 negative numbers or variables; a bound or subject that is not a number never
-matches. `_` as a whole pattern is the wildcard and matches anything.
+matches. A `uint` subject matches `uint` bounds only, compared exactly; an `int`
+bound never matches it. `_` as a whole pattern is the wildcard and matches anything.
 
 ```meow
 nyan label = peek(n) {
@@ -1443,7 +1459,7 @@ A `beg` or `vow` with no expression after it is a syntax error at the keyword, a
 
 #### Verify (meow verify)
 
-`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope.
+`meow verify <files...>` hands each pure function that has a contract to the [z3](https://github.com/Z3Prover/z3) solver (it must be on the `PATH`) and asks whether some input satisfies every `beg` and still breaks a `vow`. Integers are 64-bit vectors that wrap around on overflow, where the program stops with a defect, so a proof speaks of the inputs for which nothing overflows; no overflow side condition is generated yet. A `uint` is an unsigned 64-bit vector, compared, divided and taken the remainder of as one (`bvult`, `bvudiv`, `bvurem`), so it wraps at 0 and at 2^64 where an `int` wraps at the ends of its signed range. A division adds the question whether its divisor can be zero. A call of another pure function is not expanded: its `beg` is proved at the call and its `vow` is assumed of the value it returns, so each function is proved once, against its own contract. A function whose proof relies on the contract of a callee that is not itself proved (skipped, disproved, undecided, or part of a cycle of functions each relying on the other) is reported as `unknown`, not `proved`; so is a counterexample that depends on what a callee promises rather than on what it does, since the input found may make the callee do something it never does. A division in a clause is checked like one in the body, and a `peek` pattern with a number the matched type cannot hold is out of scope.
 
 A tuple is its elements, one solver symbol each, so tuple values, tuple bindings (`nyan (a, b) = p`) and tuple patterns are translated, and a counterexample shows a tuple parameter whole: `p = (0, yarn)` is written `p = (0, true)`. A `litter` of integers, bools or litters of them is a list datatype, built from an empty list and a constructor that puts an element in front: a list pattern tests which built it and names what it takes off, a list literal is built from them, and two lists compare with `==` and `!=`. A counterexample shows a list as `xs = [3, 0]`. A `peek` that takes a list or a tuple apart covers every value, as the checker made sure, and needs no `_` arm. A function may call itself on the rest a list pattern took at least one element off one of its parameters (`[x, ..rest] => larger(x, max0(rest))`), passed in that parameter's place: the call is replaced by the function's own contract, as a call of another function is, which is a proof by induction on the length of the list. Any other recursion is out of scope, and so is a litter of tuples.
 
@@ -1524,10 +1540,40 @@ nab go "net/url" tag u
 nya(strings.to_upper("nyan"))          # => NYAN
 
 nyan parsed = u.parse("https://example.com/a/b")?
-nya(parsed["host"])                    # => example.com
+nya(parsed.host)                       # => example.com
 ```
 
-Go has a nil and Meow does not: what Go gives back as nothing (a function with no result, a nil pointer, interface, slice or map) arrives as the unit value `()`, and so does a JSON `null`. A result from Go is dynamic, so a program that expects a value there asks `== ()` or settles the type first.
+Go has a nil and Meow does not: what Go gives back as nothing (a function with no result, a nil pointer, interface, slice or map) arrives as the unit value `()`, and so does a JSON `null`. A `litter`, a `basket` or a Go value may be compared with `()` for that (`xs == ()`); that is the one comparison between different types that is allowed (see [Binary Expressions](#binary-expressions)). A value of any other type is never `()`, so asking is a compile error, and a result that is a `mystery` is asked `== ()` or settled first.
+
+#### Types from Go
+
+The compiler reads the types of the Go packages a program imports, and a call of a Go function or method is checked against them: the number of arguments, the type of each, and where `_` may stand. What the call answers takes the type Go gives it, so `strings.to_upper(5)` is a compile error (`Argument 1: expected string but got int`) rather than a defect when the program runs, and `strings.repeat("a")` is one too (`strings.repeat expects 2 arguments but got 1`). A Go type maps to a Meow type like this:
+
+| Go | Whisker | meow |
+|----|---------|------|
+| `int`, `int8` … `int64`, `uint8`, `uint16`, `uint32` | `Int` | `int` |
+| `uint`, `uint64`, `uintptr` | `UInt` | `uint` |
+| `float32`, `float64` | `Float` | `float` |
+| `string`, `[]byte` | `String` | `string` |
+| `bool` | `Bool` | `bool` |
+| `[]T`, `[N]T` (but not a byte slice) | `List[T]` | `litter[T]` |
+| `map[string]T` | `Dict[T]` | `basket[T]` |
+| `any`, `interface{}` | `Dynamic` | `mystery` |
+| a trailing `error` | `Result[…, String]` | `landing[…, string]` |
+| several results | a tuple | a tuple |
+| a struct, a pointer to one, an interface with methods | the Go type, written `pkg.Type` | the Go type, written `pkg.Type` |
+
+A pointer and a value of a type are the same type. A named type whose underlying type is one of the first rows is read as that: `time.Duration` is an `int`, `url.Values` a `basket[litter[string]]`, and `time.Time` a `string`. What the table does not cover — a generic function or type, a channel, a function value, a map keyed by anything but text — is a `mystery`, and is called as it always was, checked when the program runs.
+
+- Several results from a Go function are a tuple, `(a, b)`, not a `litter`. A tuple goes where Go wants a slice, an array or an `any`, its elements converted to the element type.
+- A Go array is a `litter`. Only a byte slice is a `string`.
+- A parameter of Go's `uint`, `uint64` or `uintptr` takes a `uint` and nothing else: an `int` there is a compile error, so `strconv.format_uint(5, 10)` is written `strconv.format_uint(5u, 10)`. A parameter of `uint8` … `uint32` takes an `int`. A `float` parameter takes an `int` or a `float`, and not a `uint`: write `fluff(x)`.
+- A `basket` goes where Go wants a struct, as it did, and `()` goes where Go has a nil (a pointer, an interface, a slice, a map). A value of a Go struct does not go where a `basket` is wanted: that is a compile error.
+- A type of an imported package is written `pkg.Type`, anywhere a type may be written: `meow host_of(x u.URL) string { x.host }`, with `u` the name the package goes by (its `tag` when it has one). `url.URL` stands for `*url.URL` as well.
+- A member of a Go value is typed too. A field has the type Go gives it; a method is checked like a function, and a method that has no result of its own answers its receiver. A member that is read rather than called is a function of the method's signature (`nyan f = p.hostname` is a `paw() string`).
+- A call that can fail answers a `landing`, and a method is no different: `p.unmarshal_binary(text)` as a statement of its own is a compile error (`this landing[url.URL, string] is never used`), as it is for any other value dropped. Take it apart with `?` or `peek`, or discard it on purpose with `nyan _ = …`.
+
+If the types of a package cannot be read (no Go toolchain, a package that will not load), its calls are left to be answered when the program runs, and the error comes from `go build`.
 
 The package is called by the last element of its path — `url` for `"net/url"` —
 except that a major-version element belongs to the module rather than the
@@ -1559,9 +1605,13 @@ own, such as `os.O_RDONLY`. The playground has no Go to call, so it does not
 read any package.
 
 What comes back is read if Meow has a shape for it and held if not. A record
-becomes a basket, under the names a Meow program writes, and a field is read
-with a dot as well as by key — `p.host` and `p["host"]` are the same, and so is
-Go's own spelling, `resp.StatusCode` for `resp.status_code`; a `time.Time` becomes
+is a value of its Go type, which the program reads with a dot, under the names a
+Meow program writes — `p.host`, and Go's own spelling `resp.StatusCode` for
+`resp.status_code`. It is not indexed: `p["host"]` is a compile error that says
+to write `p.host`, since the type is known and two ways of reading a field would
+be one too many. (A value that is a `mystery` — what `json.unmarshal(text, _)` gives
+back — is a `basket`, and is read by key as ever. `meow fmt` rewrites a Go struct's
+index into a dot; see below.) A `time.Time` becomes
 its text; a trailing `error` becomes the `tumbled` of a `landing[T, string]` that holds its text. A client, a connection, a
 handle — anything with methods and nothing to read — is held whole, and the
 next call is made on it:
@@ -1617,12 +1667,13 @@ which is the only thing an unchanging value can be.
 
 Some things are held where they would otherwise be read wrongly:
 
-- A whole number past what an `Int` can say — a `uint64` above 9223372036854775807,
-  as `hash/fnv` and `strconv.ParseUint` give — is held, and shows as
-  `<uint64 18446744073709551615>`. It goes back into a call asking for a
-  `uint64` exactly as it came (a smaller Go integer is read as an `Int`, and an `Int`
-  given to a narrower or unsigned parameter is range-checked: one that does not fit is a defect), and nothing else can be done with it, which is
-  better than a number that has quietly turned negative.
+- A Go `uint`, `uint64` or `uintptr` is a `uint`, whatever its value, so a whole
+  number past what an `Int` can say — as `hash/fnv` and `strconv.ParseUint` give —
+  is a number like any other (`18446744073709551615u`) and is calculated with
+  (`fnv.new64a().sum64() % 1024u`). A smaller Go integer is read as an `Int`, and an `Int`
+  given to a narrower unsigned parameter (`uint8` … `uint32`) is range-checked: one that does not fit is a defect.
+  A `uint` and an `int` are kept apart even here, which is better than a number that has quietly turned negative.
+  A Go constant past the largest `Int`, such as `math.MaxUint64`, is still refused (`does not fit in an Int`).
 - A record with no field to read and methods to call — a `decimal.Decimal`, a
   `netip.Addr` — is held, and shows as what it says of itself. Read, it would
   have been an empty basket, equal to every other.
@@ -1637,7 +1688,8 @@ Some things are held where they would otherwise be read wrongly:
   keeping what it gave, calling `Parse`, then `name.deref()`.
 
 A method with nothing of its own to say gives back a fresh reading of what it
-was called on, so the doing has somewhere to show. Go writes a great many such
+was called on, so the doing has somewhere to show; the checker knows it, and
+types the call as the receiver's type. Go writes a great many such
 methods — `Set`, `Add`, `Reset` — and what they do is to the thing they are
 called on:
 
@@ -1659,6 +1711,19 @@ whose answer is nothing: a search that found nothing still answers `()`, and
 a method that failed answers with a `tumbled` of the text of the error. A trailing
 `error` is the failure rather than an answer, so a method returning only an `error`
 gives the receiver when it does not fail.
+
+A program written before the dot was the one way to read a field can be moved
+by `meow fmt` (and `whisker fmt`), which writes `v["field"]` as `v.field` wherever
+the checker knows `v` is a Go struct — the index is matched against the field
+by the name the program reads it under, and the dot is spelled in the
+dialect's own way (`raw_query` in meow, `rawQuery` in Whisker). A chain is
+rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
+`url.Values` and a `mystery` are indexed by key and are left as they are, as is
+every index that is not a string literal. `fmt` needs the Go packages' types to
+tell which is which, so a program with no `nab go` is never touched, and when
+the packages cannot be read (no Go toolchain, a package that will not load) nothing is
+rewritten. Other type errors in the program do not stop it. Formatting the result
+again changes nothing.
 
 The version is the toolchain's choice unless the program makes it, which it
 does with `@`:
@@ -1753,7 +1818,8 @@ returns itself:
 
 With more than one `_` in a call, the out-values come back as a tuple in the
 order they are written, ahead of the function's own results. The type of an
-out-value is not known to the checker, like any result from Go. `_` is only an
+out-value is that of what the parameter points to (`*T` gives `T`), and a `mystery`
+for an `any`. `_` is only an
 argument of a Go call, a function of a package taken in with `nab go` or a member
 of a Go value; anywhere else it is a compile error: `_ marks a Go out-parameter,
 so it only goes in a call to a Go function`. A Go call is an effect, so it is
@@ -2105,7 +2171,9 @@ nya(settle(run_checks(-1), 0)) # => 0
 | `chew_int` | `chew_int(s)` → hunt[int] | Read a string that holds a whole number: `settle(chew_int("42"), 0)`. Text that is not one gives `missed` |
 | `chew_float` | `chew_float(s)` → hunt[float] | Read a string that is a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`) |
 | `clip` | `clip(x)` → int | The integer part of a float, towards zero. A float with no integer to give (NaN, infinite, too large) is a defect |
-| `fluff` | `fluff(v)` → float | Convert int, float or string to float. A string must be a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`), and what it holds is a result |
+| `fluff` | `fluff(v)` → float | Convert int, uint, float or string to float. A string must be a plain decimal number (not `nan`, an infinity, hexadecimal or `1_0`), and what it holds is a result |
+| `sheathe` | `sheathe(n)` → hunt[uint] | An `int` as a `uint`: `caught(n)`, or `missed` when `n` is negative |
+| `unsheathe` | `unsheathe(u)` → hunt[int] | A `uint` as an `int`: `caught(u)`, or `missed` when `u` is more than the largest `int`, 9223372036854775807 |
 | `voice` | `voice(v)` → string | Convert any value to its string representation |
 
 ### Collections
@@ -2164,7 +2232,7 @@ nya(settle(run_checks(-1), 0)) # => 0
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
-- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints). The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect.
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `float`, `bool`, `string` or `litter` (a list of ints); a `uint` parameter is refused, and so is one of a fuzz function. The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect.
 - The property passes for an input when its body returns without a failed `judge`/`expect`/`refuse` or an error that `?` passes up to it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
