@@ -86,3 +86,14 @@ func collectFields(t gotypes.Type, seen map[string]bool, visited map[*gotypes.Na
 		}
 	}
 }
+
+// AssignableTo implements types.GoAssigner by Go's own rule. A value or a
+// pointer to one of the type is what a program holds, so either may satisfy
+// dst.
+func (m goMembers) AssignableTo(dst types.GoType) bool {
+	d, ok := dst.Members.(goMembers)
+	if !ok {
+		return false
+	}
+	return gotypes.AssignableTo(m.named, d.named) || gotypes.AssignableTo(gotypes.NewPointer(m.named), d.named)
+}
