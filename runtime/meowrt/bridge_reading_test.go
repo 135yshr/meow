@@ -359,3 +359,16 @@ func TestNothingInATupleGoesIntoAnyAsNil(t *testing.T) {
 		t.Errorf("got %q, want [1 <nil>]", got.String())
 	}
 }
+
+// An element that cannot be read says which one it was, counting from 1.
+func TestATupleElementThatCannotBeReadIsNamed(t *testing.T) {
+	fn := meowrt.NewFunc("f", func(args ...meowrt.Value) meowrt.Value { return meowrt.NewUnit() })
+	pair := meowrt.NewTuple(meowrt.NewInt(1), fn)
+	got := defectOf(t, func() meowrt.Value {
+		return meowrt.CallGo("show", func(v any) string { return fmt.Sprint(v) }, pair)
+	})
+	f, ok := got.(*meowrt.Furball)
+	if !ok || !strings.Contains(f.Message, "element 2:") {
+		t.Errorf("got %s, want a defect containing \"element 2:\"", got)
+	}
+}
