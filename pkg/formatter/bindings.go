@@ -192,7 +192,7 @@ func bodyFollows(toks []token.Token, j int) bool {
 		switch toks[j].Type {
 		case token.LBRACE:
 			return true
-		case token.IDENT, token.FUNC, token.LPAREN, token.RPAREN, token.COMMA, token.LBRACKET, token.RBRACKET, token.DOT:
+		case token.IDENT, token.FUNC, token.LPAREN, token.RPAREN, token.COMMA, token.LBRACKET, token.RBRACKET, token.DOT, token.COMMENT:
 		default:
 			return false
 		}

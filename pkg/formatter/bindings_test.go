@@ -102,6 +102,10 @@ func TestFormatWhiskerParamsStopAtTheResultType(t *testing.T) {
 			"fn f(n Int) (Int, Int) {\n  Int = 3\n  return (n, n)\n}\n",
 			"fn f(n Int) (Int, Int) {\n  Int := 3\n  return (n, n)\n}\n",
 		},
+		"tuple result with a comment": {
+			"fn f(n Int) (Int /* first */, Int) {\n  n = 3\n  return (n, n)\n}\n",
+			"fn f(n Int) (Int /* first */, Int) {\n  n = 3\n  return (n, n)\n}\n",
+		},
 		"lambda": {
 			"g := fn(n) {\n  n = 3\n  n\n}\n",
 			"g := fn(n) {\n  n = 3\n  n\n}\n",
