@@ -351,14 +351,14 @@ meow f(n int) landing[int, string] {
 	if !ok || len(call.Args) != 1 {
 		t.Fatalf("the Err arm is %#v", inner.Arms[1].Body)
 	}
-	if id, ok := call.Fn.(*ast.Ident); !ok || id.Name != prelude.Err {
+	if id, isIdent := call.Fn.(*ast.Ident); !isIdent || id.Name != prelude.Err {
 		t.Fatalf("the Err arm calls %#v", call.Fn)
 	}
 	mapped, ok := call.Args[0].(*ast.CallExpr)
 	if !ok {
 		t.Fatalf("the Err arm holds %#v, want wrap(e)", call.Args[0])
 	}
-	if id, ok := mapped.Fn.(*ast.Ident); !ok || id.Name != "wrap" {
+	if id, isIdent := mapped.Fn.(*ast.Ident); !isIdent || id.Name != "wrap" {
 		t.Errorf("the error is made by %#v, want wrap", mapped.Fn)
 	}
 }

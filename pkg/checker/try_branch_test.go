@@ -13,7 +13,7 @@ import (
 
 // wskInfo checks Whisker source and answers the type info and the errors, one
 // to a line.
-func wskInfo(t *testing.T, src string) (*checker.TypeInfo, string) {
+func wskInfo(t *testing.T, src string) (typeInfo *checker.TypeInfo, messages string) {
 	t.Helper()
 	prog, perrs := whisker.Parse(src, "t.wsk")
 	if len(perrs) > 0 {
