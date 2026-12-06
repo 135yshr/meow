@@ -394,12 +394,6 @@ func Defect(format string, args ...any) Value {
 	panic(&Violation{Kind: KindDefect, Message: fmt.Sprintf(format, args...), Position: Where()})
 }
 
-// defectF is Defect for a helper whose result is a *Furball it hands on.
-func defectF(format string, args ...any) *Furball {
-	Defect(format, args...)
-	return nil
-}
-
 // Holds reads a contract clause that is not a plain Go bool as true or false;
 // like any condition it must be a bool.
 // A clause that is a failure cannot be read as either, which is a defect.

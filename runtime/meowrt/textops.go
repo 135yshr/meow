@@ -7,19 +7,13 @@ import (
 
 // Upper returns s with every letter in upper case.
 func Upper(s Value) Value {
-	str, f := requireString("upper", "argument", s)
-	if f != nil {
-		return f
-	}
+	str := requireString("upper", "argument", s)
 	return NewString(strings.ToUpper(str))
 }
 
 // Lower returns s with every letter in lower case.
 func Lower(s Value) Value {
-	str, f := requireString("lower", "argument", s)
-	if f != nil {
-		return f
-	}
+	str := requireString("lower", "argument", s)
 	return NewString(strings.ToLower(str))
 }
 
@@ -28,10 +22,7 @@ func Lower(s Value) Value {
 // This is what a line read from a file or an environment variable tends to
 // carry, and comparing against it without trimming quietly answers no.
 func Trim(s Value) Value {
-	str, f := requireString("trim", "argument", s)
-	if f != nil {
-		return f
-	}
+	str := requireString("trim", "argument", s)
 	return NewString(strings.TrimSpace(str))
 }
 
@@ -40,18 +31,9 @@ func Trim(s Value) Value {
 // Every occurrence rather than the first, because replacing only the first is
 // the rarer intent and the one a program can still express by other means.
 func Replace(s, search, replacement Value) Value {
-	str, f := requireString("replace", "argument", s)
-	if f != nil {
-		return f
-	}
-	from, f := requireString("replace", "search string", search)
-	if f != nil {
-		return f
-	}
-	to, f := requireString("replace", "replacement", replacement)
-	if f != nil {
-		return f
-	}
+	str := requireString("replace", "argument", s)
+	from := requireString("replace", "search string", search)
+	to := requireString("replace", "replacement", replacement)
 	// An empty search string would have strings.ReplaceAll insert the
 	// replacement between every character, which is never what was meant.
 	if from == "" {
@@ -72,10 +54,7 @@ const maxPad = 1 << 20
 // string already that wide is returned unchanged rather than cut, since losing
 // text to make a table line up is the worse trade.
 func Pad(s, width Value) Value {
-	str, f := requireString("pad", "argument", s)
-	if f != nil {
-		return f
-	}
+	str := requireString("pad", "argument", s)
 	n, fb := TryAsInt(width)
 	if fb != nil {
 		return fb
@@ -132,10 +111,7 @@ func Sort(v Value) Value {
 	// basket is refused for the same reason a litter of two is. Otherwise a
 	// program reading variable-length data would start failing only once a
 	// second element turned up.
-	kind, fb := sortableKind(items)
-	if fb != nil {
-		return fb
-	}
+	kind := sortableKind(items)
 	switch kind {
 	case "String":
 		sort.SliceStable(items, func(i, j int) bool {
@@ -149,7 +125,7 @@ func Sort(v Value) Value {
 
 // sortableKind reports the one kind of value a litter holds, so mixtures and
 // values with no order can be refused before any of them is compared.
-func sortableKind(items []Value) (string, *Furball) {
+func sortableKind(items []Value) string {
 	kind := ""
 	for _, item := range items {
 		var this string
@@ -159,17 +135,17 @@ func sortableKind(items []Value) (string, *Furball) {
 		case *Int, *Float:
 			this = "number"
 		default:
-			return "", defectF("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
+			Defect("Hiss! sort cannot order a %s, nya~", typeNameOf(item))
 		}
 		if kind == "" {
 			kind = this
 			continue
 		}
 		if kind != this {
-			return "", defectF("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
+			Defect("Hiss! sort cannot order a %s holding both %s and %s, nya~", Word("litter"), kind, this)
 		}
 	}
-	return kind, nil
+	return kind
 }
 
 // lessNumber orders two numbers of any of the numeric kinds.

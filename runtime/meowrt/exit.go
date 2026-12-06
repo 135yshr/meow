@@ -49,7 +49,7 @@ type ScramSignal struct {
 // rather than growing its own idea of what a status may be.
 func ScramCode(args ...Value) (int, Value) {
 	if len(args) > 1 {
-		return 0, defectF("Hiss! %s expects 0 or 1 arguments, got %d, nya~", Word("scram"), len(args))
+		return 0, Defect("Hiss! %s expects 0 or 1 arguments, got %d, nya~", Word("scram"), len(args))
 	}
 	code := int64(0)
 	if len(args) == 1 {
@@ -60,7 +60,7 @@ func ScramCode(args ...Value) (int, Value) {
 		code = n
 	}
 	if code < 0 || code > maxExitCode {
-		return 0, defectF("Hiss! %s expects a status of 0 to %d, got %d, nya~", Word("scram"), maxExitCode, code)
+		return 0, Defect("Hiss! %s expects a status of 0 to %d, got %d, nya~", Word("scram"), maxExitCode, code)
 	}
 	return int(code), nil
 }
