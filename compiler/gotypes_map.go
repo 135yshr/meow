@@ -31,7 +31,8 @@ func convertGoType(t gotypes.Type) types.Type {
 	case *gotypes.Slice:
 		return convertSequence(t.Elem())
 	case *gotypes.Array:
-		return convertSequence(t.Elem())
+		// Only a byte slice is text; the bridge reads a byte array as a list.
+		return types.ListType{Elem: convertGoType(t.Elem())}
 	case *gotypes.Map:
 		if k, ok := t.Key().Underlying().(*gotypes.Basic); ok && k.Kind() == gotypes.String {
 			return types.MapType{Val: convertGoType(t.Elem())}
@@ -57,8 +58,7 @@ func convertBasic(b *gotypes.Basic) types.Type {
 	return types.AnyType{}
 }
 
-// convertSequence maps a slice or array of elem: bytes are text, anything else
-// a list.
+// convertSequence maps a slice of elem: bytes are text, anything else a list.
 func convertSequence(elem gotypes.Type) types.Type {
 	if b, ok := gotypes.Unalias(elem).(*gotypes.Basic); ok && b.Kind() == gotypes.Byte {
 		return types.StringType{}

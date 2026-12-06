@@ -66,6 +66,10 @@ func TestGoArgumentsAreCheckedAgainstTheParameters(t *testing.T) {
 		{"nab go \"bytes\"\n", "bytes.sum([\"a\"])", "Argument 1: expected list[int] but got list[string]"},
 		{"nab go \"bytes\"\n", "bytes.sum([])", ""},
 		{"nab go \"bytes\"\n", "bytes.sum(())", ""},
+		// A tuple goes where Go wants a slice or an array, as it does when
+		// the program runs (#273).
+		{"nab go \"bytes\"\n", "bytes.sum((1, 2))", ""},
+		{"nab go \"bytes\"\n", "bytes.sum((1, \"a\"))", "Argument 1: expected list[int] but got (int, string)"},
 		{str, "strings.to_upper(())", "Argument 1: expected string but got unit"},
 	}
 	for _, tt := range tests {

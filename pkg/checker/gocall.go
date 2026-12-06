@@ -142,6 +142,15 @@ func goFitsType(want, got types.Type) bool {
 	case types.FloatType:
 		return types.IsNumeric(got)
 	case types.ListType:
+		// A tuple goes where Go wants a slice or an array, as a list does.
+		if g, isTuple := got.(types.TupleType); isTuple {
+			for _, e := range g.Elems {
+				if !goFitsType(w.Elem, e) {
+					return false
+				}
+			}
+			return true
+		}
 		g, ok := got.(types.ListType)
 		return ok && goFitsType(w.Elem, g.Elem)
 	case types.MapType:

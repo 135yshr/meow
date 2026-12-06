@@ -39,6 +39,17 @@ func TestMapStringAndBytesToString(t *testing.T) {
 	}
 }
 
+// A byte array is not text: the bridge reads a [4]byte out of Go as a list of
+// four Ints and wants a list or a tuple of them going in, so only a byte slice
+// is a String.
+func TestMapByteArrayToListOfInt(t *testing.T) {
+	for _, k := range []string{"[4]byte", "[32]uint8"} {
+		if got := mapped(t, "", k); !got.Equals(types.ListType{Elem: types.IntType{}}) {
+			t.Errorf("%s maps to %s, want list[int]", k, got)
+		}
+	}
+}
+
 func TestMapBoolToBool(t *testing.T) {
 	if got := mapped(t, "", "bool"); !got.Equals(types.BoolType{}) {
 		t.Errorf("bool maps to %s", got)
