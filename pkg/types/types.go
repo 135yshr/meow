@@ -41,10 +41,10 @@ type UnitType struct{}
 func (UnitType) String() string     { return "unit" }
 func (UnitType) Equals(t Type) bool { _, ok := Unwrap(t).(UnitType); return ok }
 
-// AnyType is an internal fallback type for built-in operations whose types
-// cannot be statically determined (e.g. head, tail). User code must
-// provide explicit type annotations; AnyType is not part of the user-facing
-// type system.
+// AnyType is the type of a value whose type is not known until it runs: what
+// a built-in operation answers when it cannot say (e.g. head of an unknown
+// list), and what Go gives back for an `any`. A program writes it `mystery`
+// (Whisker: `Dynamic`); the checker treats it gradually, as it always has.
 type AnyType struct{}
 
 func (AnyType) String() string     { return "any" }
@@ -320,6 +320,8 @@ func Spell(t Type, spell func(string) string) string {
 		return spell("bool")
 	case UnitType:
 		return spell("unit")
+	case AnyType:
+		return spell("mystery")
 	case ListType:
 		return spell("list") + "[" + Spell(t.Elem, spell) + "]"
 	case MapType:

@@ -970,6 +970,12 @@ func (c *Checker) resolveDeclared(te ast.TypeExpr) types.Type {
 	return c.resolveTypeExpr(te)
 }
 
+// dynamicWord is meow's word for the type of a value whose type is not known
+// until it runs: Whisker writes it Dynamic (see the dialect's terms). It is
+// read only where a type is expected, so a name of that spelling still binds a
+// value, and a type the program declares under it wins.
+const dynamicWord = "mystery"
+
 func (c *Checker) noTypeArgs(t *ast.BasicType) {
 	if len(t.Args) > 0 {
 		c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
@@ -1043,6 +1049,14 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if kt, ok := c.info.KittyTypes[t.Name]; ok {
 			kt.Args = c.argsFor(t.Name, t.Token.Pos, len(kt.Params), c.resolveTypeArgs(t.Args))
 			return kt
+		}
+		if t.Name == c.term(dynamicWord) {
+			// A type the program did not declare itself: the name of the type
+			// of what is not known until it runs (see types.AnyType).
+			if len(t.Args) > 0 {
+				c.addError(t.Token.Pos, "%s is not a generic type, so it takes no type arguments", t.Name)
+			}
+			return types.AnyType{}
 		}
 		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
 		return types.AnyType{}

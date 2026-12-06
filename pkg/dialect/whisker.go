@@ -80,6 +80,8 @@ var Whisker = newDialect(&Dialect{
 		"string": "String",
 		"bool":   "Bool",
 		"unit":   "Unit",
+		// The type of what is not known until it runs.
+		"mystery": "Dynamic",
 		// A word only the runtime uses: how a function value prints.
 		"meow": "fn",
 		// The voice of every message: meow opens one with "Hiss!" and closes
