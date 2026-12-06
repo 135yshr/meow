@@ -56,8 +56,15 @@ func (c *Checker) inferMatch(e *ast.MatchExpr) types.Type {
 			armType = t
 			continue
 		}
-		if !types.IsAny(armType) && !types.IsAny(t) && !armType.Equals(t) {
-			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", armType, t)
+		if e.Try != nil && e.Try.Branch {
+			c.checkBranchFailure(e, t)
+		}
+		held, heldNow := armType, t
+		if c.wrapped[e] && !types.IsAny(armType) && !types.IsAny(t) {
+			held, heldNow = c.heldType(armType), c.heldType(t)
+		}
+		if !types.IsAny(armType) && !types.IsAny(t) && !held.Equals(heldNow) {
+			c.addError(e.Token.Pos, "Match arms have inconsistent types: %s vs %s", held, heldNow)
 			armType = types.AnyType{}
 		}
 	}

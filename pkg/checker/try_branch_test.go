@@ -120,6 +120,163 @@ fn f(n Int) Option[Int] {
 	}
 }
 
+func TestAnInfixTryInABranchChecksForAnOptionAndAResult(t *testing.T) {
+	src := `fn find(n Int) Option[Int] {
+  if n > 0 { Some(n) } else { None }
+}
+fn lookup(n Int) Result[Int, Int] {
+  if n > 0 { Ok(n) } else { Err(n) }
+}
+fn missing() String { "missing" }
+fn describe(e Int) String { "bad" }
+fn f(n Int) Result[Int, String] {
+  a := if n > 0 { find(n) ? missing } else { 0 }
+  b := if n > 1 { lookup(n) ? describe } else { 0 }
+  Ok(a + b)
+}
+`
+	if _, errs := wskInfo(t, src); errs != "" {
+		t.Errorf("unexpected errors:\n%s", errs)
+	}
+}
+
+// The rules for how a ? meets the function around it hold in a branch, and say
+// what they say elsewhere.
+func TestTheRulesOfTryApplyInABranch(t *testing.T) {
+	pre := `fn half(n Int) Result[Int, String] {
+  if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
+}
+fn find(n Int) Option[Int] {
+  if n > 0 { Some(n) } else { None }
+}
+`
+	for name, tt := range map[string]struct{ src, want string }{
+		"another error type":                 {pre + "fn g(n Int) Result[Int, Int] {\n  k := if n > 0 { half(n)? } else { 0 }\n  Ok(k)\n}\n", "has to be assignable to the error type"},
+		"a Result in an Option function":     {pre + "fn g(n Int) Option[Int] {\n  k := if n > 0 { half(n)? } else { 0 }\n  Some(k)\n}\n", "returns an Option"},
+		"a bare Option in a Result function": {pre + "fn g(n Int) Result[Int, String] {\n  k := if n > 0 { find(n)? } else { 0 }\n  Ok(k)\n}\n", "an Option has no error to pass on"},
+		"no declared result":                 {pre + "fn g(n Int) {\n  k := if n > 0 { half(n)? } else { 0 }\n  k\n}\n", "declares no result type"},
+	} {
+		got := wskErrs(t, tt.src)
+		if !strings.Contains(got, tt.want) {
+			t.Errorf("%s: errors = %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
+func TestBranchesThatDisagreeAreSaidInTheTypesTheyGive(t *testing.T) {
+	src := `fn half(n Int) Result[Int, String] {
+  if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
+}
+fn g(n Int) Result[Int, String] {
+  k := if n > 0 { half(n)? } else { "x" }
+  Ok(0)
+}
+`
+	got := wskErrs(t, src)
+	if !strings.Contains(got, "inconsistent types: Int vs String") {
+		t.Errorf("errors = %q, want the branches named by Int and String", got)
+	}
+}
+
+func TestArmsThatDisagreeAreSaidInTheTypesTheyGive(t *testing.T) {
+	src := meowIssue + `meow g(n int) landing[int, string] {
+  nyan k = peek(n) {
+    0 => half(n)?,
+    _ => "x"
+  }
+  landed(0)
+}
+`
+	got := checkErrors(t, src)
+	if !strings.Contains(got, "Match arms have inconsistent types: int vs string") {
+		t.Errorf("errors = %q, want the arms named by int and string", got)
+	}
+}
+
+func TestWhatTryCannotBeNoLongerSaysABlockThatSomethingFollows(t *testing.T) {
+	pre := "fn ok(b Bool) Result[Bool, String] {\n  return Ok(b)\n}\n"
+	got := wskErrs(t, pre+"fn g(a Bool) Result[Bool, String] {\n  return Ok(a && ok(true)?)\n}\n")
+	if !strings.Contains(got, "? cannot be used here") {
+		t.Fatalf("errors = %q", got)
+	}
+	if strings.Contains(got, "something follows") {
+		t.Errorf("errors = %q, a block that something follows is allowed now", got)
+	}
+	for _, place := range []string{"&&", "guard", "contract"} {
+		if !strings.Contains(got, place) {
+			t.Errorf("errors = %q, want %q named as a place it cannot be", got, place)
+		}
+	}
+}
+
+// A call of the function itself that the rest of the function ends in is still
+// a tail call; one in a branch, which a `?` binds, is not.
+func TestTheRestAfterATryInABranchKeepsItsTailCall(t *testing.T) {
+	src := meowIssue + `meow loop(n int, acc int) landing[int, string] {
+  nyan k = sniff (n > 1) { loop(n - 1, acc)? } scratch { half(n)? }
+  sniff (n == 0) { bring landed(acc) }
+  bring loop(n - 2, acc + k)
+}
+`
+	lines := tailCallLines(t, src)
+	if len(lines) != 1 || !lines[11] {
+		t.Errorf("tail calls on lines %v, want only line 11", lines)
+	}
+}
+
+func TestAStatementIfWithBothBringAndATryIsStillRefused(t *testing.T) {
+	src := meowIssue + `meow g(n int) landing[int, string] {
+  sniff (n > 0) {
+    half(n)?
+    bring landed(1)
+  }
+  landed(n)
+}
+`
+	if got := checkErrors(t, src); !strings.Contains(got, "? cannot be used here") {
+		t.Errorf("errors = %q, want ? refused", got)
+	}
+}
+
+func TestATryInABranchOfALambdaWithNoResultTypeChecks(t *testing.T) {
+	src := `fn first(n Int) Option[Int] {
+  if n > 0 { Some(n) } else { None }
+}
+fn half(n Int) Result[Int, String] {
+  if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
+}
+fn f() Option[Int] {
+  g := fn(n Int) { k := if n > 0 { first(n)? } else { 0 }
+    Some(k) }
+  g(1)
+}
+fn h() Result[Int, String] {
+  g := fn(n Int) { k := if n > 0 { half(n)? } else { 0 }
+    Ok(k) }
+  g(1)
+}
+`
+	if _, errs := wskInfo(t, src); errs != "" {
+		t.Errorf("unexpected errors:\n%s", errs)
+	}
+}
+
+func TestAMappedErrorOfTheWrongTypeIsRefusedInABranch(t *testing.T) {
+	src := `fn half(n Int) Result[Int, String] {
+  if n % 2 == 0 { Ok(n / 2) } else { Err("odd") }
+}
+fn code(e String) Int { 1 }
+fn g(n Int) Result[Int, String] {
+  k := if n > 0 { half(n) ? code } else { 0 }
+  Ok(k)
+}
+`
+	got := wskErrs(t, src)
+	if !strings.Contains(got, "Return type mismatch") {
+		t.Errorf("errors = %q, want the error type of the function held to", got)
+	}
+}
+
 func TestAnOptionTryInABranchChecksInAnOptionFunction(t *testing.T) {
 	src := `fn first(n Int) Option[Int] {
   if n > 0 { Some(n) } else { None }

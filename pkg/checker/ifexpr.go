@@ -111,10 +111,26 @@ func (c *Checker) joinBranches(e *ast.IfStmt, a, b types.Type) types.Type {
 	if types.IsAny(a) || types.IsAny(b) {
 		return types.AnyType{}
 	}
-	if a.Equals(b) {
+	ha, hb := a, b
+	if c.wrapped[e] {
+		ha, hb = c.heldType(a), c.heldType(b)
+	}
+	if ha.Equals(hb) {
 		return a
 	}
 	c.addError(e.Token.Pos, "Branches of the %s have inconsistent types: %s vs %s",
-		c.term("sniff"), c.typeName(a), c.typeName(b))
+		c.term("sniff"), c.typeName(ha), c.typeName(hb))
 	return types.AnyType{}
+}
+
+// heldType is the value a Result or an Option holds: what a branch of an if or
+// a match gives when the desugaring wrapped it. Any other type is itself.
+func (c *Checker) heldType(t types.Type) types.Type {
+	if v, _, ok := c.resultOf(t); ok {
+		return v
+	}
+	if v, ok := c.optionOf(t); ok {
+		return v
+	}
+	return t
 }

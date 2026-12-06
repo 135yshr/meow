@@ -150,6 +150,10 @@ type Checker struct {
 	// exprTypes are the types of the expressions with their type variables,
 	// as the checker reasons with them; info.ExprTypes has them erased.
 	exprTypes map[ast.Expr]types.Type
+	// wrapped are the ifs and matches the desugaring made values of a Result
+	// (see ast.TryOrigin.Wraps): their branches are told apart by what they
+	// hold, not by the Result around it.
+	wrapped map[ast.Node]bool
 	// nextVar numbers the type variables created, and declVars keeps the ones
 	// of each generic declaration (by its node) so that they are made once.
 	nextVar  int
@@ -299,6 +303,7 @@ func New() *Checker {
 		builtinIdents: make(map[*ast.Ident]bool),
 		lambdaEffects: make(map[*ast.LambdaExpr]string),
 		exprTypes:     make(map[ast.Expr]types.Type),
+		wrapped:       make(map[ast.Node]bool),
 		declVars:      make(map[any][]types.TypeVar),
 		lambdaHint:    make(map[*ast.LambdaExpr]types.FuncType),
 		genInst:       make(map[*ast.CallExpr]*genericCall),
