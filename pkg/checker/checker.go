@@ -2091,8 +2091,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
 		objType := types.Unwrap(recv)
+		if owner, ok := goOwnerOf(objType); ok {
+			return c.checkGoMethodCall(e, member, owner)
+		}
 		if gf, gname := c.goFuncOf(e); gf != nil {
-			return c.checkGoCall(e, gf, gname)
+			return c.checkGoCall(e, gf, gname, nil)
 		}
 		typeName := ""
 		switch tt := objType.(type) {

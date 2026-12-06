@@ -86,6 +86,22 @@ func (c *Checker) inferGoField(m *ast.MemberExpr, owner types.GoType) types.Type
 	return types.AnyType{}
 }
 
+// checkGoMethodCall checks a call of a member of a Go value against what Go
+// says the member is.
+func (c *Checker) checkGoMethodCall(e *ast.CallExpr, m *ast.MemberExpr, owner types.GoType) types.Type {
+	sel, cands, ok := selectGo(owner, m.Member)
+	if !ok {
+		if owner.Repr == nil {
+			c.goMemberAbsent(m, owner, cands)
+		}
+		return types.AnyType{}
+	}
+	if sel.Kind != types.GoMethodMember || sel.Func == nil {
+		return types.AnyType{}
+	}
+	return c.checkGoCall(e, sel.Func, ast.ExprStringIn(e.Fn, c.dialect), owner)
+}
+
 // snakeName writes a Go name the way the runtime keys a record's fields:
 // UserId is user_id, ARN is arn, and a plural s closing capitals (URIs) stays
 // with its word.
