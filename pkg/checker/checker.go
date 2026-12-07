@@ -1337,6 +1337,12 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 }
 
 func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
+	// The seed calls of a property or a fuzz target are read where the test is
+	// declared, not inside another function.
+	seeds := notSeeded
+	if c.fn == nil {
+		seeds = c.seedKindOf(fn.Name)
+	}
 	// The body runs when the function is called, wherever that is, so what
 	// encloses the declaration does not reach into it.
 	defer c.enterBody()()
@@ -1390,7 +1396,22 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 			c.define(nested.Name, c.funcSignatureType(nested))
 		}
 	}
+	var seedScope *seedScope
+	if seeds != notSeeded {
+		if seeds == fuzzSeeds {
+			c.checkFuzzParams(fn)
+		}
+		seedScope = c.newSeedScope(fn, seeds)
+	}
 	for _, stmt := range fn.Body {
+		if call := seedCallOf(stmt); call != nil && seedScope != nil {
+			if !c.beforeSeed(seedScope, call) {
+				continue
+			}
+			c.checkStmt(stmt)
+			c.afterSeed(seedScope, call)
+			continue
+		}
 		c.checkStmt(stmt)
 	}
 	c.popScope()

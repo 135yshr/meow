@@ -37,6 +37,7 @@ func FormatWithGoFields(source, filename string, d *dialect.Dialect) string {
 func RewriteGoFieldIndexes(source, filename string, d *dialect.Dialect) string {
 	c := New(nil)
 	c.SetDialect(d)
+	c.offline = true
 	prog, err := c.parse(source, filename)
 	if err != nil || len(goImportPaths(prog)) == 0 {
 		return source

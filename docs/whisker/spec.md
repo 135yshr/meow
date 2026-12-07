@@ -1867,8 +1867,15 @@ name the program reads it under, and the dot is spelled in the dialect's own way
 indexed by key and are left as they are, as is every index that is not a string
 literal. `fmt` needs the Go packages' types to tell which is which, so a program
 with no `import go` is never touched, and when the packages cannot be read (no
-Go toolchain, a package that will not load) nothing is rewritten. Other type errors
-in the program do not stop it. Formatting the result again changes nothing.
+Go toolchain, a package that will not load) nothing is rewritten. It reads them with
+the Go toolchain but never goes out to the network: the Go commands it runs have
+`GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod` added to `GOFLAGS`, so a module
+that is not in the Go module cache is a package that cannot be read (a build puts it
+there), and the toolchain's own messages are not shown. Other type errors in the
+program do not stop it. Formatting the result again changes nothing. `fmt -w` writes
+through a temporary file and a rename, so a failed write leaves the original, keeps its
+permissions, follows a symbolic link to the file it points to, and does not write a
+file whose formatted text is the same.
 
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read
@@ -2321,8 +2328,12 @@ In a `*_test.wsk` file, a function named `propXxx` is a property. `whisker test`
 runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
-  types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
-  (of ints), and `UInt` (a fuzz function takes the same except `List`). The generated ints include the smallest and the largest `Int`, so a
+  types that can be generated are `Int`, `Float`, `Bool`, `String`, `UInt` and
+  `List`. A `List[T]` is made of elements of type `T`, which may be any of these
+  types, a `List` included (`List[String]`, `List[List[UInt]]`), and a failing list is shrunk
+  by shrinking its elements too; a `List` with no type argument is a list of
+  Ints. A `List` of any other element type (`Dict`, a declared type, a tuple) is
+  refused. A fuzz function takes the same except `List`. The generated ints include the smallest and the largest `Int`, so a
   property that adds or multiplies them meets the overflow defect; the generated `UInt`s cover 0 to 2^64-1, with the largest as an edge.
 - An input passes when the body returns with no failed assertion or error that
   `?` passed up to it. A defect and a panic fail it too.
@@ -2335,6 +2346,25 @@ runs it on generated inputs and reports the first that makes it fail.
   and is not counted. It is worked out before the generated inputs and before
   the body, so its values may not use a parameter or a name the body binds at
   its top level; a top-level name of the file may be used.
+- A seed takes one value for each parameter, of exactly that parameter's
+  type: `Int`, `UInt` and `Float` are never mixed, so `seed(7)` for a `UInt` is
+  an error that says to write `7u`, and `seed(7.0)` for an `Int` says to
+  write `7`. These are checked when the program is checked, so `whisker test`
+  finds them without `-fuzz`.
+
+### Fuzz targets
+
+A function named `fuzzXxx` is a target for `whisker test -fuzz`, which hands it
+to Go's fuzzer.
+
+- There must be at least one parameter, and each needs a type annotation of
+  `Int`, `UInt`, `Float`, `String` or `Bool`: the types Go's fuzzer makes. Any
+  other type, including `List`, is an error.
+- `seed(values...)` as a statement of the body adds an entry to the corpus.
+  The corpus is fixed before the fuzzer starts, so every value must be a
+  literal: a number (with a leading `-` where it has one), a string, `true` or
+  `false`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its
+  parameter's type, as in a property.
 
 ## Error Model
 

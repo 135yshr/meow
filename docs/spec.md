@@ -1446,7 +1446,7 @@ A clause is checked by the checker before the program runs: it must be a `bool`;
 
 Two tools use the contracts:
 
-- `meow test` tries the contract of each pure function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow test` tries the contract of each pure function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `uint`, `float`, `bool`, `string`, `litter[T]` of those); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
 - `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
 
 A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
@@ -1714,8 +1714,14 @@ rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
 every index that is not a string literal. `fmt` needs the Go packages' types to
 tell which is which, so a program with no `nab go` is never touched, and when
 the packages cannot be read (no Go toolchain, a package that will not load) nothing is
-rewritten. Other type errors in the program do not stop it. Formatting the result
-again changes nothing.
+rewritten. It reads them with the Go toolchain but never goes out to the network:
+the Go commands it runs have `GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod`
+added to `GOFLAGS`, so a module that is not in the Go module cache is a package that
+cannot be read (a build puts it there), and the toolchain's own messages are not
+shown. Other type errors in the program do not stop it. Formatting the result
+again changes nothing. `fmt -w` writes through a temporary file and a rename, so a
+failed write leaves the original, keeps its permissions, follows a symbolic link to
+the file it points to, and does not write a file whose formatted text is the same.
 
 The version is the toolchain's choice unless the program makes it, which it
 does with `@`:
@@ -2226,17 +2232,33 @@ A test function gives nothing back. A function of a test file whose name starts 
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
-- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `uint`, `float`, `bool`, `string` or `litter` (a list of ints). The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect; the generated uints cover the whole range 0 to 2^64-1 and include `0u`, `1u`, the largest `int` and one past it (2^63), and the largest `uint` and one below it. A `fuzz_` function takes the same types except `litter`.
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `uint`, `float`, `bool`, `string` or `litter`. A `litter[T]` is made of elements of type `T`, which may be any generable type, a `litter` included (`litter[string]`, `litter[litter[uint]]`), and a failing list is shrunk by shrinking its elements too; a `litter` with no type argument is a list of ints. A `litter` of any other element type (`basket`, a `kitty`, a tuple) cannot be generated and is refused. The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect; the generated uints cover the whole range 0 to 2^64-1 and include `0u`, `1u`, the largest `int` and one past it (2^63), and the largest `uint` and one below it. A `fuzz_` function takes the same types except `litter`.
 - The property passes for an input when its body returns without a failed `judge`/`expect`/`refuse` or an error that `?` passes up to it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
 - A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
 - `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
+- A seed takes one value for each parameter, of exactly that parameter's type: `int`, `uint` and `float` are never mixed, so `seed(7)` for a `uint` is an error that says to write `7u`, and `seed(7.0)` for an `int` says to write `7`. A seed may be any expression, but it is worked out before the generated inputs and before the body, so it may not use a parameter or a name the body binds at its top level; a top-level name of the file may be used. These are checked when the program is checked, so `meow test` finds them without `-fuzz`.
 
 ```meow
 meow prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
   judge((a < b) == (b > a))
+}
+```
+
+#### Fuzz targets (`fuzz_`)
+
+A function named `fuzz_*` is a target for `meow test -fuzz`, which hands it to Go's fuzzer.
+
+- There must be at least one parameter, and every parameter needs a type annotation of `int`, `uint`, `float`, `string` or `bool`: the types Go's fuzzer makes. Any other type, including `litter`, is an error.
+- `seed(values...)` written as a statement directly in the body adds an entry to the corpus. Because the corpus is fixed before the fuzzer starts, every value must be a literal: a number (with a leading `-` where it has one), a string, `yarn` or `hairball`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its parameter's type, as in a property.
+
+```meow
+meow fuzz_double(x int) {
+  seed(0)
+  seed(-7)
+  judge(x + x == 2 * x)
 }
 ```
 

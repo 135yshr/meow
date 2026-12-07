@@ -15,10 +15,15 @@ type Lister func(paths ...string) ([]byte, error)
 
 // GoList is the Lister that runs the go command in dir. An empty dir runs it
 // where the process is; outside a module it still lists the standard library.
-func GoList(dir string) Lister {
+func GoList(dir string) Lister { return GoListEnv(dir, nil) }
+
+// GoListEnv is GoList with the go command started in env, as exec.Cmd.Env
+// reads it. A nil env is the process's own.
+func GoListEnv(dir string, env []string) Lister {
 	return func(paths ...string) ([]byte, error) {
 		cmd := exec.Command("go", append([]string{"list", "-json", "-e"}, paths...)...)
 		cmd.Dir = dir
+		cmd.Env = env
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()

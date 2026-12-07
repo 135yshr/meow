@@ -3,7 +3,6 @@ package compiler
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,11 +73,11 @@ func (c *Compiler) goEnv(prog *ast.Program, site *buildSite) (goEnv, error) {
 		if c.newGoSource != nil {
 			src = c.newGoSource(dir)
 		} else {
-			src = gopkg.NewSource(gopkg.GoList(dir), paths...)
+			src = gopkg.NewSource(gopkg.GoListEnv(dir, c.goCommandEnv()), paths...)
 		}
 	}
 	// The types are read when a member is asked for, from the same directory.
-	return goEnv{src: src, pkgs: newGoPackages(src, newTypesLoader(gopkg.GoList(dir)))}, nil
+	return goEnv{src: src, pkgs: newGoPackages(src, newTypesLoader(gopkg.GoListEnv(dir, c.goCommandEnv())))}, nil
 }
 
 // goEnv is what a program's Go imports are read through: the names for the
@@ -126,9 +125,7 @@ func (c *Compiler) writeGoMod(dir string) error {
 
 // tidy runs go mod tidy in dir, which also writes go.sum.
 func (c *Compiler) tidy(dir string) error {
-	cmd := exec.Command("go", "mod", "tidy")
-	cmd.Dir = dir
-	cmd.Stderr = os.Stderr
+	cmd := c.goCommand(dir, "mod", "tidy")
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Hiss! go mod tidy failed, nya~: %w", err)
 	}
