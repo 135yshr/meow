@@ -1,3 +1,8 @@
+# [v0.59.0](https://github.com/135yshr/meow/compare/v0.58.3...v0.59.0) (2026-12-07)
+
+## ✨ New Features
+- [`592cd93`](https://github.com/135yshr/meow/commit/592cd93)  feat!: Go の基本型へのポインタを値として型付けし、.deref() で読む（#328） (#340) (Issues: [`#328`](https://github.com/135yshr/meow/issues/328) [`#340`](https://github.com/135yshr/meow/issues/340) [`#328`](https://github.com/135yshr/meow/issues/328) [`#330`](https://github.com/135yshr/meow/issues/330) [`#336`](https://github.com/135yshr/meow/issues/336) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325))
+
 # [v0.58.3](https://github.com/135yshr/meow/compare/v0.58.2...v0.58.3) (2026-12-07)
 
 # [v0.58.2](https://github.com/135yshr/meow/compare/v0.58.1...v0.58.2) (2026-12-07)
