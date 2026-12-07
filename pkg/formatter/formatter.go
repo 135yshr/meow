@@ -354,7 +354,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && (prevClause || !(isExpressionEnd(prevForUnary) || followsMemberName(toks, i))) {
+		if tok.Type == token.MINUS && (prevClause || (!isExpressionEnd(prevForUnary) && !followsMemberName(toks, i))) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
