@@ -1,0 +1,225 @@
+package checker_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/135yshr/meow/pkg/checker"
+	"github.com/135yshr/meow/pkg/dialect"
+	"github.com/135yshr/meow/pkg/lexer"
+	"github.com/135yshr/meow/pkg/parser"
+	"github.com/135yshr/meow/pkg/types"
+	"github.com/135yshr/meow/pkg/whisker"
+)
+
+// strictErrs checks src in the dialect, strict or not, with the Go packages
+// given (or none), and answers the errors, one to a line.
+func strictErrs(t *testing.T, d *dialect.Dialect, src string, strict bool, gp types.GoPackages) string {
+	t.Helper()
+	var opts []checker.Option
+	if strict {
+		opts = append(opts, checker.WithStrict())
+	}
+	if gp != nil {
+		opts = append(opts, checker.WithGoPackages(gp))
+	}
+	var errs []*checker.TypeError
+	if d == dialect.Whisker {
+		prog, perrs := whisker.Parse(src, "t.wsk")
+		if len(perrs) > 0 {
+			t.Fatalf("parse: %v\n%s", perrs, src)
+		}
+		_, errs = checker.NewWithDialect(d, opts...).Check(prog)
+	} else {
+		prog, perrs := parser.New(lexer.New(src, "t.nyan").Tokens()).Parse()
+		if len(perrs) > 0 {
+			t.Fatalf("parse: %v\n%s", perrs, src)
+		}
+		_, errs = checker.NewWithDialect(d, opts...).Check(prog)
+	}
+	var b strings.Builder
+	for _, e := range errs {
+		b.WriteString(e.Error() + "\n")
+	}
+	return b.String()
+}
+
+// strictCase is one program in both dialects. wantWsk and wantMeow are what
+// strict mode must say, and looseWsk and looseMeow what the checker says
+// without it; "" means no errors at all.
+type strictCase struct {
+	name                string
+	wsk, meow           string
+	gp                  types.GoPackages
+	wantWsk, wantMeow   string
+	looseWsk, looseMeow string
+}
+
+func runStrictCases(t *testing.T, cases []strictCase) {
+	t.Helper()
+	for _, tc := range cases {
+		for _, d := range []struct {
+			d             *dialect.Dialect
+			src           string
+			strict, loose string
+		}{
+			{dialect.Whisker, tc.wsk, tc.wantWsk, tc.looseWsk},
+			{dialect.Meow, tc.meow, tc.wantMeow, tc.looseMeow},
+		} {
+			check := func(t *testing.T, strict bool, want string) {
+				t.Helper()
+				got := strictErrs(t, d.d, d.src, strict, tc.gp)
+				switch {
+				case want == "" && got != "":
+					t.Errorf("strict=%v: unexpected errors:\n%s", strict, got)
+				case want != "" && !strings.Contains(got, want):
+					t.Errorf("strict=%v: errors = %q, want one containing %q", strict, got, want)
+				}
+			}
+			t.Run(tc.name+"/"+d.d.Name+"/strict", func(t *testing.T) { check(t, true, d.strict) })
+			t.Run(tc.name+"/"+d.d.Name+"/loose", func(t *testing.T) { check(t, false, d.loose) })
+		}
+	}
+}
+
+func TestStrictModeRefusesCallsOfUnknownValues(t *testing.T) {
+	const (
+		wskCall  = "function f is pure, so it cannot call g, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with decode); declare it as effect fn"
+		meowCall = "function f is pure, so it cannot call g, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with taste); declare it as pounce meow"
+	)
+	runStrictCases(t, []strictCase{
+		{name: "a call of an untyped parameter",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  g(x)\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  g(x)\n}\n",
+			wantWsk:  wskCall,
+			wantMeow: meowCall},
+		{name: "a call of an untyped variable",
+			wsk:      "fn f(x Int) Int {\n  g := {\"k\": 1}[\"k\"]\n  g(x)\n}\n",
+			meow:     "meow f(x int) int {\n  nyan g = {\"k\": 1}[\"k\"]\n  g(x)\n}\n",
+			wantWsk:  wskCall,
+			wantMeow: meowCall},
+		{name: "a pipe into an untyped parameter",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  x |> g\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  x |=| g\n}\n",
+			wantWsk:  wskCall,
+			wantMeow: meowCall},
+		{name: "a pipe into a call of an untyped parameter",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  x |> g(1)\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  x |=| g(1)\n}\n",
+			wantWsk:  wskCall,
+			wantMeow: meowCall},
+		{name: "a call of a call's result",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  g(x)(x)\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  g(x)(x)\n}\n",
+			wantWsk:  "cannot call g(x)",
+			wantMeow: "cannot call g(x)"},
+		{name: "a member of an untyped value",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  g.run(x)\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  g.run(x)\n}\n",
+			wantWsk:  "cannot call g.run, whose type is not known",
+			wantMeow: "cannot call g.run, whose type is not known"},
+		{name: "a pipe into a member of an untyped value",
+			wsk:      "fn f(g Dynamic, x Int) Int {\n  x |> g.run\n}\n",
+			meow:     "meow f(g mystery, x int) int {\n  x |=| g.run\n}\n",
+			wantWsk:  "cannot call g.run, whose type is not known",
+			wantMeow: "cannot call g.run, whose type is not known"},
+		{name: "an untyped function handed to map",
+			wsk:      "fn f(g Dynamic, xs List[Int]) List[Int] {\n  map(xs, g)\n}\n",
+			meow:     "meow f(g mystery, xs litter[int]) litter[int] {\n  lick(xs, g)\n}\n",
+			wantWsk:  "cannot call map with g, whose type is not known",
+			wantMeow: "cannot call lick with g, whose type is not known"},
+		{name: "an untyped function handed to decodeMap, which takes it first",
+			wsk:      "fn f(g Dynamic) Decoder[Int] {\n  decodeMap(g, asInt)\n}\n",
+			meow:     "meow f(g mystery) palate[int] {\n  taste_map(g, taste_int)\n}\n",
+			wantWsk:  "cannot call decodeMap with g, whose type is not known",
+			wantMeow: "cannot call taste_map with g, whose type is not known"},
+		{name: "an untyped decoder handed to decodeMap is no call",
+			wsk:  "fn f(d Dynamic) Decoder[Int] {\n  decodeMap(fn(x Int) { x + 1 }, d)\n}\n",
+			meow: "meow f(d mystery) palate[int] {\n  taste_map(paw(x int) { x + 1 }, d)\n}\n"},
+		{name: "an untyped list handed to map is no call",
+			wsk:  "fn f(xs Dynamic) List[Int] {\n  map(xs, fn(x Int) { x + 1 })\n}\n",
+			meow: "meow f(xs mystery) litter[int] {\n  lick(xs, paw(x int) { x + 1 })\n}\n"},
+		{name: "a call in a contract clause",
+			wsk:      "fn f(g Dynamic, x Int) Int\n  requires g(x) > 0\n{\n  x\n}\n",
+			meow:     "meow f(g mystery, x int) int\n  beg g(x) > 0\n{\n  x\n}\n",
+			wantWsk:  "a contract clause must be pure, so it cannot call g, whose type is not known",
+			wantMeow: "a contract clause must be pure, so it cannot call g, whose type is not known"},
+		{name: "an unmarked lambda becomes one with effects",
+			wsk:      "fn apply(h fn(Int) Int, x Int) Int { h(x) }\nfn f(g Dynamic, x Int) Int {\n  apply(fn(y Int) { g(y) }, x)\n}\n",
+			meow:     "meow apply(h paw(int) int, x int) int { h(x) }\nmeow f(g mystery, x int) int {\n  apply(paw(y int) { g(y) }, x)\n}\n",
+			wantWsk:  "expected fn(Int) Int but got",
+			wantMeow: "expected paw(int) int but got"},
+		{name: "an untyped value handed to a pure function type",
+			wsk:      "fn apply(h fn(Int) Int, x Int) Int { h(x) }\nfn f(g Dynamic, x Int) Int {\n  apply(g, x)\n}\n",
+			meow:     "meow apply(h paw(int) int, x int) int { h(x) }\nmeow f(g mystery, x int) int {\n  apply(g, x)\n}\n",
+			wantWsk:  "Argument 1: g has no known type, so it cannot be shown to be a pure function",
+			wantMeow: "Argument 1: g has no known type, so it cannot be shown to be a pure function"},
+		{name: "an untyped value handed to a function type with effects",
+			wsk:  "effect fn apply(h effect fn(Int) Int, x Int) Int { h(x) }\nfn f(g Dynamic, x Int) {\n  apply(g, x)\n}\n",
+			meow: "pounce meow apply(h pounce paw(int) int, x int) int { h(x) }\nmeow f(g mystery, x int) {\n  apply(g, x)\n}\n",
+			// apply has effects, so a pure f may not call it; that is not new.
+			wantWsk:   "cannot call apply, which has side effects",
+			wantMeow:  "cannot call apply, which has side effects",
+			looseWsk:  "cannot call apply, which has side effects",
+			looseMeow: "cannot call apply, which has side effects"},
+	})
+}
+
+func TestStrictModeAcceptsWhatIsShownToBePure(t *testing.T) {
+	runStrictCases(t, []strictCase{
+		{name: "fully typed pure code",
+			wsk:  "fn double(x Int) Int { x * 2 }\nfn f(xs List[Int], h fn(Int) Int) List[Int] {\n  map(xs, h) |> map(double)\n}\nfn g(x Int) Int { f([x], double)[0] + len([1]) }\n",
+			meow: "meow double(x int) int { x * 2 }\nmeow f(xs litter[int], h paw(int) int) litter[int] {\n  lick(xs, h) |=| lick(double)\n}\nmeow g(x int) int { f([x], double)[0] + len([1]) }\n"},
+		{name: "an effect function may call an unknown value",
+			wsk:  "effect fn f(g Dynamic, x Int) Int {\n  g(x)\n  x |> g\n  g.run(x)\n}\n",
+			meow: "pounce meow f(g mystery, x int) int {\n  g(x)\n  x |=| g\n  g.run(x)\n}\n"},
+		{name: "the top level may call an unknown value",
+			wsk:  "g := {\"k\": 1}[\"k\"]\nprint(g(1))\nprint(1 |> g)\n",
+			meow: "nyan g = {\"k\": 1}[\"k\"]\nnya(g(1))\nnya(1 |=| g)\n"},
+		{name: "a test may call an unknown value",
+			wsk:  "fn testA(g Dynamic) {\n  g(1)\n}\n",
+			meow: "meow test_a(g mystery) {\n  g(1)\n}\n"},
+		{name: "a lambda marked as having effects may call an unknown value",
+			wsk:  "effect fn apply(h effect fn(Int) Int, x Int) Int { h(x) }\neffect fn f(g Dynamic, x Int) Int {\n  apply(effect fn(y Int) { g(y) }, x)\n}\n",
+			meow: "pounce meow apply(h pounce paw(int) int, x int) int { h(x) }\npounce meow f(g mystery, x int) int {\n  apply(pounce paw(y int) { g(y) }, x)\n}\n"},
+		{name: "a pure function may read a dynamic value with a decoder",
+			wsk:  "fn f(v Dynamic) Result[Int, String] {\n  decode(asInt, v)\n}\n",
+			meow: "meow f(v mystery) landing[int, string] {\n  taste(taste_int, v)\n}\n"},
+	})
+}
+
+// An effect builtin handed as a value to a parameter of a pure function type
+// has no function type to compare, so only strict mode refuses it.
+func TestStrictModeRefusesAnEffectBuiltinAsAPureFunctionValue(t *testing.T) {
+	runStrictCases(t, []strictCase{
+		{name: "print as a value for a pure function type",
+			wsk:      "fn run(f fn(Int) Unit, x Int) Unit { f(x) }\neffect fn main() {\n  run(print, 1)\n}\n",
+			meow:     "meow run(f paw(int) unit, x int) unit { f(x) }\npounce meow main() {\n  run(nya, 1)\n}\n",
+			wantWsk:  "Argument 1: expected fn(Int) Unit but got print, which has side effects",
+			wantMeow: "Argument 1: expected paw(int) unit but got nya, which has side effects"},
+		{name: "print as a value for a function type with effects",
+			wsk:  "effect fn run(f effect fn(Int) Unit, x Int) Unit { f(x) }\neffect fn main() {\n  run(print, 1)\n}\n",
+			meow: "pounce meow run(f pounce paw(int) unit, x int) unit { f(x) }\npounce meow main() {\n  run(nya, 1)\n}\n"},
+	})
+}
+
+func TestStrictModeRefusesAMethodOfAGoValue(t *testing.T) {
+	runStrictCases(t, []strictCase{
+		{name: "a pure function calls a method of a Go value",
+			gp:       callGo,
+			wsk:      "import go \"strings\"\nfn f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n",
+			meow:     "nab go \"strings\"\nmeow f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n",
+			wantWsk:  "function f is pure, so it cannot call b.grow, a method of a Go value, which cannot be shown to have no side effects; declare it as effect fn",
+			wantMeow: "function f is pure, so it cannot call b.grow, a method of a Go value, which cannot be shown to have no side effects; declare it as pounce meow"},
+		{name: "a pipe into a method of a Go value",
+			gp:       callGo,
+			wsk:      "import go \"strings\"\nfn f(b strings.Builder) strings.Builder {\n  1 |> b.grow\n}\n",
+			meow:     "nab go \"strings\"\nmeow f(b strings.Builder) strings.Builder {\n  1 |=| b.grow\n}\n",
+			wantWsk:  "cannot call b.grow, a method of a Go value",
+			wantMeow: "cannot call b.grow, a method of a Go value"},
+		{name: "an effect function calls a method of a Go value",
+			gp:   callGo,
+			wsk:  "import go \"strings\"\neffect fn f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n",
+			meow: "nab go \"strings\"\npounce meow f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n"},
+	})
+}
