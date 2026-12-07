@@ -50,7 +50,11 @@ import (
 //   - calling a method of a Go value is an effect, as a member of an imported
 //     package already is;
 //   - a value whose type is not known may not stand where a pure function type
-//     is wanted as an argument, since it could be a function with effects.
+//     is wanted (an argument, a binding's value, a result, a field, an element
+//     of a list or dict written out), since it could be a function with
+//     effects; nor may a builtin that has them. The same goes for a type that
+//     holds a pure function inside it (a list, an Option, a tuple, a struct
+//     with a function field, a function that returns one).
 //
 // The way out is to give the value a type (read it with a decoder), or to
 // declare the function as having effects. Outside strict mode nothing here
@@ -210,25 +214,59 @@ func (c *Checker) noteUnknownArg(arg ast.Expr, what string) {
 // where a pure function type is wanted: it could be a function with effects,
 // and the function that takes it would call it believing it pure.
 func (c *Checker) checkUnknownFuncArg(i int, arg ast.Expr, param types.Type) {
-	if !c.strict {
+	c.checkUnknownFuncSlot(fmt.Sprintf("Argument %d", i+1), "parameter", arg, param)
+}
+
+// checkUnknownFuncSlot is checkUnknownFuncArg for any place a value is held to
+// a type: slot names it in a message ("the binding f", "the result of pick",
+// "field f of Box") and noun says what to declare with effects instead
+// ("parameter", "binding", "result", "field"). A list or dict written out is
+// held to its element type, item by item. Only a pure function type counts: a
+// type that has effects accepts anything. A value of no known type is also
+// refused where the type merely holds a pure function (see containsPureFunc),
+// since taking it apart would give a function believed pure.
+func (c *Checker) checkUnknownFuncSlot(slot, noun string, arg ast.Expr, want types.Type) {
+	if !c.strict || arg == nil || want == nil {
 		return
 	}
-	ft, ok := types.Unwrap(param).(types.FuncType)
+	switch t := types.Unwrap(want).(type) {
+	case types.ListType:
+		if lit, ok := arg.(*ast.ListLit); ok {
+			for _, item := range lit.Items {
+				c.checkUnknownFuncSlot("an element of "+slot, noun, item, t.Elem)
+			}
+			return
+		}
+	case types.MapType:
+		if lit, ok := arg.(*ast.MapLit); ok {
+			for _, v := range lit.Vals {
+				c.checkUnknownFuncSlot("a value of "+slot, noun, v, t.Val)
+			}
+			return
+		}
+	}
+	ft, ok := types.Unwrap(want).(types.FuncType)
 	if !ok || ft.Effect {
+		// Not itself a pure function type: a value of no known type is still
+		// refused where the type holds a pure function somewhere inside.
+		if c.isUnknownValue(arg) && c.containsPureFunc(want, map[string]bool{}) {
+			c.addError(arg.Pos(), "%s: %s has no known type, so it cannot be shown to hold only pure functions of type %s; give it a type, for instance by reading it with %s, or mark the enclosing function %s",
+				slot, c.argText(arg), c.typeName(want), c.decodeWord(), c.effectWord())
+		}
 		return
 	}
 	// A builtin that has effects has no function type to compare, so it is
 	// not caught by the check of the arguments' types.
 	if id, isIdent := arg.(*ast.Ident); isIdent && c.info.BuiltinRefs[id] && effectBuiltin(c.canon(id.Name)) {
-		c.addError(arg.Pos(), "Argument %d: expected %s but got %s, which has side effects%s",
-			i+1, c.typeName(ft), id.Name, c.effectNote(ft, types.FuncType{Effect: true}))
+		c.addError(arg.Pos(), "%s: expected %s but got %s, which has side effects%s",
+			slot, c.typeName(ft), id.Name, c.effectNote(ft, types.FuncType{Effect: true}))
 		return
 	}
 	if !c.isUnknownValue(arg) {
 		return
 	}
-	c.addError(arg.Pos(), "Argument %d: %s has no known type, so it cannot be shown to be a pure function of type %s; give it a type, for instance by reading it with %s, or declare the parameter as %s",
-		i+1, c.argText(arg), c.typeName(param), c.decodeWord(), c.typeName(types.FuncType{Params: ft.Params, Return: ft.Return, Effect: true}))
+	c.addError(arg.Pos(), "%s: %s has no known type, so it cannot be shown to be a pure function of type %s; give it a type, for instance by reading it with %s, or declare the %s as %s",
+		slot, c.argText(arg), c.typeName(want), c.decodeWord(), noun, c.typeName(types.FuncType{Params: ft.Params, Return: ft.Return, Effect: true}))
 }
 
 // noteBareCall is noteCallEffects for a name that a pipe calls without
@@ -316,4 +354,74 @@ func (c *Checker) noteCallbackEffects(e *ast.CallExpr, canon, written string) {
 func (c *Checker) effectNote(dst, src types.FuncType) string {
 	return fmt.Sprintf(" (the function has side effects, which %s does not allow; declare the type as %s)",
 		c.typeName(dst), c.typeName(types.FuncType{Params: dst.Params, Return: dst.Return, Effect: true}))
+}
+
+// containsPureFunc reports whether t is, or holds anywhere inside it, a
+// function type that has no effects: a list or dict of them, a type argument,
+// a tuple member, a field of a kitty or a variant, or the parameters or result
+// of a function type. Type variables and unknown types hold nothing. seen
+// guards a recursive type.
+func (c *Checker) containsPureFunc(t types.Type, seen map[string]bool) bool {
+	switch tt := c.completeType(types.Unwrap(t)).(type) {
+	case types.FuncType:
+		if !tt.Effect {
+			return true
+		}
+		for _, p := range tt.Params {
+			if c.containsPureFunc(p, seen) {
+				return true
+			}
+		}
+		return tt.Return != nil && c.containsPureFunc(tt.Return, seen)
+	case types.ListType:
+		return c.containsPureFunc(tt.Elem, seen)
+	case types.MapType:
+		return c.containsPureFunc(tt.Val, seen)
+	case types.DecoderType:
+		return c.containsPureFunc(tt.Elem, seen)
+	case types.TupleType:
+		for _, e := range tt.Elems {
+			if c.containsPureFunc(e, seen) {
+				return true
+			}
+		}
+	case types.CollarType:
+		if !seen[tt.String()] {
+			seen[tt.String()] = true
+			return c.containsPureFunc(tt.Underlying, seen)
+		}
+	case types.KittyType:
+		if seen[tt.String()] {
+			return false
+		}
+		seen[tt.String()] = true
+		for _, a := range tt.Args {
+			if c.containsPureFunc(a, seen) {
+				return true
+			}
+		}
+		for _, f := range tt.Fields {
+			if c.containsPureFunc(f.Type, seen) {
+				return true
+			}
+		}
+	case types.SumType:
+		if seen[tt.String()] {
+			return false
+		}
+		seen[tt.String()] = true
+		for _, a := range tt.Args {
+			if c.containsPureFunc(a, seen) {
+				return true
+			}
+		}
+		for _, v := range tt.Variants {
+			for _, f := range v.Fields {
+				if c.containsPureFunc(f.Type, seen) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

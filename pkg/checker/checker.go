@@ -1343,6 +1343,8 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 		}
 	}
 
+	c.checkUnknownFuncSlot("the binding "+s.Name, "binding", s.Value, declType)
+
 	if s.Name == "_" {
 		// `_` discards the value: it binds nothing, so it can be written again
 		// in one scope and is never a name to read.
@@ -1524,6 +1526,9 @@ func (c *Checker) checkReturnStmt(s *ast.ReturnStmt) {
 		return
 	}
 	valType := c.inferExpr(s.Value)
+	if c.fn != nil && !c.fn.lambda {
+		c.checkUnknownFuncSlot("the result of "+c.fn.name, "result", s.Value, c.currentReturnType)
+	}
 	if !types.IsAny(c.currentReturnType) && !types.IsAny(valType) {
 		if !c.assignable(c.currentReturnType, valType) {
 			c.addError(s.Token.Pos, "Return type mismatch: expected %s but got %s%s", c.currentReturnType, valType, c.fitNote(c.currentReturnType, valType))
@@ -2123,6 +2128,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 				c.addError(e.Token.Pos, "%s expects 1 argument but got %d",
 					ident.Name, len(args))
 			} else {
+				c.checkUnknownFuncSlot("the value of "+ident.Name, "wrapped value", args[0], ct.Underlying)
 				argType := c.typeOf(args[0])
 				if argType != nil && !types.IsAny(argType) && !types.IsAny(ct.Underlying) {
 					if !c.assignable(ct.Underlying, argType) {
@@ -2145,6 +2151,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					if gc != nil {
 						ft = gc.inst.Params[i]
 					}
+					c.checkUnknownFuncSlot(fmt.Sprintf("field %s of %s", kt.Fields[i].Name, ident.Name), "field", a, ft)
 					argType := c.typeOf(a)
 					if argType != nil && !types.IsAny(argType) && !types.IsAny(types.Unwrap(ft)) && !c.assignable(ft, argType) {
 						c.addError(e.Token.Pos, "Field %s of %s expects %s but got %s%s",

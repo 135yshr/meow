@@ -1336,8 +1336,10 @@ be shown to hold is refused. There, calling a value whose type is not known, or
 a method of a Go value, counts as an effect: a pure function or a contract
 clause that does it is an error, and a lambda that does it is a lambda with
 effects. A value of no known type, or a builtin that has effects, may not be
-passed where a pure function type is wanted. Give the value a type, for
-instance by reading it with `decode`, or declare the function `effect fn`.
+passed, bound, returned or stored (as a field, or an element of a `List` or
+`Dict` written out) where a pure function type is wanted, or a type that holds one (a `List`,
+an `Option`, a tuple, a struct with a function field). Give the value a
+type, for instance by reading it with `decode`, or declare the function `effect fn`.
 
 A failure is a value, not an effect: a pure function may be
 declared to fail (`fn parse(s String) Result[Int, String]`). A defect (division by

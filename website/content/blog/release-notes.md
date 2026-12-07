@@ -247,9 +247,10 @@ existing programs.**
   They also check purity strictly: calling a value whose type is not known, or
   a method of a Go value, counts as an effect, so a pure function or a contract
   clause that does it is an error, and a value of no known type or a builtin
-  that has effects may not be passed as an argument where a pure function type
-  is wanted. Such a value bound, returned or stored where a pure function type
-  is wanted is not caught yet. Without `-strict` nothing changes.
+  that has effects may not be passed, bound, returned or stored (as a binding's value, a
+  result, a field or an element of a list or dict written out) where a pure
+  function type is wanted, or a type that holds one. Without `-strict`
+  nothing changes.
 - **`guard -since`, for the declarations a change loosened.** `meow guard` and
   `whisker guard` compare each file with the one it had at a git revision
   (`-since <rev>`) and report each declaration that was loosened: a contract

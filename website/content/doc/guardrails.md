@@ -28,7 +28,7 @@ cannot show. A check that cannot reach a decision is a failure, not a pass.
 
 | Command | What it checks | Refuses |
 |---|---|---|
-| `whisker verify -strict [files]` | Each pure function with a contract is proved with the z3 solver: no input that meets its `requires` breaks its `ensures`. `-strict` also checks purity strictly. | a counterexample; a function z3 could not decide; a function that cannot be translated, so it is not proved; a pure function that calls a value of unknown type or a method of a Go value |
+| `whisker verify -strict [files]` | Each pure function with a contract is proved with the z3 solver: no input that meets its `requires` breaks its `ensures`. `-strict` also checks purity strictly. | a counterexample; a function z3 could not decide; a function that cannot be translated, so it is not proved; a pure function that calls a value of unknown type or a method of a Go value; a value of unknown type, or an effect builtin, passed, bound, returned or stored where a pure function type, or a type holding one, is wanted |
 | `whisker guard -since <rev> [files]` | Each file's declarations are compared with the ones it had at a git revision. | a `requires` or `ensures` clause removed or rewritten; a pure function made `effect`; a function with a contract removed or renamed; a Go import added |
 | `whisker check [-since <rev>] [-timeout d] [files]` | Runs `verify -strict`, then `guard -since` when `-since` is given, on the same files. Both always run, so every problem is shown. | whatever either of the two refuses; the exit status is 1 |
 
@@ -88,10 +88,6 @@ For a change, a person reads:
 - **A function without a contract is not proved.** Its types and purity are
   checked, but nothing is shown about its result, and `-strict` does not count
   that as a failure.
-- **A value of unknown type can still be bound, returned or stored where a pure
-  function is wanted.** `-strict` refuses calling such a value and passing it
-  where a pure function type is wanted. Binding, returning or storing it as one
-  is not caught yet.
 - **`guard` compares clauses as text.** A rewritten clause is reported whether
   it is stronger or weaker, because the tool cannot tell them apart. A person
   decides on each line, so some reports are harmless.
