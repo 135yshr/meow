@@ -495,12 +495,7 @@ func runFmtCommand(args []string) {
 		// indexes become dots. Files with no `nab go` never reach the toolchain.
 		formatted := compiler.FormatWithGoFields(string(source), f, d)
 		if write {
-			info, err := os.Stat(f)
-			if err != nil {
-				fmt.Fprintf(errOut, "Hiss! Cannot stat %s, nya~: %v\n", f, err)
-				os.Exit(1)
-			}
-			if err := os.WriteFile(f, []byte(formatted), info.Mode().Perm()); err != nil {
+			if _, err := writeFormatted(f, string(source), formatted); err != nil {
 				fmt.Fprintf(errOut, "Hiss! Cannot write %s, nya~: %v\n", f, err)
 				os.Exit(1)
 			}
