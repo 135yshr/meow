@@ -480,6 +480,7 @@ func (c *Checker) builtinCallee(e *ast.CallExpr) string {
 // the function a bare name on the right names, as a call is held to it.
 func (c *Checker) checkPipedArg(e *ast.PipeExpr, ft types.FuncType, leftType types.Type) {
 	p := ft.Params[0]
+	c.checkUnknownFuncArg(0, e.Left, p)
 	argType := leftType
 	if argType != nil && !types.IsAny(argType) && !types.IsAny(p) && !c.assignable(p, argType) {
 		c.addError(e.Token.Pos, "Argument 1: expected %s but got %s%s", c.typeName(p), c.typeName(argType), c.fitNote(p, argType))

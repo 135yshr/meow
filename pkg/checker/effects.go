@@ -178,13 +178,23 @@ func (c *Checker) isUnknownValue(arg ast.Expr) bool {
 	if t := c.typeOf(arg); t == nil || !types.IsAny(types.Unwrap(t)) {
 		return false
 	}
-	switch a := arg.(type) {
-	case *ast.Ident:
+	// Any expression of no known type is unknown (an if or a match whose
+	// branches are unknown, a call, a member, ...): what is not shown to be
+	// pure is not. A name that is not bound is an error of its own.
+	if a, ok := arg.(*ast.Ident); ok {
 		return c.bound(a.Name)
-	case *ast.MemberExpr, *ast.CallExpr, *ast.IndexExpr, *ast.PipeExpr:
-		return true
 	}
-	return false
+	return true
+}
+
+// argText is how a message names an argument: as it is written, or "the
+// value" for one too large to write out (an if, a match, a block).
+func (c *Checker) argText(arg ast.Expr) string {
+	s := ast.ExprStringIn(arg, c.dialect)
+	if strings.Contains(s, "…") {
+		return "the value"
+	}
+	return s
 }
 
 // noteUnknownArg notes, in strict mode, a value whose type is not known handed
@@ -193,7 +203,7 @@ func (c *Checker) noteUnknownArg(arg ast.Expr, what string) {
 	if !c.strict || !c.isUnknownValue(arg) {
 		return
 	}
-	c.noteEffect(arg.Pos(), fmt.Sprintf("%s %s, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with %s)", what, ast.ExprStringIn(arg, c.dialect), c.decodeWord()))
+	c.noteEffect(arg.Pos(), fmt.Sprintf("%s %s, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with %s)", what, c.argText(arg), c.decodeWord()))
 }
 
 // checkUnknownFuncArg refuses, in strict mode, a value whose type is not known
@@ -218,7 +228,7 @@ func (c *Checker) checkUnknownFuncArg(i int, arg ast.Expr, param types.Type) {
 		return
 	}
 	c.addError(arg.Pos(), "Argument %d: %s has no known type, so it cannot be shown to be a pure function of type %s; give it a type, for instance by reading it with %s, or declare the parameter as %s",
-		i+1, ast.ExprStringIn(arg, c.dialect), c.typeName(param), c.decodeWord(), c.typeName(types.FuncType{Params: ft.Params, Return: ft.Return, Effect: true}))
+		i+1, c.argText(arg), c.typeName(param), c.decodeWord(), c.typeName(types.FuncType{Params: ft.Params, Return: ft.Return, Effect: true}))
 }
 
 // noteBareCall is noteCallEffects for a name that a pipe calls without
