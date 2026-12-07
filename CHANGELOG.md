@@ -1,3 +1,8 @@
+# [v0.59.2](https://github.com/135yshr/meow/compare/v0.59.1...v0.59.2) (2026-12-07)
+
+## 🐛 Bug Fixes
+- [`c91b41d`](https://github.com/135yshr/meow/commit/c91b41d)  fix: 整数の桁あふれの欠陥メッセージで型名をプログラムの方言で書く (#342) (Issues: [`#342`](https://github.com/135yshr/meow/issues/342))
+
 # [v0.59.1](https://github.com/135yshr/meow/compare/v0.59.0...v0.59.1) (2026-12-07)
 
 # [v0.59.0](https://github.com/135yshr/meow/compare/v0.58.3...v0.59.0) (2026-12-07)
