@@ -118,10 +118,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27"
       - name: Install z3
@@ -132,8 +132,9 @@ jobs:
         run: whisker check -since origin/main ./...
 ```
 
-Until a release includes `check`, install `whisker` from a checkout with
-`go install ./cmd/whisker` instead.
+`check` and `guard` are in v0.61.0 and later, and the strict checks this guide
+describes are complete in v0.62.0. To pin a version, write it in place of
+`latest` (`@v0.62.1`).
 
 ### As an agent hook
 
