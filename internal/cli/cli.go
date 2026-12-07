@@ -827,16 +827,20 @@ Each function is reported as one of:
   unknown: f (reason)                 z3 did not decide in time; the exit status is 1
   skipped: f (reason)                 outside what can be proved (recursion,
                                       float, string, litter, basket); no effect on the
-                                      exit status, unless -strict is given
+                                      exit status, unless -strict is given for a
+                                      function with a contract
 
 Integers are bit vectors of their own width, so overflow wraps around as it does
 in the program. A division adds a proof that the divisor is not zero.
 
 Flags:
-  -strict                Count a skipped function as a failure: the exit status is 1
-                         (the skipped lines are printed as before). Check purity
-                         strictly too: a pure function may not call a value of no
-                         known type, or a method of a Go value
+  -strict                Verify every pure function, not only those with a contract:
+                         one with none is proved for its divisions and for the
+                         requires of the functions it calls. A skipped function with
+                         a contract is a failure, and the exit status is 1 (the skipped
+                         lines are printed as before; one without a contract is only
+                         reported). Check purity strictly too: a pure function may not
+                         call a value of no known type, or a method of a Go value
   -timeout <duration>    Time given to z3 for each obligation of a function, so a
                          function with several can take several times as long (default: 10s)
 
@@ -876,9 +880,10 @@ Examples:
 
 The one gate to put in CI or an agent hook. It runs two steps on the same files,
 and always runs both, so every problem is shown and not only the first:
-  1. verify -strict: each pure function with a contract must be proved, and none
-     may be skipped or count as a purity failure (see meow verify). z3 must be
-     on the PATH.
+  1. verify -strict: each pure function must be proved, one with no contract too
+     (for its divisions and the requires of what it calls), and no function with
+     a contract may be skipped or count as a purity failure (see meow verify).
+     z3 must be on the PATH.
   2. guard -since <rev>, when -since is given: no declaration may have been
      loosened since that git revision (see meow guard).
 

@@ -34,8 +34,10 @@ func parseTimeout(s string) (time.Duration, error) {
 // runVerify proves, for each pure function that has a contract, that no input
 // breaks it, by handing its SMT-LIB form to z3. It answers the exit status: 0
 // unless a function has a counterexample or the solver could not decide. With
-// -strict, a function that is skipped (not translated, so not proved) is a
-// failure too.
+// -strict, every pure function is verified, not only those with a contract: one
+// with none is proved for its divisions and for the requires of what it calls.
+// A skipped (not translated, so not proved) function with a contract is a
+// failure too under -strict; one without a contract is only reported.
 func runVerify(args []string, stdout, stderr io.Writer) int {
 	timeout := verify.DefaultTimeout
 	strict := false
@@ -120,7 +122,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		var order []*ast.FuncStmt
 		for _, stmt := range prog.Stmts {
 			fn, ok := stmt.(*ast.FuncStmt)
-			if ok && !fn.Effect && (len(fn.Requires) > 0 || len(fn.Ensures) > 0) {
+			if ok && !fn.Effect && (strict || hasContract(fn)) {
 				order = append(order, fn)
 			}
 		}
@@ -138,7 +140,9 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 				status = 1
 			case o.skipped != "":
 				fmt.Fprintf(stdout, "skipped: %s (%s)\n", fn.Name, o.skipped)
-				if strict {
+				// A function with no contract has nothing that a skip would
+				// leave unproved, so its skip is only reported.
+				if strict && hasContract(fn) {
 					status = 1
 					refused = true
 				}
@@ -154,12 +158,21 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if verified == 0 {
-		fmt.Fprintln(stdout, "No functions to verify: a function needs to be pure and to have a contract, nya~")
+		if strict {
+			fmt.Fprintln(stdout, "No functions to verify: a function needs to be pure, nya~")
+		} else {
+			fmt.Fprintln(stdout, "No functions to verify: a function needs to be pure and to have a contract, nya~")
+		}
 	}
 	if refused {
 		fmt.Fprintln(stderr, say("Hiss! -strict refuses the skipped functions, they were not proved, nya~"))
 	}
 	return status
+}
+
+// hasContract reports whether fn states a requires or an ensures clause.
+func hasContract(fn *ast.FuncStmt) bool {
+	return len(fn.Requires) > 0 || len(fn.Ensures) > 0
 }
 
 // outcome is what became of one function.

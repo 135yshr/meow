@@ -28,7 +28,7 @@ cannot show. A check that cannot reach a decision is a failure, not a pass.
 
 | Command | What it checks | Refuses |
 |---|---|---|
-| `whisker verify -strict [files]` | Each pure function with a contract is proved with the z3 solver: no input that meets its `requires` breaks its `ensures`. `-strict` also checks purity strictly. | a counterexample; a function z3 could not decide; a function that cannot be translated, so it is not proved; a pure function that calls a value of unknown type or a method of a Go value; a value of unknown type, or an effect builtin, passed, bound, returned or stored where a pure function type, or a type holding one, is wanted |
+| `whisker verify -strict [files]` | Each pure function is proved with the z3 solver. A function with a contract: no input that meets its `requires` breaks its `ensures`. A function with no contract: its divisions hold, and the `requires` of the functions it calls hold. `-strict` also checks purity strictly. | a counterexample; a function z3 could not decide; a function with a contract that cannot be translated, so it is not proved; a pure function that calls a value of unknown type or a method of a Go value; a value of unknown type, or an effect builtin, passed, bound, returned or stored where a pure function type, or a type holding one, is wanted |
 | `whisker guard -since <rev> [files]` | Each file's declarations are compared with the ones it had at a git revision. | a `requires` or `ensures` clause removed or rewritten; a pure function made `effect`; a function with a contract removed or renamed; a Go import added |
 | `whisker check [-since <rev>] [-timeout d] [files]` | Runs `verify -strict`, then `guard -since` when `-since` is given, on the same files. Both always run, so every problem is shown. | whatever either of the two refuses; the exit status is 1 |
 
@@ -85,16 +85,20 @@ For a change, a person reads:
 
 ## What it does not catch yet
 
-- **A function without a contract is not proved.** Its types and purity are
-  checked, but nothing is shown about its result, and `-strict` does not count
-  that as a failure.
+- **A function without a contract has no result proved.** Under `-strict` its
+  divisions and the `requires` of the functions it calls are proved, but nothing
+  is shown about its result, since there is no `ensures`. If it is outside what
+  can be translated, it is reported as skipped and does not fail the check.
+  A function that calls it is not proved, though: it rests on code that was not
+  checked, so it is reported as unknown and fails.
 - **`guard` compares clauses as text.** A rewritten clause is reported whether
   it is stronger or weaker, because the tool cannot tell them apart. A person
   decides on each line, so some reports are harmless.
 - **`verify` skips what it cannot translate:** recursion other than on the rest
   of a list, floats, strings, lists of tuples and dicts. Without `-strict`, a
-  skip leaves the exit status alone. With `-strict`, which `check` uses, it is a
-  failure, so a file with such a function does not pass. For those functions,
+  skip leaves the exit status alone. With `-strict`, which `check` uses, a skipped
+  function with a contract is a failure, so a file with one does not pass; a
+  skipped function with no contract is only reported. For those functions,
   `whisker export lean` writes the function out for a proof in Lean (see
   [Proving with Lean](proving-with-lean.md) for Meow).
 - **Integer overflow is not yet a side condition.** Integers wrap around in the
