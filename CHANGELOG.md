@@ -1,3 +1,8 @@
+# [v0.61.0](https://github.com/135yshr/meow/compare/v0.60.0...v0.61.0) (2026-12-07)
+
+## ✨ New Features
+- [`eea60c6`](https://github.com/135yshr/meow/commit/eea60c6)  feat: guard -since と check を足す（ガードレール P3・P4） (#345) (Issues: [`#345`](https://github.com/135yshr/meow/issues/345) [`135yshr/meow#344`](https://github.com/135yshr/meow/issues/344))
+
 # [v0.60.0](https://github.com/135yshr/meow/compare/v0.59.3...v0.60.0) (2026-12-07)
 
 ## ✨ New Features
