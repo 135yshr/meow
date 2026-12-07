@@ -13,10 +13,10 @@ jobs:
         working-directory: guardrails-demo
     steps:
       # The guide's steps, unchanged.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27"
       - name: Install z3
@@ -38,7 +38,7 @@ jobs:
           git config user.name ci
           sed -i '/ensures result >= 0/d' abs.wsk
           git commit -q -am "drop ensures"
-          if whisker check -since origin/main ./...; then
+          if whisker check -since HEAD~1 ./...; then
             echo "check passed a loosened change"; exit 1
           fi
           echo "check refused the loosened change, as it should"
