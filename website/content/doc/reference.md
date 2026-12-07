@@ -964,6 +964,8 @@ The contracts of pure functions in the source under test are tried on generated 
 meow test -seed 42 -prop-count 500 my_test.nyan
 meow verify abs.nyan                # prove contracts with z3
 meow verify -timeout 30s ./...
+meow guard -since main ./...        # report declarations loosened since main
+meow check -since main ./...        # verify -strict and guard: the CI gate
 meow export lean abs.nyan           # write pure functions and contracts as Lean 4
 meow export lean abs.nyan -o Abs.lean
 ```

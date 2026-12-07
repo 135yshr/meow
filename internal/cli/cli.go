@@ -133,6 +133,10 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runLintCommand(args[1:])
 	case "verify":
 		runVerifyCommand(args[1:])
+	case "guard":
+		runGuardCommand(args[1:])
+	case "check":
+		runCheckCommand(args[1:])
 	case "export":
 		runExportCommand(args[1:])
 	default:
@@ -685,6 +689,8 @@ Commands:
   fmt [-w] <files...>          Format .nyan source files
   lint [files/patterns...]     Run static analysis
   verify [files...]            Prove contracts of pure functions with z3
+  guard -since <rev> [files]   Report declarations loosened since a git revision
+  check [-since <rev>] [files] Run verify -strict and guard together, the CI gate
   export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
@@ -839,6 +845,56 @@ Examples:
   meow verify -strict ./...
   meow verify -timeout 30s ./...`,
 
+		"guard": `Usage: meow guard -since <rev> [files/patterns...]
+
+Report what a change loosened. A person reviews a program's declarations (what a
+function promises and what it may do) and the machine checks the rest; guard
+finds the declarations that changed for the worse, so that deleting or weakening
+one cannot pass unseen. It reads each file as it was at the git revision and as
+it is now, and prints one line for each of:
+  - a requires / ensures clause (beg / vow in meow) removed or changed; a clause
+    is compared as written, so a rewritten one counts, whether stronger or not
+  - a pure function made an effect function (pounce in meow)
+  - a function that had a contract removed (or renamed)
+  - a Go import (nab go) added
+Adding a clause, removing an import and removing a function with no contract are
+not reported. The exit status is 1 if anything is reported.
+
+With no files, every .nyan file changed since the revision is compared,
+including those deleted and those not yet added to git.
+
+Flags:
+  -since <rev>           The git revision to compare with (required), such as
+                         HEAD, main or a commit; -since=<rev> works too
+
+Examples:
+  meow guard -since HEAD
+  meow guard -since main ./...
+  meow guard -since=v1.2.0 abs.nyan`,
+
+		"check": `Usage: meow check [-since <rev>] [-timeout <duration>] [files/patterns...]
+
+The one gate to put in CI or an agent hook. It runs two steps on the same files,
+and always runs both, so every problem is shown and not only the first:
+  1. verify -strict: each pure function with a contract must be proved, and none
+     may be skipped or count as a purity failure (see meow verify). z3 must be
+     on the PATH.
+  2. guard -since <rev>, when -since is given: no declaration may have been
+     loosened since that git revision (see meow guard).
+
+The exit status is 1 if either step failed, and 0 if both passed. The last line
+says which: "All checks passed" or "check refused this change".
+
+Flags:
+  -since <rev>           Also run guard against this git revision; -since=<rev> works too
+  -timeout <duration>    Time given to z3 for each obligation (default: 10s);
+                         -timeout=<duration> works too
+
+Examples:
+  meow check ./...
+  meow check -since main ./...
+  meow check -since=HEAD abs.nyan`,
+
 		"lint": `Usage: meow lint [files/patterns...]
 
 Run static analysis on .nyan files. Without arguments, checks all *.nyan files
@@ -950,6 +1006,9 @@ func say(s string) string {
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
 		"(those not marked pounce)", "(those not marked effect)",
+		"clause (beg / vow in meow) removed", "clause removed",
+		"an effect function (pounce in meow)", "an effect function",
+		"a Go import (nab go) added", "a Go import added",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,

@@ -1630,6 +1630,8 @@ says how to install it and exits 1.
 
 `-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate. It also checks purity strictly, as described under [Pure Functions and Effects](#pure-functions-and-effects): a pure function that calls a value of no known type is an error, and the file is not verified.
 
+`whisker guard -since <rev> [files]` compares the declarations of each file with the ones it had at a git revision, and reports each one that was loosened: a `requires` or `ensures` clause removed or changed, a pure `fn` made `effect fn`, a function with a contract removed, or an `import go` added. It exits 1 when it reports anything. `whisker check [-since <rev>] [-timeout d] [files]` runs `verify -strict` and, when `-since` is given, `guard` on the same files, and exits 1 if either refuses. It is the one command to put in CI or an agent hook. The [guardrails guide](../guardrails.md) describes what a person reviews with them and what they do not catch yet.
+
 ### Returning a Value
 
 A function has no return statement. It gives the value of the last expression of its body, and a lambda block, an `if` branch and a block `match` arm are each worth their last expression the same way. A function with a result type (other than `Unit`) returns that expression; a function with no result type, or `Unit`, returns nothing.

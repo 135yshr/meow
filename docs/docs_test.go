@@ -26,6 +26,7 @@ var paired = []pair{
 	{"stdlib.md", "doc/stdlib.md"},
 	{"internals.md", "doc/internals.md"},
 	{"proving-with-lean.md", "doc/proving-with-lean.md"},
+	{"guardrails.md", "doc/guardrails.md"},
 	{"release-notes.md", "blog/release-notes.md"},
 }
 
