@@ -145,32 +145,3 @@ func expectDefect(t *testing.T, fn func()) {
 	fn()
 	t.Fatal("did not end in a defect")
 }
-
-// A wrong argument names the type the way the program's dialect writes it: an
-// int in meow, an Int in Whisker.
-func TestABoundOfTheWrongTypeNamesIntInTheProgramsDialect(t *testing.T) {
-	defer meowrt.UseWords(nil)
-	tests := []struct {
-		name  string
-		words map[string]string
-		got   func() meowrt.Value
-		want  string
-	}{
-		{"meow roll", nil, func() meowrt.Value { return Roll(meowrt.NewString("ten")) }, "roll expects an int bound"},
-		{"meow tuft", nil, func() meowrt.Value { return Tuft(meowrt.NewString("eight")) }, "tuft expects an int length"},
-		{"whisker roll", map[string]string{"int": "Int"}, func() meowrt.Value { return Roll(meowrt.NewString("ten")) }, "roll expects an Int bound"},
-		{"whisker tuft", map[string]string{"int": "Int"}, func() meowrt.Value { return Tuft(meowrt.NewString("eight")) }, "tuft expects an Int length"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			meowrt.UseWords(tt.words)
-			defer func() {
-				v, ok := meowrt.AsViolation(recover())
-				if !ok || !strings.Contains(v.Message, tt.want) {
-					t.Fatalf("got %#v, want a defect containing %q", v, tt.want)
-				}
-			}()
-			tt.got()
-		})
-	}
-}

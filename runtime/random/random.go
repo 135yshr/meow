@@ -40,7 +40,7 @@ func Roll(args ...meowrt.Value) meowrt.Value {
 	}
 	n, fb := meowrt.TryAsInt(args[0])
 	if fb != nil {
-		return misuse("roll expects an %s bound, got %s", meowrt.Word("int"), kind(args[0]))
+		return misuse("roll expects an int bound, got %s", kind(args[0]))
 	}
 	if n <= 0 {
 		return misuse("roll expects a positive bound, got %d", n)
@@ -80,7 +80,7 @@ func Tuft(args ...meowrt.Value) meowrt.Value {
 	}
 	n, fb := meowrt.TryAsInt(args[0])
 	if fb != nil {
-		return misuse("tuft expects an %s length, got %s", meowrt.Word("int"), kind(args[0]))
+		return misuse("tuft expects an int length, got %s", kind(args[0]))
 	}
 	if n <= 0 {
 		return misuse("tuft expects a positive length, got %d", n)
