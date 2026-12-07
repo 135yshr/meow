@@ -1,3 +1,8 @@
+# [v0.54.0](https://github.com/135yshr/meow/compare/v0.53.1...v0.54.0) (2026-12-07)
+
+## ✨ New Features
+- [`9e8a9fe`](https://github.com/135yshr/meow/commit/9e8a9fe)  feat: fuzz / prop のシードの型・個数・リテラルをチェッカーで検査する（#323） (#332) (Issues: [`#323`](https://github.com/135yshr/meow/issues/323) [`#332`](https://github.com/135yshr/meow/issues/332) [`#323`](https://github.com/135yshr/meow/issues/323) [`#330`](https://github.com/135yshr/meow/issues/330) [`#330`](https://github.com/135yshr/meow/issues/330))
+
 # [v0.53.1](https://github.com/135yshr/meow/compare/v0.53.0...v0.53.1) (2026-12-07)
 
 ## 🐛 Bug Fixes
