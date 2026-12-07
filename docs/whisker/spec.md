@@ -1765,6 +1765,32 @@ the program runs.
 - A type of an imported package is written `pkg.Type`, anywhere a type may be
   written: `fn hostOf(x u.URL) String { x.host }`, with `u` the name the package
   goes by. `url.URL` stands for `*url.URL` as well.
+- A named type that is read as a number or text keeps its Go type through
+  arithmetic, as it does in Go, so its methods are still there: `time.second * 90`
+  is a `time.Duration`, and `(time.second * 90).string()` is `1m30s`. Whisker has
+  no untyped constants, so a plain number takes the place of Go's: `90 * time.second`
+  and `time.second + n` are a `time.Duration` too, and so is `-time.second`. Two
+  different named types do not meet, as in Go: `time.second + time.january` is a
+  compile error (`Cannot add time.Duration and time.Month`). A comparison is a
+  `Bool`, as it was. A Go number is still a number where one is wanted, so
+  `n Int := time.second / time.millisecond` is `1000`, and it prints as the number
+  (`print(time.second * 90)` shows `90000000000`). The same holds for a type read
+  as a `UInt`, a `Float` or a `String`; a result that does not fit the type (an
+  `os.FileMode` past 32 bits) is a defect, as an overflow is for an `Int`.
+- A Go type is converted to by writing it as a call, `time.Duration(5)`, as in Go,
+  and the result has the type's methods: `time.Duration(90000000000).string()` is
+  `1m30s`, `time.Month(3).string()` is `March`. The type is written as Go spells
+  it, with its capital, so it reads the same in Whisker and Meow (a capital is a
+  type everywhere in Whisker); the lowercase spelling every function has is a
+  compile error that says to write `time.Duration(5)`. Only a type that is read as
+  a number, text, a `List` or a `Dict` can be converted to, and the argument has to
+  be what it is read as: `time.Duration(1.5)` and `time.Duration("x")` are compile
+  errors, a `UInt`-based type takes a `UInt`, and another Go type with the same
+  representation goes (`time.Month(time.second)`). A struct has nothing it is read
+  as, so `url.URL(x)` is a compile error (`url.URL is a Go type, not a value, so
+  it cannot be used as one`). A type narrower than an `Int` is held to its range:
+  `os.FileMode(-1)` is a defect, not a wrapped number. The playground converts to
+  the types of the packages it has (`time.Duration`, `time.Month`, and so on).
 - A member of a Go value is typed too. A field has the type Go gives it; a method
   is checked like a function, and a method that has no result of its own answers
   its receiver. A member that is read rather than called is a function of the
