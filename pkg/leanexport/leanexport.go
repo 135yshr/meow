@@ -3,9 +3,8 @@
 // Only what has a plain meaning in Lean is translated: ints (as Int64), uints (as Nat), bools,
 // floats and strings, lists (as List) and tuples (as products), arithmetic and
 // comparison, `if`, `peek` (a list or a tuple taken apart included), `let`, a
-// tuple binding and early `return`, and calls of other pure functions. The
-// result is a definition per function, ordered so that each comes after those
-// it calls, with mutually recursive ones in a `mutual` block. A function that
+// tuple binding, and calls of other pure functions. The result is a definition
+// per function, ordered so that each comes after those it calls, with mutually recursive ones in a `mutual` block. A function that
 // uses anything else (baskets, kitties, a parameter with no type) is left out,
 // with the reason, and so is any function that calls one.
 //
@@ -349,8 +348,6 @@ type fnTranslator struct {
 	// result, when set, is what the name `result` stands for: the application
 	// of the function to its parameters, inside an ensures clause.
 	result string
-	// joins counts the functions made for what follows an `if`.
-	joins int
 	// locals are the names the function binds anywhere in its body.
 	locals map[string]bool
 }
@@ -409,10 +406,8 @@ func indent(s string) string {
 // condition. A run of statements that ends without returning falls through to
 // tail, the term for whatever comes after it; with no tail that is an error.
 //
-// What follows an `if` is written once, in the scope the `if` is in, as a
-// function the branches that fall through call. Appended to each branch it
-// would be read inside the branch, where a binding made there could hide what
-// it names, and a run of `if`s would write it again for every path.
+// A path ends in its return, so an `if` that returns is the last statement of
+// its block, and each of its branches is written whole.
 func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupported) {
 	for i, stmt := range stmts {
 		rest := stmts[i+1:]
@@ -477,35 +472,18 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 				}
 				continue
 			}
-			thenFalls, elseFalls := !ast.AlwaysReturns(s.Body), !ast.AlwaysReturns(s.ElseBody)
-			join := tail
-			prefix := ""
-			needJoin := len(rest) > 0 &&
-				((thenFalls && elseFalls) || (thenFalls && len(s.Body) > 0) || (elseFalls && len(s.ElseBody) > 0))
-			if needJoin {
-				k, kerr := t.block(rest, tail)
-				if kerr != nil {
-					return "", kerr
-				}
-				kn := t.joinName()
-				prefix = fmt.Sprintf("let %s : Unit \u2192 %s := fun _ =>\n%s\n", kn, t.ret, indent(k))
-				join = kn + " ()"
-			}
-			branch := func(body []ast.Stmt, falls bool) (string, *unsupported) {
-				if len(rest) > 0 && falls && !needJoin {
-					return t.block(rest, tail)
-				}
-				return t.block(body, join)
-			}
-			then, err := branch(s.Body, thenFalls)
+			// An `if` with a return in it ends its path: a return is the last
+			// statement of whatever block it is in, so nothing follows the `if`
+			// and each branch that runs out falls through to the tail.
+			then, err := t.block(s.Body, tail)
 			if err != nil {
 				return "", err
 			}
-			other, err := branch(s.ElseBody, elseFalls)
+			other, err := t.block(s.ElseBody, tail)
 			if err != nil {
 				return "", err
 			}
-			return prefix + fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
+			return fmt.Sprintf("if %s then\n%s\nelse\n%s", cond, indent(then), indent(other)), nil
 		case *ast.DestructStmt:
 			v, _, err := t.expr(s.Value, 0)
 			if err != nil {
@@ -530,18 +508,6 @@ func (t *fnTranslator) block(stmts []ast.Stmt, tail string) (string, *unsupporte
 		return tail, nil
 	}
 	return "", unsup("a path through it ends without returning a value")
-}
-
-// joinName chooses a name for what follows an `if` that nothing the function
-// binds or calls has.
-func (t *fnTranslator) joinName() string {
-	for {
-		t.joins++
-		n := fmt.Sprintf("__k%d", t.joins)
-		if !t.nameTaken(n) {
-			return n
-		}
-	}
 }
 
 var binOps = map[token.TokenType]string{

@@ -13,10 +13,10 @@
 // Only a small, exact part of the language is translated: integers (signed and unsigned) and bools,
 // tuples of them (one symbol per element) and lists (an algebraic datatype per
 // element type), arithmetic and comparison, `if`, `peek` over literals, ranges,
-// lists and tuples, tuple bindings, early `return`, and calls to other pure
-// functions — which are not expanded but replaced by their contracts: the
-// callee's `requires` becomes something to prove at the call, and its `ensures`
-// something to assume of what it returns. A function may call itself on the
+// lists and tuples, tuple bindings, and calls to other pure functions — which
+// are not expanded but replaced by their contracts: the callee's `requires`
+// becomes something to prove at the call, and its `ensures` something to
+// assume of what it returns. A function may call itself on the
 // rest a list pattern took off one of its parameters: that call is replaced by
 // its own contract too, which is a proof by induction on the length of the
 // list. Anything else (other recursion, floats, strings, baskets, a list of
@@ -261,10 +261,7 @@ type translator struct {
 	used map[string]bool
 	// active holds the callees whose contracts are being read, to refuse a
 	// contract that comes back to itself.
-	active map[string]bool
-	// falls, while the branches of an if are read, collects the path of every
-	// way out of them that falls through to what follows.
-	falls      *[]string
+	active     map[string]bool
 	assume     int    // how many requires clauses may be assumed: all but -1 means that many
 	pc         string // the path condition at the point being translated
 	inContract bool   // a callee's clause is being translated: it adds no obligations
@@ -598,17 +595,6 @@ func (t *translator) script(fn, desc string, requires []string, goal string) str
 	return b.String()
 }
 
-// or joins path conditions: any of them reaches the point.
-func or(terms ...string) string {
-	if slices.Contains(terms, "true") {
-		return "true"
-	}
-	if len(terms) == 1 {
-		return terms[0]
-	}
-	return "(or " + strings.Join(terms, " ") + ")"
-}
-
 func and(terms ...string) string {
 	var kept []string
 	for _, x := range terms {
@@ -626,17 +612,15 @@ func and(terms ...string) string {
 }
 
 // block translates a run of statements to the value it returns, as one term.
-// An `if` becomes an `ite` over what follows each of its branches, so that
-// every path, early returns included, is one expression.
+// An `if` becomes an `ite` over its two branches, so that every path is one
+// expression.
 //
 // A statement list that runs out falls through to tail, the value of whatever
-// comes after it; with no tail, running out is an error. What follows an `if`
-// is translated once, in the scope the `if` is written in, and shared by the
-// branches that fall through to it, so a binding made inside a branch cannot
-// reach it and a run of `if`s does not copy it once per path.
+// comes after it; with no tail, running out is an error. A path ends in its
+// return, so an `if` that returns is the last statement of its block and
+// nothing follows it.
 func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) {
-	for i, stmt := range stmts {
-		rest := stmts[i+1:]
+	for _, stmt := range stmts {
 		switch s := stmt.(type) {
 		case *ast.ReturnStmt:
 			if s.Value == nil {
@@ -683,12 +667,7 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 				// Nothing in it can change what is returned. What it divides by
 				// still has to be nonzero, so its statements are read, and the
 				// value thrown away.
-				// Running out of such a branch is not falling through to an
-				// enclosing join: the statements after this `if` still run, and
-				// may return, so the branch's path is not collected.
 				none := val{term: "true", sort: boolSort}
-				keptFalls := t.falls
-				t.falls = nil
 				for _, br := range []struct {
 					pc   string
 					body []ast.Stmt
@@ -697,57 +676,26 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 					_, berr := t.block(br.body, env, &none)
 					t.pc = saved
 					if berr != nil {
-						t.falls = keptFalls
 						return val{}, berr
 					}
 				}
-				t.falls = keptFalls
 				continue
 			}
-			thenFalls, elseFalls := !ast.AlwaysReturns(s.Body), !ast.AlwaysReturns(s.ElseBody)
-			// What follows is shared when two paths reach it, or when a branch does
-			// something before it does; where one empty branch is the only way
-			// through, it is simply that branch.
-			join := tail
-			needJoin := len(rest) > 0 &&
-				((thenFalls && elseFalls) || (thenFalls && len(s.Body) > 0) || (elseFalls && len(s.ElseBody) > 0))
-			// The join is a constant of its own, equated to the rest once the
-			// branches have been read, because only then is it known on which
-			// paths the rest runs: a return nested in a branch takes its path out.
-			var falling []string
-			var joinVal val
-			outerFalls := t.falls
-			if needJoin {
-				joinVal = t.declare("k", t.retSort)
-				join = &joinVal
-				t.falls = &falling
-			}
-			branch := func(pc string, body []ast.Stmt, falls bool) (val, error) {
+			// An `if` with a return in it ends its path: a return is the last
+			// statement of whatever block it is in, so nothing follows the `if`
+			// and each branch that runs out falls through to the tail.
+			branch := func(pc string, body []ast.Stmt) (val, error) {
 				t.pc = pc
 				defer func() { t.pc = saved }()
-				if len(rest) > 0 && falls && !needJoin {
-					return t.block(rest, env, tail)
-				}
-				return t.block(body, env, join)
+				return t.block(body, env, tail)
 			}
-			then, err := branch(and(saved, cond.term), s.Body, thenFalls)
-			if err != nil {
-				t.falls = outerFalls
-				return val{}, err
-			}
-			other, err := branch(and(saved, notCond), s.ElseBody, elseFalls)
-			t.falls = outerFalls
+			then, err := branch(and(saved, cond.term), s.Body)
 			if err != nil {
 				return val{}, err
 			}
-			if needJoin && len(falling) > 0 {
-				t.pc = or(falling...)
-				k, kerr := t.block(rest, env, tail)
-				t.pc = saved
-				if kerr != nil {
-					return val{}, kerr
-				}
-				t.assumptions = append(t.assumptions, eq(joinVal, k))
+			other, err := branch(and(saved, notCond), s.ElseBody)
+			if err != nil {
+				return val{}, err
 			}
 			return ite(cond.term, then, other), nil
 		case *ast.ExprStmt:
@@ -761,9 +709,6 @@ func (t *translator) block(stmts []ast.Stmt, env scope, tail *val) (val, error) 
 		}
 	}
 	if tail != nil {
-		if t.falls != nil {
-			*t.falls = append(*t.falls, t.pc)
-		}
 		return *tail, nil
 	}
 	return val{}, unsup("a path through it ends without returning a value")
