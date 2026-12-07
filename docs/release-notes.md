@@ -244,7 +244,9 @@ existing programs.**
   clause that does it is an error, and a value of no known type or a builtin
   that has effects may not be passed, bound, returned or stored (as a binding's value, a
   result, a field or an element of a list or dict written out) where a pure
-  function type is wanted, or a type that holds one. Without `-strict`
+  function type is wanted, or a type that holds one; so may a value whose type
+  is only partly unknown (a list of unknowns, a tuple with an unknown member)
+  where the type wanted holds a pure function at that place. Without `-strict`
   nothing changes.
 - **`verify -strict` verifies every pure function.** Without `-strict` only a
   pure function with a contract is verified, as before. With it, a function with

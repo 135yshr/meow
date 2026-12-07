@@ -1338,8 +1338,11 @@ clause that does it is an error, and a lambda that does it is a lambda with
 effects. A value of no known type, or a builtin that has effects, may not be
 passed, bound, returned or stored (as a field, or an element of a `List` or
 `Dict` written out) where a pure function type is wanted, or a type that holds one (a `List`,
-an `Option`, a tuple, a struct with a function field). Give the value a
-type, for instance by reading it with `decode`, or declare the function `effect fn`.
+an `Option`, a tuple, a struct with a function field). So is a value whose
+type is only partly unknown (a `List[Dynamic]`, a tuple with a `Dynamic` member)
+where the type wanted holds a pure function at that place. Give the value a
+type, for instance by reading it with `decode`, or, where a function type is
+wanted, declare it `effect fn`.
 
 A failure is a value, not an effect: a pure function may be
 declared to fail (`fn parse(s String) Result[Int, String]`). A defect (division by

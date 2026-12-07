@@ -3,6 +3,7 @@ package checker_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/135yshr/meow/pkg/checker"
 	"github.com/135yshr/meow/pkg/dialect"
@@ -263,8 +264,8 @@ func TestStrictModeRefusesAnUnknownValueWhereAPureFunctionIsHeld(t *testing.T) {
 		{name: "an untyped value bound as a list of pure functions",
 			wsk:      "fn run(g Dynamic) Int {\n  xs List[fn(Int) Int] := g\n  len(xs)\n}\n",
 			meow:     "meow run(g mystery) int {\n  nyan xs litter[paw(int) int] = g\n  len(xs)\n}\n",
-			wantWsk:  "the binding xs: g " + noType + "List[fn(Int) Int]; give it a type, for instance by reading it with decode, or mark the enclosing function effect",
-			wantMeow: "the binding xs: g " + noType + "list[paw(int) int]; give it a type, for instance by reading it with taste, or mark the enclosing function pounce"},
+			wantWsk:  "the binding xs: g " + noType + "List[fn(Int) Int]; give it a type, for instance by reading it with decode",
+			wantMeow: "the binding xs: g " + noType + "list[paw(int) int]; give it a type, for instance by reading it with taste"},
 		{name: "an untyped value passed as an Option of a pure function",
 			wsk:      "fn use(o Option[fn(Int) Int]) Int { 1 }\nfn run(g Dynamic) Int { use(g) }\n",
 			meow:     "meow use(o hunt[paw(int) int]) int { 1 }\nmeow run(g mystery) int { use(g) }\n",
@@ -346,5 +347,105 @@ func TestStrictModeRefusesAMethodOfAGoValue(t *testing.T) {
 			gp:   callGo,
 			wsk:  "import go \"strings\"\neffect fn f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n",
 			meow: "nab go \"strings\"\npounce meow f(b strings.Builder) strings.Builder {\n  b.grow(1)\n}\n"},
+	})
+}
+
+// strictErrsWithin is strictErrs that fails the test when it does not answer
+// in time: a recursive generic type must not make the check loop.
+func strictErrsWithin(t *testing.T, d *dialect.Dialect, src string) string {
+	t.Helper()
+	done := make(chan string, 1)
+	go func() { done <- strictErrs(t, d, src, true, nil) }()
+	select {
+	case got := <-done:
+		return got
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: the strict check did not finish in 5s", d.Name)
+		return ""
+	}
+}
+
+// A generic type that instantiates itself with ever larger arguments is looked
+// into once, so the check ends; a pure function given as a type argument is
+// still found.
+func TestStrictModeTerminatesOnAnExpandingGenericType(t *testing.T) {
+	const holds = "cannot be shown to hold only pure functions of type "
+	for _, tc := range []struct {
+		name, wsk, meow, want string
+	}{
+		{"an expanding type",
+			"type Nest[T] struct { next List[Nest[List[T]]] }\nfn f(g Dynamic) Int {\n  x Nest[Int] := g\n  0\n}\n",
+			"kitty Nest[T] { next: litter[Nest[litter[T]]] }\nmeow f(g mystery) int {\n  nyan x Nest[int] = g\n  0\n}\n",
+			""},
+		{"an expanding type holding a function argument",
+			"type Nest[T] struct { next List[Nest[List[T]]] }\nfn f(g Dynamic) Int {\n  x Nest[fn(Int) Int] := g\n  0\n}\n",
+			"kitty Nest[T] { next: litter[Nest[litter[T]]] }\nmeow f(g mystery) int {\n  nyan x Nest[paw(int) int] = g\n  0\n}\n",
+			holds},
+		{"a generic field given a pure function",
+			"type Box[T] struct { v T }\nfn f(g Dynamic) Int {\n  x Box[fn(Int) Int] := g\n  0\n}\n",
+			"kitty Box[T] { v: T }\nmeow f(g mystery) int {\n  nyan x Box[paw(int) int] = g\n  0\n}\n",
+			holds},
+		{"a generic field given an int",
+			"type Box[T] struct { v T }\nfn f(g Dynamic) Int {\n  x Box[Int] := g\n  0\n}\n",
+			"kitty Box[T] { v: T }\nmeow f(g mystery) int {\n  nyan x Box[int] = g\n  0\n}\n",
+			""},
+	} {
+		for _, d := range []struct {
+			d   *dialect.Dialect
+			src string
+		}{{dialect.Whisker, tc.wsk}, {dialect.Meow, tc.meow}} {
+			t.Run(tc.name+"/"+d.d.Name, func(t *testing.T) {
+				got := strictErrsWithin(t, d.d, d.src)
+				switch {
+				case tc.want == "" && got != "":
+					t.Errorf("unexpected errors:\n%s", got)
+				case tc.want != "" && !strings.Contains(got, tc.want):
+					t.Errorf("errors = %q, want one containing %q", got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+// A value whose type is only partly unknown is refused where the type holds a
+// pure function at the unknown place.
+func TestStrictModeRefusesAPartlyUnknownValueWhereAPureFunctionIsHeld(t *testing.T) {
+	const partly = "holds values of no known type, so it cannot be shown to hold only pure functions of type "
+	runStrictCases(t, []strictCase{
+		{name: "a list of unknowns bound as a list of pure functions",
+			wsk:      "fn run(xs List[Dynamic]) Int {\n  ys List[fn(Int) Int] := xs\n  0\n}\n",
+			meow:     "meow run(xs litter[mystery]) int {\n  nyan ys litter[paw(int) int] = xs\n  0\n}\n",
+			wantWsk:  "the binding ys: xs " + partly + "List[fn(Int) Int]; give it a type, for instance by reading it with decode",
+			wantMeow: "the binding ys: xs " + partly + "list[paw(int) int]; give it a type, for instance by reading it with taste"},
+		{name: "a list of unknowns passed as a list of pure functions",
+			wsk:      "fn use(fs List[fn(Int) Int]) Int { 1 }\nfn run(xs List[Dynamic]) Int { use(xs) }\n",
+			meow:     "meow use(fs litter[paw(int) int]) int { 1 }\nmeow run(xs litter[mystery]) int { use(xs) }\n",
+			wantWsk:  "Argument 1: xs " + partly + "List[fn(Int) Int]",
+			wantMeow: "Argument 1: xs " + partly + "list[paw(int) int]"},
+		{name: "a tuple with an unknown member returned as a tuple holding a pure function",
+			wsk:      "fn pick(g Dynamic) (Int, fn(Int) Int) { (0, g) }\n",
+			meow:     "meow pick(g mystery) (int, paw(int) int) { (0, g) }\n",
+			wantWsk:  "the result of pick: (0, g) " + partly + "(Int, fn(Int) Int)",
+			wantMeow: "the result of pick: (0, g) " + partly + "(int, paw(int) int)"},
+		{name: "a list of unknowns bound as a list of ints",
+			wsk:  "fn run(xs List[Dynamic]) Int {\n  ys List[Int] := xs\n  0\n}\n",
+			meow: "meow run(xs litter[mystery]) int {\n  nyan ys litter[int] = xs\n  0\n}\n"},
+		{name: "a list of unknowns bound as a list of unknowns",
+			wsk:  "fn run(xs List[Dynamic]) Int {\n  ys List[Dynamic] := xs\n  0\n}\n",
+			meow: "meow run(xs litter[mystery]) int {\n  nyan ys litter[mystery] = xs\n  0\n}\n"},
+		{name: "a function giving back an unknown, bound as one giving back a pure function",
+			wsk:      "fn run(h fn(Int) Dynamic) Int {\n  k fn(Int) fn(Int) Int := h\n  0\n}\n",
+			meow:     "meow run(h paw(int) mystery) int {\n  nyan k paw(int) paw(int) int = h\n  0\n}\n",
+			wantWsk:  "the binding k: h gives back a value of no known type, so it cannot be shown to be a pure function of type fn(Int) fn(Int) Int",
+			wantMeow: "the binding k: h gives back a value of no known type, so it cannot be shown to be a pure function of type paw(int) paw(int) int"},
+		{name: "a function taking an unknown, bound as one taking a pure function",
+			wsk:  "fn run(h fn(Dynamic) Int) Int {\n  k fn(fn(Int) Int) Int := h\n  0\n}\n",
+			meow: "meow run(h paw(mystery) int) int {\n  nyan k paw(paw(int) int) int = h\n  0\n}\n"},
+		{name: "a lambda without annotations passed as a pure function",
+			wsk:  "fn run(xs List[Int]) List[Int] { map(xs, fn(x) { x + 1 }) }\n",
+			meow: "meow run(xs litter[int]) litter[int] { lick(xs, paw(x) { x + 1 }) }\n"},
+		{name: "a list of unknowns bound as a list of functions with effects",
+			wsk:  "effect fn run(xs List[Dynamic]) Int {\n  ys List[effect fn(Int) Int] := xs\n  0\n}\n",
+			meow: "pounce meow run(xs litter[mystery]) int {\n  nyan ys litter[pounce paw(int) int] = xs\n  0\n}\n"},
 	})
 }

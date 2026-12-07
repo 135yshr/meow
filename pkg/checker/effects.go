@@ -248,10 +248,16 @@ func (c *Checker) checkUnknownFuncSlot(slot, noun string, arg ast.Expr, want typ
 	ft, ok := types.Unwrap(want).(types.FuncType)
 	if !ok || ft.Effect {
 		// Not itself a pure function type: a value of no known type is still
-		// refused where the type holds a pure function somewhere inside.
-		if c.isUnknownValue(arg) && c.containsPureFunc(want, map[string]bool{}) {
-			c.addError(arg.Pos(), "%s: %s has no known type, so it cannot be shown to hold only pure functions of type %s; give it a type, for instance by reading it with %s, or mark the enclosing function %s",
-				slot, c.argText(arg), c.typeName(want), c.decodeWord(), c.effectWord())
+		// refused where the type holds a pure function somewhere inside, and
+		// so is one whose type is only partly known.
+		if c.isUnknownValue(arg) {
+			if c.containsPureFunc(want, map[string]bool{}) {
+				c.addError(arg.Pos(), "%s: %s has no known type, so it cannot be shown to hold only pure functions of type %s; give it a type, for instance by reading it with %s",
+					slot, c.argText(arg), c.typeName(want), c.decodeWord())
+			}
+		} else if c.hidesPureFunc(want, c.typeOf(arg)) {
+			c.addError(arg.Pos(), "%s: %s holds values of no known type, so it cannot be shown to hold only pure functions of type %s; give it a type, for instance by reading it with %s",
+				slot, c.argText(arg), c.typeName(want), c.decodeWord())
 		}
 		return
 	}
@@ -263,6 +269,14 @@ func (c *Checker) checkUnknownFuncSlot(slot, noun string, arg ast.Expr, want typ
 		return
 	}
 	if !c.isUnknownValue(arg) {
+		// A function whose result is not known could hand back a function
+		// with effects where this type promises a pure one. Its parameters
+		// are not looked at: what it is given is the caller's to know.
+		if got, isFunc := types.Unwrap(c.typeOf(arg)).(types.FuncType); isFunc && ft.Return != nil && got.Return != nil &&
+			c.hidesPureFunc(ft.Return, got.Return) {
+			c.addError(arg.Pos(), "%s: %s gives back a value of no known type, so it cannot be shown to be a pure function of type %s; give its result a type",
+				slot, c.argText(arg), c.typeName(want))
+		}
 		return
 	}
 	c.addError(arg.Pos(), "%s: %s has no known type, so it cannot be shown to be a pure function of type %s; give it a type, for instance by reading it with %s, or declare the %s as %s",
@@ -360,7 +374,12 @@ func (c *Checker) effectNote(dst, src types.FuncType) string {
 // function type that has no effects: a list or dict of them, a type argument,
 // a tuple member, a field of a kitty or a variant, or the parameters or result
 // of a function type. Type variables and unknown types hold nothing. seen
-// guards a recursive type.
+// guards a recursive type: the type arguments of a kitty, a sum or a collar are
+// always looked at (they are finite), but its fields and variants are expanded
+// once per declaration name, not per instantiation, since a generic type can
+// instantiate itself with ever larger arguments (Nest[T] holding
+// List[Nest[List[T]]]). A pure function introduced through a type argument is
+// found through the arguments.
 func (c *Checker) containsPureFunc(t types.Type, seen map[string]bool) bool {
 	switch tt := c.completeType(types.Unwrap(t)).(type) {
 	case types.FuncType:
@@ -386,41 +405,107 @@ func (c *Checker) containsPureFunc(t types.Type, seen map[string]bool) bool {
 			}
 		}
 	case types.CollarType:
-		if !seen[tt.String()] {
-			seen[tt.String()] = true
+		if !seen["collar "+tt.Name] {
+			seen["collar "+tt.Name] = true
 			return c.containsPureFunc(tt.Underlying, seen)
 		}
 	case types.KittyType:
-		if seen[tt.String()] {
-			return false
-		}
-		seen[tt.String()] = true
 		for _, a := range tt.Args {
 			if c.containsPureFunc(a, seen) {
 				return true
 			}
 		}
+		if seen["kitty "+tt.Name] {
+			return false
+		}
+		seen["kitty "+tt.Name] = true
 		for _, f := range tt.Fields {
 			if c.containsPureFunc(f.Type, seen) {
 				return true
 			}
 		}
 	case types.SumType:
-		if seen[tt.String()] {
-			return false
-		}
-		seen[tt.String()] = true
 		for _, a := range tt.Args {
 			if c.containsPureFunc(a, seen) {
 				return true
 			}
 		}
+		if seen["sum "+tt.Name] {
+			return false
+		}
+		seen["sum "+tt.Name] = true
 		for _, v := range tt.Variants {
 			for _, f := range v.Fields {
 				if c.containsPureFunc(f.Type, seen) {
 					return true
 				}
 			}
+		}
+	}
+	return false
+}
+
+// hidesPureFunc reports whether a value of type got, only partly unknown,
+// hides a pure function where want holds one: walking both types together, at
+// some position want is or holds a pure function type (see containsPureFunc)
+// and got is of no known type. A wholly unknown value is the caller's case.
+func (c *Checker) hidesPureFunc(want, got types.Type) bool {
+	return c.hides(want, got, 0)
+}
+
+// maxHideDepth bounds the walk of hides; the types it walks are finite, but a
+// bound keeps a pathological one from costing much.
+const maxHideDepth = 32
+
+func (c *Checker) hides(want, got types.Type, depth int) bool {
+	if want == nil || got == nil || depth > maxHideDepth {
+		return false
+	}
+	want, got = types.Unwrap(want), types.Unwrap(got)
+	if types.IsAny(got) {
+		return c.containsPureFunc(want, map[string]bool{})
+	}
+	switch w := c.completeType(want).(type) {
+	case types.ListType:
+		if g, ok := c.completeType(got).(types.ListType); ok {
+			return c.hides(w.Elem, g.Elem, depth+1)
+		}
+	case types.MapType:
+		if g, ok := c.completeType(got).(types.MapType); ok {
+			return c.hides(w.Val, g.Val, depth+1)
+		}
+	case types.DecoderType:
+		if g, ok := c.completeType(got).(types.DecoderType); ok {
+			return c.hides(w.Elem, g.Elem, depth+1)
+		}
+	case types.TupleType:
+		if g, ok := c.completeType(got).(types.TupleType); ok && len(g.Elems) == len(w.Elems) {
+			return c.hidesAll(w.Elems, g.Elems, depth)
+		}
+	case types.FuncType:
+		if g, ok := c.completeType(got).(types.FuncType); ok {
+			if c.hidesAll(w.Params, g.Params, depth) {
+				return true
+			}
+			return w.Return != nil && g.Return != nil && c.hides(w.Return, g.Return, depth+1)
+		}
+	case types.KittyType:
+		if g, ok := c.completeType(got).(types.KittyType); ok && g.Name == w.Name {
+			return c.hidesAll(w.Args, g.Args, depth)
+		}
+	case types.SumType:
+		if g, ok := c.completeType(got).(types.SumType); ok && g.Name == w.Name {
+			return c.hidesAll(w.Args, g.Args, depth)
+		}
+	}
+	return false
+}
+
+// hidesAll is hides for two lists of types, position by position.
+func (c *Checker) hidesAll(want, got []types.Type, depth int) bool {
+	for i := 0; i < len(want) && i < len(got); i++ {
+		if c.hides(want[i], got[i], depth+1) {
+			return true
 		}
 	}
 	return false
