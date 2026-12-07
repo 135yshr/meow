@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
@@ -147,4 +148,38 @@ func goName(member string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// goTypeMember says whether a member of a Go package's table is a type, which
+// the table holds as its reflect.Type, and which type. Nothing else in a table
+// is one: a function, a constant and a variable are held as themselves.
+func goTypeMember(v reflect.Value) (reflect.Type, bool) {
+	if !v.IsValid() || !v.CanInterface() {
+		return nil, false
+	}
+	t, ok := v.Interface().(reflect.Type)
+	return t, ok
+}
+
+// convertToGoType is a call that writes a Go type as a function, time.Duration(5):
+// the value is converted to the type, as the compiled program converts it. The
+// type is written as Go spells it, so that a Go type is written alike in both
+// dialects and the lowercase spelling of a function is refused with what to
+// write instead; the words are the checker's.
+func convertToGoType(what string, t reflect.Type, args []meowrt.Value) meowrt.Value {
+	if _, member, _ := strings.Cut(what, "."); member != t.Name() {
+		shown := "..."
+		if len(args) == 1 {
+			shown = args[0].String()
+			if _, isText := args[0].(*meowrt.String); isText {
+				shown = strconv.Quote(shown)
+			}
+		}
+		pkg, _, _ := strings.Cut(what, ".")
+		panic(meowrt.Defect("Hiss! %s is a Go type; write %s.%s(%s) to convert to it, nya~", what, pkg, t.Name(), shown))
+	}
+	if len(args) != 1 {
+		panic(meowrt.Defect("Hiss! %s converts one value but got %d, nya~", what, len(args)))
+	}
+	return meowrt.Convert(what, args[0], t)
 }

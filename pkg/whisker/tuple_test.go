@@ -101,12 +101,15 @@ func TestBindingPatternMustBeIrrefutable(t *testing.T) {
 	for _, src := range []string{
 		"(1, b) := p\n",
 		"(Ok(x), b) := p\n",
-		"([a, ..r], b) := p\n",
 	} {
 		got := parseErrs(src)
-		if !strings.Contains(got, "a binding takes only names, _ and tuples of them") || !strings.Contains(got, "use match") {
-			t.Errorf("%q: got %q", src, got)
+		if want := "t.wsk:1:1: Hiss! the left of := must be a name, _ or a tuple of them, nya~\n"; got != want {
+			t.Errorf("%q: got %q, want %q", src, got, want)
 		}
+	}
+	// A list pattern is not an expression at all, so it is refused as one.
+	if got := parseErrs("([a, ..r], b) := p\n"); got == "" {
+		t.Error("a list pattern in a binding was accepted")
 	}
 }
 

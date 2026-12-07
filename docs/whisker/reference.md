@@ -534,6 +534,15 @@ type Go gives it. A Go `uint`, `uint64` or `uintptr` is a `UInt` (a parameter ta
 `parsed.host`; `parsed["host"]` is a compile error, and `whisker fmt` rewrites
 it. See [Go packages](spec.md#importing-a-go-package).
 
+In a file with `import go`, `whisker fmt` calls the Go toolchain to read those
+types. It does not go out to the network: it fetches no module and downloads no
+toolchain, so the types of a module that is not in the Go module cache are not
+read, and `parsed["host"]` is then left as written instead of becoming
+`parsed.host` (build the program once and the module is in the cache). The
+toolchain's own messages are not shown. `whisker fmt -w` writes the result to a
+temporary file and renames it over the original, and leaves a file alone when
+the formatted text is the same.
+
 ### Contracts
 
 A named function may say what it needs (`requires`) and what it

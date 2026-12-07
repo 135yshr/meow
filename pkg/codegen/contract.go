@@ -15,8 +15,8 @@ import (
 //
 // The checks are written around the body rather than into it. The body keeps
 // every `return` it has, and the value it returns is caught on the way out and
-// held against the postconditions, so a function with several early returns is
-// checked at each of them without touching any of them.
+// held against the postconditions, so a function whose branches each end in a
+// return is checked at each of them without touching any of them.
 //
 // A violation is a defect, not an error, so it is never a Furball: it is a
 // panic that carries a *meow.Violation, boxed and native alike, and nothing but

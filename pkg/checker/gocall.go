@@ -2,6 +2,7 @@ package checker
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/prelude"
@@ -185,4 +186,53 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return strconv.Itoa(n) + " " + word + "s"
+}
+
+// checkGoConversion checks a call that writes a Go named type as a function,
+// time.Duration(5): the number is converted to the type, as Go converts it
+// (#325). It says whether the call is one, and then what its type is.
+//
+// The type is written the way Go spells it, so that meow and Whisker write it
+// alike and a capital means a type, as it does everywhere else. A member of a
+// package that is a type but is written the way a function would be
+// (time.duration) is refused, with the spelling to write.
+//
+// A type that is read as nothing (a struct) has nothing to convert to, so
+// calling it is refused here, with the words the build used to say after the
+// fact. The argument is what the type is read as: an Int for a Duration, text
+// for a type read as text; a Float is not an Int.
+func (c *Checker) checkGoConversion(e *ast.CallExpr, m *ast.MemberExpr) (types.Type, bool) {
+	member, ok := c.goMember(m)
+	if !ok || member.Kind != types.GoTypeMember {
+		return nil, false
+	}
+	written := ast.ExprStringIn(e.Fn, c.dialect)
+	t := types.Unwrap(member.Type)
+	if member.Type == nil || types.IsAny(t) {
+		return types.AnyType{}, true
+	}
+	gt, isGo := t.(types.GoType)
+	if !isGo || gt.Repr == nil {
+		c.addError(e.Token.Pos, "%s is a Go type, not a value, so it cannot be used as one", written)
+		return types.AnyType{}, true
+	}
+	args := c.callArgs(e)
+	if m.Member != member.Name {
+		shown := make([]string, len(args))
+		for i, a := range args {
+			shown[i] = ast.ExprStringIn(a, c.dialect)
+		}
+		id, _ := m.Object.(*ast.Ident)
+		c.addError(e.Token.Pos, "%s is a Go type; write %s.%s(%s) to convert to it", written, id.Name, member.Name, strings.Join(shown, ", "))
+		return gt, true
+	}
+	if len(args) != 1 {
+		c.addError(e.Token.Pos, "%s converts one value but got %d", written, len(args))
+		return gt, true
+	}
+	if got := c.typeOf(args[0]); got != nil && !goFitsType(gt, got) {
+		c.addError(e.Token.Pos, "Cannot convert %s to %s, which is read as %s", c.typeName(got), c.typeName(gt), c.typeName(gt.Repr))
+	}
+	c.info.GoConversions[e] = true
+	return gt, true
 }

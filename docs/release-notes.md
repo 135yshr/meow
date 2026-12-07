@@ -56,6 +56,18 @@ existing programs.**
   typed: one with no result of its own answers its receiver, one that can fail
   answers a `Result` that cannot be dropped as a statement of its own, and a
   method read without a call is a function of its signature.
+- **A Go named number keeps its Go type through arithmetic.** `time.second * 90`
+  is a `time.Duration`, as it is in Go, so `(time.second * 90).string()` works and
+  shows `1m30s`; before, the result lost the type at run time and the call failed
+  with `Cannot call string on a Int`. A plain number takes the place of Go's
+  untyped constant, so `90 * time.second`, `time.second + n` and `-time.second`
+  are a `time.Duration` too, and `time.second / time.millisecond` is one that is
+  still an `Int` where an `Int` is wanted. It prints as the number it is. The same
+  holds for a type read as a `UInt`, a `Float` or a `String`, in the compiled
+  program and the playground. **Breaking:** two different named types no longer
+  meet. `time.second + time.january` (a `Duration` and a `Month`) was accepted and
+  is now a compile error, as it is in Go. A result that does not fit a type
+  narrower than an `Int` (an `os.FileMode`) is a defect.
 - **A Go `uint`, `uint64` or `uintptr` is a `UInt`.** A parameter of that type
   takes a `UInt` and nothing else, so an `Int` there is now a compile error:
   `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
@@ -71,6 +83,16 @@ existing programs.**
   names `.deref()`. A Go parameter of type `*T` takes a pointer, `()` or a
   `T`. A pointer type cannot be written in an annotation (`*Int` is a parse
   error that names `.deref()`).
+- **A property's `litter[T]` is made of `T`s.** A `prop_` function (and the
+  contract check of a function with a `vow`) used to give every `litter`
+  parameter a list of ints, whatever its element type. A `litter[string]`,
+  `litter[uint]`, `litter[float]`, `litter[bool]` or `litter[litter[int]]`
+  (Whisker: `List[String]` and so on) now gets elements of that type, and a
+  failing list is shrunk by shrinking its elements. A property that passed on
+  the wrong values may now fail. A `litter` of an element that cannot be
+  generated (`litter[basket[int]]`, a tuple, a declared type) is refused, where
+  it used to run on ints. A `litter` with no type argument is still a list of
+  ints.
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
   **removed**: a compile error that says what to write instead (the word stays
@@ -78,11 +100,19 @@ existing programs.**
   (there is no statement left that code can follow unreached). For an early
   exit, give each path its value with `if`/`else` or `match` (meow:
   `sniff`/`scratch` or `peek`), or use `?`.
-- **The interpreter stops a deep recursion at 100000 calls** (it was 250000),
-  which a recursion written as an `if`/`else` or `match` value fits in the
+- **The interpreter stops a deep recursion at 10000 calls** (it was 250000),
+  the same limit as the playground, which a recursion written as an `if`/`else`
+  or `match` value fits in the
   stack with room to spare; a deeper one is the `recursion depth exceeded`
   defect it always was. A self tail call takes no depth, and a compiled program
   is not limited.
+- **Deeply nested source no longer overflows the stack.** The parsers (meow and
+  Whisker) refuse expressions and blocks nested more than 1000 levels deep, as
+  a parse error at the place it passes. The interpreter behind the playground
+  counts the expressions being evaluated in the same budget as the calls (a
+  call is worth 32, an expression one level deeper 1), so a recursion under
+  hundreds of levels of expression ends in `recursion depth exceeded` instead
+  of taking the tab down. A program written by a person is not affected.
 - **Pure by default.** A function that prints, reads the clock or calls Go has to
   be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
   top level, may call one.
@@ -107,6 +137,29 @@ existing programs.**
   built-in sum types and constructors are keywords.
 - **Contracts are unchanged**: `requires` / `ensures` / `result`
   (meow: `beg` / `vow` / `prey`).
+- **A test function gives nothing back.** A function of a test file whose name
+  starts with a test prefix (meow: `test_`, `prop_`, `fuzz_`, `catwalk_`;
+  Whisker: `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`) with a return type
+  written, `bool` or even `unit`, is a compile error: `test function test_eq
+  returns nothing: state what it checks with judge` (Whisker: `assert`). A
+  `prop_` or `fuzz_` function that returned `false` used to pass, because only
+  an assertion or a `?` fails a test; a `test_` one failed in `go build`. Drop
+  the return type and write the check with `judge`, `expect` or `refuse`
+  (Whisker: `assert`, `assertEq`, `assertNot`).
+- **The seeds of a property or a fuzz target are checked.** A `seed(...)` in a
+  `prop_` or `fuzz_` function (Whisker: `propXxx`, `fuzzXxx`) takes one value
+  for each parameter, of exactly that parameter's type, and `Int`, `UInt` and
+  `Float` are never mixed: `seed(7)` for a `UInt` is a compile error that says
+  to write `7u`, `seed(7u)` for an `Int` says `7`, `seed(7)` for a `Float` says
+  `7.0`, and `seed(7.0)` for an `Int` says `7`. The same goes for the number of
+  values, and a property's seed still may not use a parameter or a name the body
+  binds. A fuzz seed has to be a literal (a number, a string, a bool), because
+  it becomes an entry of Go's fuzz corpus, and a fuzz parameter has to be an
+  `Int`, `UInt`, `Float`, `String` or `Bool`; a seed that was an expression used
+  to become `0` without a word, and a parameter of another type was fuzzed as an
+  `Int`. These are errors with a position when the program is checked, so
+  `meow test` finds them without `-fuzz`, where a seed of the wrong type used to
+  end as a Go build error.
 
 **Added**
 
@@ -132,13 +185,29 @@ existing programs.**
   neither is still refused. `test -mutate` changes a `UInt` literal as it does an
   `Int` one (`0u` to `1u`, any other to `0u`). Limit: a Go `Float` parameter does
   not take a `UInt` (convert it with `toFloat`).
+- **Go types can be converted to.** A Go type written as a call is a conversion,
+  as in Go: `time.Duration(5)`, `time.Month(3)`, `os.FileMode(420)`. The result
+  has the type's methods, so `time.Duration(n).string()` works for a number read
+  from a file or the command line. The type is written as Go spells it, with its
+  capital, in Whisker and meow alike; `time.duration(5)` is a compile error that
+  says to write `time.Duration(5)`. The argument has to be what the type is read
+  as (`Float` is not an `Int`: `time.Duration(1.5)` is a compile error), a type
+  narrower than an `Int` is held to its range (`os.FileMode(-1)` is a defect),
+  and a struct has nothing it is read as, so `url.URL(x)` is refused when the
+  program is compiled, not by `go build`. The playground converts to the types of
+  the packages it has.
 - **Go types can be written.** A type of an imported package is written
   `pkg.Type` wherever a type may be written: `fn hostOf(u url.URL) String`.
 - **`fmt` moves `v["field"]` to `v.field`.** `meow fmt` and `whisker fmt` rewrite
   the index of a Go struct, chains included (`r["url"]["host"]` becomes
   `r.url.host`), and leave a `Dict`, a `url.Values` and a `Dynamic` alone. They
   need the Go packages' types, so a program with no Go import is not touched and
-  nothing is rewritten when the packages cannot be read.
+  nothing is rewritten when the packages cannot be read. They read them with no
+  network (`GOPROXY=off`, `GOTOOLCHAIN=local`, `-mod=mod` added to `GOFLAGS`) and
+  without showing the toolchain's messages, so a module that is not in the module
+  cache is not read: build the program once, and `fmt` rewrites it. `fmt -w`
+  writes through a temporary file and a rename, keeps the file's permissions,
+  follows a symbolic link, and does not write a file that would not change.
 - Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
 - Generics, with `comparable` and `ordered` constraints.
 - List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple
@@ -150,6 +219,12 @@ existing programs.**
   rest.
 - `sift` (Whisker: `partition`), which splits a list of results into values and
   errors.
+- **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
+  `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
+  parenthesis of a tuple or a call. The parser reads the left of `:=` as an
+  expression and takes it for a pattern or a type once `:=` follows, instead of
+  looking ahead for it. A binding's left side that is not a name, `_` or a tuple
+  of them says so (`the left of := must be a name, _ or a tuple of them`).
 
 ### Updating a program
 

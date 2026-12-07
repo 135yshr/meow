@@ -243,17 +243,23 @@ func TestGoPackagesStandardLibraryNeedsNoModule(t *testing.T) {
 // file: GOPROXY, so a pinned third-party package can be fetched with no network.
 func fakeProxy(t *testing.T) string {
 	t.Helper()
+	return fakeModuleProxy(t, "fakemod", "package fakemod\n\n// Greet says hello.\nfunc Greet(name string) string { return \"hello \" + name }\n")
+}
+
+// fakeModuleProxy serves module example.com/<name> at v1.0.0, whose one file
+// holds src, in the same way.
+func fakeModuleProxy(t *testing.T, name, src string) string {
+	t.Helper()
 	root := t.TempDir()
-	v := filepath.Join(root, "example.com", "fakemod", "@v")
+	v := filepath.Join(root, "example.com", name, "@v")
 	if err := os.MkdirAll(v, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gomod := "module example.com/fakemod\n\ngo 1.21\n"
-	src := "package fakemod\n\n// Greet says hello.\nfunc Greet(name string) string { return \"hello \" + name }\n"
+	gomod := "module example.com/" + name + "\n\ngo 1.21\n"
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
-	for name, body := range map[string]string{"go.mod": gomod, "fakemod.go": src} {
-		w, err := zw.Create("example.com/fakemod@v1.0.0/" + name)
+	for file, body := range map[string]string{"go.mod": gomod, name + ".go": src} {
+		w, err := zw.Create("example.com/" + name + "@v1.0.0/" + file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,13 +270,13 @@ func fakeProxy(t *testing.T) string {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string][]byte{
+	for f, body := range map[string][]byte{
 		"v1.0.0.zip":  zbuf.Bytes(),
 		"v1.0.0.mod":  []byte(gomod),
 		"v1.0.0.info": []byte(`{"Version":"v1.0.0","Time":"2024-01-01T00:00:00Z"}`),
 		"list":        []byte("v1.0.0\n"),
 	} {
-		if err := os.WriteFile(filepath.Join(v, name), body, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(v, f), body, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

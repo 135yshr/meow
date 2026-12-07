@@ -1,3 +1,38 @@
+# [v0.58.1](https://github.com/135yshr/meow/compare/v0.58.0...v0.58.1) (2026-12-07)
+
+## 🐛 Bug Fixes
+- [`33c762c`](https://github.com/135yshr/meow/commit/33c762c)  fix: 深い入れ子でパーサーとインタプリタが Go のスタックを溢れさせないようにする（#321） (#334) (Issues: [`#321`](https://github.com/135yshr/meow/issues/321) [`#334`](https://github.com/135yshr/meow/issues/334) [`#321`](https://github.com/135yshr/meow/issues/321) [`#330`](https://github.com/135yshr/meow/issues/330))
+
+# [v0.58.0](https://github.com/135yshr/meow/compare/v0.57.0...v0.58.0) (2026-12-07)
+
+## ✨ New Features
+- [`2d3699f`](https://github.com/135yshr/meow/commit/2d3699f)  feat!: Go の名前付きの型の計算で型を保ち、Go の型への変換を認める（#324 #325） (#336) (Issues: [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#336`](https://github.com/135yshr/meow/issues/336) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#330`](https://github.com/135yshr/meow/issues/330) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325))
+
+# [v0.57.0](https://github.com/135yshr/meow/compare/v0.56.0...v0.57.0) (2026-12-07)
+
+## ✨ New Features
+- [`a8c358d`](https://github.com/135yshr/meow/commit/a8c358d)  feat!: テスト関数に戻り値の型を書くとコンパイルエラーにする（#329） (#338) (Issues: [`#329`](https://github.com/135yshr/meow/issues/329) [`#338`](https://github.com/135yshr/meow/issues/338) [`#329`](https://github.com/135yshr/meow/issues/329) [`#330`](https://github.com/135yshr/meow/issues/330))
+
+# [v0.56.0](https://github.com/135yshr/meow/compare/v0.55.0...v0.56.0) (2026-12-07)
+
+## ✨ New Features
+- [`f951013`](https://github.com/135yshr/meow/commit/f951013)  feat: prop の litter[T] の引数を要素の型の生成器で作る（#322） (#335) (Issues: [`#322`](https://github.com/135yshr/meow/issues/322) [`#335`](https://github.com/135yshr/meow/issues/335) [`#322`](https://github.com/135yshr/meow/issues/322) [`#330`](https://github.com/135yshr/meow/issues/330) [`#332`](https://github.com/135yshr/meow/issues/332) [`#323`](https://github.com/135yshr/meow/issues/323))
+
+# [v0.55.0](https://github.com/135yshr/meow/compare/v0.54.0...v0.55.0) (2026-12-07)
+
+## ✨ New Features
+- [`574f7a5`](https://github.com/135yshr/meow/commit/574f7a5)  feat: fmt の Go のコマンドをネットワークに出さずに走らせ、-w を rename で安全に書く（#326） (#333) (Issues: [`#326`](https://github.com/135yshr/meow/issues/326) [`#333`](https://github.com/135yshr/meow/issues/333) [`#326`](https://github.com/135yshr/meow/issues/326) [`#309`](https://github.com/135yshr/meow/issues/309) [`#313`](https://github.com/135yshr/meow/issues/313) [`#330`](https://github.com/135yshr/meow/issues/330) [`#330`](https://github.com/135yshr/meow/issues/330))
+
+# [v0.54.0](https://github.com/135yshr/meow/compare/v0.53.1...v0.54.0) (2026-12-07)
+
+## ✨ New Features
+- [`9e8a9fe`](https://github.com/135yshr/meow/commit/9e8a9fe)  feat: fuzz / prop のシードの型・個数・リテラルをチェッカーで検査する（#323） (#332) (Issues: [`#323`](https://github.com/135yshr/meow/issues/323) [`#332`](https://github.com/135yshr/meow/issues/332) [`#323`](https://github.com/135yshr/meow/issues/323) [`#330`](https://github.com/135yshr/meow/issues/330) [`#330`](https://github.com/135yshr/meow/issues/330))
+
+# [v0.53.1](https://github.com/135yshr/meow/compare/v0.53.0...v0.53.1) (2026-12-07)
+
+## 🐛 Bug Fixes
+- [`c04694e`](https://github.com/135yshr/meow/commit/c04694e)  fix: meow fmt が .int / .uint の後ろの - を二項演算子として整形する（#327） (#331) (Issues: [`#327`](https://github.com/135yshr/meow/issues/327) [`#331`](https://github.com/135yshr/meow/issues/331) [`#327`](https://github.com/135yshr/meow/issues/327) [`#330`](https://github.com/135yshr/meow/issues/330) [`#330`](https://github.com/135yshr/meow/issues/330))
+
 # [v0.53.0](https://github.com/135yshr/meow/compare/v0.52.1...v0.53.0) (2026-12-06)
 
 ## ✨ New Features

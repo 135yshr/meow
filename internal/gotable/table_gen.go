@@ -16,12 +16,14 @@ import (
 )
 
 // Packages holds, by import path, the exported functions, constants and
-// variables of each package, by Go name.
+// variables of each package, by Go name, and the types a program can convert
+// to by calling them, each as its reflect.Type.
 var Packages = map[string]map[string]reflect.Value{
 	"encoding/json": {
 		"CallMethodsWithLegacySemantics":  reflect.ValueOf(p_encoding_json.CallMethodsWithLegacySemantics),
 		"Compact":                         reflect.ValueOf(p_encoding_json.Compact),
 		"DefaultOptionsV1":                reflect.ValueOf(p_encoding_json.DefaultOptionsV1),
+		"Delim":                           reflect.ValueOf(reflect.TypeFor[p_encoding_json.Delim]()),
 		"FormatByteArrayAsArray":          reflect.ValueOf(p_encoding_json.FormatByteArrayAsArray),
 		"FormatBytesWithLegacySemantics":  reflect.ValueOf(p_encoding_json.FormatBytesWithLegacySemantics),
 		"FormatDurationAsNano":            reflect.ValueOf(p_encoding_json.FormatDurationAsNano),
@@ -33,6 +35,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"MergeWithLegacySemantics":        reflect.ValueOf(p_encoding_json.MergeWithLegacySemantics),
 		"NewDecoder":                      reflect.ValueOf(p_encoding_json.NewDecoder),
 		"NewEncoder":                      reflect.ValueOf(p_encoding_json.NewEncoder),
+		"Number":                          reflect.ValueOf(reflect.TypeFor[p_encoding_json.Number]()),
 		"OmitEmptyWithLegacySemantics":    reflect.ValueOf(p_encoding_json.OmitEmptyWithLegacySemantics),
 		"ParseBytesWithLooseRFC4648":      reflect.ValueOf(p_encoding_json.ParseBytesWithLooseRFC4648),
 		"ParseTimeWithLooseRFC3339":       reflect.ValueOf(p_encoding_json.ParseTimeWithLooseRFC3339),
@@ -258,6 +261,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"DateOnly":               reflect.ValueOf(p_time.DateOnly),
 		"DateTime":               reflect.ValueOf(p_time.DateTime),
 		"December":               reflect.ValueOf(p_time.December),
+		"Duration":               reflect.ValueOf(reflect.TypeFor[p_time.Duration]()),
 		"February":               reflect.ValueOf(p_time.February),
 		"FixedZone":              reflect.ValueOf(p_time.FixedZone),
 		"Friday":                 reflect.ValueOf(p_time.Friday),
@@ -276,6 +280,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"Millisecond":            reflect.ValueOf(p_time.Millisecond),
 		"Minute":                 reflect.ValueOf(p_time.Minute),
 		"Monday":                 reflect.ValueOf(p_time.Monday),
+		"Month":                  reflect.ValueOf(reflect.TypeFor[p_time.Month]()),
 		"Nanosecond":             reflect.ValueOf(p_time.Nanosecond),
 		"November":               reflect.ValueOf(p_time.November),
 		"Now":                    reflect.ValueOf(p_time.Now),
@@ -301,6 +306,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"StampNano":              reflect.ValueOf(p_time.StampNano),
 		"Sunday":                 reflect.ValueOf(p_time.Sunday),
 		"Thursday":               reflect.ValueOf(p_time.Thursday),
+		"Time":                   reflect.ValueOf(reflect.TypeFor[p_time.Time]()),
 		"TimeOnly":               reflect.ValueOf(p_time.TimeOnly),
 		"Tuesday":                reflect.ValueOf(p_time.Tuesday),
 		"UTC":                    reflect.ValueOf(p_time.UTC),
@@ -310,6 +316,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"UnixMilli":              reflect.ValueOf(p_time.UnixMilli),
 		"Until":                  reflect.ValueOf(p_time.Until),
 		"Wednesday":              reflect.ValueOf(p_time.Wednesday),
+		"Weekday":                reflect.ValueOf(reflect.TypeFor[p_time.Weekday]()),
 	},
 	"unicode": {
 		"ASCII_Hex_Digit":                    reflect.ValueOf(p_unicode.ASCII_Hex_Digit),
@@ -564,6 +571,7 @@ var Packages = map[string]map[string]reflect.Value{
 		"Sora_Sompeng":                       reflect.ValueOf(p_unicode.Sora_Sompeng),
 		"Soyombo":                            reflect.ValueOf(p_unicode.Soyombo),
 		"Space":                              reflect.ValueOf(p_unicode.Space),
+		"SpecialCase":                        reflect.ValueOf(reflect.TypeFor[p_unicode.SpecialCase]()),
 		"Sundanese":                          reflect.ValueOf(p_unicode.Sundanese),
 		"Sunuwar":                            reflect.ValueOf(p_unicode.Sunuwar),
 		"Syloti_Nagri":                       reflect.ValueOf(p_unicode.Syloti_Nagri),

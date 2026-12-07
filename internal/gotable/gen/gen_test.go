@@ -33,7 +33,7 @@ func TestGenerateKeepsOnlyWhatCanBeCalled(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		`"toUpper"`, // unexported
-		`"Builder"`, // a type name
+		`"Builder"`, // a struct type: nothing it is read as
 		// These block the one thread the playground has.
 		`"Sleep"`, `"After"`, `"Tick"`, `"NewTimer"`, `"NewTicker"`, `"AfterFunc"`,
 	} {
@@ -110,5 +110,30 @@ func TestCommittedTableIsUpToDate(t *testing.T) {
 	}
 	if string(got) != string(want) {
 		t.Error("table_gen.go is out of date: run `go generate ./internal/gotable`")
+	}
+}
+
+// A type a program converts to by calling it is held, as its reflect.Type: one
+// that is read as a number, text, a list or a basket, and nothing else.
+func TestGenerateHoldsTheTypesAProgramConvertsTo(t *testing.T) {
+	src := strings.Join(strings.Fields(generate(t, "time", "strings", "sync")), " ")
+	for _, want := range []string{
+		`"Duration": reflect.ValueOf(reflect.TypeFor[p_time.Duration]())`,
+		`"Month": reflect.ValueOf(reflect.TypeFor[p_time.Month]())`,
+		`"Time": reflect.ValueOf(reflect.TypeFor[p_time.Time]())`, // read as text
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("table lacks %s", want)
+		}
+	}
+	for _, unwanted := range []string{
+		`"Location"`, // a struct
+		`"Builder"`,  // a struct
+		`"Mutex"`,    // a struct
+		`"Timer"`,    // a struct
+	} {
+		if strings.Contains(src, unwanted) {
+			t.Errorf("table holds %s", unwanted)
+		}
 	}
 }

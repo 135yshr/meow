@@ -46,6 +46,8 @@ type Parser struct {
 	i    int
 	cur  token.Token
 	errs []*parser.ParseError
+	// nesting counts the expressions and blocks being read, one inside another.
+	nesting parser.Nesting
 
 	// scopes holds, innermost last, the names bound in each enclosing scope.
 	// Only one question is asked of it: whether a predeclared constant has
@@ -66,6 +68,54 @@ type Parser struct {
 	// brace after `x catch name` there opens the body (#238). Brackets inside
 	// the header clear it.
 	inHeader bool
+	// pend holds what was read in a form that is an error unless a binding
+	// takes it for a type before the statement ends: a function type used
+	// as a value, a bracket with a comma in it.
+	pend []*pendingNode
+	// fnTypes are the function types read as expressions, by their stand-in.
+	fnTypes map[*ast.LambdaExpr]*fnType
+}
+
+// pendingNode is one such thing: the node, where to point, what to say.
+type pendingNode struct {
+	node ast.Node
+	pos  token.Position
+	msg  string
+	used bool
+}
+
+// later records a node that is an error unless it is taken for a type.
+func (p *Parser) later(node ast.Node, pos token.Position, msg string) *pendingNode {
+	n := &pendingNode{node: node, pos: pos, msg: msg}
+	p.pend = append(p.pend, n)
+	return n
+}
+
+// take marks a pending node as taken for a type.
+func (p *Parser) take(node ast.Node) {
+	for _, n := range p.pend {
+		if n.node == node {
+			n.used = true
+		}
+	}
+}
+
+// flushPending reports what was read since mark and was not taken for a type.
+func (p *Parser) flushPending(mark int) {
+	for _, n := range p.pend[mark:] {
+		if !n.used {
+			p.errorf(n.pos, "%s", n.msg)
+		}
+	}
+	p.pend = p.pend[:mark]
+}
+
+// dropPending forgets what was read since mark: the statement has its one
+// error already.
+func (p *Parser) dropPending(mark int) {
+	for _, n := range p.pend[mark:] {
+		n.used = true
+	}
 }
 
 // New creates a parser over a token stream.
@@ -201,8 +251,13 @@ func (p *Parser) boundFrom(name string, depth int) bool {
 // --- program and statements ---
 
 // Parse parses the token stream into a Program.
-func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
-	prog := &ast.Program{}
+func (p *Parser) Parse() (prog *ast.Program, errs []*parser.ParseError) {
+	defer func() {
+		if parser.RecoverNesting(recover()) {
+			prog, errs = nil, p.errs
+		}
+	}()
+	prog = &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
 		prog.Stmts = appendStmt(prog.Stmts, p.parseStmt())
@@ -225,6 +280,13 @@ func appendStmt(stmts []ast.Stmt, stmt ast.Stmt) []ast.Stmt {
 }
 
 func (p *Parser) parseStmt() ast.Stmt {
+	mark := len(p.pend)
+	stmt := p.parseStmtBody()
+	p.flushPending(mark)
+	return stmt
+}
+
+func (p *Parser) parseStmtBody() ast.Stmt {
 	switch p.cur.Type {
 	case token.LET:
 		return p.parseLetStmt()
@@ -246,11 +308,6 @@ func (p *Parser) parseStmt() ast.Stmt {
 		return p.parseImportStmt()
 	case token.TYPE:
 		return p.parseTypeDecl()
-	case token.LPAREN:
-		if p.atTupleBinding(0) {
-			return p.parseDestructStmt()
-		}
-		return p.parseExprStmtOrAssign()
 	case token.IDENT:
 		if p.curWord("pure") && p.peek().Type == token.FUNC {
 			tok := p.advance()
@@ -269,7 +326,7 @@ func (p *Parser) parseStmt() ast.Stmt {
 			nameTok := p.advance()
 			p.advance() // :=
 			return p.finishBinding(nameTok, nil)
-		case startsType(p.peek().Type) || (p.peek().Type == token.LPAREN && p.atTupleBinding(1)) || p.atPointerBinding():
+		case startsType(p.peek().Type) || p.atPointerBinding():
 			nameTok := p.advance()
 			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
@@ -284,78 +341,6 @@ func (p *Parser) parseStmt() ast.Stmt {
 		}
 	}
 	return p.parseExprStmtOrAssign()
-}
-
-// atTupleBinding reports whether the parentheses that open off tokens ahead
-// close on `:=`: `(a, b) := v` takes a tuple apart, and `x (Int, Int) := v`
-// binds x with a tuple type. A parenthesis followed by anything else is an
-// ordinary expression or call.
-func (p *Parser) atTupleBinding(off int) bool {
-	depth := 0
-	for n := off; ; n++ {
-		switch t := p.peekAt(n).Type; t {
-		case token.LPAREN:
-			depth++
-		case token.RPAREN:
-			depth--
-			if depth == 0 {
-				return p.peekAt(n+1).Type == token.DEFINE
-			}
-		case token.NEWLINE, token.LBRACE, token.EOF:
-			return false
-		}
-	}
-}
-
-// parseDestructStmt reads `(a, b) := value`, a binding that takes a tuple
-// apart. Its pattern is irrefutable: names, _ and nested tuples.
-func (p *Parser) parseDestructStmt() ast.Stmt {
-	open := p.cur
-	pat := p.parseBindingPattern()
-	p.expect(token.DEFINE)
-	value := p.parseExpr(precNone)
-	p.consumeTerminator()
-	tp, ok := pat.(*ast.TuplePattern)
-	if !ok {
-		return &ast.ExprStmt{Token: open, Expr: value}
-	}
-	for _, b := range ast.PatternBindings(tp) {
-		p.bind(b.Name)
-	}
-	return &ast.DestructStmt{Token: open, Pattern: tp, Value: value}
-}
-
-// parseBindingPattern reads the pattern of a binding: a name, _, or a tuple of
-// those, nested as deep as it is written. Anything else is refused and read
-// past, so that one mistake is one error.
-func (p *Parser) parseBindingPattern() ast.Pattern {
-	switch {
-	case p.cur.Type == token.LPAREN:
-		open := p.advance()
-		tp := &ast.TuplePattern{Token: open}
-		p.skipNewlines()
-		for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
-			tp.Elems = append(tp.Elems, p.parseBindingPattern())
-			p.skipNewlines()
-			if p.cur.Type != token.COMMA {
-				break
-			}
-			p.advance()
-			p.skipNewlines()
-		}
-		p.expect(token.RPAREN)
-		if len(tp.Elems) < 2 {
-			p.errorf(open.Pos, "%s", parser.TuplePatternSize)
-		}
-		return tp
-	case p.curWord("_"):
-		return &ast.WildcardPattern{Token: p.advance()}
-	case p.cur.Type == token.IDENT && !isCapitalised(p.cur.Literal) && p.peek().Type != token.LPAREN && p.peek().Type != token.DOT && p.peek().Type != token.LBRACKET:
-		tok := p.advance()
-		return &ast.BindPattern{Token: tok, Name: tok.Literal}
-	}
-	p.errorf(p.cur.Pos, "a binding takes only names, _ and tuples of them, because it has to match every value; to take any other shape apart, use match")
-	return p.parsePattern()
 }
 
 // finishBinding reads the value of a binding whose name, and type if it has
@@ -659,6 +644,13 @@ func (p *Parser) parseParamList() []ast.Param {
 		p.advance()
 	}
 	p.expect(token.RPAREN)
+	groupParamTypes(params)
+	return params
+}
+
+// groupParamTypes gives a parameter without a type the type of the next one
+// that has one.
+func groupParamTypes(params []ast.Param) {
 	var last ast.TypeExpr
 	for i := len(params) - 1; i >= 0; i-- {
 		if params[i].TypeAnn != nil {
@@ -667,7 +659,6 @@ func (p *Parser) parseParamList() []ast.Param {
 			params[i].TypeAnn = last
 		}
 	}
-	return params
 }
 
 // parseValueType reads the type of a binding, a parameter or a field. A |
@@ -718,6 +709,8 @@ func (p *Parser) refuseUnion() {
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Leave()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	outer := p.inHeader
@@ -1067,8 +1060,29 @@ func (p *Parser) parseType() ast.TypeExpr {
 		p.errorf(tok.Pos, "expected a type but got %s", describe(tok))
 		return &ast.BasicType{Token: tok, Name: tok.Literal}
 	}
+	return p.typeOfWord(tok, func() (string, string) {
+		if p.cur.Type == token.DOT && p.peek().Type == token.IDENT {
+			return p.parseTypeQualifier(tok)
+		}
+		return "", ""
+	}, p.parseTypeArgs)
+}
+
+// typeOfWord settles the type that a word names, whether it was read as a
+// type (parseType) or read as an expression and taken for a type afterwards.
+// qualify reads the `.Name` parts of a Go package's type and returns what
+// stands before the last dot and the last word, or empty strings when there
+// are none; it is asked only where a built-in name does not decide the type.
+// args reads the type arguments. Either may be nil.
+func (p *Parser) typeOfWord(tok token.Token, qualify func() (string, string), args func() []ast.TypeExpr) ast.TypeExpr {
+	typeArgs := func() []ast.TypeExpr {
+		if args == nil {
+			return nil
+		}
+		return args()
+	}
 	if basic, ok := basicTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
-		return &ast.BasicType{Token: tok, Name: basic, Args: p.parseTypeArgs()}
+		return &ast.BasicType{Token: tok, Name: basic, Args: typeArgs()}
 	}
 	if tok.Literal == "Error" && !p.declaredTypes["Error"] {
 		p.errorf(tok.Pos, "%s", ErrorGone)
@@ -1076,18 +1090,20 @@ func (p *Parser) parseType() ast.TypeExpr {
 	}
 	if renamed, ok := lowercaseTypes[tok.Literal]; ok && !p.declaredTypes[tok.Literal] {
 		p.errorf(tok.Pos, "%s is not a type: the built-in types are capitalised, so write %s", tok.Literal, renamed)
-		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: p.parseTypeArgs()}
+		return &ast.BasicType{Token: tok, Name: basicTypes[renamed], Args: typeArgs()}
 	}
 	nt := &ast.NamedType{Token: tok, Name: tok.Literal}
-	if p.cur.Type == token.DOT && p.peek().Type == token.IDENT {
-		// A type a Go package declares, url.URL. It is never one of the
-		// built-in or surface names, whatever its last word is.
-		nt.Pkg, nt.Name = p.parseTypeQualifier(tok)
-		nt.Args = p.parseTypeArgs()
-		return nt
+	if qualify != nil {
+		if pkg, name := qualify(); name != "" {
+			// A type a Go package declares, url.URL. It is never one of the
+			// built-in or surface names, whatever its last word is.
+			nt.Pkg, nt.Name = pkg, name
+			nt.Args = typeArgs()
+			return nt
+		}
 	}
 	p.noteSurface(&nt.Name)
-	nt.Args = p.parseTypeArgs()
+	nt.Args = typeArgs()
 	return nt
 }
 
@@ -1190,7 +1206,13 @@ func (p *Parser) parseFuncType(effect bool) ast.TypeExpr {
 // --- expression statements ---
 
 func (p *Parser) parseExprStmtOrAssign() ast.Stmt {
+	start := p.cur
 	expr := p.parseExpr(precNone)
+	if p.cur.Type == token.DEFINE {
+		if stmt, ok := p.coverBinding(start, expr); ok {
+			return stmt
+		}
+	}
 	if ident, ok := expr.(*ast.Ident); ok && p.cur.Type == token.ASSIGN {
 		return p.parseAssign(ident.Token)
 	}
@@ -1243,6 +1265,10 @@ func infixPrec(typ token.TokenType) int {
 }
 
 func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	// The levels the chain below wraps are given back with the one entered.
+	outer := p.nesting.Depth()
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Restore(outer)
 	left := p.parsePostfix(p.parsePrefix())
 	for {
 		// A line that opens with |> continues the expression above it.
@@ -1264,6 +1290,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if prec <= minPrec {
 			return left
 		}
+		p.nesting.Wrap(p.cur.Pos, &p.errs)
 		tok := p.advance()
 		right := p.parseExpr(prec)
 		switch tok.Type {
@@ -1353,18 +1380,22 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseName()
 	case token.LPAREN:
 		open := p.advance()
+		p.skipNewlines()
 		if p.cur.Type == token.RPAREN {
 			// () is the unit value.
 			p.advance()
 			return &ast.UnitLit{Token: open}
 		}
 		expr := p.parseNested()
+		p.skipNewlines()
 		if p.cur.Type == token.COMMA {
 			// (a, b) is a tuple; (a) is only grouping.
 			elems := []ast.Expr{expr}
 			for p.cur.Type == token.COMMA {
 				p.advance()
+				p.skipNewlines()
 				elems = append(elems, p.parseNested())
+				p.skipNewlines()
 			}
 			p.expect(token.RPAREN)
 			return &ast.TupleLit{Token: open, Elems: elems}
@@ -1436,29 +1467,6 @@ func (p *Parser) parseInt() ast.Expr {
 	// that wraps.
 	p.errorf(tok.Pos, "%s overflows int", tok.Literal)
 	return &ast.IntLit{Token: tok}
-}
-
-// parseLambda reads `fn(params) { body }`. A body of one expression is that
-// expression, as meow's paw is.
-func (p *Parser) parseLambda() ast.Expr {
-	tok := p.advance() // fn
-	p.pushScope()
-	defer p.popScope()
-	params := p.parseParamList()
-	if p.isContractWord() {
-		p.errorf(p.cur.Pos, "a contract (%s) can only be written on a named function, not on a lambda", p.cur.Literal)
-		p.parseContracts() // read past the clauses so one mistake is one error
-	}
-	stmts := ast.ValueBlock(p.parseBlock())
-	if len(stmts) == 1 {
-		if es, ok := stmts[0].(*ast.ExprStmt); ok {
-			return &ast.LambdaExpr{Token: tok, Params: params, Body: es.Expr}
-		}
-	}
-	if stmts == nil {
-		stmts = []ast.Stmt{}
-	}
-	return &ast.LambdaExpr{Token: tok, Params: params, Block: stmts}
 }
 
 func (p *Parser) parseListLit() ast.Expr {
@@ -1573,11 +1581,31 @@ func (p *Parser) parseTry(left ast.Expr) ast.Expr {
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
 		switch p.cur.Type {
+		case token.LBRACKET, token.DOT, token.LPAREN, token.QUESTION:
+			p.nesting.Wrap(p.cur.Pos, &p.errs)
+		}
+		switch p.cur.Type {
 		case token.LBRACKET:
 			tok := p.advance()
 			index := p.parseNested()
+			var multi *pendingNode
+			if p.cur.Type == token.COMMA {
+				// `Result[Int, String]` is read here and taken for a type by a
+				// binding; anywhere else it is the error it always was.
+				multi = p.later(nil, p.cur.Pos, "expected ] but got ,")
+				elems := []ast.Expr{index}
+				for p.cur.Type == token.COMMA {
+					p.advance()
+					elems = append(elems, p.parseNested())
+				}
+				index = &ast.TupleLit{Token: tok, Elems: elems}
+			}
 			p.expect(token.RBRACKET)
-			left = &ast.IndexExpr{Token: tok, Left: left, Index: index}
+			ix := &ast.IndexExpr{Token: tok, Left: left, Index: index}
+			if multi != nil {
+				multi.node = ix
+			}
+			left = ix
 		case token.DOT:
 			dot := p.advance()
 			var member token.Token
@@ -1590,12 +1618,15 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 		case token.LPAREN:
 			tok := p.advance()
 			var args []ast.Expr
+			p.skipNewlines()
 			for p.cur.Type != token.RPAREN && p.cur.Type != token.EOF {
 				args = append(args, p.parseNested())
+				p.skipNewlines()
 				if p.cur.Type != token.COMMA {
 					break
 				}
 				p.advance()
+				p.skipNewlines()
 			}
 			p.expect(token.RPAREN)
 			left = &ast.CallExpr{Token: tok, Fn: left, Args: args}

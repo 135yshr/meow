@@ -516,8 +516,22 @@ interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
 deep), nya~`, which is a defect: it ends the program with exit status 3 and
 nothing catches it. The limit
-is 100000 calls for the interpreter by default and 10000 in the playground, so
-a deeply recursive program can succeed when compiled and fail there.
+is 10000 calls, the default of the interpreter and the playground's alike, so
+a deeply recursive program can succeed when compiled and fail there. The
+interpreter counts the expressions being evaluated, one inside another, in the
+same budget as the calls: a call is worth 32 and an expression one level
+deeper is worth 1, and the limit is the limit of calls times 32. A recursion
+whose call sits in a few levels of expression gets as many calls as the limit
+says; one whose call sits under hundreds of levels reaches the same defect
+sooner, instead of exhausting Go's stack.
+
+Nesting depth: the parser refuses a program that nests expressions and blocks
+more than 1000 levels deep, with the parse error
+`Hiss! expression nested too deeply (more than 1000 levels), nya~` at the place
+it passes, in a compiled program and in the playground alike. A chain of
+operators, pipes, calls, members or subscripts counts a level for each link,
+since `a + b + c` is a sum of a sum: a chain of 1000 terms is the longest. No program
+written by a person comes near it.
 
 A *self tail call* takes no depth at all. When a top-level function declares
 a result type (other than `unit`) and the last expression of its body is a
@@ -1446,7 +1460,7 @@ A clause is checked by the checker before the program runs: it must be a `bool`;
 
 Two tools use the contracts:
 
-- `meow test` tries the contract of each pure function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `float`, `bool`, `string`, `litter`); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
+- `meow test` tries the contract of each pure function in the source file under test (`foo.nyan` for `foo_test.nyan`) that has a `vow` and whose parameters are all annotated with a type that can be generated (`int`, `uint`, `float`, `bool`, `string`, `litter[T]` of those); a function with no parameters has nothing to generate and is not tried. It runs the function on 100 generated inputs (`-prop-count`, `-seed`), throwing away, without counting them, those that break the function's own `beg` (an input it refuses is no counter-example), and reports `PASS: contract of f (100 cases)` or `FAIL: contract of f` with the smallest input found and the seed. When 90% or more of the inputs tried fail a `beg`, the contract was not really tried, and the function is reported as `SKIP` instead.
 - `meow verify` proves a contract for every input rather than the ones that were tried. See [Verify](#verify-meow-verify).
 
 A `beg` or `vow` with no expression after it is a syntax error at the keyword, a contract on a `paw` lambda is a syntax error (a contract belongs to a name), and `prey` outside a `vow` clause is a syntax error. `meow fmt` writes each clause on its own line, indented two spaces, and the opening brace on a line of its own.
@@ -1562,6 +1576,8 @@ A pointer and a value of a type are the same type. A named type whose underlying
 - A parameter of Go's `uint`, `uint64` or `uintptr` takes a `uint` and nothing else: an `int` there is a compile error, so `strconv.format_uint(5, 10)` is written `strconv.format_uint(5u, 10)`. A parameter of `uint8` … `uint32` takes an `int`. A `float` parameter takes an `int` or a `float`, and not a `uint`: write `fluff(x)`.
 - A `basket` goes where Go wants a struct, as it did, and `()` goes where Go has a nil (a pointer, an interface, a slice, a map). A value of a Go struct does not go where a `basket` is wanted: that is a compile error.
 - A type of an imported package is written `pkg.Type`, anywhere a type may be written: `meow host_of(x u.URL) string { x.host }`, with `u` the name the package goes by (its `tag` when it has one). `url.URL` stands for `*url.URL` as well.
+- A named type that is read as a number or text keeps its Go type through arithmetic, as it does in Go, so its methods are still there: `time.second * 90` is a `time.Duration`, and `(time.second * 90).string()` is `1m30s`. Meow has no untyped constants, so a plain number takes the place of Go's: `90 * time.second` and `time.second + n` are a `time.Duration` too, and so is `-time.second`. Two different named types do not meet, as in Go: `time.second + time.january` is a compile error (`Cannot add time.Duration and time.Month`). A comparison is a `bool`, as it was. A Go number is still a number where one is wanted, so `nyan n int = time.second / time.millisecond` is `1000`, and it prints as the number (`nya(time.second * 90)` shows `90000000000`). The same holds for a type read as a `uint`, a `float` or a `string`; a result that does not fit the type (an `os.FileMode` past 32 bits) is a defect, as an overflow is for an `int`.
+- A Go type is converted to by writing it as a call, `time.Duration(5)`, as in Go, and the result has the type's methods: `time.Duration(90000000000).string()` is `1m30s`, `time.Month(3).string()` is `March`. The type is written as Go spells it, with its capital, so it reads the same in Meow and Whisker; the lowercase spelling every function has is a compile error that says to write `time.Duration(5)`. Only a type that is read as a number, text, a `litter` or a `basket` can be converted to, and the argument has to be what it is read as: `time.Duration(1.5)` and `time.Duration("x")` are compile errors, a `uint`-based type takes a `uint`, and another Go type with the same representation goes (`time.Month(time.second)`). A struct has nothing it is read as, so `url.URL(x)` is a compile error (`url.URL is a Go type, not a value, so it cannot be used as one`). A type narrower than an `int` is held to its range: `os.FileMode(-1)` is a defect, not a wrapped number. The playground converts to the types of the packages it has (`time.Duration`, `time.Month`, and so on).
 - A member of a Go value is typed too. A field has the type Go gives it; a method is checked like a function, and a method that has no result of its own answers its receiver. A member that is read rather than called is a function of the method's signature (`nyan f = p.hostname` is a `paw() string`).
 - A call that can fail answers a `landing`, and a method is no different: `p.unmarshal_binary(text)` as a statement of its own is a compile error (`this landing[url.URL, string] is never used`), as it is for any other value dropped. Take it apart with `?` or `peek`, or discard it on purpose with `nyan _ = …`.
 
@@ -1725,8 +1741,14 @@ rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
 every index that is not a string literal. `fmt` needs the Go packages' types to
 tell which is which, so a program with no `nab go` is never touched, and when
 the packages cannot be read (no Go toolchain, a package that will not load) nothing is
-rewritten. Other type errors in the program do not stop it. Formatting the result
-again changes nothing.
+rewritten. It reads them with the Go toolchain but never goes out to the network:
+the Go commands it runs have `GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod`
+added to `GOFLAGS`, so a module that is not in the Go module cache is a package that
+cannot be read (a build puts it there), and the toolchain's own messages are not
+shown. Other type errors in the program do not stop it. Formatting the result
+again changes nothing. `fmt -w` writes through a temporary file and a rename, so a
+failed write leaves the original, keeps its permissions, follows a symbolic link to
+the file it points to, and does not write a file whose formatted text is the same.
 
 The version is the toolchain's choice unless the program makes it, which it
 does with `@`:
@@ -2231,21 +2253,39 @@ nya(settle(run_checks(-1), 0)) # => 0
 | `betray` | `betray(fn)` → report | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
 | `seed` | `seed(values...)` → () | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
 
+A test function gives nothing back. A function of a test file whose name starts with `test_`, `prop_`, `fuzz_` or `catwalk_` fails through `judge`/`expect`/`refuse` or an error that `?` passes up, never through a value it returns, so writing a return type on it (`bool`, or even `unit`) is a compile error: `test function test_eq returns nothing: state what it checks with judge`. Without a return type, a last value that is not used is the usual "never used" error.
+
 #### Property tests (`prop_`)
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
 
-- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `uint`, `float`, `bool`, `string` or `litter` (a list of ints). The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect; the generated uints cover the whole range 0 to 2^64-1 and include `0u`, `1u`, the largest `int` and one past it (2^63), and the largest `uint` and one below it. A `fuzz_` function takes the same types except `litter`.
+- Every parameter must have a type annotation, and there must be at least one parameter. A parameter's type must be one the test runner can generate: `int`, `uint`, `float`, `bool`, `string` or `litter`. A `litter[T]` is made of elements of type `T`, which may be any generable type, a `litter` included (`litter[string]`, `litter[litter[uint]]`), and a failing list is shrunk by shrinking its elements too; a `litter` with no type argument is a list of ints. A `litter` of any other element type (`basket`, a `kitty`, a tuple) cannot be generated and is refused. The generated ints include the smallest and the largest `int`, so a property that adds or multiplies them meets the overflow defect; the generated uints cover the whole range 0 to 2^64-1 and include `0u`, `1u`, the largest `int` and one past it (2^63), and the largest `uint` and one below it. A `fuzz_` function takes the same types except `litter`.
 - The property passes for an input when its body returns without a failed `judge`/`expect`/`refuse` or an error that `?` passes up to it. A defect is a failure too.
 - Each property is run on 100 inputs, or `-prop-count <n>` (n is 1 or more). Edge values (0, -1, 1, the smallest and largest int; the empty string; the empty list) come first, so a short run always meets them. A generated string or list has 0 to 20 elements.
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
 - A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
 - `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
+- A seed takes one value for each parameter, of exactly that parameter's type: `int`, `uint` and `float` are never mixed, so `seed(7)` for a `uint` is an error that says to write `7u`, and `seed(7.0)` for an `int` says to write `7`. A seed may be any expression, but it is worked out before the generated inputs and before the body, so it may not use a parameter or a name the body binds at its top level; a top-level name of the file may be used. These are checked when the program is checked, so `meow test` finds them without `-fuzz`.
 
 ```meow
 meow prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
   judge((a < b) == (b > a))
+}
+```
+
+#### Fuzz targets (`fuzz_`)
+
+A function named `fuzz_*` is a target for `meow test -fuzz`, which hands it to Go's fuzzer.
+
+- There must be at least one parameter, and every parameter needs a type annotation of `int`, `uint`, `float`, `string` or `bool`: the types Go's fuzzer makes. Any other type, including `litter`, is an error.
+- `seed(values...)` written as a statement directly in the body adds an entry to the corpus. Because the corpus is fixed before the fuzzer starts, every value must be a literal: a number (with a leading `-` where it has one), a string, `yarn` or `hairball`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its parameter's type, as in a property.
+
+```meow
+meow fuzz_double(x int) {
+  seed(0)
+  seed(-7)
+  judge(x + x == 2 * x)
 }
 ```
 
