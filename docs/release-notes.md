@@ -246,6 +246,20 @@ existing programs.**
   that has effects may not be passed as an argument where a pure function type
   is wanted. Such a value bound, returned or stored where a pure function type
   is wanted is not caught yet. Without `-strict` nothing changes.
+- **`guard -since`, for the declarations a change loosened.** `meow guard` and
+  `whisker guard` compare each file with the one it had at a git revision
+  (`-since <rev>`) and report each declaration that was loosened: a contract
+  clause removed or changed (meow: `beg` / `vow`, Whisker: `requires` /
+  `ensures`), a pure function made an effect function (meow: `pounce`), a
+  function with a contract removed, or a Go import added (meow: `nab go`). A
+  clause is compared as written, so a rewritten one is reported whether it is
+  stronger or weaker. The exit status is 1 when anything is reported.
+- **`check`, the one gate for CI and agent hooks.** `meow check` and
+  `whisker check` run `verify -strict` and, with `-since`, `guard` on the same
+  files. Both always run, so every problem is shown, and the exit status is 1 if
+  either refuses. [Using Whisker as a Guardrail for AI-Written Code](guardrails.md)
+  describes what a person reviews, what is not caught yet, and how to run
+  `check` in CI and as an agent hook.
 - **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
   `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
   parenthesis of a tuple or a call. The parser reads the left of `:=` as an

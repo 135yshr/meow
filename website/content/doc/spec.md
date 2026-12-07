@@ -1490,6 +1490,8 @@ A file with no pure function that has a contract says so and exits 0. Without `z
 
 `-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate. It also checks purity strictly, as described under [Pure Functions and Effects](#pure-functions-and-effects-pounce): a pure function that calls a value of no known type is an error, and the file is not verified.
 
+`meow guard -since <rev> [files]` compares the declarations of each file with the ones it had at a git revision, and reports each one that was loosened: a `beg` or `vow` clause removed or changed, a pure function made `pounce`, a function with a contract removed, or a `nab go` import added. It exits 1 when it reports anything. `meow check [-since <rev>] [-timeout <d>] [files]` runs `verify -strict` and, when `-since` is given, `guard` on the same files, and exits 1 if either refuses. It is the one command to put in CI or an agent hook. The [guardrails guide](guardrails.md) describes what a person reviews with them and what they do not catch yet.
+
 ### Returning a Value
 
 A function has no return statement. It gives the value of the last expression of its body, and a lambda block, a `sniff` branch and a block `peek` arm are each worth their last expression the same way. A function with a result type (other than `unit`) returns that expression; a function with no result type, or `unit`, returns nothing.

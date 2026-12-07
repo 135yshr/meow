@@ -135,6 +135,8 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runVerifyCommand(args[1:])
 	case "guard":
 		runGuardCommand(args[1:])
+	case "check":
+		runCheckCommand(args[1:])
 	case "export":
 		runExportCommand(args[1:])
 	default:
@@ -688,6 +690,7 @@ Commands:
   lint [files/patterns...]     Run static analysis
   verify [files...]            Prove contracts of pure functions with z3
   guard -since <rev> [files]   Report declarations loosened since a git revision
+  check [-since <rev>] [files] Run verify -strict and guard together, the CI gate
   export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
@@ -868,6 +871,29 @@ Examples:
   meow guard -since HEAD
   meow guard -since main ./...
   meow guard -since=v1.2.0 abs.nyan`,
+
+		"check": `Usage: meow check [-since <rev>] [-timeout <duration>] [files/patterns...]
+
+The one gate to put in CI or an agent hook. It runs two steps on the same files,
+and always runs both, so every problem is shown and not only the first:
+  1. verify -strict: each pure function with a contract must be proved, and none
+     may be skipped or count as a purity failure (see meow verify). z3 must be
+     on the PATH.
+  2. guard -since <rev>, when -since is given: no declaration may have been
+     loosened since that git revision (see meow guard).
+
+The exit status is 1 if either step failed, and 0 if both passed. The last line
+says which: "All checks passed" or "check refused this change".
+
+Flags:
+  -since <rev>           Also run guard against this git revision; -since=<rev> works too
+  -timeout <duration>    Time given to z3 for each obligation (default: 10s);
+                         -timeout=<duration> works too
+
+Examples:
+  meow check ./...
+  meow check -since main ./...
+  meow check -since=HEAD abs.nyan`,
 
 		"lint": `Usage: meow lint [files/patterns...]
 
