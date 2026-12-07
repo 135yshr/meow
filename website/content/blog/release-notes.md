@@ -240,43 +240,59 @@ existing programs.**
   `taste_int` … `taste_basket`, `sniff_out`, `sniff_maybe`, `taste_map` …
   `taste_map8`, `taste_then`, `taste_serve`, `taste_spit`, `taste_any`). Every
   decoder is pure.
-- **`verify -strict`, for a CI gate.** With `-strict`, `meow verify` and
-  `whisker verify` count a skipped function with a contract (one outside what is
-  translated) as a failure, exit status 1, where it used to leave the status at
-  0. A skipped function with no contract is only reported. They also check purity strictly: calling a value whose type is not known, or
-  a method of a Go value, counts as an effect, so a pure function or a contract
-  clause that does it is an error, and a value of no known type or a builtin
-  that has effects may not be passed, bound, returned or stored (as a binding's value, a
-  result, a field or an element of a list or dict written out) where a pure
-  function type is wanted, or a type that holds one; so may a value whose type
-  is only partly unknown (a list of unknowns, a tuple with an unknown member)
-  where the type wanted holds a pure function at that place. Without `-strict`
-  nothing changes.
-- **`verify -strict` verifies every pure function.** Without `-strict` only a
-  pure function with a contract is verified, as before. With it, a function with
-  no contract is proved for its divisions and for the `requires` of the functions
-  it calls, so a division by a parameter that may be zero is a counterexample.
-  Nothing is shown about its result.
-- **`guard -since`, for the declarations a change loosened.** `meow guard` and
-  `whisker guard` compare each file with the one it had at a git revision
-  (`-since <rev>`) and report each declaration that was loosened: a contract
-  clause removed or changed (meow: `beg` / `vow`, Whisker: `requires` /
-  `ensures`), a pure function made an effect function (meow: `pounce`), a
-  function with a contract removed, or a Go import added (meow: `nab go`). A
-  clause is compared as written, so a rewritten one is reported whether it is
-  stronger or weaker. The exit status is 1 when anything is reported.
-- **`check`, the one gate for CI and agent hooks.** `meow check` and
-  `whisker check` run `verify -strict` and, with `-since`, `guard` on the same
-  files. Both always run, so every problem is shown, and the exit status is 1 if
-  either refuses. [Using Whisker as a Guardrail for AI-Written Code](guardrails.md)
-  describes what a person reviews, what is not caught yet, and how to run
-  `check` in CI and as an agent hook.
 - **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
   `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
   parenthesis of a tuple or a call. The parser reads the left of `:=` as an
   expression and takes it for a pattern or a type once `:=` follows, instead of
   looking ahead for it. A binding's left side that is not a name, `_` or a tuple
   of them says so (`the left of := must be a name, _ or a tuple of them`).
+
+### Guardrails for code an AI writes
+
+`meow` and `whisker` can now gate a change an AI made, so that a person reviews
+only its declarations and the machine refuses the rest. The declarations are
+which functions are pure (no `effect`, meow: `pounce`), their contracts
+(`requires` / `ensures`, meow: `beg` / `vow`) and the Go packages imported
+(`import go`, meow: `nab go`). What cannot be shown sound is refused: a check
+that does not reach a decision is a failure, not a pass. [Using Whisker as a
+Guardrail for AI-Written Code](guardrails.md) describes the setup, with a GitHub
+Actions job and a Claude Code hook, and what is not caught yet.
+
+- **`check`, the one command for CI and agent hooks.** `meow check` and
+  `whisker check [-since <rev>] [files]` run `verify -strict` and, with
+  `-since`, `guard` on the same files. Both always run, so every problem is
+  shown, and the exit status is 1 if either refuses.
+- **`verify -strict` proves every pure function.**
+  - A function with a contract must be proved. A counterexample, a function z3
+    could not decide, and a function outside what is translated (`skipped`) are
+    failures.
+  - A function with no contract is proved for its divisions and for the
+    `requires` of the functions it calls, so a division by a parameter that may
+    be zero is a counterexample. Nothing is shown about its result. If it is
+    outside what is translated, it is reported as skipped and does not fail,
+    but a function that calls it is reported as unknown and fails.
+- **`verify -strict` checks purity strictly.**
+  - Calling a value whose type is not known (`Dynamic`, meow: `mystery`), or a
+    method of a Go value, counts as an effect, so a pure function or a contract
+    clause that does it is an error.
+  - A value of no known type, or a builtin that has effects (`print`, meow:
+    `nya`), may not stand where a pure function type is wanted: as an argument,
+    a binding's value, a result, a field or an element of a list or dict. The
+    same holds for a type that holds a pure function (`List[fn(Int) Int]`,
+    `Option[fn(Int) Int]`, a tuple, a struct with such a field), and for a
+    value whose type is only partly known (a `List[Dynamic]`, a tuple with an
+    unknown member, a function whose result is unknown) where the type wanted
+    holds a pure function at that place.
+- **`guard -since <rev>`, for the declarations a change loosened.** It compares
+  each file with the one it had at a git revision and reports each declaration
+  that was loosened: a contract clause removed or changed, a pure function made
+  an effect function, a function with a contract removed (or renamed), or a Go
+  import added. A clause is compared as written, so a rewritten one is reported
+  whether it is stronger or weaker. With no files, every file changed since the
+  revision is compared, deleted ones and ones not yet added to git included. The
+  exit status is 1 when anything is reported.
+
+Without `-strict` (and outside `check` and `guard`) nothing changes.
 
 ### Updating a program
 
