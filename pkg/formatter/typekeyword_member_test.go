@@ -1,10 +1,6 @@
 package formatter
 
-import (
-	"testing"
-
-	"github.com/135yshr/meow/pkg/dialect"
-)
+import "testing"
 
 // A type keyword straight after a dot is a member's name (`reflect.Value`'s
 // `int`, `uint`, ...), not a type, so the `-` after it is a binary minus.
@@ -46,14 +42,5 @@ func TestFormatTightMinusAfterTypeKeywordMemberIsSpaced(t *testing.T) {
 	const want = "nyan r = 3\nnya(r.int - 1)\nnya(r.uint - 1)\n"
 	if got := format(t, src); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
-	}
-}
-
-// In Whisker `int` is no keyword (the type is `Int`), so `r.int - 1` was never
-// affected; this keeps it so.
-func TestFormatWhiskerMinusAfterIntMember(t *testing.T) {
-	const src = "r := 3\nprintln(r.int - 1)\nprintln(r.uint - 1)\n"
-	if got := FormatSourceIn(dialect.Whisker, src, "t.wsk"); got != src {
-		t.Errorf("got:\n%s\nwant:\n%s", got, src)
 	}
 }

@@ -8,7 +8,7 @@ import (
 )
 
 // A result is a value: it can sit in a variable, a list or an argument, and it
-// is read where it is used. Both backends, in both dialects, treat it so.
+// is read where it is used. Both backends treat it so.
 func TestAResultIsAValueHandledWhereItIsUsed(t *testing.T) {
 	tests := []struct {
 		d      *dialect.Dialect
@@ -28,19 +28,6 @@ nyan show = paw(x) { nya(settle(x, 0)) }
 show(half(5))
 show(half(6))
 `, "-1\n1 -1 2\n3\n[landed(1), tumbled(odd), landed(2)]\n0\n3\n"},
-		{dialect.Whisker, `fn half(n Int) Result[Int, String] {
-  if n % 2 == 1 { Err("odd") } else { Ok(n / 2) }
-}
-r := half(3)
-xs := [half(2), half(3), half(4)]
-print(unwrapOr(r, -1))
-print(unwrapOr(xs[0], -1), unwrapOr(xs[1], -1), unwrapOr(xs[2], -1))
-print(len(xs))
-print(map([2, 3, 4], half))
-show := fn(x) { print(unwrapOr(x, 0)) }
-show(half(5))
-show(half(6))
-`, "-1\n1 -1 2\n3\n[Ok(1), Err(odd), Ok(2)]\n0\n3\n"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -73,20 +60,6 @@ pounce meow g(n int) landing[string, string] {
 }
 nya(settle(g(1), "failed"))
 nya(settle(g(-1), "failed"))
-`, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
-		{dialect.Whisker, `effect fn ok(n Int) Result[Int, String] {
-  print("ok")
-  if n < 0 { Err("neg") } else { Ok(n) }
-}
-effect fn say(s String) String {
-  print(s)
-  s
-}
-effect fn g(n Int) Result[String, String] {
-  Ok(say("first") + toString(ok(n)?) + say("last"))
-}
-print(unwrapOr(g(1), "failed"))
-print(unwrapOr(g(-1), "failed"))
 `, "first\nok\nlast\nfirst1last\nfirst\nok\nfailed\n"},
 	}
 	for _, tt := range tests {
@@ -125,7 +98,7 @@ nya(settle(t(-2), -1))
 	}
 }
 
-// An index out of range is a defect in either dialect and on both backends;
+// An index out of range is a defect on both backends;
 // nothing can catch it.
 func TestIndexMisuseIsADefect(t *testing.T) {
 	tests := []struct {
@@ -134,7 +107,6 @@ func TestIndexMisuseIsADefect(t *testing.T) {
 		want string
 	}{
 		{dialect.Meow, "nyan xs = [1, 2]\nnya(xs[5])\n", "out of range"},
-		{dialect.Whisker, "xs := [1, 2]\nprint(xs[5])\n", "error: Index 5 out of range"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {

@@ -23,21 +23,6 @@ show()
 	if got != "CAT\ncatcat\nlanded({a: 1})\n" {
 		t.Errorf("got %q", got)
 	}
-	out, err := runGo(t, dialect.Whisker, handTable(), `import go "strings"
-import go "encoding/json"
-effect fn show() {
-  print("cat" |> strings.toUpper)
-  print("cat" |> strings.repeat(2))
-  print("{\"a\": 1}" |> json.unmarshal(_))
-}
-show()
-`)
-	if err != nil {
-		t.Fatalf("whisker: %v\n%s", err, out)
-	}
-	if out != "CAT\ncatcat\nOk({a: 1})\n" {
-		t.Errorf("whisker: got %q", out)
-	}
 }
 
 // An import inside a function is met before the program runs, as one at the top

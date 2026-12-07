@@ -43,9 +43,6 @@ var oldBuiltins = map[string]string{
 // stays as it is. It reads tokens only, so that it works on a source the parser
 // refuses for the old names. Strings and comments are never touched.
 func migrateSums(d *dialect.Dialect, toks []token.Token) []token.Token {
-	if d.ShortBinding {
-		return toks
-	}
 	declared := declaredNames(toks)
 	out := make([]token.Token, len(toks))
 	copy(out, toks)
@@ -158,13 +155,19 @@ func renameBuiltins(toks []token.Token, bound func(string) bool) map[int]string 
 
 // renameCatBuiltins puts the cat words in place of meow's old builtin names.
 func renameCatBuiltins(m *migration) {
-	if m.d.ShortBinding {
-		return
-	}
 	bound := func(name string) bool { return m.bound[name] || m.funcDeclared(name) }
 	for i, word := range renameBuiltins(m.toks, bound) {
 		m.replaces[i] = []token.Token{{Type: token.IDENT, Literal: word, Pos: m.toks[i].Pos}}
 	}
+}
+
+// RewriteNames applies the name migration to source and changes nothing else
+// in it: no whitespace is reformatted and no comment touched, which is what a
+// caller that holds a source inside another text (an example in a test, a code
+// block in a document) needs. It is the move to the cat words for the old
+// builtin names and for Option, Result, Some, None, Ok and Err.
+func RewriteNames(d *dialect.Dialect, source, filename string) string {
+	return rewriteMeow(d, source, filename)
 }
 
 // rewriteMeow is RewriteNames for meow: the old builtin and sum names are the

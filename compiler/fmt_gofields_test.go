@@ -8,11 +8,7 @@ import (
 )
 
 func fmtWithGo(d *dialect.Dialect, src string) string {
-	name := "t.nyan"
-	if d == dialect.Whisker {
-		name = "t.wsk"
-	}
-	return compiler.FormatWithGoFields(src, name, d)
+	return compiler.FormatWithGoFields(src, "t"+d.Ext, d)
 }
 
 // [54] A field read with an index on a Go struct is rewritten to a dot, in the
@@ -27,9 +23,6 @@ func TestFmtRewritesGoFieldIndexes(t *testing.T) {
 		{"meow", dialect.Meow,
 			"nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a?b=1\")?\nnya(u[\"raw_query\"])\nnya(u[\"host\"])\n",
 			"nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a?b=1\")?\nnya(u.raw_query)\nnya(u.host)\n"},
-		{"whisker", dialect.Whisker,
-			"import go \"net/url\"\n\nu := url.parseRequestURI(\"/a?b=1\")?\nprint(u[\"raw_query\"])\n",
-			"import go \"net/url\"\n\nu := url.parseRequestURI(\"/a?b=1\")?\nprint(u.rawQuery)\n"},
 		{"chain", dialect.Meow,
 			"nab go \"net/http\"\nnyan r = http.new_request(\"GET\", \"http://h/\", nil)?\nnya(r[\"url\"][\"host\"])\n",
 			"nab go \"net/http\"\nnyan r = http.new_request(\"GET\", \"http://h/\", nil)?\nnya(r.url.host)\n"},
@@ -114,13 +107,13 @@ func TestFmtRewritesFirstLineOfBOMFile(t *testing.T) {
 // A source in a form the formatter migrates is migrated before the indexes are
 // read, so one run reaches the final form and a second run changes nothing.
 func TestFmtMigratesBeforeRewritingGoFieldIndexes(t *testing.T) {
-	src := "import go \"net/url\"\n\nlet u = url.parseRequestURI(\"/a\")?\nprint(u[\"host\"])\n"
-	want := "import go \"net/url\"\n\nu := url.parseRequestURI(\"/a\")?\nprint(u.host)\n"
-	got := fmtWithGo(dialect.Whisker, src)
+	src := "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(to_string(u[\"host\"]))\n"
+	want := "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a\")?\nnya(voice(u.host))\n"
+	got := fmtWithGo(dialect.Meow, src)
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if again := fmtWithGo(dialect.Whisker, got); again != got {
+	if again := fmtWithGo(dialect.Meow, got); again != got {
 		t.Errorf("second run changed it: %q", again)
 	}
 }

@@ -10,9 +10,7 @@ notarize:
     # SKIP_NOTARIZE is set by .github/workflows/goreleaser.yml when the
     # notarized release failed, so that the release still goes out.
     - enabled: '{{ and (isEnvSet "MACOS_SIGN_P12") (not (isEnvSet "SKIP_NOTARIZE")) }}'
-      # Without ids only the build named after the project (meow) is signed
-      # and notarized; list both binaries a release ships.
-      ids: [meow, whisker]
+      ids: [meow]
       sign:
         certificate: "{{.Env.MACOS_SIGN_P12}}"
         password: "{{.Env.MACOS_SIGN_PASSWORD}}"
@@ -26,28 +24,10 @@ before:
     - go install golang.org/x/tools/cmd/stringer@latest
     - go generate ./...
 
-# One tag releases two binaries: meow, and whisker — the same compiler
-# reading Whisker. They share a version and a CHANGELOG.
 builds:
   - id: meow
     binary: meow
     main: ./cmd/meow
-    ldflags:
-      - -s -w
-      - -X main.version={{.Version}}
-      - -X main.commit={{.ShortCommit}}
-      - -X main.date={{.Date}}
-    env:
-      - CGO_ENABLED=0
-    targets:
-      - linux_amd64
-      - linux_arm64
-      - darwin_amd64
-      - darwin_arm64
-      - windows_amd64
-  - id: whisker
-    binary: whisker
-    main: ./cmd/whisker
     ldflags:
       - -s -w
       - -X main.version={{.Version}}
@@ -67,16 +47,6 @@ archives:
   - id: meow
     ids:
       - meow
-    formats:
-      - tar.gz
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
-  - id: whisker
-    ids:
-      - whisker
-    name_template: "whisker_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
     format_overrides:
@@ -107,29 +77,6 @@ homebrew_casks:
       verified: github.com/135yshr/meow
     homepage: https://github.com/135yshr/meow
     description: The purrfect functional programming language
-
-  - name: whisker
-    ids:
-      - whisker
-    binaries:
-      - whisker
-    # A binary that could not be notarized would be stopped by Gatekeeper;
-    # taking the quarantine attribute off lets brew installs run either way.
-    hooks:
-      post:
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/whisker"]
-          end
-    repository:
-      owner: 135yshr
-      name: homebrew-tap
-      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
-    directory: Casks
-    url:
-      verified: github.com/135yshr/meow
-    homepage: https://github.com/135yshr/meow
-    description: A plain-spoken language on the Meow compiler
 
 changelog:
   sort: asc

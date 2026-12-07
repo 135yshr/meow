@@ -39,14 +39,6 @@ func TestPropListOfOtherElementTypes(t *testing.T) {
 	}
 }
 
-func TestPropWhiskerListOfUInt(t *testing.T) {
-	out, failed := runPropsWith(t, whiskerCompiler(), "p_test.wsk",
-		"fn propA(xs List[UInt]) {\n  print(xs)\n  assert(true)\n}\n", "MEOW_PROP_SEED=1")
-	if failed || !strings.Contains(out, "18446744073709551615") {
-		t.Fatalf("should reach the largest UInt in a list:\n%s", out)
-	}
-}
-
 // The contract check of a function uses the same generators.
 func TestContractOfListOfStringParam(t *testing.T) {
 	out, failed := runWithCompanion(t, `

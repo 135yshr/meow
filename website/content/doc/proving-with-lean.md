@@ -9,10 +9,7 @@ and bools it understands. When a function is out of its reach, or the property
 is more than a contract can say, write the function out as [Lean 4](https://lean-lang.org/)
 and prove it there.
 
-This guide takes one function from a Meow file to a finished proof. Whisker is
-the same with `whisker` for `meow`, `effect fn` for `pounce meow`, and `requires` /
-`ensures` / `result` for `beg` / `vow` / `prey`; the Lean file it writes says
-`Whisker` where this one says `Meow`, in its first comment and its namespace.
+This guide takes one function from a Meow file to a finished proof.
 
 ## 1. Export
 
@@ -68,8 +65,7 @@ write at all, and then the lines are printed first.
 
 A `sorry` is a promise to prove it later; Lean accepts the file with warnings
 until you do. Put the proof in the same file. (A second file that imports this
-one can state the theorem again under a name of its own, after `open Meow`
-(`open Whisker` for a Whisker program), but the exported theorem keeps its
+one can state the theorem again under a name of its own, after `open Meow`, but the exported theorem keeps its
 `sorry`.) For a fixed-width integer the tool to reach for is `bv_decide` (it turns
 the statement into a bit-vector problem for a SAT solver) or `omega` for
 arithmetic over unbounded `Int`. `bv_decide` lives in `Std`, so add its import

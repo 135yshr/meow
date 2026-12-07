@@ -154,6 +154,6 @@ func TestBetrayFailureReadsCleanlyOnceInEachVoice(t *testing.T) {
 		return meowtest.Betray(fails(&meowrt.Furball{Message: "Hiss! Division by zero, nya~"}))
 	}).(*meowrt.Furball)
 	if want := "error: assert_violates expected the function to break a contract, but it failed with an error: Division by zero"; f.String() != want {
-		t.Errorf("whisker says %q, want %q", f.String(), want)
+		t.Errorf("installed words say %q, want %q", f.String(), want)
 	}
 }

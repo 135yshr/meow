@@ -16,7 +16,6 @@ import (
 	"github.com/135yshr/meow/pkg/interpreter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 type result struct {
@@ -30,22 +29,12 @@ type result struct {
 	Heading string `json:"heading,omitempty"`
 }
 
-// runMeow runs a meow program; the meow playground calls it.
+// runMeow runs a meow program; the playground calls it.
 func runMeow(_ js.Value, args []js.Value) any {
 	return runIn(dialect.Meow, args)
 }
 
-// runWhisker runs a Whisker program; the Whisker playground calls it. Both
-// dialects share one WASM build: only the parser and the checker's builtin
-// names differ.
-func runWhisker(_ js.Value, args []js.Value) any {
-	return runIn(dialect.Whisker, args)
-}
-
-func parse(d *dialect.Dialect, source string) (*ast.Program, []*parser.ParseError) {
-	if d == dialect.Whisker {
-		return whisker.Parse(source, "playground.wsk")
-	}
+func parse(source string) (*ast.Program, []*parser.ParseError) {
 	return parser.New(lexer.New(source, "playground.nyan").Tokens()).Parse()
 }
 
@@ -56,7 +45,7 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	}
 	source := args[0].String()
 
-	prog, parseErrs := parse(d, source)
+	prog, parseErrs := parse(source)
 	if len(parseErrs) > 0 {
 		msgs := make([]string, len(parseErrs))
 		for i, e := range parseErrs {
@@ -103,6 +92,5 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 
 func main() {
 	js.Global().Set("runMeow", js.FuncOf(runMeow))
-	js.Global().Set("runWhisker", js.FuncOf(runWhisker))
 	select {}
 }

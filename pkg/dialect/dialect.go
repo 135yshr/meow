@@ -34,21 +34,12 @@ type Dialect struct {
 	BlockOpen, BlockClose string
 	// Pipe is how the pipe operator is written.
 	Pipe string
-	// ShortBinding is true when a name is bound with `name := value`, and
-	// `name T := value` with a type, rather than with a keyword. The keyword
-	// that began a binding is then reserved and refused, so that the error can
-	// point at `:=`.
-	ShortBinding bool
 	// Prefixes are the name prefixes that mark a test function in a test file.
 	Prefixes Prefixes
 	// RetiredPrefixes maps a prefix the dialect no longer reads to the one that
 	// replaced it, so a function still written with the old one can be refused
 	// with a rename instead of being left unrun. Nil when nothing was retired.
 	RetiredPrefixes map[string]string
-	// GoInstead, when set, means the dialect has none of meow's own packages
-	// (file, http, ...): each is mapped to what a program writes instead, a Go
-	// package to import or a sentence saying what to use.
-	GoInstead map[string]string
 	// RetiredPackages maps the path of one of meow's own packages that is gone
 	// to the sentence saying which Go package to use instead.
 	RetiredPackages map[string]string
@@ -98,9 +89,6 @@ type Prefixes struct {
 func (d *Dialect) RenamedPrefix(name string) (renamed string, ok bool) {
 	for _, old := range slices.Sorted(maps.Keys(d.RetiredPrefixes)) {
 		if rest, found := strings.CutPrefix(name, old); found {
-			if d.ShortBinding {
-				return d.RetiredPrefixes[old] + Pascal(rest), true
-			}
 			return d.RetiredPrefixes[old] + rest, true
 		}
 	}

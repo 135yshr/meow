@@ -163,27 +163,3 @@ func TestASeedWithTheWrongNumberOfValuesIsAnError(t *testing.T) {
 		}
 	}
 }
-
-func TestWhiskerSeedsAreCheckedToo(t *testing.T) {
-	for name, tc := range map[string]struct{ src, want string }{
-		"uint gets int":  {"fn fuzzA(x UInt) {\n  seed(7)\n}\n", "write 7u"},
-		"int gets uint":  {"fn fuzzA(x Int) {\n  seed(7u)\n}\n", "write 7"},
-		"float gets int": {"fn fuzzA(x Float) {\n  seed(7)\n}\n", "write 7.0"},
-		"int gets float": {"fn fuzzA(x Int) {\n  seed(7.0)\n}\n", "write 7"},
-		"prop uint":      {"fn propA(x UInt) {\n  seed(7)\n  assert(true)\n}\n", "write 7u"},
-		"not a literal":  {"fn fuzzA(x Int) {\n  seed(1 + 2)\n}\n", "must be a literal"},
-		"not a name":     {"fn fuzzA(x Int) {\n  seed(x)\n}\n", "must be a literal"},
-		"litter":         {"fn fuzzA(xs List[Int]) {\n  assert(true)\n}\n", "cannot be fuzzed (use Int, UInt, Float, String or Bool)"},
-		"count":          {"fn fuzzA(x Int) {\n  seed(1, 2)\n}\n", "seed 1 has 2 values but function takes 1 parameters"},
-		"prop binds":     {"fn propA(x Int) {\n  seed(x)\n  assert(true)\n}\n", "which the function binds"},
-	} {
-		got := messages(wskCheck(t, tc.src))
-		if !strings.Contains(got, tc.want) {
-			t.Errorf("%s: errors %q, want %q", name, got, tc.want)
-		}
-	}
-	ok := "fn fuzzA(x Int, u UInt, f Float, s String, b Bool) {\n  seed(-1, 7u, 1.5, \"a\", true)\n}\nfn propB(n Int) {\n  seed(1 + 2)\n  assert(true)\n}\n"
-	if errs := wskCheck(t, ok); len(errs) > 0 {
-		t.Errorf("errors %q, want none", messages(errs))
-	}
-}

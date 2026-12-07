@@ -39,15 +39,6 @@ func TestAGoTypeIsConvertedToWhenCalled(t *testing.T) {
 	}
 }
 
-// The same in Whisker.
-func TestAGoTypeIsConvertedToWhenCalledInWhisker(t *testing.T) {
-	src := "import go \"time\"\n\nn := 90\nprint(time.Duration(n) * time.second)\nprint(time.Duration(90000000000).string())\nprint(time.Month(3).string())\n"
-	got := runBinary(t, dialect.Whisker, src)
-	if got.status != 0 || got.stdout != "90000000000\n1m30s\nMarch\n" {
-		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
-	}
-}
-
 // A value that does not fit the type is a defect at run time, not a wrapped
 // number.
 func TestConvertingOutOfRangeIsADefect(t *testing.T) {

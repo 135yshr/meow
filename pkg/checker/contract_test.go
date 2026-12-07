@@ -6,10 +6,8 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 func parseOnly(t *testing.T, src string) *ast.Program {
@@ -113,23 +111,6 @@ func TestContractCannotSeeALocalOfTheBody(t *testing.T) {
 func TestAFunctionThatIsNotPureMayCarryAContract(t *testing.T) {
 	got := contractErrs(t, "pounce meow f(x int) int\n  beg x > 0\n{\n  nya(x)\n  x\n}\n")
 	if got != "" {
-		t.Errorf("errors:\n%s", got)
-	}
-}
-
-func TestContractMessagesSpeakWhisker(t *testing.T) {
-	prog, perrs := whisker.Parse("effect fn f(x Int)\n  ensures result > 0\n{\n  print(x)\n}\nfn g(x Int) Int\n  requires result > 0\n{\n  x\n}\n", "t.wsk")
-	if len(perrs) > 0 {
-		t.Fatal(perrs)
-	}
-	_, errs := checker.NewWithDialect(dialect.Whisker).Check(prog)
-	var b strings.Builder
-	for _, e := range errs {
-		b.WriteString(e.Error() + "\n")
-	}
-	got := b.String()
-	if !strings.Contains(got, "result cannot be used in the ensures clause of a function that returns no value") ||
-		!strings.Contains(got, "result can only be used in an ensures clause") {
 		t.Errorf("errors:\n%s", got)
 	}
 }

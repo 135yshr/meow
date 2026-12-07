@@ -1,5 +1,7 @@
 # Whisker 関数型リデザイン — Step 1（現状分析）/ Step 2（新仕様案）
 
+> 注記: Whisker はその後 meow から分かれ、[135yshr/whisker-site](https://github.com/135yshr/whisker-site) で別に管理されている。この文書は meow と Whisker が 1 つのコンパイラを共有していた時期の設計記録として残しており、文中の `pkg/whisker` や `docs/whisker/` はこのリポジトリにはもうない。
+>
 > ステータス: **実装済み**（v0.59.2 で確認）。Phase P1〜P8 と、その後の決定事項はすべて実装されている。
 > この文書は設計と実装の記録であり、仕様の正は `docs/spec.md`（meow）と `docs/whisker/spec.md`（Whisker）である。
 > §0〜§2 は v0.42.0（`baaffab`）時点の提案をそのまま残している。現行と食い違う箇所は、末尾の「最初の実装後の決定事項」が優先する。

@@ -36,7 +36,6 @@ func TestOutParamOnARecordFieldIsACompileErrorWithItsPosition(t *testing.T) {
 		src  string
 	}{
 		{"meow", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\nnyan h = Handler(twice)\nnyan v = h.run(_)\nnya(v)\n"},
-		{"whisker", dialect.Whisker, "type Handler struct { run fn(Int) Int }\nfn twice(x Int) Int { x * 2 }\nh := Handler(twice)\nv := h.run(_)\nprint(v)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,7 +66,6 @@ func TestOutParamOnAnUnknownReceiverIsADefectAtRunTime(t *testing.T) {
 		src  string
 	}{
 		{"meow", dialect.Meow, "kitty Handler { run: paw(int) int }\nmeow twice(x int) int { x * 2 }\npounce meow f[T](c T) int {\n  nyan v = c.run(_)\n  v\n}\nnyan h = Handler(twice)\nnya(f(h))\n"},
-		{"whisker", dialect.Whisker, "type Handler struct { run fn(Int) Int }\nfn twice(x Int) Int { x * 2 }\neffect fn f[T](c T) Int {\n  v := c.run(_)\n  v\n}\nh := Handler(twice)\nprint(f(h))\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

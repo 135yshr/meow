@@ -130,7 +130,7 @@ codesign -dv --verbose=4 $(which meow)
 `.github/workflows/goreleaser.yml` は、まず署名・公証つきでリリースし、失敗したら
 `SKIP_NOTARIZE=1` で公証なしのリリースをやり直す。このとき:
 
-- GitHub Release・`meow_*` / `whisker_*` のアーカイブ・Homebrew の cask は出る
+- GitHub Release・`meow_*` のアーカイブ・meow の Homebrew cask は出る
 - macOS のバイナリは未署名。cask はインストール時に `com.apple.quarantine` 属性を外すので、
   `brew install` したものは Gatekeeper に止められずに動く。アーカイブを直接ダウンロードした場合は
   `xattr -d com.apple.quarantine ./meow` が必要
@@ -144,8 +144,8 @@ codesign -dv --verbose=4 $(which meow)
 自動リリースが出せなかったタグ（公証の失敗中に作られた v0.27.0〜v0.32.2 など）は、
 Actions の **Release a Tag** を手で実行すると、そのタグの Release と cask を出せる。
 `notarize` のチェックを外すと、最初から公証なしで出す。
-設定（`.goreleaser.yaml`）はワークフローを実行したブランチのものを使う。`whisker` を含む構成なので、
-`cmd/whisker` のないタグ（v0.32.0 より前）は出せない。最新のタグを 1 つ出せば十分。
+設定（`.goreleaser.yaml`）はワークフローを実行したブランチのものを使う。今の構成は `meow` だけを出す。
+最新のタグを 1 つ出せば十分。
 
 ### GoReleaser で notarize がスキップされる
 

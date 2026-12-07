@@ -30,16 +30,6 @@ func TestPropListGeneratorNames(t *testing.T) {
 	}
 }
 
-func TestPropWhiskerListGeneratorName(t *testing.T) {
-	got, err := whiskerCompiler().CompileTestToGo("fn propA(xs List[UInt]) {\n  assert(true)\n}\n", "p_test.wsk")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, `[]string{"list[uint]"}`) {
-		t.Errorf("generated Go lacks list[uint]:\n%s", got)
-	}
-}
-
 // An element type that cannot be generated is an error that lists the types
 // that can, not a silent list of ints.
 func TestPropRejectsListOfUngeneratable(t *testing.T) {

@@ -5,20 +5,8 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/types"
-	"github.com/135yshr/meow/pkg/whisker"
 )
-
-func wskCheck(t *testing.T, src string) []*checker.TypeError {
-	t.Helper()
-	prog, perrs := whisker.Parse(src, "t.wsk")
-	if len(perrs) > 0 {
-		t.Fatal(perrs)
-	}
-	_, errs := checker.NewWithDialect(dialect.Whisker).Check(prog)
-	return errs
-}
 
 func messages(errs []*checker.TypeError) string {
 	var b strings.Builder
@@ -61,13 +49,6 @@ func TestTupleTypesAreChecked(t *testing.T) {
 		if !strings.Contains(messages(errs), tc.want) {
 			t.Errorf("%s: want %q, got %q", name, tc.want, messages(errs))
 		}
-	}
-}
-
-func TestTupleTypeIsNamedInTheDialectsWords(t *testing.T) {
-	errs := wskCheck(t, "p (Int, String) := (1, 2)\n")
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "declared as (Int, String) but assigned (Int, Int)") {
-		t.Errorf("got %v", errs)
 	}
 }
 
@@ -183,19 +164,6 @@ func TestTuplePatternNeverMatches(t *testing.T) {
 	}
 }
 
-func TestWhiskerTupleExhaustiveness(t *testing.T) {
-	const head = "fn f(a Result[Int, String], b Result[Int, String]) Int {\n  match (a, b) {\n"
-	full := head + "    (Ok(x), Ok(y)) => 1,\n    (Err(e), Ok(_)) => 2,\n    (Ok(_), Err(e)) => 3,\n    (Err(e1), Err(e2)) => 4\n  }\n}\n"
-	if errs := wskCheck(t, full); len(errs) > 0 {
-		t.Errorf("unexpected errors %v", errs)
-	}
-	short := head + "    (Ok(x), Ok(y)) => 1,\n    (Err(e), Ok(_)) => 2,\n    (Ok(_), Err(e)) => 3\n  }\n}\n"
-	errs := wskCheck(t, short)
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "match does not cover (Err(_), Err(_))") {
-		t.Errorf("got %v", errs)
-	}
-}
-
 func TestSiftIsTypedFromTheResults(t *testing.T) {
 	_, errs := check(t, `nyan rs litter[landing[int, string]] = [landed(1), tumbled("x")]
 nyan (oks, errs) = sift(rs)
@@ -219,15 +187,6 @@ nyan msg = peek(errs) { [e, .._] => e + "!", _ => "" }
 		if _, errs := check(t, src+"\n"); !strings.Contains(messages(errs), want) {
 			t.Errorf("%s: got %v", src, errs)
 		}
-	}
-}
-
-func TestSiftIsPartitionInWhisker(t *testing.T) {
-	if errs := wskCheck(t, "rs List[Result[Int, String]] := [Ok(1), Err(\"x\")]\n(oks, errs) := partition(rs)\nprint(oks, errs)\n"); len(errs) > 0 {
-		t.Errorf("unexpected errors %v", errs)
-	}
-	if errs := wskCheck(t, "print(sift([]))\n"); len(errs) == 0 {
-		t.Error("sift is meow's name: Whisker writes partition")
 	}
 }
 

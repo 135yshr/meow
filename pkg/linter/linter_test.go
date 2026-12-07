@@ -242,10 +242,3 @@ func TestTupleBindingsAreLinted(t *testing.T) {
 		t.Errorf("want oneThing flagged, got %v", got)
 	}
 }
-
-func TestSnakeCaseRule_WhiskerCamelCase(t *testing.T) {
-	diags := lintWhisker(t, "fn checkedClamp(someValue Int) Int {\n  innerName := someValue\n  innerName\n}\nfn testAbsOfANegative() {\n  assert(true)\n}\n")
-	if found := findByRule(diags, "snake-case"); len(found) != 0 {
-		t.Fatalf("snake-case flagged Whisker camelCase names: %v", found)
-	}
-}

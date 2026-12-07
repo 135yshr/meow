@@ -11,7 +11,6 @@ import (
 // is checked, and an index by field name is refused with the dot to write.
 func TestGoStructMembersAreCheckedAgainstTheRealPackage(t *testing.T) {
 	const meowHead = "nab go \"net/url\"\nnyan u = url.parse_request_uri(\"/a?b=1\")?\n"
-	const wskHead = "import go \"net/url\"\n\nu := url.parseRequestURI(\"/a?b=1\")?\n"
 	tests := []struct {
 		name string
 		d    *dialect.Dialect
@@ -19,10 +18,9 @@ func TestGoStructMembersAreCheckedAgainstTheRealPackage(t *testing.T) {
 		want string
 	}{
 		{"index meow", dialect.Meow, meowHead + "nya(u[\"raw_query\"])\n", "url.URL is a Go struct, so a field is read with a dot: write u.raw_query"},
-		{"index whisker", dialect.Whisker, wskHead + "print(u[\"raw_query\"])\n", "url.URL is a Go struct, so a field is read with a dot: write u.rawQuery"},
 		{"index by variable", dialect.Meow, meowHead + "nyan k = \"path\"\nnya(u[k])\n", "url.URL is a Go struct, which is read with a dot"},
 		{"field type", dialect.Meow, meowHead + "nya(u.path + 1)\n", "Cannot add string and int"},
-		{"field matched by acronym", dialect.Whisker, wskHead + "print(u.rawQuery + 1)\n", "Cannot add String and Int"},
+		{"field matched by acronym", dialect.Meow, meowHead + "nya(u.raw_query + 1)\n", "Cannot add string and int"},
 		{"no such field", dialect.Meow, meowHead + "nya(u.pathh)\n", "url.URL has no field or method pathh; did you mean path"},
 		{"method arguments", dialect.Meow, meowHead + "nya(u.hostname(1))\n", "u.hostname expects 0 arguments but got 1"},
 		{"method result", dialect.Meow, meowHead + "nya(u.hostname() + 1)\n", "Cannot add string and int"},

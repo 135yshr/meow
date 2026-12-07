@@ -16,7 +16,7 @@ func TestGoUint64IsAUInt(t *testing.T) {
 		"strconv": {"FormatUint": reflect.ValueOf(strconv.FormatUint)},
 		"math":    {"MaxUint64": reflect.ValueOf(uint64(math.MaxUint64)), "Float64bits": reflect.ValueOf(math.Float64bits)},
 	}
-	out, err := runGo(t, dialect.Whisker, table, "import go \"strconv\"\nimport go \"math\"\nprint(strconv.formatUint(255u, 2), math.float64bits(1.5) % 1000u)\n")
+	out, err := runGo(t, dialect.Meow, table, "nab go \"strconv\"\nnab go \"math\"\nnya(strconv.format_uint(255u, 2), math.float64bits(1.5) % 1000u)\n")
 	if err != nil || out != "11111111 656\n" {
 		t.Errorf("got %q, %v", out, err)
 	}

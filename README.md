@@ -115,47 +115,11 @@ go install github.com/135yshr/meow/cmd/meow@latest
 
 ## Whisker
 
-**Whisker** is a plain-spoken dialect of Meow: eleven reserved words, `fn` for
-every function, `type` for every type declaration, `//` comments and `|>` for
-the pipe. It runs on the same compiler and runtime, so a Whisker program and the
-Meow program it mirrors compile to the same Go. Names are camelCase and types
-PascalCase (`Int`, `String`, `List[T]`, `Result[T, E]`), and `Int` is the one
-integer type. The specification is [`docs/whisker/spec.md`](docs/whisker/spec.md).
-
-```whisker
-fn greet(who String) String {
-  "Hello, " + who + "!"
-}
-
-effect fn show(i Int) {
-  if i % 2 == 0 {
-    print(greet("Nyantyu"))
-  } else {
-    print(i)
-  }
-}
-
-each(range(1, 4), show)
-```
-
-Whisker files use the `.wsk` extension and the `whisker` command, which has the
-same subcommands as `meow` (`run`, `build`, `transpile`, `test`, `fmt`, `lint`,
-`verify`, `export lean`).
-Both binaries are released together under one version.
-
-### Install
-
-```bash
-brew install 135yshr/homebrew-tap/whisker
-```
-
-```bash
-go install github.com/135yshr/meow/cmd/whisker@latest
-```
-
-```bash
-whisker run hello.wsk
-```
+**Whisker**, the plain-spoken language with `fn`, `if` and `match`, began as a
+dialect of Meow and is now a language of its own. Its compiler, documents and
+website are in [135yshr/whisker-site](https://github.com/135yshr/whisker-site)
+([whisker.oreha.dev](https://whisker.oreha.dev/)). `meow` does not read `.wsk`
+files.
 
 ## Quick Start
 

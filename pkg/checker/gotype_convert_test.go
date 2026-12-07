@@ -5,15 +5,12 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/ast"
-	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/types"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // A Go named type is written as a call, as in Go: time.Duration(5) (#325). The
-// type is written the way its name is, so a program writes it the same in meow
-// and in Whisker, and the lowercase spelling every other member has is refused.
+// type is written the way its name is, and the lowercase spelling every other
+// member has is refused.
 
 var (
 	convDur   = types.GoType{Pkg: "time", Name: "Duration", Repr: tInt, Members: arithDur.Members}
@@ -144,31 +141,6 @@ func TestCheckerRecordsGoTypeConversions(t *testing.T) {
 	for call := range info.GoConversions {
 		if _, ok := ast.Expr(call).(*ast.CallExpr); !ok {
 			t.Errorf("%T", call)
-		}
-	}
-}
-
-// [9] Whisker writes it the same, and says the same about the lowercase one.
-func TestWhiskerGoTypeConversion(t *testing.T) {
-	check := func(src string) (*checker.TypeInfo, string) {
-		prog, perrs := whisker.Parse(src, "t.wsk")
-		if len(perrs) > 0 {
-			t.Fatal(perrs)
-		}
-		info, errs := checker.NewWithDialect(dialect.Whisker, checker.WithGoPackages(convGo)).Check(prog)
-		return info, messages(errs)
-	}
-	info, errs := check("import go \"time\"\nx := time.Duration(5)\n")
-	if errs != "" || info.VarTypes["x"].String() != "time.Duration" {
-		t.Errorf("type %v, errors %q", info.VarTypes["x"], errs)
-	}
-	for src, want := range map[string]string{
-		"import go \"time\"\nx := time.duration(5)\n":   "write time.Duration(5)",
-		"import go \"time\"\nx := time.Duration(1.5)\n": "Cannot convert Float to time.Duration",
-		"import go \"net/url\"\nx := url.URL(1)\n":      "is a Go type, not a value",
-	} {
-		if _, errs := check(src); !strings.Contains(errs, want) {
-			t.Errorf("%q: errors %q, want one containing %q", src, errs, want)
 		}
 	}
 }

@@ -11,34 +11,22 @@ import (
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
 	"github.com/135yshr/meow/pkg/verify"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 var update = flag.Bool("update", false, "update golden files")
 
-// translate parses and checks a program, in meow or Whisker, and translates one
-// of its functions.
+// translate parses and checks a meow program and translates one of its
+// functions.
 func translate(t *testing.T, src, fn string) (*verify.Verification, error) {
 	t.Helper()
-	var (
-		prog *ast.Program
-		errs []*parser.ParseError
-		d    *dialect.Dialect
-	)
-	if strings.Contains(src, "fn ") {
-		prog, errs = whisker.Parse(src, "p.wsk")
-		d = dialect.Whisker
-	} else {
-		prog, errs = parser.New(lexer.New(src, "p.nyan").Tokens()).Parse()
-	}
+	prog, errs := parser.New(lexer.New(src, "p.nyan").Tokens()).Parse()
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	info, cerrs := checker.NewWithDialect(d).Check(prog)
+	info, cerrs := checker.New().Check(prog)
 	if len(cerrs) > 0 {
 		t.Fatalf("check: %v", cerrs)
 	}
@@ -77,16 +65,16 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-const absWhisker = `fn abs(x Int) Int
-  requires x > -9223372036854775807
-  ensures result >= 0
+const absMeow = `meow abs(x int) int
+  beg x > -9223372036854775807
+  vow prey >= 0
 {
-  if x < 0 { -x } else { x }
+  sniff (x < 0) { -x } scratch { x }
 }
 `
 
 func TestAbsAsksWhetherRequiresAndNotEnsuresIsSatisfiable(t *testing.T) {
-	v, err := translate(t, absWhisker, "abs")
+	v, err := translate(t, absMeow, "abs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +85,14 @@ func TestAbsAsksWhetherRequiresAndNotEnsuresIsSatisfiable(t *testing.T) {
 }
 
 func TestEveryPathIsAnIte(t *testing.T) {
-	v, err := translate(t, `fn sign(x Int) Int
-  ensures result >= -1
-  ensures result <= 1
+	v, err := translate(t, `meow sign(x int) int
+  vow prey >= -1
+  vow prey <= 1
 {
-  if x < 0 {
+  sniff (x < 0) {
     -1
-  } else {
-    match x {
+  } scratch {
+    peek(x) {
       0 => 0,
       _ => 1,
     }
@@ -122,16 +110,16 @@ func TestEveryPathIsAnIte(t *testing.T) {
 }
 
 func TestACalleesContractReplacesItsBody(t *testing.T) {
-	v, err := translate(t, `fn half(n Int) Int
-  requires n >= 0
-  ensures result >= 0
-  ensures result <= n
+	v, err := translate(t, `meow half(n int) int
+  beg n >= 0
+  vow prey >= 0
+  vow prey <= n
 {
   n / 2
 }
-fn quarter(n Int) Int
-  requires n >= 0
-  ensures result <= n
+meow quarter(n int) int
+  beg n >= 0
+  vow prey <= n
 {
   half(half(n))
 }
@@ -158,7 +146,7 @@ fn quarter(n Int) Int
 }
 
 func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
-	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result == a / b\n{\n  a / b\n}\n", "f")
+	v, err := translate(t, "meow f(a int, b int) int\n  vow prey == a / b\n{\n  a / b\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +162,7 @@ func TestDivisionAddsANonZeroDivisorObligation(t *testing.T) {
 }
 
 func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
-	v, err := translate(t, "fn f(a Int, b Int) Int\n  ensures result >= 0 || result < 0\n{\n  if b == 0 { 0 } else { a / b }\n}\n", "f")
+	v, err := translate(t, "meow f(a int, b int) int\n  vow prey >= 0 || prey < 0\n{\n  sniff (b == 0) { 0 } scratch { a / b }\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,12 +183,12 @@ func TestADivisionBehindAGuardOnlyCountsWhereItIsReached(t *testing.T) {
 
 func TestWhatIsOutOfScopeSaysWhy(t *testing.T) {
 	cases := map[string]struct{ src, why string }{
-		"builtin":   {"fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  n\n}\n", "builtin"},
-		"recursion": {"fn f(n Int) Int\n  requires n >= 0\n  ensures result >= 0\n{\n  if n == 0 { 0 } else { f(n - 1) }\n}\n", "recursion"},
-		"float":     {"fn f(x Float) Float\n  ensures result >= 0.0\n{\n  x\n}\n", "float"},
-		"string":    {"fn f(s String) Int\n  ensures result >= 0\n{\n  1\n}\n", "string"},
-		"list":      {"fn f(xs List) Int\n  ensures result >= 0\n{\n  1\n}\n", "list"},
-		"effect":    {"effect fn f(x Int) Int\n  ensures result >= 0\n{\n  x\n}\n", "not a pure function"},
+		"builtin":   {"meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  n\n}\n", "builtin"},
+		"recursion": {"meow f(n int) int\n  beg n >= 0\n  vow prey >= 0\n{\n  sniff (n == 0) { 0 } scratch { f(n - 1) }\n}\n", "recursion"},
+		"float":     {"meow f(x float) float\n  vow prey >= 0.0\n{\n  x\n}\n", "float"},
+		"string":    {"meow f(s string) int\n  vow prey >= 0\n{\n  1\n}\n", "string"},
+		"list":      {"meow f(xs litter) int\n  vow prey >= 0\n{\n  1\n}\n", "list"},
+		"effect":    {"pounce meow f(x int) int\n  vow prey >= 0\n{\n  x\n}\n", "not a pure function"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -226,9 +214,9 @@ func TestZ3AcceptsTheScripts(t *testing.T) {
 	cases := []struct {
 		name, src, fn, want string
 	}{
-		{"abs holds", absWhisker, "abs", "unsat"},
+		{"abs holds", absMeow, "abs", "unsat"},
 		{"abs without its requires is broken at the minimum",
-			"fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { -x } else { x }\n}\n", "abs", "sat"},
+			"meow abs(x int) int\n  vow prey >= 0\n{\n  sniff (x < 0) { -x } scratch { x }\n}\n", "abs", "sat"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

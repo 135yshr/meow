@@ -82,7 +82,7 @@ meow failed() landing[int, ParseFailed] { tumbled(ParseFailed(1, 2)) }
 }
 
 // An error nobody handles prints the value it carries and ends the program
-// with status 1, in Whisker's words as well as Meow's.
+// with status 1.
 func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 	tests := []struct {
 		file   string
@@ -90,11 +90,6 @@ func TestAnUnhandledStructuredErrorEndsWithStatusOne(t *testing.T) {
 		source string
 		want   string
 	}{
-		{
-			"prog.wsk", dialect.Whisker,
-			"type E struct {\n  Empty\n  BadDigit(ch String)\n}\nfn bad() Result[Int, E] {\n  Err(BadDigit(\"x\"))\n}\nprint(\"start\")\n_ := bad()?\n",
-			"prog.wsk:9:1: error: BadDigit(\"x\")",
-		},
 		{
 			"prog.nyan", dialect.Meow,
 			structuredErrorPrelude + "meow bad() landing[int, ParseError] { tumbled(BadDigit(\"x\")) }\nnya(\"start\")\nnyan _ = bad()?\n",

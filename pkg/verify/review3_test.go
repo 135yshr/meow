@@ -8,37 +8,37 @@ import (
 	"github.com/135yshr/meow/pkg/verify"
 )
 
-// Requires clauses that call each other are refused, as ensures clauses are.
+// Beg clauses that call each other are refused, as vow clauses are.
 func TestRequiresThatCallEachOtherAreRefused(t *testing.T) {
 	for name, src := range map[string]string{
-		"requires and requires": `fn a(n Int) Int
-  requires b(n) > 0
+		"beg and beg": `meow a(n int) int
+  beg b(n) > 0
 {
   n
 }
-fn b(n Int) Int
-  requires a(n) > 0
+meow b(n int) int
+  beg a(n) > 0
 {
   n
 }
-fn f(n Int) Int
-  ensures result == result
+meow f(n int) int
+  vow prey == prey
 {
   a(n)
 }
 `,
-		"requires and ensures": `fn a(n Int) Int
-  requires b(n) > 0
+		"beg and vow": `meow a(n int) int
+  beg b(n) > 0
 {
   n
 }
-fn b(n Int) Int
-  ensures a(result) > 0
+meow b(n int) int
+  vow a(prey) > 0
 {
   n
 }
-fn f(n Int) Int
-  ensures result == result
+meow f(n int) int
+  vow prey == prey
 {
   a(n)
 }
@@ -56,7 +56,7 @@ fn f(n Int) Int
 
 // A parameter called result does not share the returned value's symbol.
 func TestAParameterCalledResultGetsItsOwnSymbol(t *testing.T) {
-	v, err := translate(t, "fn f(result Int) Int\n  requires result != 0\n{\n  10 / result\n}\n", "f")
+	v, err := translate(t, "meow f(result int) int\n  beg result != 0\n{\n  10 / result\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// decoderWords installs the words Whisker's programs hand the runtime, for the
-// ones a decoder's messages use, until the test ends.
+// decoderWords installs words other than meow's that a program may hand the
+// runtime, for the ones a decoder's messages use, until the test ends.
 func decoderWords(t *testing.T) {
 	t.Helper()
 	UseWords(map[string]string{

@@ -12,22 +12,17 @@ func compileToGo(t *testing.T, d *dialect.Dialect, src string) (string, error) {
 	t.Helper()
 	c := compiler.New(nil)
 	c.SetDialect(d)
-	name := "t.nyan"
-	if d == dialect.Whisker {
-		name = "t.wsk"
-	}
-	return c.CompileToGo(src, name)
+	return c.CompileToGo(src, "t"+d.Ext)
 }
 
-// End to end: the spelling the issue is about builds and runs, in both
-// dialects, and meow's capitalised spelling still does.
+// End to end: the spelling the issue is about builds and runs, and the
+// capitalised spelling still does.
 func TestAcronymMembersBuildAndRun(t *testing.T) {
 	tests := []struct {
 		name string
 		d    *dialect.Dialect
 		src  string
 	}{
-		{"whisker", dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n"},
 		{"meow", dialect.Meow, "nab go \"time\"\nnya(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n"},
 		{"meow capitalised", dialect.Meow, "nab go \"time\"\nnya(time.date(2026, 1, 2, 3, 4, 5, 0, time.UTC).format(time.RFC3339))\n"},
 	}
@@ -41,18 +36,6 @@ func TestAcronymMembersBuildAndRun(t *testing.T) {
 	}
 }
 
-// Whisker still refuses the capitalised spelling, now pointing at one that builds.
-func TestWhiskerCapitalisedMemberIsRefusedAndTheFixBuilds(t *testing.T) {
-	_, err := compileToGo(t, dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.RFC3339))\n")
-	if err == nil || !strings.Contains(err.Error(), "so write rfc3339") {
-		t.Fatalf("got %v, want a refusal saying so write rfc3339", err)
-	}
-	got := runBinary(t, dialect.Whisker, "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n")
-	if got.status != 0 || got.stdout != "2026-01-02T03:04:05Z\n" {
-		t.Errorf("the suggested spelling: status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
-	}
-}
-
 // Starts Green: a member the package does not have is a compile error of its
 // own, said before any go build.
 func TestCompileToGoRefusesAMemberThePackageLacks(t *testing.T) {
@@ -62,7 +45,6 @@ func TestCompileToGoRefusesAMemberThePackageLacks(t *testing.T) {
 		want []string
 	}{
 		{dialect.Meow, "nab go \"time\"\nnyan x = time.nope\n", []string{"Hiss!", "time.nope", `"time"`, "nya~"}},
-		{dialect.Whisker, "import go \"time\"\n\nx := time.nope\n", []string{"error:", "time.nope", `"time"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.d.Name, func(t *testing.T) {
@@ -82,8 +64,7 @@ func TestCompileToGoRefusesAMemberThePackageLacks(t *testing.T) {
 // Starts Green: the test and fuzz entry points read the package as well.
 func TestCompileTestAndFuzzReadTheStandardLibrary(t *testing.T) {
 	c := compiler.New(nil)
-	c.SetDialect(dialect.Whisker)
-	out, err := c.CompileTestToGo("import go \"time\"\n\nfn testLayout() {\n  assertEq(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n", "t_test.wsk")
+	out, err := c.CompileTestToGo("nab go \"time\"\n\nmeow test_layout() {\n  expect(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n", "t_test.nyan")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +85,8 @@ func TestCompileTestAndFuzzReadTheStandardLibrary(t *testing.T) {
 // A member is matched against what the real package exports, read with go
 // list, so the spelling the checker suggests is the one that builds.
 func TestCompileToGoReadsTheRealStandardLibrary(t *testing.T) {
-	t.Run("whisker acronym value", func(t *testing.T) {
-		out, err := compileToGo(t, dialect.Whisker, "import go \"time\"\n\nlayout := time.rfc3339\n")
+	t.Run("meow acronym value", func(t *testing.T) {
+		out, err := compileToGo(t, dialect.Meow, "nab go \"time\"\nnyan layout = time.rfc3339\n")
 		if err != nil {
 			t.Fatal(err)
 		}

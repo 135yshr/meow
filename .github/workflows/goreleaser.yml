@@ -1,7 +1,7 @@
 name: GoReleaser
 
-# Builds and publishes the release of one tag: the meow and whisker archives,
-# the GitHub Release, and the Homebrew casks in 135yshr/homebrew-tap.
+# Builds and publishes the release of one tag: the meow archives, the GitHub
+# Release, and the Homebrew cask in 135yshr/homebrew-tap.
 #
 # The macOS binaries are signed and notarized when that works. Notarization
 # depends on the Apple Developer account — an agreement that has lapsed makes

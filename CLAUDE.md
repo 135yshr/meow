@@ -48,7 +48,7 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 - **`pkg/gopkg`** — reads the exported names of a Go package (`go list -json` for its files, `go/parser` for the names) and matches a member written in the program's spelling (`time.rfc3339`) against them. Codegen uses it for `nab go` members; standard library only.
 - **`pkg/lexer`** — tokenizer exposing `iter.Seq[Token]`; reads keywords, comments and the pipe from a dialect (`lexer.New` = meow).
 - **`pkg/parser`** — Pratt parser; uses `iter.Pull` to adapt the lexer's push sequence to pull-based lookahead.
-- **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output). It also enforces effects (`pkg/checker/effects.go`): functions are pure unless marked `pounce` (Whisker: `effect`).
+- **`pkg/checker`** + **`pkg/types`** — gradual type checker; produces type info that codegen consumes (typed vs `meow.Value`-boxed output). It also enforces effects (`pkg/checker/effects.go`): functions are pure unless marked `pounce`.
 - **`pkg/codegen`** — AST → Go source. `genCall`/`genTypedCall` map Meow builtin names to `runtime/*` Go functions.
 - **`pkg/formatter`**, **`pkg/linter`**, **`pkg/mutation`** — back the `meow fmt`, `meow lint`, and `meow test -mutate` subcommands.
 - **`pkg/verify`**, **`pkg/leanexport`** — back `meow verify` (a pure function's `beg`/`vow` contract to SMT-LIB, proved by z3) and `meow export lean` (the function and a theorem per `vow`, as Lean 4). Both read the checked AST and the same contract fields (`FuncStmt.Requires`/`Ensures`) that codegen and the interpreter check at run time.
@@ -58,19 +58,21 @@ Pipeline (CLI path): `.nyan → lexer → parser → checker → codegen → .go
 
 ## Naming conventions (decided by the owner — follow them for every new name)
 
-The language is purely functional (design and decisions: `docs/whisker/functional-redesign.md`). When adding anything, prefer the form that is standard in functional languages, and never add a second way to do something the language already does.
+The language is purely functional (design and decisions: `docs/functional-redesign.md`). When adding anything, prefer the form that is standard in functional languages, and never add a second way to do something the language already does.
 
-| What | meow (`.nyan`) | Whisker (`.wsk`) |
-|---|---|---|
-| Keywords and contextual words | lowercase cat words (`nyan`, `meow`, `sniff`, `peek`, `paw`, `pounce`) | lowercase plain English (`fn`, `if`, `match`, `effect`) |
-| Built-in functions | lowercase **cat words**, like `lick` (map), `picky` (filter), `curl` (fold), `nya` (print). Never add a meow builtin under a plain English name | **camelCase** English (`map`, `filter`, `fold`, `flatMap`, `unwrapOr`) |
-| Built-in types | lowercase (`int`, `uint`, `float`, `bool`, `string`, `unit`, `mystery` (not yet known until run time), `palate[T]` (a decoder), `litter[T]`, `basket[V]`, `furball`) | **PascalCase** (`Int`, `UInt`, `Float`, `Bool`, `String`, `Unit`, `Dynamic` (the same type as meow's `mystery`), `Decoder[T]`, `List[T]`, `Dict[V]`, `Error`); conversions are exactly seven functions: `parseInt`, `parseFloat` (String → Result), `toString`, `toFloat` (Int or UInt → Float), `truncate` (Float → Int), `toUInt` (Int → Option[UInt]), `toInt` (UInt → Option[Int]); no others in the core — finer conversions go through Go packages in effect code |
-| Built-in sum types and their constructors | lowercase **cat-word keywords**: `hunt[T]` = `caught(x)` / `missed`, `landing[T, E]` = `landed(v)` / `tumbled(e)` | **PascalCase**: `Option[T]` = `Some(x)` / `None`, `Result[T, E]` = `Ok(v)` / `Err(e)` |
-| Types, variants and constructors a program declares | PascalCase | PascalCase |
-| Type parameters | PascalCase, usually one letter (`T`, `A`, `E`) | same |
-| Functions, bindings, parameters, fields | `snake_case` | **camelCase** (`parseAge`, `userName`); test functions `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`; Go members are written with a lowercase first letter, and an acronym lowercase too (`strings.toUpper`, `time.rfc3339`, `json.htmlEscape`); meow writes them snake_case (`json.html_escape`) |
+| What | meow (`.nyan`) |
+|---|---|
+| Keywords and contextual words | lowercase cat words (`nyan`, `meow`, `sniff`, `peek`, `paw`, `pounce`) |
+| Built-in functions | lowercase **cat words**, like `lick` (map), `picky` (filter), `curl` (fold), `nya` (print). Never add a meow builtin under a plain English name |
+| Built-in types | lowercase (`int`, `uint`, `float`, `bool`, `string`, `unit`, `mystery` (not yet known until run time), `palate[T]` (a decoder), `litter[T]`, `basket[V]`, `furball`) |
+| Built-in sum types and their constructors | lowercase **cat-word keywords**: `hunt[T]` = `caught(x)` / `missed`, `landing[T, E]` = `landed(v)` / `tumbled(e)` |
+| Types, variants and constructors a program declares | PascalCase |
+| Type parameters | PascalCase, usually one letter (`T`, `A`, `E`) |
+| Functions, bindings, parameters, fields | `snake_case`; Go members are written snake_case too (`json.html_escape`) |
 
-In Whisker the first letter alone tells the kind of a name: uppercase is a type or constructor, lowercase is a value or function; no underscores. The canonical name of a builtin (in `pkg/builtins`) is meow's spelling; Whisker's spelling goes in the builtin map of `pkg/dialect/whisker.go`. In a `match` pattern, a capitalised name (or, in meow, a constructor keyword) takes a value apart; a lowercase name is compared with the subject.
+The canonical name of a builtin (in `pkg/builtins`) is meow's spelling. In a `peek` pattern, a constructor keyword or a capitalised name takes a value apart; a lowercase name is compared with the subject.
+
+Whisker, once a second dialect here, is maintained separately in github.com/135yshr/whisker-site. Do not add Whisker code back to this repository.
 
 ## Testing conventions
 

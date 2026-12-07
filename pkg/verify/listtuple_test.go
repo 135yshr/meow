@@ -152,8 +152,7 @@ meow larger(a int, b int) int
 // a proof by induction on its length.
 func TestAListPatternAndRecursionOnTheRest(t *testing.T) {
 	for name, src := range map[string]string{
-		"meow":    max0Src,
-		"whisker": "fn max0(xs List[Int]) Int\n  ensures result >= 0\n{\n  match xs {\n    [] => 0,\n    [x, ..rest] => larger(x, max0(rest))\n  }\n}\n\nfn larger(a Int, b Int) Int\n  ensures result >= a && result >= b\n{\n  if a > b { a } else { b }\n}\n",
+		"meow": max0Src,
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := mustTranslate(t, src, "max0")
