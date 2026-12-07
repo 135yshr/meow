@@ -73,6 +73,34 @@ func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 	}
 }
 
+const skipMeow = "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  n\n}\n"
+
+func TestVerifyStrictRefusesSkippedFunctions(t *testing.T) {
+	needZ3(t)
+	out, code := verifyFile(t, dialect.Meow, skipMeow, "-strict")
+	if code != 1 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "-strict refuses") {
+		t.Errorf("-strict counts a skip as a failure; code %d:\n%s", code, out)
+	}
+}
+
+func TestVerifyStrictWithOnlyProvedFunctionsIsFine(t *testing.T) {
+	needZ3(t)
+	out, code := verifyFile(t, dialect.Meow, absMeow, "-strict")
+	if code != 0 || !strings.Contains(out, "proved: abs") || strings.Contains(out, "-strict") {
+		t.Errorf("code %d:\n%s", code, out)
+	}
+}
+
+func TestVerifyStrictWhiskerSaysWhatMeowSays(t *testing.T) {
+	needZ3(t)
+	wsk := "fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  n\n}\n"
+	w, wcode := verifyFile(t, dialect.Whisker, wsk, "-strict")
+	m, mcode := verifyFile(t, dialect.Meow, skipMeow, "-strict")
+	if wcode != 1 || mcode != 1 || !strings.Contains(w, "skipped: f (") || !strings.Contains(w, "-strict refuses") {
+		t.Errorf("whisker (%d):\n%s\nmeow (%d):\n%s", wcode, w, mcode, m)
+	}
+}
+
 func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 	needZ3(t)
 	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  x\n}\nmeow g(x int) int {\n  x\n}\n")

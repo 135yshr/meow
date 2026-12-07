@@ -1606,7 +1606,7 @@ recursion is out of scope, and so is a list of tuples.
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does; the clause it breaks follows | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per obligation) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0, or 1 with `-strict` |
 
 Without the `requires` clause, the `abs` above is disproved:
 
@@ -1619,6 +1619,8 @@ since `-x` of the smallest `Int` is not an `Int` (the solver wraps it; the
 program stops with a defect). A file with no pure function
 that has a contract says so and exits 0. Without `z3` on the `PATH` the command
 says how to install it and exits 1.
+
+`-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate.
 
 ### Returning a Value
 

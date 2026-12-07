@@ -33,12 +33,17 @@ func parseTimeout(s string) (time.Duration, error) {
 
 // runVerify proves, for each pure function that has a contract, that no input
 // breaks it, by handing its SMT-LIB form to z3. It answers the exit status: 0
-// unless a function has a counterexample or the solver could not decide.
+// unless a function has a counterexample or the solver could not decide. With
+// -strict, a function that is skipped (not translated, so not proved) is a
+// failure too.
 func runVerify(args []string, stdout, stderr io.Writer) int {
 	timeout := verify.DefaultTimeout
+	strict := false
 	var patterns []string
 	for i := 0; i < len(args); i++ {
 		switch {
+		case args[i] == "-strict":
+			strict = true
 		case args[i] == "-timeout":
 			if i+1 >= len(args) {
 				fmt.Fprintln(stderr, "Hiss! -timeout needs a value, nya~")
@@ -84,6 +89,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 
 	status := 0
 	verified := 0
+	refused := false
 	for _, f := range files {
 		source, err := os.ReadFile(f)
 		if err != nil {
@@ -128,6 +134,10 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 				status = 1
 			case o.skipped != "":
 				fmt.Fprintf(stdout, "skipped: %s (%s)\n", fn.Name, o.skipped)
+				if strict {
+					status = 1
+					refused = true
+				}
 			case o.rep.Status == verify.Proved:
 				fmt.Fprintf(stdout, "proved: %s\n", fn.Name)
 			case o.rep.Status == verify.Counterexample:
@@ -141,6 +151,9 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	}
 	if verified == 0 {
 		fmt.Fprintln(stdout, "No functions to verify: a function needs to be pure and to have a contract, nya~")
+	}
+	if refused {
+		fmt.Fprintln(stderr, say("Hiss! -strict refuses the skipped functions, they were not proved, nya~"))
 	}
 	return status
 }

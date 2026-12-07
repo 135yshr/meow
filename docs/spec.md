@@ -1478,9 +1478,11 @@ Each function is reported as:
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0, or 1 with `-strict` |
 
 A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
+
+`-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate.
 
 ### Returning a Value
 
