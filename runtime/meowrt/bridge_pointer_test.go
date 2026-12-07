@@ -108,3 +108,26 @@ func TestAPointerParameterTakesAPointerNilOrTheValue(t *testing.T) {
 		}
 	}
 }
+
+type optional struct {
+	Name *string
+	Age  *int64
+}
+
+// A field that is a pointer is () when nil and a pointer when it is there,
+// the same as a result.
+func TestAPointerFieldIsUnitWhenNilAndAPointerWhenThere(t *testing.T) {
+	name := "tama"
+	made := meowrt.CallGo("make", func() optional { return optional{Name: &name} })
+	got := meowrt.GetMember(made, "name")
+	if got.String() != "<*string>" {
+		t.Errorf("name: got %s %q", got.Type(), got.String())
+	}
+	if deref := meowrt.CallMember(got, "deref"); deref.String() != "tama" {
+		t.Errorf("deref: got %q", deref.String())
+	}
+	age := meowrt.GetMember(made, "age")
+	if _, isUnit := age.(*meowrt.UnitValue); !isUnit {
+		t.Errorf("age: got %s %q", age.Type(), age.String())
+	}
+}
