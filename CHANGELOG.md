@@ -1,3 +1,8 @@
+# [v0.57.0](https://github.com/135yshr/meow/compare/v0.56.0...v0.57.0) (2026-12-07)
+
+## ✨ New Features
+- [`a8c358d`](https://github.com/135yshr/meow/commit/a8c358d)  feat!: テスト関数に戻り値の型を書くとコンパイルエラーにする（#329） (#338) (Issues: [`#329`](https://github.com/135yshr/meow/issues/329) [`#338`](https://github.com/135yshr/meow/issues/338) [`#329`](https://github.com/135yshr/meow/issues/329) [`#330`](https://github.com/135yshr/meow/issues/330))
+
 # [v0.56.0](https://github.com/135yshr/meow/compare/v0.55.0...v0.56.0) (2026-12-07)
 
 ## ✨ New Features
