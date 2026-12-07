@@ -1718,8 +1718,14 @@ rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
 every index that is not a string literal. `fmt` needs the Go packages' types to
 tell which is which, so a program with no `nab go` is never touched, and when
 the packages cannot be read (no Go toolchain, a package that will not load) nothing is
-rewritten. Other type errors in the program do not stop it. Formatting the result
-again changes nothing.
+rewritten. It reads them with the Go toolchain but never goes out to the network:
+the Go commands it runs have `GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod`
+added to `GOFLAGS`, so a module that is not in the Go module cache is a package that
+cannot be read (a build puts it there), and the toolchain's own messages are not
+shown. Other type errors in the program do not stop it. Formatting the result
+again changes nothing. `fmt -w` writes through a temporary file and a rename, so a
+failed write leaves the original, keeps its permissions, follows a symbolic link to
+the file it points to, and does not write a file whose formatted text is the same.
 
 The version is the toolchain's choice unless the program makes it, which it
 does with `@`:
@@ -2234,11 +2240,27 @@ In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` ru
 - Inputs come from a seed. `-seed <n>` fixes it, so two runs with the same seed see the same inputs; without it a fresh seed is drawn, and a failure always prints the seed that reproduces it.
 - A failing input is shrunk: each argument, on its own, is made smaller (integers toward 0, strings and lists shorter) while the property still fails the same way, for at most 1,000 attempts. The report shows the shrunk input, the original one and the seed.
 - `seed(values...)` written as a statement directly in the body adds an example. Examples run first and are not counted in the 100.
+- A seed takes one value for each parameter, of exactly that parameter's type: `int`, `uint` and `float` are never mixed, so `seed(7)` for a `uint` is an error that says to write `7u`, and `seed(7.0)` for an `int` says to write `7`. A seed may be any expression, but it is worked out before the generated inputs and before the body, so it may not use a parameter or a name the body binds at its top level; a top-level name of the file may be used. These are checked when the program is checked, so `meow test` finds them without `-fuzz`.
 
 ```meow
 meow prop_order_is_symmetric(a int, b int) {
   seed(3, 4)
   judge((a < b) == (b > a))
+}
+```
+
+#### Fuzz targets (`fuzz_`)
+
+A function named `fuzz_*` is a target for `meow test -fuzz`, which hands it to Go's fuzzer.
+
+- There must be at least one parameter, and every parameter needs a type annotation of `int`, `uint`, `float`, `string` or `bool`: the types Go's fuzzer makes. Any other type, including `litter`, is an error.
+- `seed(values...)` written as a statement directly in the body adds an entry to the corpus. Because the corpus is fixed before the fuzzer starts, every value must be a literal: a number (with a leading `-` where it has one), a string, `yarn` or `hairball`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its parameter's type, as in a property.
+
+```meow
+meow fuzz_double(x int) {
+  seed(0)
+  seed(-7)
+  judge(x + x == 2 * x)
 }
 ```
 
