@@ -1,7 +1,9 @@
 # Whisker 関数型リデザイン — Step 1（現状分析）/ Step 2（新仕様案）
 
-> ステータス: **提案（未実装）**。この文書は設計案であり、`spec.md` を置き換えるものではない。
-> 対象: v0.42.0（`baaffab`）時点のリポジトリ。
+> ステータス: **実装済み**（v0.59.2 で確認）。Phase P1〜P8 と、その後の決定事項はすべて実装されている。
+> この文書は設計と実装の記録であり、仕様の正は `docs/spec.md`（meow）と `docs/whisker/spec.md`（Whisker）である。
+> §0〜§2 は v0.42.0（`baaffab`）時点の提案をそのまま残している。現行と食い違う箇所は、末尾の「最初の実装後の決定事項」が優先する。
+> 残っている制限は「既知の制限と先送り項目」と「先送りしたもの」にある。
 
 ---
 
@@ -409,11 +411,11 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 ### 削除したもの
 
 - **ループと再代入**: `for`/`break`/`continue`（meow は `purr`/`bolt`/`slink`）と再代入。反復は再帰と高階関数（`map` `filter` `fold` `each` `range`、meow は `lick` `picky` `curl` `prowl` `pace`）に一本化した。
-- **サイズ付き整数**: `int8` … `uint64`、`byte`、`rune`、`float32`。`Int` は 64bit 符号付きの 1 つだけで、オーバーフローは defect（終了コード 3）。
+- **サイズ付き整数**: `int8` … `uint64`、`byte`、`rune`、`float32`。`Int` は 64bit 符号付きで、オーバーフローは defect（終了コード 3）。符号なしの型は 64bit の `UInt`（meow は `uint`）の 1 つだけを持つ。
 - **組み込みのエラー型と関連する形**: `T | error`（meow は `T | furball`）、`catch`（meow は `~>`）、`err` / `hiss`、組み込みの `Error` / `furball` 型。
 - **メソッドとインターフェース**: `groom` / `pose`（Whisker は `fn (x T) m()` と `interface`）。振る舞いは値を第一引数に取る普通の関数で書く。閉じた場合分けは直和型、振る舞いを呼び出し側が選ぶ場合は関数引数にする。
 - **標準モジュール `file` / `http` / `json`**: ファイル・HTTP・JSON は Go の `os`・`net/http`・`encoding/json` を `import go`（meow は `nab go`）で使う。
-- **変換関数**: `int()` / `float()` / `string()` と `to_int` / `to_bytes` / `to_runes` / `round`。変換は 5 つだけ（Whisker: `parseInt` `parseFloat` `toString` `toFloat` `truncate`）。それ以上の変換は effect コードから Go のパッケージで行う。
+- **変換関数**: `int()` / `float()` / `string()` と `to_int` / `to_bytes` / `to_runes` / `round`。変換は 7 つだけ（Whisker: `parseInt` `parseFloat` `toString` `toFloat` `truncate` と、`Int` と `UInt` の間の `toUInt` `toInt`。meow: `chew_int` `chew_float` `voice` `fluff` `clip` `sheathe` `unsheathe`）。それ以上の変換は effect コードから Go のパッケージで行う。
 - **`return` / `bring` は削除済み**。コンパイルエラーになり、`fmt` が機械的に外せる範囲を書き換える。lint ルール `no-return` は削除した。
 
 ### 式と効果
@@ -430,6 +432,7 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 - `?` の形は 4 つ: `r?`、`r ? f`（エラーを `f` で写して渡す）、`o ? f`（`Option` を `Err` にする）、`o?`（`Option` を返す関数の中）。`?` は任意の `Result[T, E]` に使える（`E` は関数の宣言したエラー型に代入できること）。
 - `parseInt` / `parseFloat`（meow は `chew_int` / `chew_float`）は `Option` を返す。`error` を最後の結果に持つ Go の呼び出しは `Result[T, String]` を返す。
 - Go の出力引数は呼び出しの `_` で表す（例: `json.unmarshal(text, _)`）。ブリッジが対象を作り、結果として返す。
+- 型の分からない値（`Dynamic`、meow は `mystery`）は、Elm 風のデコーダ `Decoder[T]`（meow は `palate[T]`）で `T` として読む。`decode`（meow は `taste`）は `Result[T, String]` を返し、デコーダの組み込み関数はすべて純粋。
 
 ### データとパターン
 
@@ -461,6 +464,8 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 | `?` の 4 つの形（`r?` `r ? f` `o ? f` `o?`） | 実装済み |
 | `parseInt` / `parseFloat` が `Option` を返す・Go の `error` が `Result[T, String]` | 実装済み |
 | Go の出力引数 `_` | 実装済み |
+| 符号なし整数 `UInt`（meow は `uint`）と変換 `toUInt` / `toInt` | 実装済み |
+| Elm 風の JSON デコーダ `Decoder[T]`（meow は `palate[T]`） | 実装済み |
 | レコード更新・合成 `>>` / `<<`・ジェネリクス | 実装済み |
 | 自己末尾呼び出しのループ化 | 実装済み |
 | リストパターン・タプルとタプルパターン・`sift`（`partition`） | 実装済み |
@@ -472,4 +477,3 @@ P1〜P8 の実装後に、設計を次のように固めた。上の §0〜§2 �
 ### 先送りしたもの
 
 - **`verify` / `export lean` のリストパターンとタプルは一部が未対応**: どちらもリストパターン・タプル・分解束縛を扱う。`verify` はリストを SMT の代数的データ型、タプルを要素ごとの記号として扱い、リストのパターンが取った残りに対する自己再帰を、関数自身の契約で置き換えて長さについての帰納法として証明する。`export lean` は Lean の `List` と `×`、構造的再帰として書き出す。残る未対応は、`verify` のタプルのリストとそれ以外の再帰、`export lean` のリストやタプルのパターンの中のレンジと比較する名前で、いずれも理由付きの `skipped` として報告する。`mutation` は対応済みで、タプルの要素と分解束縛の値、パターンが比べるリテラルとレンジを変異させ、リストパターンの長さの条件（`[a, b]` ↔ `[a, b, .._]`）を入れ替える。
-- **Elm 風の JSON デコーダは未定**: JSON は Go の `encoding/json` を `_` の出力引数で読む（`json.unmarshal(text, _)`）。デコーダを組み合わせて書く方式を言語に入れるかは決めていない。
