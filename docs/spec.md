@@ -516,7 +516,7 @@ interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
 deep), nya~`, which is a defect: it ends the program with exit status 3 and
 nothing catches it. The limit
-is 100000 calls for the interpreter by default and 10000 in the playground, so
+is 10000 calls, the default of the interpreter and the playground's alike, so
 a deeply recursive program can succeed when compiled and fail there. The
 interpreter counts the expressions being evaluated, one inside another, in the
 same budget as the calls: a call is worth 32 and an expression one level

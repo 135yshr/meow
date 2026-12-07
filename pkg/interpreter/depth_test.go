@@ -55,6 +55,18 @@ func TestDeeplyNestedExpressionsInARecursionAreADefect(t *testing.T) {
 	}
 }
 
+// The default limit is the playground's, so the guarantee holds wherever the
+// interpreter is used: with no SetDepthLimit, the program of #321 is a defect.
+func TestDefaultLimitStopsDeeplyNestedRecursion(t *testing.T) {
+	out, err := runMeowErr(t, nestedRecursion(900, 5_000_000))
+	if out != "" {
+		t.Errorf("printed %q", out)
+	}
+	if err == nil || !strings.Contains(err.Error(), "recursion depth exceeded (10000 calls deep)") {
+		t.Errorf("err = %v, want the recursion defect at 10000 calls", err)
+	}
+}
+
 // A recursion deeper than the limit is a defect the program cannot catch, not
 // Go's fatal stack overflow, which takes the whole process (2-D10). Every form
 // a body's value can take is tried, since each nests a different amount of Go

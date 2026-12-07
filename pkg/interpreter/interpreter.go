@@ -57,8 +57,8 @@ type Interpreter struct {
 	// depthLimit * depthCallWeight. Go's own stack limit is fatal and cannot be
 	// recovered from, so the interpreter has to stop first. Each Meow call
 	// takes about 2.7 KB of it (measured: a test binary survives about 260000
-	// deep, because Go grows a stack by doubling and 1 GB is not reachable), so
-	// the default is kept under half of that.
+	// deep, because Go grows a stack by doubling and 1 GB is not reachable), and
+	// the default budget is the playground's (10000 calls), well under it.
 	depth      int
 	depthLimit int
 	// topLevelFuncs holds the declarations written at the top level.
@@ -92,7 +92,7 @@ func New(w io.Writer) *Interpreter {
 		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
-		depthLimit:       100_000,
+		depthLimit:       10_000,
 	}
 }
 
@@ -119,10 +119,10 @@ func New(w io.Writer) *Interpreter {
 //     in use, where it used to overflow Go's 512 MiB.
 //
 // The cost of a larger weight is the stack a hostile program may spend before
-// the limit: budget * 600 bytes at most, 192 MB in the playground. At the
-// default limit (100000 calls) the budget is 3.2 million units, which the
-// widest expressions could spend past what Go allows, so there the count
-// guards runaway recursion, not every program that nests deeply.
+// the limit: budget * 600 bytes at most, 192 MB at the default limit (10000
+// calls, the playground's too). A larger limit has to lower the weight or
+// accept that: at 100000 calls the budget is 3.2 million units, more than Go's
+// 512 MiB of usable stack can hold if the widest expressions spend it all.
 const depthCallWeight = 32
 
 // SetDepthLimit sets how deeply user functions may call one another (0 or less
