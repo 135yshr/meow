@@ -111,6 +111,8 @@ func (e *TypeError) Error() string {
 
 // Checker performs type checking on a Meow AST.
 type Checker struct {
+	// testFile is set for a test file (WithTestFile).
+	testFile          bool
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
@@ -225,6 +227,13 @@ type Option func(*Checker)
 // program imports. Without it, nothing that comes from Go is known.
 func WithGoPackages(p types.GoPackages) Option {
 	return func(c *Checker) { c.goPackages = p }
+}
+
+// WithTestFile tells the checker the program is a test file: its functions
+// whose names begin with a test prefix are test functions, and are held to the
+// rules of one (see checkTestFunc).
+func WithTestFile() Option {
+	return func(c *Checker) { c.testFile = true }
 }
 
 // GoPackages answers the Go packages the checker was given, or nil.
@@ -1346,6 +1355,8 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 
 	// The type parameters are nameable throughout the signature and the body.
 	defer c.withTypeVars(c.typeVarsOf(fn, fn.TypeParams))()
+
+	c.checkTestFunc(fn)
 
 	// Enforce type annotations on all parameters
 	for _, p := range fn.Params {

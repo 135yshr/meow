@@ -58,8 +58,8 @@ func (c *Compiler) parse(source, filename string) (*ast.Program, error) {
 
 // newChecker makes a checker for the compiler's dialect, reading the Go
 // packages the program imports through gp (nil for none).
-func (c *Compiler) newChecker(gp types.GoPackages) *checker.Checker {
-	ch := checker.NewWithDialect(c.Dialect(), checker.WithGoPackages(gp))
+func (c *Compiler) newChecker(gp types.GoPackages, opts ...checker.Option) *checker.Checker {
+	ch := checker.NewWithDialect(c.Dialect(), append([]checker.Option{checker.WithGoPackages(gp)}, opts...)...)
 	if c.onCheck != nil {
 		c.onCheck(ch)
 	}
@@ -73,7 +73,7 @@ func (c *Compiler) newChecker(gp types.GoPackages) *checker.Checker {
 //
 // A package that cannot be read is no error here; the checker leaves what comes
 // from it undetermined and the build reports why.
-func (c *Compiler) check(prog *ast.Program, site *buildSite) (*checker.TypeInfo, goEnv, error) {
+func (c *Compiler) check(prog *ast.Program, site *buildSite, opts ...checker.Option) (*checker.TypeInfo, goEnv, error) {
 	if err := c.recordGoPins(prog); err != nil {
 		return nil, goEnv{}, err
 	}
@@ -82,7 +82,7 @@ func (c *Compiler) check(prog *ast.Program, site *buildSite) (*checker.TypeInfo,
 		return nil, goEnv{}, err
 	}
 	c.logger.Debug("type checking")
-	typeInfo, typeErrs := c.newChecker(env.pkgs).Check(prog)
+	typeInfo, typeErrs := c.newChecker(env.pkgs, opts...).Check(prog)
 	if len(typeErrs) > 0 {
 		var msgs []string
 		for _, e := range typeErrs {

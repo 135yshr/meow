@@ -327,7 +327,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site
 	}
 	filename := test.name
 
-	typeInfo, goSrc, err := c.check(prog, site)
+	typeInfo, goSrc, err := c.check(prog, site, checker.WithTestFile())
 	if err != nil {
 		return "", err
 	}
@@ -422,7 +422,7 @@ func (c *Compiler) compileFuzzToGo(source, filename string, site *buildSite) (he
 		return "", "", nil, perr
 	}
 
-	typeInfo, goSrc, err := c.check(prog, site)
+	typeInfo, goSrc, err := c.check(prog, site, checker.WithTestFile())
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -585,7 +585,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 	defer os.RemoveAll(site.dir)
 	tmpDir := site.dir
-	typeInfo, goSrc, err := c.check(combinedProg, site)
+	typeInfo, goSrc, err := c.check(combinedProg, site, checker.WithTestFile())
 	if err != nil {
 		return err
 	}

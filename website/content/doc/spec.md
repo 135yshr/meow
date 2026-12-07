@@ -2230,6 +2230,8 @@ nya(settle(run_checks(-1), 0)) # => 0
 | `betray` | `betray(fn)` → report | Assert that calling `fn()` breaks a contract; the report of the broken `beg` or `vow` is the value (see [Contracts](#contracts-beg-and-vow)) |
 | `seed` | `seed(values...)` → () | Add one fixed input to a `fuzz_` or `prop_` function's examples; does nothing elsewhere |
 
+A test function gives nothing back. A function of a test file whose name starts with `test_`, `prop_`, `fuzz_` or `catwalk_` fails through `judge`/`expect`/`refuse` or an error that `?` passes up, never through a value it returns, so writing a return type on it (`bool`, or even `unit`) is a compile error: `test function test_eq returns nothing: state what it checks with judge`. Without a return type, a last value that is not used is the usual "never used" error.
+
 #### Property tests (`prop_`)
 
 In a `*_test.nyan` file, a function named `prop_*` is a property: `meow test` runs it on generated inputs and reports the first input that makes it fail.
