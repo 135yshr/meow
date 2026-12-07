@@ -808,7 +808,7 @@ Examples:
   meow export lean abs.nyan
   meow export lean abs.nyan -o Abs.lean`,
 
-		"verify": `Usage: meow verify [-timeout <duration>] [files/patterns...]
+		"verify": `Usage: meow verify [-strict] [-timeout <duration>] [files/patterns...]
 
 Prove that no input breaks a contract. For each pure function that has a
 contract (requires / ensures, written beg / vow in meow), meow asks the z3 solver
@@ -821,17 +821,22 @@ Each function is reported as one of:
   unknown: f (reason)                 z3 did not decide in time; the exit status is 1
   skipped: f (reason)                 outside what can be proved (recursion,
                                       float, string, litter, basket); no effect on the
-                                      exit status
+                                      exit status, unless -strict is given
 
 Integers are bit vectors of their own width, so overflow wraps around as it does
 in the program. A division adds a proof that the divisor is not zero.
 
 Flags:
+  -strict                Count a skipped function as a failure: the exit status is 1
+                         (the skipped lines are printed as before). Check purity
+                         strictly too: a pure function may not call a value of no
+                         known type, or a method of a Go value
   -timeout <duration>    Time given to z3 for each obligation of a function, so a
                          function with several can take several times as long (default: 10s)
 
 Examples:
   meow verify abs.nyan
+  meow verify -strict ./...
   meow verify -timeout 30s ./...`,
 
 		"lint": `Usage: meow lint [files/patterns...]

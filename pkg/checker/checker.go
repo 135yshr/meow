@@ -117,7 +117,10 @@ func (e *TypeError) Error() string {
 // Checker performs type checking on a Meow AST.
 type Checker struct {
 	// testFile is set for a test file (WithTestFile).
-	testFile          bool
+	testFile bool
+	// strict is set by WithStrict: what cannot be shown to have no side
+	// effects counts as having them (see effects.go).
+	strict            bool
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
@@ -242,6 +245,14 @@ func WithGoPackages(p types.GoPackages) Option {
 // rules of one (see checkTestFunc).
 func WithTestFile() Option {
 	return func(c *Checker) { c.testFile = true }
+}
+
+// WithStrict closes the purity escape hatch of the gradual system: calling a
+// value whose type is not known counts as an effect, and so does calling a
+// method of a Go value, because neither can be shown to have none. A function
+// that does either has to be declared as having effects. See effects.go.
+func WithStrict() Option {
+	return func(c *Checker) { c.strict = true }
 }
 
 // GoPackages answers the Go packages the checker was given, or nil.
@@ -2193,6 +2204,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 		}
 		objType := types.Unwrap(recv)
 		if owner, ok := goOwnerOf(objType); ok {
+			c.noteGoMethodCall(e.Token.Pos, ast.ExprStringIn(e.Fn, c.dialect))
 			return c.checkGoMethodCall(e, member, owner)
 		}
 		if gf, gname := c.goFuncOf(e); gf != nil {
@@ -2239,6 +2251,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					case types.AnyType:
 						// Either nothing is known about the field, or
 						// inferSumMember has already said why it cannot be read.
+						c.noteUnknownCall(e.Token.Pos, typeName+"."+member.Member)
 						return types.AnyType{}
 					}
 					c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, ft)
@@ -2254,6 +2267,7 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 					case types.FuncType:
 						return c.checkFuncCall(e, ft, typeName+"."+member.Member)
 					case types.AnyType:
+						c.noteUnknownCall(e.Token.Pos, typeName+"."+member.Member)
 						return types.AnyType{}
 					}
 					c.addError(e.Token.Pos, "%s.%s is %s, not a function, and cannot be called", typeName, member.Member, f.Type)
@@ -2263,6 +2277,8 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 			c.addError(e.Token.Pos, "%s", c.methodsGone())
 			return types.AnyType{}
 		}
+		// A member of a value whose type is not known.
+		c.noteUnknownCall(e.Token.Pos, ast.ExprStringIn(e.Fn, c.dialect))
 		return types.AnyType{}
 	}
 
@@ -2273,6 +2289,11 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 	}
 	if _, isIdent := e.Fn.(*ast.Ident); !isIdent && !types.IsAny(types.Unwrap(fnType)) {
 		c.addError(e.Token.Pos, "cannot call a value of type %s: it is not a function", fnType)
+	}
+	if types.IsAny(types.Unwrap(fnType)) {
+		if id, isIdent := e.Fn.(*ast.Ident); !isIdent || c.bound(id.Name) {
+			c.noteUnknownCall(e.Token.Pos, ast.ExprStringIn(e.Fn, c.dialect))
+		}
 	}
 	return types.AnyType{}
 }
@@ -2292,6 +2313,7 @@ func (c *Checker) checkFuncCall(e *ast.CallExpr, ft types.FuncType, calleeName s
 		return ft.Return
 	}
 	for i, arg := range args {
+		c.checkUnknownFuncArg(i, arg, ft.Params[i])
 		argType := c.typeOf(arg)
 		if argType != nil && !types.IsAny(argType) && !types.IsAny(ft.Params[i]) && !c.assignable(ft.Params[i], argType) {
 			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, ft.Params[i], argType, c.fitNote(ft.Params[i], argType))

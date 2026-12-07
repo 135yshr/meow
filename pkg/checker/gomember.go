@@ -108,7 +108,9 @@ func (c *Checker) boundMethod(f *types.GoFunc, recv types.GoType) types.Type {
 	if fails {
 		ret = c.resultType(ret)
 	}
-	return types.FuncType{Params: params, Return: ret}
+	// In strict mode a method of a Go value has effects, held as a value as
+	// when it is called directly: the checker cannot see what Go code does.
+	return types.FuncType{Params: params, Return: ret, Effect: c.strict}
 }
 
 // bridgeParam is the type a function value is held to for a Go parameter. The

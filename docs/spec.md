@@ -1283,6 +1283,8 @@ nya(lick(names, paw(n) { nya(n) n }))      # allowed at the top level: lick has 
 
 Calling a value whose type is not known (the gradual `any`) is not checked: nothing can be said about it, and refusing it would make every program that mixes typed and untyped code unwritable. It is the one place a pure function can reach an effect.
 
+`meow verify -strict` closes that place, on the principle that what cannot be shown to hold is refused. There, calling a value whose type is not known, or a method of a Go value, counts as an effect: a pure function or a contract clause that does it is an error, and a lambda that does it is a lambda with effects. A value of no known type, or a builtin that has effects, may not be passed where a pure function type is wanted. Give the value a type, for instance by reading it with `taste`, or declare the function `pounce meow`.
+
 A failure is a value, not an effect: a pure function may be declared to fail (`meow parse(s string) landing[int, string]`). Defects (division by zero, overflow, a broken contract) are not effects either.
 
 The word `trill`, which used to mark a function as pure, is reserved and refused: see [Keywords](#keywords).
@@ -1478,9 +1480,11 @@ Each function is reported as:
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per function) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0 |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a litter of tuples or a basket | 0, or 1 with `-strict` |
 
 A file with no pure function that has a contract says so and exits 0. Without `z3` on the `PATH` the command says how to install it and exits 1.
+
+`-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate. It also checks purity strictly, as described under [Pure Functions and Effects](#pure-functions-and-effects-pounce): a pure function that calls a value of no known type is an error, and the file is not verified.
 
 ### Returning a Value
 

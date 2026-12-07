@@ -2,6 +2,7 @@ package checker
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/builtins"
@@ -37,6 +38,23 @@ import (
 // anywhere: nothing can be said about it, and refusing it would make every
 // program that mixes typed and untyped code unwritable. It is the escape hatch
 // of the gradual system, and the one place a pure function can reach an effect.
+//
+// Strict mode (WithStrict) closes it, on the principle that what cannot be
+// shown to hold is refused. There, what cannot be shown to have no side effects
+// counts as having them, and goes through noteEffect like any other effect:
+//
+//   - calling a value whose type is not known (a name, a member, a pipe's
+//     right-hand side, a function handed to map, filter and the like) is an
+//     effect, so a pure function, method or contract clause may not do it, and
+//     a lambda that does becomes a lambda with effects;
+//   - calling a method of a Go value is an effect, as a member of an imported
+//     package already is;
+//   - a value whose type is not known may not stand where a pure function type
+//     is wanted as an argument, since it could be a function with effects.
+//
+// The way out is to give the value a type (read it with a decoder), or to
+// declare the function as having effects. Outside strict mode nothing here
+// applies.
 
 // effectBuiltin reports whether a call of the builtin of that canonical name
 // has effects: one rated impure.
@@ -123,6 +141,96 @@ func (c *Checker) noteCallEffects(e *ast.CallExpr, ft types.FuncType, calleeName
 	c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", calleeName))
 }
 
+// decodeWord is how the dialect writes the builtin that reads a value of no
+// known type with a decoder: taste, or decode.
+func (c *Checker) decodeWord() string {
+	if c.dialect != nil {
+		if name, ok := c.dialect.BuiltinName("taste"); ok {
+			return name
+		}
+	}
+	return "taste"
+}
+
+// noteUnknownCall notes, in strict mode, the call of name, a value whose type
+// is not known: nothing says it has no side effects.
+func (c *Checker) noteUnknownCall(pos token.Position, name string) {
+	if !c.strict {
+		return
+	}
+	c.noteEffect(pos, fmt.Sprintf("call %s, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with %s)", name, c.decodeWord()))
+}
+
+// noteGoMethodCall notes, in strict mode, the call of a method of a Go value:
+// the checker cannot see what Go code does.
+func (c *Checker) noteGoMethodCall(pos token.Position, name string) {
+	if !c.strict {
+		return
+	}
+	c.noteEffect(pos, fmt.Sprintf("call %s, a method of a Go value, which cannot be shown to have no side effects", name))
+}
+
+// isUnknownValue reports whether arg is a value whose type is not known.
+func (c *Checker) isUnknownValue(arg ast.Expr) bool {
+	if arg == nil {
+		return false
+	}
+	if t := c.typeOf(arg); t == nil || !types.IsAny(types.Unwrap(t)) {
+		return false
+	}
+	// Any expression of no known type is unknown (an if or a match whose
+	// branches are unknown, a call, a member, ...): what is not shown to be
+	// pure is not. A name that is not bound is an error of its own.
+	if a, ok := arg.(*ast.Ident); ok {
+		return c.bound(a.Name)
+	}
+	return true
+}
+
+// argText is how a message names an argument: as it is written, or "the
+// value" for one too large to write out (an if, a match, a block).
+func (c *Checker) argText(arg ast.Expr) string {
+	s := ast.ExprStringIn(arg, c.dialect)
+	if strings.Contains(s, "…") {
+		return "the value"
+	}
+	return s
+}
+
+// noteUnknownArg notes, in strict mode, a value whose type is not known handed
+// to a builtin that calls it.
+func (c *Checker) noteUnknownArg(arg ast.Expr, what string) {
+	if !c.strict || !c.isUnknownValue(arg) {
+		return
+	}
+	c.noteEffect(arg.Pos(), fmt.Sprintf("%s %s, whose type is not known, so it cannot be shown to have no side effects (give it a type, for instance by reading it with %s)", what, c.argText(arg), c.decodeWord()))
+}
+
+// checkUnknownFuncArg refuses, in strict mode, a value whose type is not known
+// where a pure function type is wanted: it could be a function with effects,
+// and the function that takes it would call it believing it pure.
+func (c *Checker) checkUnknownFuncArg(i int, arg ast.Expr, param types.Type) {
+	if !c.strict {
+		return
+	}
+	ft, ok := types.Unwrap(param).(types.FuncType)
+	if !ok || ft.Effect {
+		return
+	}
+	// A builtin that has effects has no function type to compare, so it is
+	// not caught by the check of the arguments' types.
+	if id, isIdent := arg.(*ast.Ident); isIdent && c.info.BuiltinRefs[id] && effectBuiltin(c.canon(id.Name)) {
+		c.addError(arg.Pos(), "Argument %d: expected %s but got %s, which has side effects%s",
+			i+1, c.typeName(ft), id.Name, c.effectNote(ft, types.FuncType{Effect: true}))
+		return
+	}
+	if !c.isUnknownValue(arg) {
+		return
+	}
+	c.addError(arg.Pos(), "Argument %d: %s has no known type, so it cannot be shown to be a pure function of type %s; give it a type, for instance by reading it with %s, or declare the parameter as %s",
+		i+1, c.argText(arg), c.typeName(param), c.decodeWord(), c.typeName(types.FuncType{Params: ft.Params, Return: ft.Return, Effect: true}))
+}
+
 // noteBareCall is noteCallEffects for a name that a pipe calls without
 // writing a call: `x |=| nya`.
 func (c *Checker) noteBareCall(e ast.Expr, t types.Type) {
@@ -136,10 +244,21 @@ func (c *Checker) noteBareCall(e ast.Expr, t types.Type) {
 		}
 		if ft, ok := types.Unwrap(t).(types.FuncType); ok && ft.Effect && len(ft.Params) <= 1 {
 			c.noteEffect(r.Token.Pos, fmt.Sprintf("call %s, which has side effects", r.Name))
+		} else if c.bound(r.Name) && types.IsAny(types.Unwrap(t)) {
+			c.noteUnknownCall(r.Token.Pos, r.Name)
 		}
 	case *ast.MemberExpr:
 		if name, ok := c.effectfulMember(r); ok {
 			c.noteEffect(r.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
+		} else if _, ok := goOwnerOf(c.typeOf(r.Object)); ok {
+			c.noteGoMethodCall(r.Token.Pos, ast.ExprStringIn(r, c.dialect))
+		} else if t != nil && types.IsAny(types.Unwrap(t)) {
+			c.noteUnknownCall(r.Token.Pos, ast.ExprStringIn(r, c.dialect))
+		}
+	case *ast.CallExpr:
+	default:
+		if t != nil && types.IsAny(types.Unwrap(t)) {
+			c.noteUnknownCall(e.Pos(), ast.ExprStringIn(e, c.dialect))
 		}
 	}
 }
@@ -173,6 +292,21 @@ func (c *Checker) noteCallbackEffects(e *ast.CallExpr, canon, written string) {
 		if _, ok := c.isEffectValue(arg); ok {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s with a function that has side effects", written))
 			return
+		}
+	}
+	if !c.strict {
+		return
+	}
+	// The function they call is the first argument of a decoder builtin
+	// (decodeMap(f, d), decodeAndThen(f, d)) and the last of the others
+	// (map(xs, f), fold(xs, init, f)).
+	if args := c.callArgs(e); len(args) > 0 {
+		fn := args[len(args)-1]
+		if strings.HasPrefix(canon, "taste_") {
+			fn = args[0]
+		}
+		if id, ok := fn.(*ast.Ident); !ok || !c.info.BuiltinRefs[id] {
+			c.noteUnknownArg(fn, "call "+written+" with")
 		}
 	}
 }

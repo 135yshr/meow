@@ -616,7 +616,7 @@ fn exampleHello() {
 | `whisker test [files...]` | Run `_test.wsk` files |
 | `whisker fmt [-w] <files...>` | Format source |
 | `whisker lint [files/patterns...]` | Static analysis |
-| `whisker verify [-timeout d] [files/patterns...]` | Prove the contracts of pure functions with z3 |
+| `whisker verify [-strict] [-timeout d] [files/patterns...]` | Prove the contracts of pure functions with z3 |
 | `whisker export lean <file> [-o out.lean]` | Write pure functions and their contracts as Lean 4 |
 | `whisker version` | Version |
 | `whisker <file.wsk>` | Same as `whisker run` |
