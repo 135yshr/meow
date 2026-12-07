@@ -71,11 +71,9 @@ func TestBringWhereAnExpressionIsWantedSaysWhatReplacedIt(t *testing.T) {
 	}
 }
 
-// The helper builds the one sentence, in each dialect's words.
+// The helper builds the one sentence, in the dialect's words.
 func TestRetiredReturnMessage(t *testing.T) {
-	got := parser.RetiredReturnMessage("return", "if/else", "match", "whisker fmt")
-	want := "return was removed: a function gives the value of the last expression of its body; for an early exit, give each path its value with if/else or match (whisker fmt rewrites most of them)"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+	if got := parser.RetiredReturnMessage("bring", "sniff/scratch", "peek", "meow fmt"); got != bringMessage {
+		t.Errorf("got %q, want %q", got, bringMessage)
 	}
 }

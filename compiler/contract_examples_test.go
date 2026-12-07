@@ -21,7 +21,6 @@ func contractExampleDialects() []struct {
 		d   *dialect.Dialect
 	}{
 		{filepath.Join("..", "examples"), ".nyan", dialect.Meow},
-		{filepath.Join("..", "examples", "whisker"), ".wsk", dialect.Whisker},
 	}
 }
 

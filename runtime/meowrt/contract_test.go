@@ -23,17 +23,19 @@ func violation(t *testing.T, fn func()) (v *Violation) {
 	return nil
 }
 
-func whiskerWords() map[string]string {
+// plainWords is a table of words a program could install in place of meow's.
+func plainWords() map[string]string {
 	return map[string]string{"Hiss!": "error:", "nya~": "", "Yowl!": "contract violated:", "beg": "requires", "vow": "ensures", "prey": "result"}
 }
 
-func TestViolatedWhisker(t *testing.T) {
+// A report is written in the words installed.
+func TestViolatedInInstalledWords(t *testing.T) {
 	defer UseWords(nil)
-	UseWords(whiskerWords())
+	UseWords(plainWords())
 	v := violation(t, func() {
-		Violated(KindBeg, "clamp", "lo <= hi", "main.wsk:20:7", "lo", NewInt(5), "hi", NewInt(2))
+		Violated(KindBeg, "clamp", "lo <= hi", "main.src:20:7", "lo", NewInt(5), "hi", NewInt(2))
 	})
-	want := "main.wsk:20:7: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"
+	want := "main.src:20:7: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"
 	if got := v.Report(); got != want {
 		t.Errorf("report:\n%s\nwant:\n%s", got, want)
 	}

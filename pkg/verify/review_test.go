@@ -8,7 +8,7 @@ import (
 	"github.com/135yshr/meow/pkg/verify"
 )
 
-// (In meow, which keeps snake_case names.) A parameter called x_1 and a local called x must not become the same symbol.
+// A parameter called x_1 and a local called x must not become the same symbol.
 func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
 	v, err := translate(t, "meow f(x_1 int) int\n  vow prey == x_1\n{\n  nyan x = x_1\n  x\n}\n", "f")
 	if err != nil {
@@ -22,18 +22,18 @@ func TestSymbolsAreUniqueAcrossParametersAndLocals(t *testing.T) {
 
 // Contracts that call each other cannot be read to the end.
 func TestContractsThatCallEachOtherAreRefused(t *testing.T) {
-	_, err := translate(t, `fn a(n Int) Int
-  ensures b(result) > 0
+	_, err := translate(t, `meow a(n int) int
+  vow b(prey) > 0
 {
   n
 }
-fn b(n Int) Int
-  ensures a(result) > 0
+meow b(n int) int
+  vow a(prey) > 0
 {
   n
 }
-fn f(n Int) Int
-  ensures result == a(n)
+meow f(n int) int
+  vow prey == a(n)
 {
   a(n)
 }
@@ -46,12 +46,12 @@ fn f(n Int) Int
 
 // A guard is tested on the path that reaches its own arm.
 func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
-	v, err := translate(t, `fn f(x Int) Int
-  ensures result == 0
+	v, err := translate(t, `meow f(x int) int
+  vow prey == 0
 {
-  match x {
+  peek(x) {
     0 => 0,
-    1 if 10 / (x - 1) > 0 => 0,
+    1 sniff (10 / (x - 1) > 0) => 0,
     _ => 0
   }
 }
@@ -78,16 +78,16 @@ func TestAGuardIsReadOnItsOwnPath(t *testing.T) {
 
 // The functions a proof calls are named, whether or not they promise anything.
 func TestEveryCalleeIsRecorded(t *testing.T) {
-	v, err := translate(t, `fn helper(x Int) Int
-  requires x >= 0
+	v, err := translate(t, `meow helper(x int) int
+  beg x >= 0
 {
   10 / x
 }
-fn f(x Int) Int
-  requires x >= 0
-  ensures result == 0
+meow f(x int) int
+  beg x >= 0
+  vow prey == 0
 {
-  y := helper(x)
+  nyan y = helper(x)
   0
 }
 `, "f")

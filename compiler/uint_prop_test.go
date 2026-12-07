@@ -12,8 +12,7 @@ import (
 	"github.com/135yshr/meow/compiler"
 )
 
-// runPropsWith is runProps for a compiler of any dialect; file is the test
-// file's name, whose extension says the dialect.
+// runPropsWith is runProps for a given compiler; file is the test file's name.
 func runPropsWith(t *testing.T, c *compiler.Compiler, file, src string, env ...string) (out string, failed bool) {
 	t.Helper()
 	dir := t.TempDir()
@@ -43,9 +42,6 @@ func TestPropTakesUInt(t *testing.T) {
 		{"meow", "p_test.nyan", compiler.New(nil),
 			"meow prop_uint_ok(x uint) {\n  judge(x >= 0u)\n}\n",
 			"meow prop_uint_small(x uint, n int) {\n  judge(x < 10u)\n}\n"},
-		{"whisker", "p_test.wsk", whiskerCompiler(),
-			"fn propUintOk(x UInt) {\n  assert(x >= 0u)\n}\n",
-			"fn propUintSmall(x UInt, n Int) {\n  assert(x < 10u)\n}\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,8 +93,6 @@ func TestFuzzTakesUInt(t *testing.T) {
 	}{
 		{"meow", "fuzz_u.nyan", compiler.New(nil),
 			"meow fuzz_uint(x uint) {\n  seed(7u)\n  judge(x != 7u)\n}\n"},
-		{"whisker", "fuzz_u.wsk", whiskerCompiler(),
-			"fn fuzzUint(x UInt) {\n  seed(7u)\n  assert(x != 7u)\n}\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,9 +123,5 @@ func TestPropAndFuzzMessagesListUInt(t *testing.T) {
 	_, _, _, err = compiler.New(nil).CompileFuzzToGo("meow fuzz_l(xs litter) {\n  seed([1, 2])\n}\n", "x_fuzz.nyan")
 	if err == nil || !strings.Contains(err.Error(), "int, uint, float, string or bool") {
 		t.Errorf("fuzz message: %v", err)
-	}
-	_, err = whiskerCompiler().CompileTestToGo("fn propX(x Dict[Int]) {\n  assert(true)\n}\n", "p_test.wsk")
-	if err == nil || !strings.Contains(err.Error(), "Int, UInt, Float, String, Bool or List") {
-		t.Errorf("whisker prop message: %v", err)
 	}
 }

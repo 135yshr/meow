@@ -50,31 +50,19 @@ func TestTheMapperOfAnExitTryIsChecked(t *testing.T) {
 	meowPre := "meow half(n int) landing[int, string] { sniff (n % 2 == 0) { landed(n / 2) } scratch { tumbled(\"odd\") } }\n" +
 		"meow maybe(n int) hunt[int] { sniff (n > 0) { caught(n) } scratch { missed } }\n" +
 		"meow two(a string, b string) string { a + b }\nmeow num(n int) int { n }\nmeow one(e string) string { e }\nmeow none() string { \"x\" }\n"
-	wskPre := "fn half(n Int) Result[Int, String] { if n % 2 == 0 { Ok(n / 2) } else { Err(\"odd\") } }\n" +
-		"fn maybe(n Int) Option[Int] { if n > 0 { Some(n) } else { None } }\n" +
-		"fn two(a String, b String) String { a + b }\nfn num(n Int) Int { n }\nfn one(e String) String { e }\nfn none() String { \"x\" }\n"
 	tests := []struct{ name, pre, src, want string }{
 		{"meow valid", meowPre, "nyan x = half(3) ? one\n", ""},
 		{"meow valid option", meowPre, "nyan x = maybe(3) ? none\n", ""},
 		{"meow wrong arity", meowPre, "nyan x = half(3) ? two\n", "takes more arguments"},
 		{"meow wrong type", meowPre, "nyan x = half(3) ? num\n", "int"},
 		{"meow option mapper with an argument", meowPre, "nyan x = maybe(3) ? one\n", "takes more arguments"},
-		{"whisker valid", wskPre, "x := half(3) ? one\n", ""},
-		{"whisker valid option", wskPre, "x := maybe(3) ? none\n", ""},
-		{"whisker wrong arity", wskPre, "x := half(3) ? two\n", "takes more arguments"},
-		{"whisker wrong type", wskPre, "x := half(3) ? num\n", "Int"},
-		{"whisker option mapper with an argument", wskPre, "x := maybe(3) ? one\n", "takes more arguments"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got string
-			if strings.HasPrefix(tt.name, "whisker") {
-				got = wskErrs(t, tt.pre+tt.src)
-			} else {
-				_, errs := check(t, tt.pre+tt.src)
-				for _, e := range errs {
-					got += e.Message + "\n"
-				}
+			_, errs := check(t, tt.pre+tt.src)
+			for _, e := range errs {
+				got += e.Message + "\n"
 			}
 			if tt.want == "" {
 				if got != "" {

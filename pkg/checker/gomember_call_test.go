@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/types"
 )
 
@@ -123,18 +122,6 @@ func TestBoundGoMethodIsCheckedWherePiped(t *testing.T) {
 	}
 	if _, errs := goCheck(t, "nab go \"strings\"\nnab go \"p\"\nnyan b = strings.builder()\nnyan m = b.replace\nnyan x = m(5)\n", callGo); !strings.Contains(messages(errs), "Argument 1: expected string but got int") {
 		t.Errorf("a call of the bound method: errors %q", messages(errs))
-	}
-}
-
-// Whisker spells the pipe |>, and its types capitalised.
-func TestBoundGoMethodIsCheckedWherePipedInWhisker(t *testing.T) {
-	src := "import go \"strings\"\nimport go \"p\"\n\nb := strings.builder()\n"
-	if _, errs := goCheckIn(t, dialect.Whisker, src+"x := \"a\" |> b.replace\n", callGo); len(errs) > 0 {
-		t.Errorf("a piped string: %s", messages(errs))
-	}
-	_, errs := goCheckIn(t, dialect.Whisker, src+"x := 5 |> b.replace\n", callGo)
-	if !strings.Contains(messages(errs), "Argument 1: expected String but got Int") {
-		t.Errorf("a piped Int: errors %q", messages(errs))
 	}
 }
 

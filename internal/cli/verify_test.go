@@ -11,14 +11,14 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 )
 
-// verifyFile writes src to a file of the dialect's extension and runs verify on
-// it, answering the output and the exit status.
-func verifyFile(t *testing.T, dl *dialect.Dialect, src string, flags ...string) (output string, code int) {
+// verifyFile writes src to a .nyan file and runs verify on it, answering the
+// output and the exit status.
+func verifyFile(t *testing.T, src string, flags ...string) (output string, code int) {
 	t.Helper()
 	prev := d
-	d = dl
+	d = dialect.Meow
 	defer func() { d = prev }()
-	path := filepath.Join(t.TempDir(), "f"+dl.Ext)
+	path := filepath.Join(t.TempDir(), "f.nyan")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ const absOverflowMeow = `meow abs(x int) int
 
 func TestVerifyProvesAContractThatHolds(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, absMeow)
+	out, code := verifyFile(t, absMeow)
 	if code != 0 || !strings.Contains(out, "proved: abs") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
@@ -59,7 +59,7 @@ func TestVerifyProvesAContractThatHolds(t *testing.T) {
 
 func TestVerifyFindsTheOverflow(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, absOverflowMeow)
+	out, code := verifyFile(t, absOverflowMeow)
 	if code == 0 || !strings.Contains(out, "counterexample: abs (x = -9223372036854775808)") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
@@ -67,7 +67,7 @@ func TestVerifyFindsTheOverflow(t *testing.T) {
 
 func TestVerifySkipsWhatItCannotTranslate(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  n\n}\n")
+	out, code := verifyFile(t, "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  n\n}\n")
 	if code != 0 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "builtin") {
 		t.Errorf("a skip has a reason and no effect on the status; code %d:\n%s", code, out)
 	}
@@ -77,7 +77,7 @@ const skipMeow = "meow f(n int) int\n  vow prey >= 0\n{\n  nyan t = voice(n)\n  
 
 func TestVerifyStrictRefusesSkippedFunctions(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, skipMeow, "-strict")
+	out, code := verifyFile(t, skipMeow, "-strict")
 	if code != 1 || !strings.Contains(out, "skipped: f (") || !strings.Contains(out, "-strict refuses") {
 		t.Errorf("-strict counts a skip as a failure; code %d:\n%s", code, out)
 	}
@@ -85,50 +85,17 @@ func TestVerifyStrictRefusesSkippedFunctions(t *testing.T) {
 
 func TestVerifyStrictWithOnlyProvedFunctionsIsFine(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, absMeow, "-strict")
+	out, code := verifyFile(t, absMeow, "-strict")
 	if code != 0 || !strings.Contains(out, "proved: abs") || strings.Contains(out, "-strict") {
 		t.Errorf("code %d:\n%s", code, out)
 	}
 }
 
-func TestVerifyStrictWhiskerSaysWhatMeowSays(t *testing.T) {
-	needZ3(t)
-	wsk := "fn f(n Int) Int\n  ensures result >= 0\n{\n  t := toString(n)\n  n\n}\n"
-	w, wcode := verifyFile(t, dialect.Whisker, wsk, "-strict")
-	m, mcode := verifyFile(t, dialect.Meow, skipMeow, "-strict")
-	if wcode != 1 || mcode != 1 || !strings.Contains(w, "skipped: f (") || !strings.Contains(w, "-strict refuses") {
-		t.Errorf("whisker (%d):\n%s\nmeow (%d):\n%s", wcode, w, mcode, m)
-	}
-}
-
-func TestVerifyStrictChecksPurityStrictly(t *testing.T) {
-	needZ3(t)
-	wsk := "fn f(g Dynamic, x Int) Int\n  ensures result >= 0\n{\n  _ := g(x)\n  if x < 0 { 0 } else { x }\n}\n"
-	out, code := verifyFile(t, dialect.Whisker, wsk, "-strict")
-	if code != 1 || !strings.Contains(out, "cannot call g, whose type is not known") {
-		t.Errorf("-strict refuses a pure function that calls a value of no known type; code %d:\n%s", code, out)
-	}
-	out, _ = verifyFile(t, dialect.Whisker, wsk)
-	if strings.Contains(out, "whose type is not known") {
-		t.Errorf("without -strict the call is let through:\n%s", out)
-	}
-}
-
 func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 	needZ3(t)
-	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  x\n}\nmeow g(x int) int {\n  x\n}\n")
+	out, code := verifyFile(t, "meow f(x int) int {\n  x\n}\nmeow g(x int) int {\n  x\n}\n")
 	if code != 0 || !strings.Contains(out, "No functions to verify") {
 		t.Errorf("code %d:\n%s", code, out)
-	}
-}
-
-func TestVerifyWhiskerSaysWhatMeowSays(t *testing.T) {
-	needZ3(t)
-	wsk := "fn abs(x Int) Int\n  ensures result >= 0\n{\n  if x < 0 { -x } else { x }\n}\n"
-	w, wcode := verifyFile(t, dialect.Whisker, wsk)
-	m, mcode := verifyFile(t, dialect.Meow, absOverflowMeow)
-	if w != m || wcode != mcode {
-		t.Errorf("whisker (%d):\n%s\nmeow (%d):\n%s", wcode, w, mcode, m)
 	}
 }
 
@@ -172,11 +139,11 @@ func TestHelpVerify(t *testing.T) {
 	}
 }
 
-// helpText answers what `help <cmd>` prints for a dialect.
-func helpText(t *testing.T, dl *dialect.Dialect, cmd string) string {
+// helpText answers what `help <cmd>` prints.
+func helpText(t *testing.T, cmd string) string {
 	t.Helper()
 	prev := d
-	d = dl
+	d = dialect.Meow
 	defer func() { d = prev }()
 	out, err := os.CreateTemp(t.TempDir(), "help")
 	if err != nil {
@@ -192,21 +159,9 @@ func helpText(t *testing.T, dl *dialect.Dialect, cmd string) string {
 	return string(data)
 }
 
-// Whisker's help uses Whisker's words, not the ones Meow spells differently.
-func TestWhiskerHelpUsesWhiskersWords(t *testing.T) {
-	for _, cmd := range []string{"verify", "export"} {
-		got := helpText(t, dialect.Whisker, cmd)
-		for _, word := range []string{"beg", "vow", "pounce", "litter", "basket", "nyan", "meow", "Meow"} {
-			if strings.Contains(got, word) {
-				t.Errorf("whisker help %s mentions %q:\n%s", cmd, word, got)
-			}
-		}
-		if !strings.Contains(got, "requires / ensures") || !strings.Contains(got, "whisker "+cmd) {
-			t.Errorf("whisker help %s:\n%s", cmd, got)
-		}
-	}
-	// Meow's own help is left as it was written.
-	got := helpText(t, dialect.Meow, "export")
+// Meow's help uses meow's own words.
+func TestMeowHelpUsesMeowsWords(t *testing.T) {
+	got := helpText(t, "export")
 	if !strings.Contains(got, "(those not marked pounce)") || !strings.Contains(got, "beg / vow") || !strings.Contains(got, "litter or a basket") {
 		t.Errorf("meow help export:\n%s", got)
 	}

@@ -10,7 +10,7 @@ import (
 
 // A test that fails by panicking reports the panic in the program's voice,
 // as one that returns an error does: a typed function's failing builtin
-// panics with the raw message, and Whisker's report must not show meow's.
+// panics with the raw message, and a report in other words must not show meow's.
 func TestAPanickingTestReportsInTheProgramsVoice(t *testing.T) {
 	defer meowrt.UseWords(nil)
 	meowrt.UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})

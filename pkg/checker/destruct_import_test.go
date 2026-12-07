@@ -3,10 +3,6 @@ package checker_test
 import (
 	"strings"
 	"testing"
-
-	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // A top-level destructuring binding introduces names like `nyan x = ...` does,
@@ -46,22 +42,5 @@ func TestTopLevelDestructuringWithoutACollisionIsAccepted(t *testing.T) {
 				t.Errorf("unexpected errors: %v", errs)
 			}
 		})
-	}
-}
-
-func TestTopLevelDestructuringShadowingAnImportIsRefusedInWhisker(t *testing.T) {
-	prog, perrs := whisker.Parse("import go \"strings\"\n(strings, b) := (1, 2)\n", "t.wsk")
-	if len(perrs) > 0 {
-		t.Fatal(perrs)
-	}
-	_, errs := checker.NewWithDialect(dialect.Whisker).Check(prog)
-	found := false
-	for _, e := range errs {
-		if strings.Contains(e.Message, "shadows imported package") {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("want a 'shadows imported package' error, got %v", errs)
 	}
 }

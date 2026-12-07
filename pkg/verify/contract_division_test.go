@@ -6,10 +6,10 @@ import (
 )
 
 // A division in a clause fails at run time like any other, so it is something
-// to prove: `ensures result / result == result / result` is reflexive, but
-// evaluating it when result is 0 is a Furball.
+// to prove: `vow prey / prey == prey / prey` is reflexive, but evaluating it
+// when prey is 0 is a Furball.
 func TestADivisionInAnEnsuresClauseIsAnObligation(t *testing.T) {
-	v, err := translate(t, "fn f(x Int) Int\n  ensures result / result == result / result\n{\n  0\n}\n", "f")
+	v, err := translate(t, "meow f(x int) int\n  vow prey / prey == prey / prey\n{\n  0\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,10 +24,10 @@ func TestADivisionInAnEnsuresClauseIsAnObligation(t *testing.T) {
 	}
 }
 
-// A requires clause is evaluated before the ones after it, so a division in
+// A beg clause is evaluated before the ones after it, so a division in
 // the first cannot lean on the second to keep its divisor off zero.
 func TestARequiresClauseMayAssumeOnlyTheOnesBeforeIt(t *testing.T) {
-	v, err := translate(t, "fn f(x Int) Int\n  requires 10 / x > 0\n  requires x != 0\n{\n  x\n}\n", "f")
+	v, err := translate(t, "meow f(x int) int\n  beg 10 / x > 0\n  beg x != 0\n{\n  x\n}\n", "f")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestARequiresClauseMayAssumeOnlyTheOnesBeforeIt(t *testing.T) {
 			continue
 		}
 		if strings.Contains(o.Script, "(not (= x (_ bv0 64)))") {
-			t.Errorf("the later requires must not be assumed:\n%s", o.Script)
+			t.Errorf("the later beg must not be assumed:\n%s", o.Script)
 		}
 		return
 	}

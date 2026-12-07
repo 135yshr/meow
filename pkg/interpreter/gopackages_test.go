@@ -15,7 +15,6 @@ import (
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // handTable is a small table of Go names, made by hand, so these tests do not
@@ -82,7 +81,7 @@ nya(math.pi)
 }
 
 // A name is found however the program spells it: in Meow's snake_case, in
-// Whisker's camelCase, in Go's own, or in capitals.
+// camelCase, in Go's own, or in capitals.
 func TestGoMemberSpellings(t *testing.T) {
 	for _, name := range []string{"to_upper", "toUpper", "ToUpper", "TOUPPER"} {
 		t.Run(name, func(t *testing.T) {
@@ -92,12 +91,6 @@ func TestGoMemberSpellings(t *testing.T) {
 			}
 		})
 	}
-	t.Run("whisker", func(t *testing.T) {
-		out, err := runGo(t, dialect.Whisker, handTable(), "import go \"strings\"\nprint(strings.toUpper(\"nyan\"))\n")
-		if err != nil || out != "NYAN\n" {
-			t.Errorf("got %q, %v", out, err)
-		}
-	})
 }
 
 // A name written exactly as Go spells it wins over one that merely looks like
@@ -189,10 +182,6 @@ nya(j.unmarshal("[1]", _)?)
 	if _, errs := checker.New().Check(prog); len(errs) == 0 {
 		t.Error("the package's own name is still usable beside its alias")
 	}
-	out, err := runGo(t, dialect.Whisker, handTable(), "import go j \"encoding/json\"\nprint(j.unmarshal(\"[1]\", _))\n")
-	if err != nil {
-		t.Fatalf("whisker: %v\n%s", err, out)
-	}
 }
 
 // A handle a Go function gives back is held, and its methods are called.
@@ -233,24 +222,6 @@ func TestRefusalComesBeforeAnyOutput(t *testing.T) {
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q lacks %q", err, want)
-		}
-	}
-}
-
-func TestRefusalSpeaksTheDialect(t *testing.T) {
-	out, err := runGo(t, dialect.Whisker, handTable(), "print(\"before\")\nimport go \"os\"\n")
-	if out != "" || err == nil {
-		t.Fatalf("out %q, err %v", out, err)
-	}
-	msg := dialect.Whisker.Say(err.Error())
-	for _, want := range []string{`import go "os"`, "whisker run file.wsk", "test.wsk:2:1"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("refusal %q lacks %q", msg, want)
-		}
-	}
-	for _, unwanted := range []string{"meow run", "nab "} {
-		if strings.Contains(msg, unwanted) {
-			t.Errorf("refusal %q speaks meow: %q", msg, unwanted)
 		}
 	}
 }
@@ -316,13 +287,7 @@ func TestGoCallNeedsAnEffect(t *testing.T) {
 // parseAndCheck reads and checks source in d, failing the test on any error.
 func parseAndCheck(t *testing.T, d *dialect.Dialect, source string) (*ast.Program, *checker.TypeInfo) {
 	t.Helper()
-	var prog *ast.Program
-	var perrs []*parser.ParseError
-	if d == dialect.Whisker {
-		prog, perrs = whisker.Parse(source, "test.wsk")
-	} else {
-		prog, perrs = parser.New(lexer.New(source, "test.nyan").Tokens()).Parse()
-	}
+	prog, perrs := parser.New(lexer.New(source, "test.nyan").Tokens()).Parse()
 	if len(perrs) > 0 {
 		t.Fatalf("parse errors: %v", perrs)
 	}

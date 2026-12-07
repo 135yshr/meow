@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/codegen"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/gopkg"
 )
 
@@ -43,15 +42,6 @@ func (f *fakeGoSource) Package(path string) (gopkg.Package, error) {
 	return gopkg.Package{Info: gopkg.Info{ImportPath: path}, Exports: names}, nil
 }
 
-func generateWhiskerWith(t *testing.T, src string, source gopkg.Source) (string, error) {
-	t.Helper()
-	prog := parseWhisker(t, src)
-	g := codegen.New()
-	g.SetDialect(dialect.Whisker)
-	g.SetGoPackages(source)
-	return g.Generate(prog)
-}
-
 func generateMeowWith(t *testing.T, src string, source gopkg.Source) (string, error) {
 	t.Helper()
 	prog := parseMeow(t, src)
@@ -60,20 +50,10 @@ func generateMeowWith(t *testing.T, src string, source gopkg.Source) (string, er
 	return g.Generate(prog)
 }
 
-func TestWhiskerValueMemberIsLookedUpInThePackage(t *testing.T) {
-	out, err := generateWhiskerWith(t, "import go \"time\"\n\nlayout := time.rfc3339\n", newFakeGoSource())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "go_time.RFC3339)") {
-		t.Errorf("want go_time.RFC3339:\n%s", out)
-	}
-}
-
-func TestWhiskerCallAndAliasAreLookedUpByPath(t *testing.T) {
-	src := "import go \"encoding/json\"\nimport go j2 \"encoding/json\"\n\nfn a(s String) String { json.htmlEscape(s) }\nfn b(s String) String { j2.htmlEscape(s) }\n"
+func TestCallAndAliasAreLookedUpByPath(t *testing.T) {
+	src := "nab go \"encoding/json\"\nnab go \"encoding/json\" tag j2\n\nmeow a(s string) string { json.html_escape(s) }\nmeow b(s string) string { j2.html_escape(s) }\n"
 	source := newFakeGoSource()
-	out, err := generateWhiskerWith(t, src, source)
+	out, err := generateMeowWith(t, src, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,20 +255,6 @@ func TestAnAmbiguousMemberListsTheCandidates(t *testing.T) {
 			}
 		}
 	})
-	t.Run("whisker", func(t *testing.T) {
-		_, err := generateWhiskerWith(t, "import go amb \"example.com/amb\"\n\nx := amb.foo\n", newFakeGoSource())
-		if err == nil {
-			t.Fatal("want an error")
-		}
-		for _, want := range []string{"calc_test.wsk:3", "amb.foo", "FOO", "FOo", "error:"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q lacks %q", err, want)
-			}
-		}
-		if strings.Contains(err.Error(), "Hiss") {
-			t.Errorf("error %q is not in Whisker's voice", err)
-		}
-	})
 }
 
 func TestAPackageThatCannotBeReadIsRefusedWithItsPath(t *testing.T) {
@@ -334,20 +300,6 @@ func TestAMemberThePackageLacksIsRefused(t *testing.T) {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q lacks %q", err, want)
 			}
-		}
-	})
-	t.Run("whisker", func(t *testing.T) {
-		_, err := generateWhiskerWith(t, "import go \"time\"\n\nx := time.nope\n", newFakeGoSource())
-		if err == nil {
-			t.Fatal("want an error")
-		}
-		for _, want := range []string{"calc_test.wsk:3", "time.nope", `"time"`, "error:"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q lacks %q", err, want)
-			}
-		}
-		if strings.Contains(err.Error(), "Hiss") || strings.Contains(err.Error(), "nya") {
-			t.Errorf("error %q is not in Whisker's voice", err)
 		}
 	})
 }

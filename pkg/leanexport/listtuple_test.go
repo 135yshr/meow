@@ -103,8 +103,7 @@ func TestANestedTupleType(t *testing.T) {
 // A binding that takes a tuple apart is a Lean pattern let.
 func TestATupleBindingIsAPatternLet(t *testing.T) {
 	for name, src := range map[string]string{
-		"meow":    "meow pair(p (int, int)) int {\n  nyan (a, _) = p\n  nyan (_, b) = p\n  a + b\n}\n",
-		"whisker": "fn pair(p (Int, Int)) Int {\n  (a, _) := p\n  (_, b) := p\n  a + b\n}\n",
+		"meow": "meow pair(p (int, int)) int {\n  nyan (a, _) = p\n  nyan (_, b) = p\n  a + b\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := exportOne(t, src, leanexport.Options{})
@@ -134,8 +133,7 @@ meow two() litter[int] {
 // and tried there.
 func TestAGuardFallsThroughToTheArmsAfterIt(t *testing.T) {
 	for name, src := range map[string]string{
-		"meow":    "meow lead(xs litter[int]) int {\n  peek(xs) {\n    [x, .._] sniff (x > 0) => x,\n    [x, .._] => 0 - x,\n    [] => 0\n  }\n}\n",
-		"whisker": "fn lead(xs List[Int]) Int {\n  match xs {\n    [x, .._] if x > 0 => x,\n    [x, .._] => 0 - x,\n    [] => 0\n  }\n}\n",
+		"meow": "meow lead(xs litter[int]) int {\n  peek(xs) {\n    [x, .._] sniff (x > 0) => x,\n    [x, .._] => 0 - x,\n    [] => 0\n  }\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := exportOne(t, src, leanexport.Options{})

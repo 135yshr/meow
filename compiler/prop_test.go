@@ -9,28 +9,7 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/compiler"
-	"github.com/135yshr/meow/pkg/dialect"
 )
-
-// A prop_ function is told by its name, so a Whisker file and its meow
-// equivalent generate the same Go.
-func TestPropWhiskerAndMeowGenerateTheSameGo(t *testing.T) {
-	meowSrc := "meow prop_a(x int, s string) {\n  seed(1, \"a\")\n  judge(x == x)\n}\n"
-	wskSrc := "fn propA(x Int, s String) {\n  seed(1, \"a\")\n  assert(x == x)\n}\n"
-	m, err := compiler.New(nil).CompileTestToGo(meowSrc, "p_test.nyan")
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := compiler.New(nil)
-	w.SetDialect(dialect.Whisker)
-	g, err := w.CompileTestToGo(wskSrc, "p_test.nyan")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sameWords(m) != sameWords(g) {
-		t.Errorf("meow and Whisker differ:\n%s\n---\n%s", m, g)
-	}
-}
 
 // runProps builds a test file and runs its binary with the given environment,
 // the way `meow test -seed -prop-count` does. It returns what the binary

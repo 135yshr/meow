@@ -20,7 +20,6 @@ func TestATestFunctionWithAResultTypeIsACheckerError(t *testing.T) {
 	}{
 		{"test", func() *compiler.Compiler { return compiler.New(nil) }, "a_test.nyan", "meow test_eq() bool {\n  1 == 2\n}\n", "test function test_eq returns nothing: state what it checks with judge"},
 		{"prop", func() *compiler.Compiler { return compiler.New(nil) }, "a_test.nyan", "meow prop_small(n int) bool {\n  n != n\n}\n", "property function prop_small returns nothing"},
-		{"whisker", whiskerCompiler, "a_test.wsk", "fn testEq() Bool {\n  1 == 2\n}\n", "test function testEq returns nothing: state what it checks with assert"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

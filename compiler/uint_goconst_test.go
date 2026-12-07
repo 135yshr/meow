@@ -16,9 +16,7 @@ func TestGoConstantPastInt64IsAUInt(t *testing.T) {
 		src  string
 	}{
 		{"meow", dialect.Meow, "nab go \"math\"\nnya(math.max_uint64)\nnya(math.max_uint64 % 1024u)\nnya(math.MaxUint64)\n"},
-		{"whisker", dialect.Whisker, "import go \"math\"\n\nprint(math.maxUint64)\nprint(math.maxUint64 % 1024u)\nprint(math.maxUint64)\n"},
 		{"meow typed", dialect.Meow, "nab go \"math\"\nmeow low(x uint) uint {\n  x % 1024u\n}\nnya(math.max_uint64)\nnya(low(math.max_uint64))\nnya(math.MaxUint64)\n"},
-		{"whisker typed", dialect.Whisker, "import go \"math\"\n\nfn low(x UInt) UInt {\n  x % 1024u\n}\nprint(math.maxUint64)\nprint(low(math.maxUint64))\nprint(math.maxUint64)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

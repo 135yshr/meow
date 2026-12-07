@@ -130,37 +130,15 @@ func TestFmtWriteThroughSymlink(t *testing.T) {
 }
 
 // The help of fmt says that it calls the Go toolchain, that it stays off the
-// network, and what that costs, in either dialect.
+// network, and what that costs.
 func TestFmtHelpSaysItCallsTheGoToolchain(t *testing.T) {
-	for _, which := range []string{"meow", "whisker"} {
-		_, help, err := tool(t, which, "help", "fmt") // help is written to stderr
-		if err != nil {
-			t.Fatalf("%s help fmt: %v\n%s", which, err, help)
+	_, help, err := tool(t, "meow", "help", "fmt") // help is written to stderr
+	if err != nil {
+		t.Fatalf("meow help fmt: %v\n%s", err, help)
+	}
+	for _, want := range []string{"Go toolchain", "network", "module cache"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("meow help fmt does not mention %q:\n%s", want, help)
 		}
-		for _, want := range []string{"Go toolchain", "network", "module cache"} {
-			if !strings.Contains(help, want) {
-				t.Errorf("%s help fmt does not mention %q:\n%s", which, want, help)
-			}
-		}
-	}
-}
-
-// `whisker fmt -w` writes the same way.
-func TestWhiskerFmtWriteLeavesFormattedFileAlone(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ok.wsk")
-	src := "x := 1\nprint(x)\n"
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := tool(t, "whisker", "fmt", "-w", path); err != nil {
-		t.Fatalf("fmt: %v\n%s", err, stderr)
-	}
-	info, _ := os.Stat(path)
-	if !info.ModTime().Equal(old) {
-		t.Errorf("modification time moved from %v to %v", old, info.ModTime())
 	}
 }

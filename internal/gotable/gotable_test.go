@@ -23,11 +23,11 @@ func TestTableHoldsValues(t *testing.T) {
 	}
 }
 
-// The compiler and the CLIs never link the table or the interpreter: the
+// The compiler and the CLI never link the table or the interpreter: the
 // packages in it are for the playground alone. (Starts green: nothing imports
 // it yet; this keeps it so.)
 func TestCommandLineToolsDoNotLinkTheTable(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "../../cmd/meow", "../../cmd/whisker").CombinedOutput()
+	out, err := exec.Command("go", "list", "-deps", "../../cmd/meow").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)
 	}

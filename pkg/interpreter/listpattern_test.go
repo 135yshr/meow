@@ -89,20 +89,6 @@ nya(f([9]), f([1]), f([]))
 	}
 }
 
-func TestWhiskerListPatterns(t *testing.T) {
-	got, err := runWhisker(t, `fn total(xs List[Int], acc Int) Int {
-  match xs {
-    [] => acc,
-    [x, ..rest] => total(rest, acc + x)
-  }
-}
-print(total([1, 2, 3, 4], 0))
-`)
-	if err != nil || got != "10\n" {
-		t.Errorf("got %q, %v", got, err)
-	}
-}
-
 func TestATailCallInAListPatternArmRunsAsALoop(t *testing.T) {
 	got, err := runMeowErr(t, `meow total(xs litter[int], acc int) int {
   peek(xs) { [] => acc, [x, ..rest] => total(rest, acc + x) }

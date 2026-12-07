@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/compiler"
-	"github.com/135yshr/meow/pkg/dialect"
 )
 
 // A seed of the wrong type used to reach the Go compiler as a build error
@@ -32,27 +31,6 @@ func TestASeedOfAnotherNumberTypeIsACompileErrorWithoutFuzz(t *testing.T) {
 				if _, _, _, err := compiler.New(nil).CompileFuzzToGo(tc.src, "s_fuzz.nyan"); err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Errorf("CompileFuzzToGo: got %v, want %q", err, tc.want)
 				}
-			}
-		})
-	}
-}
-
-func TestWhiskerSeedErrorsAreInWhiskersVoice(t *testing.T) {
-	for name, tc := range map[string]struct{ src, want string }{
-		"uint gets int":  {"fn fuzzA(x UInt) {\n  seed(7)\n}\n", "write 7u"},
-		"float gets int": {"fn fuzzA(x Float) {\n  seed(7)\n}\n", "write 7.0"},
-		"not a literal":  {"fn fuzzA(x Int) {\n  seed(1 + 2)\n}\n", "must be a literal"},
-		"litter":         {"fn fuzzA(xs List[Int]) {\n  assert(true)\n}\n", "cannot be fuzzed"},
-		"count":          {"fn propA(x Int) {\n  seed(1, 2)\n  assert(true)\n}\n", "seed 1 has 2 values"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := whiskerCompiler().CompileTestToGo(tc.src, "s_test.wsk")
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("got %v, want %q", err, tc.want)
-			}
-			said := dialect.Whisker.Say(err.Error())
-			if !strings.Contains(said, "s_test.wsk:") || !strings.Contains(said, "error:") || strings.Contains(said, "Hiss!") {
-				t.Errorf("said %q, want Whisker's error: with a position", said)
 			}
 		})
 	}

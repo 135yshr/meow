@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// A UInt is a Nat, not Lean's UInt64, which wraps around: Meow's does not, an
+// A uint is a Nat, not Lean's UInt64, which wraps around: Meow's does not, an
 // overflow is a defect. What a theorem is about is the inputs below 2^64, so
-// each UInt parameter comes with that as a hypothesis.
+// each uint parameter comes with that as a hypothesis.
 func TestAUIntIsANatWithABound(t *testing.T) {
-	r := export(t, `fn bucket(h UInt, n UInt) UInt
-  requires n > 0u
-  ensures result < n
+	r := export(t, `meow bucket(h uint, n uint) uint
+  beg n > 0u
+  vow prey < n
 {
   h % n
 }
@@ -37,10 +37,10 @@ func TestAMeowUIntAndItsLiterals(t *testing.T) {
 	}
 }
 
-// A theorem about an Int function has no bound hypothesis.
+// A theorem about an int function has no bound hypothesis.
 func TestAnIntParameterHasNoBound(t *testing.T) {
-	r := export(t, "fn f(x Int) Int\n  ensures result >= x\n{\n  x\n}\n", withTheorems)
+	r := export(t, "meow f(x int) int\n  vow prey >= x\n{\n  x\n}\n", withTheorems)
 	if strings.Contains(r.Source, "2 ^ 64") {
-		t.Errorf("an Int has no 2^64 bound:\n%s", r.Source)
+		t.Errorf("an int has no 2^64 bound:\n%s", r.Source)
 	}
 }

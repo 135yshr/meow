@@ -55,19 +55,3 @@ pounce meow last(x int) int { x }
 		t.Errorf("exported %v", r.Exported)
 	}
 }
-
-func TestWhiskerSaysTheSameWords(t *testing.T) {
-	r := export(t, `effect fn impure(x Int) Int {
-  print(x)
-  x
-}
-fn id(x Int) Int { x }
-`, leanexport.Options{})
-	want := []string{"impure (has side effects)"}
-	if got := lines(r); !slices.Equal(got, want) {
-		t.Errorf("skipped %q, want %q", got, want)
-	}
-	if !slices.Equal(r.Exported, []string{"id"}) {
-		t.Errorf("exported %v", r.Exported)
-	}
-}

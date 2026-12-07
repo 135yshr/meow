@@ -1,7 +1,0 @@
-// Printed values name Whisker's builtins and types. A builtin handed the wrong
-// thing is a defect, which ends the program, so only values are shown here.
-f := fn(x) { x }
-print(f)
-print(len)
-e := parseInt("boom")
-print(e)

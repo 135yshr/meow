@@ -16,7 +16,6 @@ import (
 	"github.com/135yshr/meow/pkg/interpreter"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // A broken contract is a defect: nothing in the language catches it, and the
@@ -33,13 +32,7 @@ func fileFor(d *dialect.Dialect) string { return "prog" + d.Ext }
 
 func parseFor(t *testing.T, d *dialect.Dialect, src string) *ast.Program {
 	t.Helper()
-	var prog *ast.Program
-	var errs []*parser.ParseError
-	if d == dialect.Whisker {
-		prog, errs = whisker.Parse(src, fileFor(d))
-	} else {
-		prog, errs = parser.New(lexer.New(src, fileFor(d)).Tokens()).Parse()
-	}
+	prog, errs := parser.New(lexer.NewWithDialect(src, fileFor(d), d).Tokens()).Parse()
 	if len(errs) > 0 {
 		t.Fatalf("parse errors: %v", errs)
 	}
@@ -105,12 +98,6 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
   x
 }
 `
-	const clampWhisker = `fn clamp(x Int, lo Int, hi Int) Int
-  requires lo <= hi
-{
-  x
-}
-`
 	tests := []struct {
 		name   string
 		d      *dialect.Dialect
@@ -121,18 +108,9 @@ func TestABrokenContractEndsTheProgramWithStatus3(t *testing.T) {
 		{"a beg ignored (meow)", dialect.Meow, clampMeow + "nya(\"before\")\nnya(clamp(1, 5, 2))\nnya(\"after\")\n",
 			"before\n",
 			"prog.nyan:7:5: Yowl! clamp's beg was ignored: lo <= hi, nya~\n  lo = 5\n  hi = 2"},
-		{"a requires ignored (whisker)", dialect.Whisker, clampWhisker + "print(\"before\")\nprint(clamp(1, 5, 2))\nprint(\"after\")\n",
-			"before\n",
-			"prog.wsk:7:7: contract violated: clamp requires lo <= hi\n  lo = 5\n  hi = 2"},
 		{"a vow is the function's", dialect.Meow, "meow abs(x int) int\n  vow prey >= 0\n{\n  x\n}\nnya(abs(0 - 3))\n",
 			"",
 			"prog.nyan:1:1: Yowl! abs broke its vow: prey >= 0, nya~\n  prey = -3"},
-		{"an ensures is the function's", dialect.Whisker, "fn abs(x Int) Int\n  ensures result >= 0\n{\n  x\n}\nprint(abs(-3))\n",
-			"",
-			"prog.wsk:1:1: contract violated: abs ensures result >= 0\n  result = -3"},
-		{"whisker clause builtins", dialect.Whisker, "fn f(xs List) Int\n  requires len(filter(xs, fn(x) { x > 0 })) > 1\n{\n  1\n}\nprint(f([1]))\n",
-			"",
-			"prog.wsk:6:7: contract violated: f requires len(filter(xs, …)) > 1\n  xs = [1]"},
 		{"a boxed function", dialect.Meow, "meow first(xs litter) int\n  beg len(xs) > 0\n{\n  settle(head(xs), 0)\n}\nnya(first([]))\n",
 			"",
 			"prog.nyan:6:5: Yowl! first's beg was ignored: len(xs) > 0, nya~\n  xs = []"},
@@ -164,9 +142,7 @@ func TestAnUnhandledErrorStillEndsWithStatus1(t *testing.T) {
 		status int
 	}{
 		{dialect.Meow, "meow f() landing[int, string] {\n  tumbled(\"nope\")\n}\nnya(f()?)\n", 1},
-		{dialect.Whisker, "fn f() Result[Int, String] {\n  Err(\"nope\")\n}\nprint(f()?)\n", 1},
 		{dialect.Meow, "nya(1 / 0)\n", 3},
-		{dialect.Whisker, "print(1 / 0)\n", 3},
 	} {
 		got := runBinary(t, tt.d, tt.src)
 		if got.status != tt.status {
@@ -184,8 +160,6 @@ func TestErrorsAreOrdinaryValues(t *testing.T) {
 	}{
 		{dialect.Meow, "meow z() landing[int, string] {\n  tumbled(\"zero\")\n}\nnya(settle(z(), 7))\nnya(peek(z()) { landed(v) => \"ok\", tumbled(e) => e })\n",
 			"7\nzero\n"},
-		{dialect.Whisker, "fn z() Result[Int, String] {\n  Err(\"zero\")\n}\nprint(unwrapOr(z(), 7))\n",
-			"7\n"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)
@@ -196,8 +170,8 @@ func TestErrorsAreOrdinaryValues(t *testing.T) {
 	}
 }
 
-// betray and assertViolates are how a program looks at a defect: they pass when
-// the function breaks a contract and read as the five fields of the report.
+// betray is how a program looks at a defect: it passes when
+// the function breaks a contract and reads as the five fields of the report.
 func TestBetrayReadsTheReport(t *testing.T) {
 	const meowSrc = `meow clamp(x int, lo int, hi int) int
   beg lo <= hi
@@ -212,41 +186,22 @@ nya(v.values)
 nya(v.position)
 nya(betray(paw() { clamp(1, 5, 2) }).values["lo"])
 `
-	const whiskerSrc = `fn clamp(x Int, lo Int, hi Int) Int
-  requires lo <= hi
-{
-  x
-}
-v := assertViolates(fn() { clamp(1, 5, 2) })
-print(v.kind)
-print(v.function)
-print(v.clause)
-print(v.values)
-print(v.position)
-print(assertViolates(fn() { clamp(1, 5, 2) }).values["lo"])
-`
 	for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 		got := run(t, dialect.Meow, meowSrc)
 		if want := "beg\nclamp\nlo <= hi\n{hi: 2, lo: 5}\nprog.nyan:6:25\n5\n"; got.status != 0 || got.stdout != want {
 			t.Errorf("meow %s: status %d stdout %q, want %q (stderr %q)", name, got.status, got.stdout, want, got.stderr)
-		}
-		got = run(t, dialect.Whisker, whiskerSrc)
-		if want := "requires\nclamp\nlo <= hi\n{hi: 2, lo: 5}\nprog.wsk:6:28\n5\n"; got.status != 0 || got.stdout != want {
-			t.Errorf("whisker %s: status %d stdout %q, want %q (stderr %q)", name, got.status, got.stdout, want, got.stderr)
 		}
 	}
 }
 
 func TestBetrayFailsWhenNothingIsBroken(t *testing.T) {
 	const meowOK = "meow clamp(x int, lo int, hi int) int\n  beg lo <= hi\n{\n  x\n}\nbetray(paw() { clamp(5, 0, 10) })\nnya(\"unreachable\")\n"
-	const whiskerOK = "fn clamp(x Int, lo Int, hi Int) Int\n  requires lo <= hi\n{\n  x\n}\nassertViolates(fn() { clamp(5, 0, 10) })\nprint(\"unreachable\")\n"
 	for _, tt := range []struct {
 		d    *dialect.Dialect
 		src  string
 		want string
 	}{
 		{dialect.Meow, meowOK, "betray expected the function to break a contract, but it ran to the end"},
-		{dialect.Whisker, whiskerOK, "assertViolates expected the function to break a contract, but it ran to the end"},
 	} {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
 			got := run(t, tt.d, tt.src)

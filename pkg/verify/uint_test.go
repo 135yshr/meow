@@ -5,14 +5,13 @@ import (
 	"testing"
 )
 
-// A UInt is a 64-bit vector read as unsigned: comparisons and division use the
+// A uint is a 64-bit vector read as unsigned: comparisons and division use the
 // unsigned operators, and a counterexample is read back without a sign. Like an
-// Int it wraps in the solver and no overflow side condition is generated, so a
+// int it wraps in the solver and no overflow side condition is generated, so a
 // proof is about the inputs for which nothing leaves 0 up to 2^64-1.
 func TestAUIntIsAnUnsignedBitVector(t *testing.T) {
 	const meowSrc = "meow bucket(h uint) uint\n  beg h > 0u\n  vow prey < 1024u\n{\n  h % 1024u\n}\n"
-	const wskSrc = "fn bucket(h UInt) UInt\n  requires h > 0u\n  ensures result < 1024u\n{\n  h % 1024u\n}\n"
-	for name, src := range map[string]string{"meow": meowSrc, "whisker": wskSrc} {
+	for name, src := range map[string]string{"meow": meowSrc} {
 		v, err := translate(t, src, "bucket")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -45,7 +44,7 @@ func TestAUIntLiteralAboveTheLargestIntIsItself(t *testing.T) {
 	}
 }
 
-// A pattern over a UInt literal is translated, and compared as unsigned.
+// A pattern over a uint literal is translated, and compared as unsigned.
 func TestAUIntLiteralPattern(t *testing.T) {
 	v, err := translate(t, "meow cls(h uint) uint\n  vow prey < 3u\n{\n  peek(h) {\n    0u => 0u,\n    18446744073709551615u => 1u,\n    _ => 2u\n  }\n}\n", "cls")
 	if err != nil {

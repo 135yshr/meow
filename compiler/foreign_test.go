@@ -22,13 +22,6 @@ nyan rs = lick(["1", "b", "3"], chew_int)
 nya(settle(rs[0], -1), settle(rs[1], -1), settle(rs[2], -1))
 nya(peek(fluff("x")) { caught(v) => "yes", missed => "no" })
 `, "0\n42\n3\n1 -1 3\nno\n"},
-		{dialect.Whisker, `print(unwrapOr(parseInt("forty"), 0))
-print(unwrapOr(parseInt("42"), 0))
-print(truncate(3.7))
-rs := map(["1", "b", "3"], parseInt)
-print(unwrapOr(rs[0], -1), unwrapOr(rs[1], -1), unwrapOr(rs[2], -1))
-print(match parseFloat("x") { Some(v) => "yes", None => "no" })
-`, "0\n42\n3\n1 -1 3\nno\n"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {
@@ -51,7 +44,6 @@ func TestBuiltinMisuseIsADefect(t *testing.T) {
 		{dialect.Meow, "nya(sort([1, \"a\"]))\n", "sort cannot order"},
 		{dialect.Meow, "nya(replace(\"abc\", \"\", \"x\"))\n", "something to search for"},
 		{dialect.Meow, "nya(shred(42, \",\"))\n", "shred"},
-		{dialect.Whisker, "print(len(42))\n", "length"},
 	}
 	for _, tt := range tests {
 		for name, run := range map[string]func(*testing.T, *dialect.Dialect, string) defectOutcome{"compiled": runBinary, "interpreted": runInterp} {

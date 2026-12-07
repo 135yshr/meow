@@ -70,9 +70,8 @@ func checkPrepared(t *testing.T, stub *stubSource) {
 
 func TestBuildTestReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 	c := New(nil)
-	c.SetDialect(dialect.Whisker)
 	stub := inject(c)
-	path := writeProgram(t, "p_test.wsk", "import go \"time\"\n\nfn testLayout() {\n  assertEq(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n")
+	path := writeProgram(t, "p_test.nyan", "nab go \"time\"\n\nmeow test_layout() {\n  expect(time.rfc3339, \"2006-01-02T15:04:05Z07:00\")\n}\n")
 	bin := filepath.Join(t.TempDir(), "p")
 	if err := c.BuildTest(path, bin); err != nil {
 		t.Fatal(err)
@@ -145,7 +144,6 @@ func TestBuildRefusesAMemberThePackageLacks(t *testing.T) {
 		want string
 	}{
 		{dialect.Meow, "p.nyan", "nab go \"time\"\nnya(time.nope())\n", "Hiss!"},
-		{dialect.Whisker, "p.wsk", "import go \"time\"\n\nprint(time.nope())\n", "error:"},
 	} {
 		t.Run(tt.d.Name, func(t *testing.T) {
 			c := New(nil)
@@ -171,9 +169,8 @@ func TestBuildRefusesAMemberThePackageLacks(t *testing.T) {
 // fetched; the same directory then gets the real main.go and is built.
 func TestBuildReadsGoNamesFromAPreparedBuildDirectory(t *testing.T) {
 	c := New(nil)
-	c.SetDialect(dialect.Whisker)
 	stub := inject(c)
-	path := writeProgram(t, "p.wsk", "import go \"time\"\n\nprint(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n")
+	path := writeProgram(t, "p.nyan", "nab go \"time\"\n\nnya(time.date(2026, 1, 2, 3, 4, 5, 0, time.utc).format(time.rfc3339))\n")
 	bin := filepath.Join(t.TempDir(), "p")
 	if err := c.Build(path, bin); err != nil {
 		t.Fatal(err)

@@ -18,7 +18,6 @@ import (
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/linter"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // d is the dialect this CLI reads, and the build it reports.
@@ -1021,24 +1020,16 @@ func say(s string) string {
 	).Replace(s)
 }
 
-// dialects are every dialect a tool might be handed a file of.
-var dialects = []*dialect.Dialect{dialect.Meow, dialect.Whisker}
-
-// checkSource stops on a file written in another dialect: whisker does not
-// read a .nyan file, and meow does not read a .wsk one.
+// checkSource stops on a Whisker file. Whisker was once a dialect of meow and
+// is a language of its own now, with its own whisker command.
 func checkSource(path string) {
-	for _, other := range dialects {
-		if other != d && strings.HasSuffix(path, other.Ext) {
-			sayf(errOut, "Hiss! %s is a %s file; %s reads %s files, nya~\n", path, other.Name, d.Name, d.Ext)
-			os.Exit(1)
-		}
+	if strings.HasSuffix(path, ".wsk") {
+		sayf(errOut, "Hiss! %s is a Whisker file; meow reads .nyan files. Whisker has its own command: go install github.com/135yshr/whisker-site/cmd/whisker@latest, nya~\n", path)
+		os.Exit(1)
 	}
 }
 
-// parseFile reads one file of the tool's dialect.
+// parseFile reads one meow file.
 func parseFile(source, file string) (*ast.Program, []*parser.ParseError) {
-	if d == dialect.Whisker {
-		return whisker.Parse(source, file)
-	}
 	return parser.New(lexer.New(source, file).Tokens()).Parse()
 }

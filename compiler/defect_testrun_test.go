@@ -41,24 +41,6 @@ meow test_after() {
 			"PASS: test_after\n",
 			"1 passed, 1 failed, nya~\n",
 		}},
-		{dialect.Whisker, `fn clamp(x Int, lo Int, hi Int) Int
-  requires lo <= hi
-{
-  x
-}
-
-fn testBreaksTheRequires() {
-  _ := clamp(1, 5, 2)
-}
-
-fn testAfter() {
-  assertEq(clamp(1, 0, 2), 1)
-}
-`, []string{
-			"FAIL: testBreaksTheRequires - prog_test.wsk:8:8: contract violated: clamp requires lo <= hi\n      lo = 5\n      hi = 2\n",
-			"PASS: testAfter\n",
-			"1 passed, 1 failed\n",
-		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.d.Name, func(t *testing.T) {

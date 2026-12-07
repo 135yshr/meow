@@ -42,15 +42,6 @@ func TestAGoNamedNumberKeepsItsTypeInATypedFunction(t *testing.T) {
 	}
 }
 
-// The same program, written in Whisker.
-func TestAGoNamedNumberKeepsItsTypeInWhisker(t *testing.T) {
-	src := "import go \"time\"\n\nfn wait(n Int) String {\n  d := n * time.second\n  d.string()\n}\n\nprint(wait(90))\nprint((time.second * 90).string())\nprint((90 * time.second).string())\n"
-	got := runBinary(t, dialect.Whisker, src)
-	if got.status != 0 || got.stdout != "1m30s\n1m30s\n1m30s\n" {
-		t.Errorf("status %d, stdout %q, stderr %q", got.status, got.stdout, got.stderr)
-	}
-}
-
 // Two different named types are refused before the program is built.
 func TestGoNamedNumbersOfDifferentTypesAreRefused(t *testing.T) {
 	dir := t.TempDir()

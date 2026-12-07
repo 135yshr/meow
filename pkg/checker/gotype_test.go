@@ -9,7 +9,6 @@ import (
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
 	"github.com/135yshr/meow/pkg/types"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // fakeGo knows a few members, by import path and the name as written.
@@ -96,17 +95,6 @@ func TestGoTypeErrors(t *testing.T) {
 func TestGoTypeErrorsWithoutGoPackagesStillSayNotImported(t *testing.T) {
 	_, errs := goCheck(t, "meow f(u url.URL) { u }\n", nil)
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "not a Go package imported") {
-		t.Errorf("got %q", messages(errs))
-	}
-}
-
-func TestWhiskerSaysImportGo(t *testing.T) {
-	prog, perrs := whisker.Parse("fn f(u url.URL) Int { 1 }\n", "t.wsk")
-	if len(perrs) > 0 {
-		t.Fatal(perrs)
-	}
-	_, errs := checker.NewWithDialect(dialect.Whisker, checker.WithGoPackages(urlGo)).Check(prog)
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "import go") {
 		t.Errorf("got %q", messages(errs))
 	}
 }

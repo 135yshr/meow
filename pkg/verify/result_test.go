@@ -6,19 +6,6 @@ import "testing"
 // function beside it from being translated (#239).
 func TestAFunctionThatMayFailBesideAPureOneDoesNotGetInTheWay(t *testing.T) {
 	for name, src := range map[string]string{
-		"whisker": `fn parse(s String) Result[Int, String] {
-  if s == "" { Err("empty") } else { Ok(1) }
-}
-fn check(x Int) Result[Unit, String] {
-  if x < 0 { Err("negative") } else { Ok(()) }
-}
-fn double(x Int) Int
-  requires x > 0
-  ensures result > x
-{
-  x + x
-}
-`,
 		"meow": `meow parse(s string) landing[int, string] {
   sniff (s == "") { tumbled("empty") } scratch { landed(1) }
 }

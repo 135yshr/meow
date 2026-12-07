@@ -3,8 +3,6 @@ package formatter
 import (
 	"strings"
 	"testing"
-
-	"github.com/135yshr/meow/pkg/dialect"
 )
 
 func format(t *testing.T, input string) string {
@@ -477,36 +475,23 @@ func TestFormatIndentsAContinuedPipeLine(t *testing.T) {
 func TestFormatIfExpressions(t *testing.T) {
 	cases := []struct {
 		name  string
-		d     *dialect.Dialect
 		input string
 		want  string
 	}{
-		{"whisker one line", dialect.Whisker,
-			"x := if c {1} else {2}\n",
-			"x := if c { 1 } else { 2 }\n"},
-		{"whisker an argument", dialect.Whisker,
-			"print(if c {1} else {2}, 3)\n",
-			"print(if c { 1 } else { 2 }, 3)\n"},
-		{"whisker opened out", dialect.Whisker,
-			"x := if c {\nprint(1)\n1\n} else {\n2\n}\n",
-			"x := if c {\n  print(1)\n  1\n} else {\n  2\n}\n"},
-		{"whisker a chain", dialect.Whisker,
-			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n",
-			"fn f(n Int) String {\n  if n == 1 { \"a\" }\n  else if n == 2 { \"b\" }\n  else { \"c\" }\n}\n"},
-		{"meow one line", dialect.Meow,
+		{"meow one line",
 			"nyan x = sniff (c) {1} scratch {2}\n",
 			"nyan x = sniff (c) { 1 } scratch { 2 }\n"},
-		{"meow a lambda body", dialect.Meow,
+		{"meow a lambda body",
 			"nyan f = paw(c) { sniff (c) {1} scratch {2} }\n",
 			"nyan f = paw(c) { sniff (c) { 1 } scratch { 2 } }\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := plainIn(tc.d, tc.input, "t")
+			got := plain(tc.input, "t")
 			if got != tc.want {
 				t.Errorf("formatted\n%s\nwant\n%s", got, tc.want)
 			}
-			if again := plainIn(tc.d, got, "t"); again != got {
+			if again := plain(got, "t"); again != got {
 				t.Errorf("not idempotent:\n%s\nthen\n%s", got, again)
 			}
 		})
@@ -564,32 +549,5 @@ nyan z (int, bool) = (1, yarn)
 	}
 	if again := format(t, got); again != got {
 		t.Errorf("formatting is not stable:\n%s", again)
-	}
-}
-
-func TestFormatTuplesInWhisker(t *testing.T) {
-	input := `(oks,errs):=partition(xs)
-x (Int,Bool):=(1,true)
-type P struct { at (Int,Int), tag String }
-fn f(p (Int,String)) (String,Int) {
-  match (p, 1) {
-    ((a,b), n) => (b, a),
-  }
-}
-f(1, 2)
-`
-	want := `(oks, errs) := partition(xs)
-x (Int, Bool) := (1, true)
-type P struct { at (Int, Int), tag String }
-fn f(p (Int, String)) (String, Int) {
-  match (p, 1) {
-    ((a, b), n) => (b, a),
-  }
-}
-f(1, 2)
-`
-	got := FormatSourceIn(dialect.Whisker, input, "t.wsk")
-	if got != want {
-		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

@@ -17,7 +17,6 @@ func TestPropExamplesPass(t *testing.T) {
 		d    *dialect.Dialect
 	}{
 		{filepath.Join("..", "examples", "prop_example_test.nyan"), dialect.Meow},
-		{filepath.Join("..", "examples", "whisker", "prop_example_test.wsk"), dialect.Whisker},
 	} {
 		t.Run(filepath.Base(tc.file), func(t *testing.T) {
 			bin := filepath.Join(t.TempDir(), "ex.bin")

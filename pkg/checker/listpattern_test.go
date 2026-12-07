@@ -5,9 +5,7 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/types"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 // listPeek wraps arms in a function over a litter[int] and checks it.
@@ -110,18 +108,6 @@ func TestAListPatternOnANonListIsAnError(t *testing.T) {
 func TestAListPatternBindsEachNameOnce(t *testing.T) {
 	errs := listPeek(t, "[x, x] => 0, _ => 1")
 	if len(errs) != 1 || !strings.Contains(errs[0].Message, "x is bound twice") {
-		t.Errorf("got %v", errs)
-	}
-}
-
-func TestWhiskerListPatternCoverage(t *testing.T) {
-	src := "fn f(xs List[Int]) Int {\n  match xs { [] => 0, [x] => 1 }\n}\n"
-	prog, perrs := whisker.Parse(src, "t.wsk")
-	if len(perrs) > 0 {
-		t.Fatal(perrs)
-	}
-	_, errs := checker.NewWithDialect(dialect.Whisker).Check(prog)
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "match does not cover [_, _, .._]") {
 		t.Errorf("got %v", errs)
 	}
 }

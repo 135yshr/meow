@@ -7,10 +7,10 @@ import (
 // A dialect with words of its own for "Hiss!" and "nya~" says them instead;
 // meow, with no table, keeps its own.
 func TestRevoice(t *testing.T) {
-	whisker := map[string]string{"Hiss!": "error:", "nya~": ""}
+	plain := map[string]string{"Hiss!": "error:", "nya~": ""}
 	for _, tc := range []struct{ in, want string }{
 		{"Hiss! Division by zero, nya~", "error: Division by zero"},
-		{"f.wsk:5:1: Hiss! Division by zero, nya~", "f.wsk:5:1: error: Division by zero"},
+		{"f.src:5:1: Hiss! Division by zero, nya~", "f.src:5:1: error: Division by zero"},
 		{"Hiss! Cannot read x, nya~: no such file", "error: Cannot read x: no such file"},
 		{"All 4 tests passed, nya~!", "All 4 tests passed!"},
 		{"0 passed, 1 failed, nya~", "0 passed, 1 failed"},
@@ -19,23 +19,23 @@ func TestRevoice(t *testing.T) {
 		{"no marker at all", "no marker at all"},
 		// Only the markers meow's messages put at the ends change; the same
 		// words inside a file name or a value are what the message reports.
-		{"Hiss! Cannot read nya~.wsk, nya~: open nya~.wsk: no such file",
-			"error: Cannot read nya~.wsk: open nya~.wsk: no such file"},
+		{"Hiss! Cannot read nya~.src, nya~: open nya~.src: no such file",
+			"error: Cannot read nya~.src: open nya~.src: no such file"},
 		{`Hiss! the number of cases must be 1 or more, got "nya~", nya~`,
 			`error: the number of cases must be 1 or more, got "nya~"`},
 		{`    s = "a nya~"`, `    s = "a nya~"`},
 		{"x Hiss! y", "x Hiss! y"},
 		{"Hiss! Hiss! is a cat sound, nya~", "error: Hiss! is a cat sound"},
 		{"  FAIL: test_a - panic: Hiss! boom, nya~", "  FAIL: test_a - panic: error: boom"},
-		{"a.wsk:1:1: Hiss! a, nya~\na.wsk:2:1: Hiss! b, nya~", "a.wsk:1:1: error: a\na.wsk:2:1: error: b"},
+		{"a.src:1:1: Hiss! a, nya~\na.src:2:1: Hiss! b, nya~", "a.src:1:1: error: a\na.src:2:1: error: b"},
 		// The operating-system error follows ", nya~: " only, so a name or a
 		// value holding " nya~: " is left as it is.
-		{"Hiss! Cannot read x nya~: y.wsk, nya~: open x nya~: y.wsk: no such file",
-			"error: Cannot read x nya~: y.wsk: open x nya~: y.wsk: no such file"},
+		{"Hiss! Cannot read x nya~: y.src, nya~: open x nya~: y.src: no such file",
+			"error: Cannot read x nya~: y.src: open x nya~: y.src: no such file"},
 		{`Hiss! the seed must be a non-negative whole number, got "a nya~: b", nya~`,
 			`error: the seed must be a non-negative whole number, got "a nya~: b"`},
 	} {
-		if got := Revoice(tc.in, whisker); got != tc.want {
+		if got := Revoice(tc.in, plain); got != tc.want {
 			t.Errorf("Revoice(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 		if got := Revoice(tc.in, nil); got != tc.in {
@@ -45,8 +45,8 @@ func TestRevoice(t *testing.T) {
 }
 
 // What a program prints follows the words it installed: an error value in
-// Whisker's words, and in meow's when none are installed. The unit value has
-// one spelling, ().
+// those words, and in meow's when none are installed. The unit value has one
+// spelling, ().
 func TestValuesPrintInTheProgramsWords(t *testing.T) {
 	defer UseWords(nil)
 	f := &Furball{Message: "Hiss! Division by zero, nya~"}
@@ -61,10 +61,10 @@ func TestValuesPrintInTheProgramsWords(t *testing.T) {
 
 	UseWords(map[string]string{"Hiss!": "error:", "nya~": ""})
 	if got := f.String(); got != "error: Division by zero" {
-		t.Errorf("Whisker error prints %q", got)
+		t.Errorf("installed words: error prints %q", got)
 	}
 	if got := NewUnit().String(); got != "()" {
-		t.Errorf("Whisker unit prints %q", got)
+		t.Errorf("installed words: unit prints %q", got)
 	}
 	// The message itself keeps meow's words: code that tells a failure apart
 	// by them reads Message, and only printing changes.

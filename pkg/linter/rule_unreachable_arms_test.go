@@ -46,14 +46,6 @@ func TestUnreachableArm(t *testing.T) {
 	}
 }
 
-func TestUnreachableArmInWhisker(t *testing.T) {
-	src := "type Option struct {\n  Some(value)\n  None\n}\nx := match Some(1) {\n  Some(v) => v,\n  None => 0,\n  _ => 9\n}\nprint(x)\n"
-	got := findByRule(lintWhisker(t, src), "unreachable-arm")
-	if len(got) != 1 || got[0].Pos.Line != 8 {
-		t.Fatalf("got %v, want one on line 8", got)
-	}
-}
-
 // A name bound in an arm that is a block is the block's own: it is used there
 // or reported there.
 func TestVariablesInAnArmBlockAreChecked(t *testing.T) {

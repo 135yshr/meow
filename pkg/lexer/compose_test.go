@@ -9,7 +9,7 @@ import (
 )
 
 func TestComposeOperatorsAreOneTokenEach(t *testing.T) {
-	for _, d := range []*dialect.Dialect{dialect.Meow, dialect.Whisker} {
+	for _, d := range []*dialect.Dialect{dialect.Meow} {
 		var got []token.TokenType
 		for _, tok := range collect(lexer.NewWithDialect("a >> b << c > d >= e < f <= g", "t", d)) {
 			if tok.Type != token.IDENT && tok.Type != token.EOF {
@@ -28,13 +28,12 @@ func TestComposeOperatorsAreOneTokenEach(t *testing.T) {
 	}
 }
 
-// The bar of an update is a token of its own beside the pipe's, in both
-// dialects.
+// The bar of an update is a token of its own beside the pipe's.
 func TestTheBarOfAnUpdateIsNotThePipe(t *testing.T) {
 	for _, tc := range []struct {
 		d    *dialect.Dialect
 		pipe string
-	}{{dialect.Meow, "|=|"}, {dialect.Whisker, "|>"}} {
+	}{{dialect.Meow, "|=|"}} {
 		var got []token.TokenType
 		for _, tok := range collect(lexer.NewWithDialect("{ u | a: 1 } "+tc.pipe+" f", "t", tc.d)) {
 			if tok.Type == token.BAR || tok.Type == token.PIPE {

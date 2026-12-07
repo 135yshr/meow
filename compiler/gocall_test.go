@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/135yshr/meow/compiler"
-	"github.com/135yshr/meow/pkg/dialect"
 )
 
 func writeSrc(t *testing.T, name, src string) string {
@@ -57,22 +56,6 @@ func TestEveryEntryPointRefusesAGoCallWithTheWrongArgumentCount(t *testing.T) {
 				t.Errorf("got %v, want an error containing %q", err, want)
 			}
 		})
-	}
-}
-
-// Whisker says the same in its own words: its types are written Int and String.
-func TestWhiskerGoCallErrorsAreInWhiskerWords(t *testing.T) {
-	tests := []struct{ src, want string }{
-		{"import go \"strings\"\n\nx := strings.toUpper(\"a\", \"b\")\n", "strings.toUpper expects 1 argument but got 2"},
-		{"import go \"strings\"\n\nx := strings.toUpper(5)\n", "Argument 1: expected String but got Int"},
-		{"import go \"strings\"\n\nx := strings.toUpper(_)\n", "strings.toUpper argument 1: _ marks where a Go function writes its result, so the parameter has to be a pointer or any; this one is string"},
-		{"import go \"strconv\"\n\nx := strconv.atoi(\"1\") + 1\n", "Cannot add Result[Int, String] and Int"},
-	}
-	for _, tt := range tests {
-		_, err := compileToGo(t, dialect.Whisker, tt.src)
-		if err == nil || !strings.Contains(err.Error(), tt.want) {
-			t.Errorf("%q: got %v, want %q", tt.src, err, tt.want)
-		}
 	}
 }
 

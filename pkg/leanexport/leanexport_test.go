@@ -7,35 +7,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/checker"
-	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/leanexport"
 	"github.com/135yshr/meow/pkg/lexer"
 	"github.com/135yshr/meow/pkg/parser"
-	"github.com/135yshr/meow/pkg/whisker"
 )
 
 var update = flag.Bool("update", false, "update golden files")
 
-// export parses and checks a program, in meow or Whisker, and exports it.
+// export parses and checks a meow program and exports it.
 func export(t *testing.T, src string, opts leanexport.Options) *leanexport.Result {
 	t.Helper()
-	var (
-		prog *ast.Program
-		errs []*parser.ParseError
-		d    *dialect.Dialect
-	)
-	if strings.Contains(src, "fn ") {
-		prog, errs = whisker.Parse(src, "p.wsk")
-		d = dialect.Whisker
-	} else {
-		prog, errs = parser.New(lexer.New(src, "p.nyan").Tokens()).Parse()
-	}
+	prog, errs := parser.New(lexer.New(src, "p.nyan").Tokens()).Parse()
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	info, cerrs := checker.NewWithDialect(d).Check(prog)
+	info, cerrs := checker.New().Check(prog)
 	if len(cerrs) > 0 {
 		t.Fatalf("check: %v", cerrs)
 	}
@@ -61,7 +48,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestAddIsOneLine(t *testing.T) {
-	r := export(t, "fn add(a Int, b Int) Int { a + b }\n", leanexport.Options{})
+	r := export(t, "meow add(a int, b int) int { a + b }\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "def add (a : Int64) (b : Int64) : Int64 := a + b\n") {
 		t.Errorf("got:\n%s", r.Source)
 	}
@@ -69,14 +56,14 @@ func TestAddIsOneLine(t *testing.T) {
 }
 
 func TestIfElseWithLet(t *testing.T) {
-	r := export(t, `fn classify(x Int) Int {
-  if x < 0 {
+	r := export(t, `meow classify(x int) int {
+  sniff (x < 0) {
     -1
-  } else {
-    y := x * 2
-    if y > 100 {
+  } scratch {
+    nyan y = x * 2
+    sniff (y > 100) {
       2
-    } else {
+    } scratch {
       1
     }
   }
@@ -86,17 +73,17 @@ func TestIfElseWithLet(t *testing.T) {
 }
 
 func TestMatchIsALeanMatch(t *testing.T) {
-	r := export(t, `fn name(n Int) Int {
-  match n {
+	r := export(t, `meow name(n int) int {
+  peek(n) {
     0 => 10,
     1 => 20,
     _ => 30
   }
 }
-fn size(n Int) Int {
-  match n {
+meow size(n int) int {
+  peek(n) {
     1..9 => 1,
-    _ if n < 0 => 0,
+    _ sniff (n < 0) => 0,
     _ => 2
   }
 }
@@ -108,14 +95,14 @@ fn size(n Int) Int {
 }
 
 func TestRecursionAndMutualRecursion(t *testing.T) {
-	r := export(t, `fn fact(n Int) Int {
-  if n <= 1 { 1 } else { n * fact(n - 1) }
+	r := export(t, `meow fact(n int) int {
+  sniff (n <= 1) { 1 } scratch { n * fact(n - 1) }
 }
-fn even(n Int) Bool {
-  if n == 0 { true } else { odd(n - 1) }
+meow even(n int) bool {
+  sniff (n == 0) { yarn } scratch { odd(n - 1) }
 }
-fn odd(n Int) Bool {
-  if n == 0 { false } else { even(n - 1) }
+meow odd(n int) bool {
+  sniff (n == 0) { hairball } scratch { even(n - 1) }
 }
 `, leanexport.Options{})
 	if !strings.Contains(r.Source, "supply the termination proof on the Lean side") {
@@ -128,9 +115,9 @@ fn odd(n Int) Bool {
 }
 
 func TestCalleesComeFirst(t *testing.T) {
-	r := export(t, `fn top(x Int) Int { mid(x) + 1 }
-fn mid(x Int) Int { low(x) + 1 }
-fn low(x Int) Int { x }
+	r := export(t, `meow top(x int) int { mid(x) + 1 }
+meow mid(x int) int { low(x) + 1 }
+meow low(x int) int { x }
 `, leanexport.Options{})
 	i, j, k := strings.Index(r.Source, "def low"), strings.Index(r.Source, "def mid"), strings.Index(r.Source, "def top")
 	if i < 0 || j < 0 || k < 0 || i >= j || j >= k {
@@ -139,14 +126,14 @@ fn low(x Int) Int { x }
 }
 
 func TestWhatCannotBeExportedSaysWhy(t *testing.T) {
-	r := export(t, `fn show(n Int) Int {
-  t := toString(n)
+	r := export(t, `meow show(n int) int {
+  nyan t = voice(n)
   n
 }
-fn lst(xs List) Int { 1 }
-fn dict(m Dict) Int { 1 }
-fn callsShow(n Int) Int { show(n) }
-fn fine(n Int) Int { n }
+meow lst(xs litter) int { 1 }
+meow dict(m basket) int { 1 }
+meow callsShow(n int) int { show(n) }
+meow fine(n int) int { n }
 `, leanexport.Options{})
 	reasons := map[string]string{}
 	for _, s := range r.Skipped {
@@ -163,7 +150,7 @@ fn fine(n Int) Int { n }
 }
 
 func TestLeanReservedWordsAreQuoted(t *testing.T) {
-	r := export(t, "fn def(fun Int) Int { fun + 1 }\n", leanexport.Options{})
+	r := export(t, "meow def(fun int) int { fun + 1 }\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "def «def» («fun» : Int64) : Int64 := «fun» + 1") {
 		t.Errorf("reserved names are quoted:\n%s", r.Source)
 	}
@@ -173,19 +160,19 @@ func TestLeanReservedWordsAreQuoted(t *testing.T) {
 }
 
 func TestDivisionIsFlaggedInTheHeader(t *testing.T) {
-	r := export(t, "fn half(n Int) Int { n / 2 }\n", leanexport.Options{})
+	r := export(t, "meow half(n int) int { n / 2 }\n", leanexport.Options{})
 	head, _, _ := strings.Cut(r.Source, "namespace")
 	if !strings.Contains(head, "division returns 0 when it divides by zero") {
 		t.Errorf("the header should warn about division:\n%s", head)
 	}
-	if none := export(t, "fn id(n Int) Int { n }\n", leanexport.Options{}); strings.Contains(none.Source, "divides by zero") {
+	if none := export(t, "meow id(n int) int { n }\n", leanexport.Options{}); strings.Contains(none.Source, "divides by zero") {
 		t.Errorf("no division, no warning:\n%s", none.Source)
 	}
 }
 
 // The name the peek's subject is bound to must not be one the function uses.
 func TestAPeekBinderDoesNotShadowTheFunctionsNames(t *testing.T) {
-	r := export(t, "fn f(__s Int, n Int) Int {\n  match n {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
+	r := export(t, "meow f(__s int, n int) int {\n  peek(n) {\n    1..9 => __s,\n    _ => 0\n  }\n}\n", leanexport.Options{})
 	if !strings.Contains(r.Source, "let __s_ := n") || !strings.Contains(r.Source, "then __s else") {
 		t.Errorf("the binder should be __s_ and the parameter __s left alone:\n%s", r.Source)
 	}
