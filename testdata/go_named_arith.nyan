@@ -1,0 +1,31 @@
+# A Go named number keeps its Go type through arithmetic, as it does in Go, so
+# its methods are still there after the sum or the product (#324).
+nab go "time"
+
+nyan e = time.second * 90
+nya(e.string())
+
+# A plain number takes the place of Go's untyped constant, on either side.
+nya((90 * time.second).string())
+nya((time.minute - time.second).string())
+nya((-time.second).string())
+nya((time.hour / 4).string())
+
+# A Go number prints as the number it is.
+nya(time.second * 90)
+
+# Divided by a unit, it is still a Duration, and still a number where an int is.
+nyan n int = time.second / time.millisecond
+nya(n)
+nya(n + 1)
+
+# A typed function holds the type too.
+pounce meow doubled(d time.Duration) time.Duration {
+  d * 2
+}
+
+nya(doubled(time.minute).string())
+nya(doubled(90 * time.second).minutes())
+
+# Comparison is a bool, as before.
+nya(time.second * 90 > time.minute)
