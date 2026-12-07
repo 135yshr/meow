@@ -1867,8 +1867,15 @@ name the program reads it under, and the dot is spelled in the dialect's own way
 indexed by key and are left as they are, as is every index that is not a string
 literal. `fmt` needs the Go packages' types to tell which is which, so a program
 with no `import go` is never touched, and when the packages cannot be read (no
-Go toolchain, a package that will not load) nothing is rewritten. Other type errors
-in the program do not stop it. Formatting the result again changes nothing.
+Go toolchain, a package that will not load) nothing is rewritten. It reads them with
+the Go toolchain but never goes out to the network: the Go commands it runs have
+`GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod` added to `GOFLAGS`, so a module
+that is not in the Go module cache is a package that cannot be read (a build puts it
+there), and the toolchain's own messages are not shown. Other type errors in the
+program do not stop it. Formatting the result again changes nothing. `fmt -w` writes
+through a temporary file and a rename, so a failed write leaves the original, keeps its
+permissions, follows a symbolic link to the file it points to, and does not write a
+file whose formatted text is the same.
 
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read

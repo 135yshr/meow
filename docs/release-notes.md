@@ -142,7 +142,12 @@ existing programs.**
   the index of a Go struct, chains included (`r["url"]["host"]` becomes
   `r.url.host`), and leave a `Dict`, a `url.Values` and a `Dynamic` alone. They
   need the Go packages' types, so a program with no Go import is not touched and
-  nothing is rewritten when the packages cannot be read.
+  nothing is rewritten when the packages cannot be read. They read them with no
+  network (`GOPROXY=off`, `GOTOOLCHAIN=local`, `-mod=mod` added to `GOFLAGS`) and
+  without showing the toolchain's messages, so a module that is not in the module
+  cache is not read: build the program once, and `fmt` rewrites it. `fmt -w`
+  writes through a temporary file and a rename, keeps the file's permissions,
+  follows a symbolic link, and does not write a file that would not change.
 - Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
 - Generics, with `comparable` and `ordered` constraints.
 - List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple
