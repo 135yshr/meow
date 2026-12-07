@@ -105,7 +105,11 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 			status = 1
 			continue
 		}
-		info, terrs := checker.NewWithDialect(d).Check(prog)
+		var opts []checker.Option
+		if strict {
+			opts = append(opts, checker.WithStrict())
+		}
+		info, terrs := checker.NewWithDialect(d, opts...).Check(prog)
 		if len(terrs) > 0 {
 			for _, e := range terrs {
 				fmt.Fprintln(stderr, e)

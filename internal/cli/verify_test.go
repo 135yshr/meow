@@ -101,6 +101,19 @@ func TestVerifyStrictWhiskerSaysWhatMeowSays(t *testing.T) {
 	}
 }
 
+func TestVerifyStrictChecksPurityStrictly(t *testing.T) {
+	needZ3(t)
+	wsk := "fn f(g Dynamic, x Int) Int\n  ensures result >= 0\n{\n  _ := g(x)\n  if x < 0 { 0 } else { x }\n}\n"
+	out, code := verifyFile(t, dialect.Whisker, wsk, "-strict")
+	if code != 1 || !strings.Contains(out, "cannot call g, whose type is not known") {
+		t.Errorf("-strict refuses a pure function that calls a value of no known type; code %d:\n%s", code, out)
+	}
+	out, _ = verifyFile(t, dialect.Whisker, wsk)
+	if strings.Contains(out, "whose type is not known") {
+		t.Errorf("without -strict the call is let through:\n%s", out)
+	}
+}
+
 func TestVerifyHasNothingToDoWithoutContracts(t *testing.T) {
 	needZ3(t)
 	out, code := verifyFile(t, dialect.Meow, "meow f(x int) int {\n  x\n}\nmeow g(x int) int {\n  x\n}\n")

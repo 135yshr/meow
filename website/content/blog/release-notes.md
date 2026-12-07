@@ -240,6 +240,14 @@ existing programs.**
   `taste_int` … `taste_basket`, `sniff_out`, `sniff_maybe`, `taste_map` …
   `taste_map8`, `taste_then`, `taste_serve`, `taste_spit`, `taste_any`). Every
   decoder is pure.
+- **`verify -strict`, for a gate that lets nothing unchecked through.** With
+  `-strict`, `meow verify` and `whisker verify` count a skipped function (one
+  outside what is translated) as a failure, exit status 1, where it used to
+  leave the status at 0. They also check purity strictly: calling a value whose
+  type is not known, or a method of a Go value, counts as an effect, so a pure
+  function or a contract clause that does it is an error, and a value of no
+  known type or a builtin that has effects may not be passed where a pure
+  function type is wanted. Without `-strict` nothing changes.
 - **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
   `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
   parenthesis of a tuple or a call. The parser reads the left of `:=` as an

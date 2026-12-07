@@ -828,7 +828,9 @@ in the program. A division adds a proof that the divisor is not zero.
 
 Flags:
   -strict                Count a skipped function as a failure: the exit status is 1
-                         (the skipped lines are printed as before)
+                         (the skipped lines are printed as before). Check purity
+                         strictly too: a pure function may not call a value of no
+                         known type, or a method of a Go value
   -timeout <duration>    Time given to z3 for each obligation of a function, so a
                          function with several can take several times as long (default: 10s)
 
