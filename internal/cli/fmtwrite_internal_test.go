@@ -58,7 +58,11 @@ func TestWriteFormattedInUnwritableDirectory(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chmod(dir, 0o755)
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
 	if _, err := writeFormatted(path, "old\n", "new\n"); err == nil {
 		t.Fatal("want an error")
 	}
