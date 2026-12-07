@@ -1,3 +1,8 @@
+# [v0.60.0](https://github.com/135yshr/meow/compare/v0.59.3...v0.60.0) (2026-12-07)
+
+## ✨ New Features
+- [`c26ec72`](https://github.com/135yshr/meow/commit/c26ec72)  feat: verify -strict と strict な純粋性検査を足す（ガードレール P1・P2） (#344) (Issues: [`#344`](https://github.com/135yshr/meow/issues/344))
+
 # [v0.59.3](https://github.com/135yshr/meow/compare/v0.59.2...v0.59.3) (2026-12-07)
 
 # [v0.59.2](https://github.com/135yshr/meow/compare/v0.59.1...v0.59.2) (2026-12-07)
