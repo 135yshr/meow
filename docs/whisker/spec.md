@@ -34,7 +34,9 @@ Factor      = name | literal | "(" Expression ")" | "[" Expression "]" | "{" Exp
 
 Source code is UTF-8 encoded text in `.wsk` files. Newlines terminate
 statements; semicolons are not used. A line that begins with `|>` continues the
-expression on the line above (see [Pipe Expression](#pipe-expression)). The
+expression on the line above (see [Pipe Expression](#pipe-expression)). Line
+breaks inside parentheses are skipped: in a tuple, in grouping, in the arguments
+of a call and on the left of a binding (`(\n  a,\n  b\n) := p`). The
 compiler reads one `.wsk` file at a time.
 
 ## Lexical Elements
@@ -1123,7 +1125,7 @@ BindingPattern = identifier | "_" | "(" BindingPattern "," BindingPattern { "," 
 (name, (x, _)) := ("a", (1, 2))
 ```
 
-A binding has to match every value, so it takes only names, `_` and tuples of them; a literal, a constructor or a list there is a compile error that says to use `match`. Each name is bound as a plain one is, and cannot be bound twice in one scope.
+A binding has to match every value, so it takes only names, `_` and tuples of them; a literal, a constructor or a list there is a compile error (`the left of := must be a name, _ or a tuple of them`); to take any other shape apart, use `match`. A typed binding with a tuple type, `x (Int, Int) := v`, reads its parentheses as the type, and `x (Int) := v` means `x Int := v`. Each name is bound as a plain one is, and cannot be bound twice in one scope.
 
 `x := 1` binds `x` to a value, and `x Int := 1` binds it with a type, in the
 order a parameter `x Int` has. A bound name cannot be rebound: there is no
