@@ -2307,6 +2307,14 @@ The members of an imported Go package are named after the package:
 with its word (`time.rfc3339`, `json.htmlEscape`): the compiler matches the spelling against
 the package's exported names.
 
+A test function gives nothing back. A function of a test file whose name starts
+with `test`, `prop`, `fuzz` or `example` (followed by a capital or a digit) fails
+through `assert`, `assertEq`, `assertNot` or an error that `?` passes up, never
+through a value it returns, so writing a return type on it (`Bool`, or even
+`Unit`) is a compile error: `test function testEq returns nothing: state what it
+checks with assert`. Without a return type, a last value that is not used is the
+usual "never used" error.
+
 ### Property tests
 
 In a `*_test.wsk` file, a function named `propXxx` is a property. `whisker test`

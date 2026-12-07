@@ -97,6 +97,15 @@ existing programs.**
   built-in sum types and constructors are keywords.
 - **Contracts are unchanged**: `requires` / `ensures` / `result`
   (meow: `beg` / `vow` / `prey`).
+- **A test function gives nothing back.** A function of a test file whose name
+  starts with a test prefix (meow: `test_`, `prop_`, `fuzz_`, `catwalk_`;
+  Whisker: `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`) with a return type
+  written, `bool` or even `unit`, is a compile error: `test function test_eq
+  returns nothing: state what it checks with judge` (Whisker: `assert`). A
+  `prop_` or `fuzz_` function that returned `false` used to pass, because only
+  an assertion or a `?` fails a test; a `test_` one failed in `go build`. Drop
+  the return type and write the check with `judge`, `expect` or `refuse`
+  (Whisker: `assert`, `assertEq`, `assertNot`).
 
 **Added**
 
