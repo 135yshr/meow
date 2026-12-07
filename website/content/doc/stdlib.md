@@ -264,8 +264,6 @@ nya(unsheathe(18446744073709551615u))    # => missed
 nya(settle(sheathe(7), 0u) + 1u)         # => 8
 ```
 
-Whisker spells them `toUInt` and `toInt`.
-
 ### `voice(v)`
 
 Convert any value to its string representation.

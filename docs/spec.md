@@ -60,7 +60,7 @@ keyword = "nyan"   | "meow"  | "sniff"    | "scratch" | "paw"
 
 `trill` is reserved for the same reason. It used to mark a function as pure; functions are pure by default now, so writing it is a syntax error that says to remove it and to mark side effects with `pounce` instead.
 
-`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan pounce = 1` is. A program that used one of these words as a name must rename it. (Whisker, which reserves few words, reads `requires`, `ensures` and `result` as contextual words, so `requires := 1` is still a binding there.)
+`beg`, `vow` and `prey` (contract clauses, see [Contracts](#contracts-beg-and-vow)) are reserved like every other keyword in Meow: Meow has no contextual keywords, so `nyan beg = 1` is a syntax error, as `nyan pounce = 1` is. A program that used one of these words as a name must rename it.
 
 ### Type Keywords
 
@@ -98,7 +98,7 @@ An `int` does not wrap around: an operation whose result does not fit in 64 bits
 uint_lit = digit { digit } "u" .
 ```
 
-An integer literal followed by `u` is a `uint`: `0u`, `1024u`, `18446744073709551615u`. The suffix is written the same in Whisker. A literal larger than `18446744073709551615` is a compile error (`18446744073709551616u overflows uint`). There is no negative literal: `-1u` is a compile error, since an unsigned integer has no negative; a number that can be negative is an `int`.
+An integer literal followed by `u` is a `uint`: `0u`, `1024u`, `18446744073709551615u`. A literal larger than `18446744073709551615` is a compile error (`18446744073709551616u overflows uint`). There is no negative literal: `-1u` is a compile error, since an unsigned integer has no negative; a number that can be negative is an `int`.
 
 An `int` and a `uint` are different types and are never mixed (see [Binary Expressions](#binary-expressions)); `1024` is an `int` and `1024u` is a `uint`.
 
@@ -1561,19 +1561,19 @@ Go has a nil and Meow does not: what Go gives back as nothing (a function with n
 
 The compiler reads the types of the Go packages a program imports, and a call of a Go function or method is checked against them: the number of arguments, the type of each, and where `_` may stand. What the call answers takes the type Go gives it, so `strings.to_upper(5)` is a compile error (`Argument 1: expected string but got int`) rather than a defect when the program runs, and `strings.repeat("a")` is one too (`strings.repeat expects 2 arguments but got 1`). A Go type maps to a Meow type like this:
 
-| Go | Whisker | meow |
-|----|---------|------|
-| `int`, `int8` … `int64`, `uint8`, `uint16`, `uint32` | `Int` | `int` |
-| `uint`, `uint64`, `uintptr` | `UInt` | `uint` |
-| `float32`, `float64` | `Float` | `float` |
-| `string`, `[]byte` | `String` | `string` |
-| `bool` | `Bool` | `bool` |
-| `[]T`, `[N]T` (but not a byte slice) | `List[T]` | `litter[T]` |
-| `map[string]T` | `Dict[T]` | `basket[T]` |
-| `any`, `interface{}` | `Dynamic` | `mystery` |
-| a trailing `error` | `Result[…, String]` | `landing[…, string]` |
-| several results | a tuple | a tuple |
-| a struct, a pointer to one, an interface with methods | the Go type, written `pkg.Type` | the Go type, written `pkg.Type` |
+| Go | meow |
+|----|------|
+| `int`, `int8` … `int64`, `uint8`, `uint16`, `uint32` | `int` |
+| `uint`, `uint64`, `uintptr` | `uint` |
+| `float32`, `float64` | `float` |
+| `string`, `[]byte` | `string` |
+| `bool` | `bool` |
+| `[]T`, `[N]T` (but not a byte slice) | `litter[T]` |
+| `map[string]T` | `basket[T]` |
+| `any`, `interface{}` | `mystery` |
+| a trailing `error` | `landing[…, string]` |
+| several results | a tuple |
+| a struct, a pointer to one, an interface with methods | the Go type, written `pkg.Type` |
 
 A pointer and a value of a type are the same type. A named type whose underlying type is one of the first rows is read as that: `time.Duration` is an `int`, `url.Values` a `basket[litter[string]]`, and `time.Time` a `string`. What the table does not cover — a generic function or type, a channel, a function value, a map keyed by anything but text — is a `mystery`, and is called as it always was, checked when the program runs.
 
@@ -1583,7 +1583,7 @@ A pointer and a value of a type are the same type. A named type whose underlying
 - A `basket` goes where Go wants a struct, as it did, and `()` goes where Go has a nil (a pointer, an interface, a slice, a map). A value of a Go struct does not go where a `basket` is wanted: that is a compile error.
 - A type of an imported package is written `pkg.Type`, anywhere a type may be written: `meow host_of(x u.URL) string { x.host }`, with `u` the name the package goes by (its `tag` when it has one). `url.URL` stands for `*url.URL` as well.
 - A named type that is read as a number or text keeps its Go type through arithmetic, as it does in Go, so its methods are still there: `time.second * 90` is a `time.Duration`, and `(time.second * 90).string()` is `1m30s`. Meow has no untyped constants, so a plain number takes the place of Go's: `90 * time.second` and `time.second + n` are a `time.Duration` too, and so is `-time.second`. Two different named types do not meet, as in Go: `time.second + time.january` is a compile error (`Cannot add time.Duration and time.Month`). A comparison is a `bool`, as it was. A Go number is still a number where one is wanted, so `nyan n int = time.second / time.millisecond` is `1000`, and it prints as the number (`nya(time.second * 90)` shows `90000000000`). The same holds for a type read as a `uint`, a `float` or a `string`; a result that does not fit the type (an `os.FileMode` past 32 bits) is a defect, as an overflow is for an `int`.
-- A Go type is converted to by writing it as a call, `time.Duration(5)`, as in Go, and the result has the type's methods: `time.Duration(90000000000).string()` is `1m30s`, `time.Month(3).string()` is `March`. The type is written as Go spells it, with its capital, so it reads the same in Meow and Whisker; the lowercase spelling every function has is a compile error that says to write `time.Duration(5)`. Only a type that is read as a number, text, a `litter` or a `basket` can be converted to, and the argument has to be what it is read as: `time.Duration(1.5)` and `time.Duration("x")` are compile errors, a `uint`-based type takes a `uint`, and another Go type with the same representation goes (`time.Month(time.second)`). A struct has nothing it is read as, so `url.URL(x)` is a compile error (`url.URL is a Go type, not a value, so it cannot be used as one`). A type narrower than an `int` is held to its range: `os.FileMode(-1)` is a defect, not a wrapped number. The playground converts to the types of the packages it has (`time.Duration`, `time.Month`, and so on).
+- A Go type is converted to by writing it as a call, `time.Duration(5)`, as in Go, and the result has the type's methods: `time.Duration(90000000000).string()` is `1m30s`, `time.Month(3).string()` is `March`. The type is written as Go spells it, with its capital; the lowercase spelling every function has is a compile error that says to write `time.Duration(5)`. Only a type that is read as a number, text, a `litter` or a `basket` can be converted to, and the argument has to be what it is read as: `time.Duration(1.5)` and `time.Duration("x")` are compile errors, a `uint`-based type takes a `uint`, and another Go type with the same representation goes (`time.Month(time.second)`). A struct has nothing it is read as, so `url.URL(x)` is a compile error (`url.URL is a Go type, not a value, so it cannot be used as one`). A type narrower than an `int` is held to its range: `os.FileMode(-1)` is a defect, not a wrapped number. The playground converts to the types of the packages it has (`time.Duration`, `time.Month`, and so on).
 - A member of a Go value is typed too. A field has the type Go gives it; a method is checked like a function, and a method that has no result of its own answers its receiver. A member that is read rather than called is a function of the method's signature (`nyan f = p.hostname` is a `paw() string`).
 - A call that can fail answers a `landing`, and a method is no different: `p.unmarshal_binary(text)` as a statement of its own is a compile error (`this landing[url.URL, string] is never used`), as it is for any other value dropped. Take it apart with `?` or `peek`, or discard it on purpose with `nyan _ = …`.
 
@@ -1745,10 +1745,10 @@ a method that failed answers with a `tumbled` of the text of the error. A traili
 gives the receiver when it does not fail.
 
 A program written before the dot was the one way to read a field can be moved
-by `meow fmt` (and `whisker fmt`), which writes `v["field"]` as `v.field` wherever
+by `meow fmt`, which writes `v["field"]` as `v.field` wherever
 the checker knows `v` is a Go struct — the index is matched against the field
 by the name the program reads it under, and the dot is spelled in the
-dialect's own way (`raw_query` in meow, `rawQuery` in Whisker). A chain is
+dialect's own way (`raw_query` in meow). A chain is
 rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
 `url.Values` and a `mystery` are indexed by key and are left as they are, as is
 every index that is not a string literal. `fmt` needs the Go packages' types to
@@ -2125,7 +2125,7 @@ meow describe(r landing[int, string]) string {
 }
 ```
 
-**Names a program may declare.** The two types are held under internal names (`__Option` and `__Result`, with `__Some`, `__None`, `__Ok` and `__Err`) that a program cannot write: a name that starts with `__` is refused. They are shown as `hunt`, `caught`, `missed`, `landing`, `landed` and `tumbled` in Meow, and as `Option`, `Some`, `None`, `Result`, `Ok` and `Err` in Whisker. A program may therefore declare a type called `Option` or `Result`, or variants called `Some`, `None`, `Ok` and `Err`, without touching the built-in ones: its own `Option` and `hunt` are two different types, and `head` answers a `hunt` whatever the program declares.
+**Names a program may declare.** The two types are held under internal names (`__Option` and `__Result`, with `__Some`, `__None`, `__Ok` and `__Err`) that a program cannot write: a name that starts with `__` is refused. They are shown as `hunt`, `caught`, `missed`, `landing`, `landed` and `tumbled` in Meow. A program may therefore declare a type called `Option` or `Result`, or variants called `Some`, `None`, `Ok` and `Err`, without touching the built-in ones: its own `Option` and `hunt` are two different types, and `head` answers a `hunt` whatever the program declares.
 
 #### Files, HTTP and JSON
 

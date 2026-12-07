@@ -154,9 +154,9 @@ of the words that spell it.
    codegen and the interpreter all read this table, so there is nothing to add
    in any of them.
 
-3. **Name it in each dialect** — a builtin is reachable under its canonical
-   name unless a dialect renames it in `pkg/dialect/` (Whisker writes `nya` as
-   `print`, for example). Add a rename when the canonical name is a cat word.
+3. **Name it in the dialect** — a builtin is reachable under its canonical
+   name unless a dialect renames it in `pkg/dialect/`. meow, the only dialect,
+   uses the canonical names, so there is usually nothing to add.
 
 4. **Add tests**:
    - Unit tests for the runtime function
@@ -290,15 +290,13 @@ We use [gitmoji](https://gitmoji.dev/) prefixes in commit messages:
 
 Commit messages are in **English**.
 
-One tag releases two tools, `meow` and `whisker`, with one CHANGELOG. The
-CHANGELOG is written from commit titles, so a title says which of them it is
+The CHANGELOG is written from commit titles, so a title says which part it is
 about, right after the prefix:
 
 | Tag | Usage |
 |-----|-------|
 | `[meow]` | Only meow, its syntax or its tool, changes |
-| `[whisker]` | Only Whisker, its syntax or its tool, changes |
-| `[core]` | What both share: checker, codegen, interpreter, runtime, build |
+| `[core]` | The shared stages: checker, codegen, interpreter, runtime, build |
 
 Example:
 ```text
