@@ -133,6 +133,8 @@ func Main(dl *dialect.Dialect, b BuildInfo) {
 		runLintCommand(args[1:])
 	case "verify":
 		runVerifyCommand(args[1:])
+	case "guard":
+		runGuardCommand(args[1:])
 	case "export":
 		runExportCommand(args[1:])
 	default:
@@ -685,6 +687,7 @@ Commands:
   fmt [-w] <files...>          Format .nyan source files
   lint [files/patterns...]     Run static analysis
   verify [files...]            Prove contracts of pure functions with z3
+  guard -since <rev> [files]   Report declarations loosened since a git revision
   export lean <file> [-o out]  Write pure functions and contracts as Lean 4
   version                      Show version info
   help [command]               Show help for a command
@@ -839,6 +842,33 @@ Examples:
   meow verify -strict ./...
   meow verify -timeout 30s ./...`,
 
+		"guard": `Usage: meow guard -since <rev> [files/patterns...]
+
+Report what a change loosened. A person reviews a program's declarations (what a
+function promises and what it may do) and the machine checks the rest; guard
+finds the declarations that changed for the worse, so that deleting or weakening
+one cannot pass unseen. It reads each file as it was at the git revision and as
+it is now, and prints one line for each of:
+  - a requires / ensures clause (beg / vow in meow) removed or changed; a clause
+    is compared as written, so a rewritten one counts, whether stronger or not
+  - a pure function made an effect function (pounce in meow)
+  - a function that had a contract removed (or renamed)
+  - a Go import (nab go) added
+Adding a clause, removing an import and removing a function with no contract are
+not reported. The exit status is 1 if anything is reported.
+
+With no files, every .nyan file changed since the revision is compared,
+including those deleted and those not yet added to git.
+
+Flags:
+  -since <rev>           The git revision to compare with (required), such as
+                         HEAD, main or a commit; -since=<rev> works too
+
+Examples:
+  meow guard -since HEAD
+  meow guard -since main ./...
+  meow guard -since=v1.2.0 abs.nyan`,
+
 		"lint": `Usage: meow lint [files/patterns...]
 
 Run static analysis on .nyan files. Without arguments, checks all *.nyan files
@@ -950,6 +980,9 @@ func say(s string) string {
 		"requires / ensures, written beg / vow in meow", "requires / ensures",
 		"for each beg / vow of a function", "for each requires / ensures of a function",
 		"(those not marked pounce)", "(those not marked effect)",
+		"clause (beg / vow in meow) removed", "clause removed",
+		"an effect function (pounce in meow)", "an effect function",
+		"a Go import (nab go) added", "a Go import added",
 		"a litter or a basket", "a list or a dict",
 		"float, string, litter, basket", "float, string, list, dict",
 		"Meow", title,
