@@ -2327,6 +2327,25 @@ runs it on generated inputs and reports the first that makes it fail.
   and is not counted. It is worked out before the generated inputs and before
   the body, so its values may not use a parameter or a name the body binds at
   its top level; a top-level name of the file may be used.
+- A seed takes one value for each parameter, of exactly that parameter's
+  type: `Int`, `UInt` and `Float` are never mixed, so `seed(7)` for a `UInt` is
+  an error that says to write `7u`, and `seed(7.0)` for an `Int` says to
+  write `7`. These are checked when the program is checked, so `whisker test`
+  finds them without `-fuzz`.
+
+### Fuzz targets
+
+A function named `fuzzXxx` is a target for `whisker test -fuzz`, which hands it
+to Go's fuzzer.
+
+- There must be at least one parameter, and each needs a type annotation of
+  `Int`, `UInt`, `Float`, `String` or `Bool`: the types Go's fuzzer makes. Any
+  other type, including `List`, is an error.
+- `seed(values...)` as a statement of the body adds an entry to the corpus.
+  The corpus is fixed before the fuzzer starts, so every value must be a
+  literal: a number (with a leading `-` where it has one), a string, `true` or
+  `false`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its
+  parameter's type, as in a property.
 
 ## Error Model
 

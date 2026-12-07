@@ -119,27 +119,25 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		if len(ff.params) == 0 {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s takes no parameters, so there is nothing to fuzz, nya~", ff.name)
 		}
-		// Go's fuzzer only produces ints, uints, floats, strings and bools. Any other
-		// annotation used to be fuzzed as an int, which then failed far from the
-		// cause, so say so here.
+		// The checker has refused a parameter Go's fuzzer cannot make, and a
+		// seed that is not a literal of the parameter's type; what is left
+		// here is a check that it ran.
 		for _, p := range ff.params {
-			if p.TypeAnn == nil {
-				continue
+			if !fuzzableParam(p) {
+				return "", "", nil, errFuzzNotChecked("fuzz function %s: parameter %s has a type that cannot be fuzzed", ff.name, p.Name)
 			}
-			if bt, ok := p.TypeAnn.(*ast.BasicType); ok {
-				switch bt.Name {
-				case "int", "uint", "float", "string", "bool":
-					continue
-				}
-			}
-			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s: parameter %s has a type that cannot be fuzzed (use %s, %s, %s, %s or %s), nya~", ff.name, p.Name, g.term("int"), g.term("uint"), g.term("float"), g.term("string"), g.term("bool"))
 		}
 		if hasContract(ff.fn) {
 			return "", "", nil, fmt.Errorf("Hiss! fuzz function %s cannot carry a contract (beg / vow, requires / ensures): state what it checks with judge, nya~", ff.name)
 		}
 		for i, seed := range ff.seeds {
 			if len(seed) != len(ff.params) {
-				return "", "", nil, fmt.Errorf("fuzz function %s: seed %d has %d values but function takes %d parameters", ff.name, i+1, len(seed), len(ff.params))
+				return "", "", nil, errFuzzNotChecked("fuzz function %s: seed %d has %d values but function takes %d parameters", ff.name, i+1, len(seed), len(ff.params))
+			}
+			for j, e := range seed {
+				if _, goType, ok := g.fuzzSeedLiteral(e); !ok || goType != g.fuzzGoType(ff.params[j]) {
+					return "", "", nil, errFuzzNotChecked("fuzz function %s: seed %d value %d is not a literal of the type of parameter %s", ff.name, i+1, j+1, ff.params[j].Name)
+				}
 			}
 		}
 	}
@@ -155,7 +153,7 @@ func (g *Generator) GenerateFuzz(prog *ast.Program) (helpers, fuzzTests string, 
 		for _, seed := range ff.seeds {
 			seedArgs := make([]string, len(seed))
 			for i, s := range seed {
-				seedArgs[i] = g.fuzzSeedLiteral(s)
+				seedArgs[i], _, _ = g.fuzzSeedLiteral(s)
 			}
 			fmt.Fprintf(&fb, "\tf.Add(%s)\n", strings.Join(seedArgs, ", "))
 		}
@@ -337,31 +335,51 @@ func isSeedCall(stmt ast.Stmt) bool {
 	return ok && ident.Name == "seed"
 }
 
-func (g *Generator) fuzzSeedLiteral(expr ast.Expr) string {
+// fuzzSeedLiteral writes a fuzz seed value as the Go literal f.Add takes, and
+// names its Go type. The bool is false for a value that is not a literal; the
+// checker has refused those, so none reaches here from a checked program.
+func (g *Generator) fuzzSeedLiteral(expr ast.Expr) (lit, goType string, ok bool) {
 	switch e := expr.(type) {
 	case *ast.IntLit:
-		return fmt.Sprintf("int64(%d)", e.Value)
+		return fmt.Sprintf("int64(%d)", e.Value), "int64", true
 	case *ast.UIntLit:
-		return fmt.Sprintf("uint64(%d)", e.Value)
+		return fmt.Sprintf("uint64(%d)", e.Value), "uint64", true
 	case *ast.FloatLit:
-		return fmt.Sprintf("float64(%g)", e.Value)
+		return fmt.Sprintf("float64(%g)", e.Value), "float64", true
 	case *ast.StringLit:
-		return fmt.Sprintf("%q", e.Value)
+		return fmt.Sprintf("%q", e.Value), "string", true
 	case *ast.BoolLit:
-		return fmt.Sprintf("%t", e.Value)
+		return fmt.Sprintf("%t", e.Value), "bool", true
 	case *ast.UnaryExpr:
 		if e.Op == token.MINUS {
 			switch inner := e.Right.(type) {
 			case *ast.IntLit:
-				return fmt.Sprintf("int64(%d)", -inner.Value)
+				return fmt.Sprintf("int64(%d)", -inner.Value), "int64", true
 			case *ast.FloatLit:
-				return fmt.Sprintf("float64(%g)", -inner.Value)
+				return fmt.Sprintf("float64(%g)", -inner.Value), "float64", true
 			}
 		}
-		return "int64(0)"
-	default:
-		return "int64(0)"
 	}
+	return "", "", false
+}
+
+// fuzzableParam reports whether a parameter's annotation is one of the five
+// types Go's fuzzer makes.
+func fuzzableParam(p ast.Param) bool {
+	bt, ok := p.TypeAnn.(*ast.BasicType)
+	if !ok || len(bt.Args) > 0 {
+		return false
+	}
+	switch bt.Name {
+	case "int", "uint", "float", "string", "bool":
+		return true
+	}
+	return false
+}
+
+// errFuzzNotChecked is the error for what the checker should have refused.
+func errFuzzNotChecked(format string, args ...any) error {
+	return fmt.Errorf("Hiss! internal error: "+format+", which the checker should have refused, nya~", args...)
 }
 
 // fuzzGoType returns the Go type string for a fuzz parameter based on its type annotation.
