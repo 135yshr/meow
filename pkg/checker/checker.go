@@ -1779,7 +1779,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 				return left
 			}
 		}
-		c.addError(e.Token.Pos, "Cannot add %s and %s", left, right)
+		c.addError(e.Token.Pos, "Cannot add %s and %s%s", left, right, derefNote(left, right))
 		return types.AnyType{}
 
 	case token.MINUS, token.STAR, token.SLASH:
@@ -1787,7 +1787,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 			return left
 		}
 		op := map[token.TokenType]string{token.MINUS: "subtract", token.STAR: "multiply", token.SLASH: "divide"}
-		c.addError(e.Token.Pos, "Cannot %s %s and %s", op[e.Op], left, right)
+		c.addError(e.Token.Pos, "Cannot %s %s and %s%s", op[e.Op], left, right, derefNote(left, right))
 		return types.AnyType{}
 
 	case token.PERCENT:
@@ -1797,7 +1797,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 				return left
 			}
 		}
-		c.addError(e.Token.Pos, "Cannot modulo %s and %s", left, right)
+		c.addError(e.Token.Pos, "Cannot modulo %s and %s%s", left, right, derefNote(left, right))
 		return types.AnyType{}
 
 	case token.EQ, token.NEQ:
@@ -1806,7 +1806,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		_, rightIsCollar := uright.(types.CollarType)
 		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright) || nilFromGo(uleft, uright)
 		if !canCompare {
-			c.addError(e.Token.Pos, "Cannot compare %s and %s", left, right)
+			c.addError(e.Token.Pos, "Cannot compare %s and %s%s", left, right, derefNote(left, right))
 		}
 		return types.BoolType{}
 
@@ -1814,7 +1814,7 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		if uleft.Equals(uright) && types.IsNumeric(uleft) {
 			return types.BoolType{}
 		}
-		c.addError(e.Token.Pos, "Cannot compare %s and %s", left, right)
+		c.addError(e.Token.Pos, "Cannot compare %s and %s%s", left, right, derefNote(left, right))
 		return types.BoolType{}
 
 	case token.AND, token.OR:
@@ -2309,9 +2309,25 @@ func (c *Checker) assignable(dst, src types.Type) bool {
 // fitNote explains, for an error message, why a function does not fit a
 // function type: the effects it has.
 func (c *Checker) fitNote(dst, src types.Type) string {
+	if note := derefNote(src, dst); note != "" {
+		return note
+	}
 	if df, ok := types.Unwrap(dst).(types.FuncType); ok {
 		if sf, ok := types.Unwrap(src).(types.FuncType); ok && !types.EffectFits(df, sf) {
 			return c.effectNote(df, sf)
+		}
+	}
+	return ""
+}
+
+// derefNote says how to get a number or text out of a pointer to one, when a
+// message is about a pointer where something else was wanted: it is read with
+// .deref(), and is not itself the number. It is empty unless one of the types
+// is such a pointer.
+func derefNote(ts ...types.Type) string {
+	for _, t := range ts {
+		if g, ok := types.Unwrap(t).(types.GoType); ok && g.Pointee != nil {
+			return "; read what it points at with .deref()"
 		}
 	}
 	return ""

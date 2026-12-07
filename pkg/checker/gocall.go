@@ -127,6 +127,14 @@ func goFitsType(want, got types.Type) bool {
 		return true
 	}
 	if w, ok := want.(types.GoType); ok {
+		// A pointer to a number or text goes where one is asked for, and so
+		// does the number or text: the bridge makes the pointer.
+		if w.Pointee != nil {
+			if g, isGo := got.(types.GoType); isGo && g.Pointee != nil {
+				return w.Equals(g)
+			}
+			return goFitsType(w.Pointee, got)
+		}
 		if g, isGo := got.(types.GoType); isGo {
 			if w.Equals(g) {
 				return true
