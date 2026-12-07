@@ -16,8 +16,7 @@ import (
 const asToolEnv = "MEOW_CLI_TEST_AS_TOOL"
 
 func TestMain(m *testing.M) {
-	switch os.Getenv(asToolEnv) {
-	case "meow":
+	if os.Getenv(asToolEnv) == "meow" {
 		cli.Main(dialect.Meow, cli.BuildInfo{})
 		return
 	}
