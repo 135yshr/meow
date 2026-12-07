@@ -47,26 +47,26 @@ func wantOrigin(t *testing.T, what string, v Value, want any) {
 // [5] A result takes the Go type of an operand that has one, whichever side.
 func TestOperatorsCarryTheGoTypeOfAnOperand(t *testing.T) {
 	sec := FromGo(time.Second)
-	min := FromGo(time.Minute)
+	minute := FromGo(time.Minute)
 	tests := []struct {
 		name string
 		got  Value
 		want time.Duration
 	}{
-		{"Duration + Duration", Add(sec, min), time.Minute + time.Second},
-		{"Duration - Duration", Sub(min, sec), time.Minute - time.Second},
+		{"Duration + Duration", Add(sec, minute), time.Minute + time.Second},
+		{"Duration - Duration", Sub(minute, sec), time.Minute - time.Second},
 		{"Duration * Duration", Mul(FromGo(time.Duration(2)), FromGo(time.Duration(3))), 6},
-		{"Duration / Duration", Div(min, sec), 60},
-		{"Duration % Duration", Mod(min, FromGo(7*time.Second)), 4 * time.Second},
+		{"Duration / Duration", Div(minute, sec), 60},
+		{"Duration % Duration", Mod(minute, FromGo(7*time.Second)), 4 * time.Second},
 		{"Duration * Int", Mul(sec, NewInt(90)), 90 * time.Second},
 		{"Int * Duration", Mul(NewInt(90), sec), 90 * time.Second},
 		{"Duration - Int", Sub(sec, NewInt(1)), time.Second - 1},
 		{"Int - Duration", Sub(NewInt(1), sec), 1 - time.Second},
 		{"Int / Duration", Div(NewInt(1e9*60), sec), 60},
 		{"Int % Duration", Mod(NewInt(7), FromGo(time.Duration(4))), 3},
-		{"Duration / Int", Div(min, NewInt(60)), time.Second},
+		{"Duration / Int", Div(minute, NewInt(60)), time.Second},
 		{"-Duration", Negate(sec), -time.Second},
-		{"chained", Add(Mul(sec, NewInt(90)), min), 150 * time.Second},
+		{"chained", Add(Mul(sec, NewInt(90)), minute), 150 * time.Second},
 	}
 	for _, tt := range tests {
 		wantOrigin(t, tt.name, tt.got, tt.want)
