@@ -56,7 +56,7 @@ nab go "net/http"
 
 pounce meow get_with_token(url string) landing[int, string] {
   nyan req = http.new_request("GET", url, ())?
-  req.header.set("Authorization", "Bearer token123")
+  nyan _ = req.header.set("Authorization", "Bearer token123")
   nyan resp = http.default_client.do(req)?
   landed(resp.status_code)
 }

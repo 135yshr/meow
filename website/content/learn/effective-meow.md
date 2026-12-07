@@ -509,14 +509,24 @@ meow prop_order_is_symmetric(a int, b int) {
 }
 ```
 
-Every parameter needs a type annotation (`int`, `float`, `bool`, `string` or `litter[T]`). Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
+Every parameter needs a type annotation: `int`, `uint`, `float`, `bool`, `string` or `litter[T]`, where `T` is any of these (a `litter` of `basket`s or tuples cannot be generated). A test function states no return type, not even `unit`: that is a compile error, and the test says what it checks with `judge`. `seed(...)` written first in the body adds an example that runs before the generated ones: one value per parameter, of exactly that parameter's type (`seed(3, 4)` for two `int`s; a `uint` takes `7u`, a `float` takes `7.0`, and they are never mixed).
+
+```meow
+meow prop_order_is_symmetric(a int, b int) {
+  seed(3, 4)
+  judge((a < b) == (b > a))
+}
+```
+
+Run it with `meow test`; a failure prints the smallest input found, the original, and a seed to replay with: add `-seed 42` to the same `meow test` command, keeping the test file or pattern you gave it.
 
 ### Fuzz testing
 
-Functions with `fuzz_` prefix are run by `meow test -fuzz` on generated inputs. `seed(...)` adds fixed inputs to that run, and does nothing outside it:
+Functions with `fuzz_` prefix are run by `meow test -fuzz` on generated inputs. Every parameter is an `int`, `uint`, `float`, `string` or `bool` (no `litter`). `seed(...)` adds fixed inputs to that run, and does nothing outside it. A fuzz seed must be a literal (`seed(0)`, `seed(-7)`, not `seed(1 + 2)`), and has exactly its parameter's type:
 
 ```meow
 meow fuzz_addition(a int, b int) {
+  seed(0, 0)
   nyan result = a + b
   judge(result - a == b, "addition identity")
 }

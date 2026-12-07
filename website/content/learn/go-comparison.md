@@ -349,7 +349,8 @@ nab go "io"
 pounce meow show(url string) landing[unit, string] {
   nyan resp = http.get(url)?
   nya(io.read_all(resp.body)?)
-  resp.body.close()
+  nyan _ = resp.body.close()
+  landed(())
 }
 ```
 
@@ -397,6 +398,20 @@ Meow does not support goroutines or channels. It's a single-threaded language fo
 Go uses `error` return values; so does Meow, in one value instead of two. A function that can fail says so in its signature, `landing[int, string]`, much as Go writes `(int, error)`, and the checker holds it to that. There is no built-in error type: the failure is a type of your own, a `string`, or nothing at all (`hunt[int]`, for a value that may be missing). A call of it is a value that holds the result or the failure, and the program handles it where it is used: `?` is `if err != nil { return err }`, `r ? f` is the same after wrapping the error in your own type, and `settle(r, 0)` is `if err != nil { use a default }`. Nothing travels out of band: a failure goes up only where a `?` sends it.
 
 A Go function that returns an `error` is called the same way: `nab go "os"` and `os.read_file(path)?` gives the text, or passes Go's own message on as the `string` in a `landing[string, string]`.
+
+Go values keep their Go types. A `time.Duration` stays a `time.Duration` in arithmetic (`90 * time.second`), and a number becomes one the way Go does it, by a conversion written as a call: `time.Duration(n)`. A pointer to a number or text, such as the one `flag.int` gives, is a value of its own, not the number: read it with `.deref()` after `flag.parse()`, and compare it only with `()` (nil).
+
+```meow
+nab go "time"
+nab go "flag"
+
+pounce meow main_flags() {
+  nyan port = flag.int("port", 8080, "port to listen on")
+  flag.parse()
+  nya(port.deref() + 1)
+  nya(time.Duration(90) * time.second)
+}
+```
 
 A broken `beg` or `vow`, a division by zero and an index out of range are not errors at all. They are defects, like a Go panic that nothing recovers: nothing catches them, and the program ends with a report and exit status 3.
 

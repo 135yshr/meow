@@ -60,9 +60,9 @@
       It uses playful keywords such as <code>nyan</code>, <code>meow</code>, <code>paw</code>,
       and <code>peek</code>, while still compiling to native binaries through Go.
       How fast the result runs depends on how much you annotate: a function whose parameters and
-      return type are all scalars (<code>int</code>, <code>float</code>, <code>string</code>,
+      return type are all scalars (<code>int</code>, <code>uint</code>, <code>float</code>, <code>string</code>,
       <code>bool</code>) gets a native Go signature &mdash; <code>int</code> is an
-      <code>int64</code>, and scalar arithmetic in its body is Go arithmetic rather than a runtime
+      <code>int64</code>, <code>uint</code> a <code>uint64</code>, and scalar arithmetic in its body is Go arithmetic rather than a runtime
       call. Everything else stays dynamically typed behind a <code>meow.Value</code> interface:
       top-level code, lambdas, and any expression reaching a list, a map or a struct &mdash;
       including inside one of those native functions. Run <code>meow transpile</code> and read

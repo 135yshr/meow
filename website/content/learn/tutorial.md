@@ -70,6 +70,8 @@ nyan is_cute bool = yarn
 
 Type annotations help catch errors at compile time and generate faster code. Available types: `int`, `uint` (an unsigned integer, written `42u`), `float`, `string`, `bool`, `litter`.
 
+A `uint` is not an `int`, and the two are never mixed: `n % 1024` with a `uint` `n` is an error, and `n % 1024u` is what to write. Going past the end of either range, as `0u - 1u` does, is a defect that ends the program. Meow has seven conversions: `chew_int` and `chew_float` read text (a `hunt`), `clip` takes the integer part of a float, `fluff` makes a float, `sheathe` and `unsheathe` move between `int` and `uint` (a `hunt`, since a value may not fit), and `voice` makes text.
+
 Print multiple values:
 
 ```meow
