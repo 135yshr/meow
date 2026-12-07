@@ -1,3 +1,8 @@
+# [v0.58.0](https://github.com/135yshr/meow/compare/v0.57.0...v0.58.0) (2026-12-07)
+
+## ✨ New Features
+- [`2d3699f`](https://github.com/135yshr/meow/commit/2d3699f)  feat!: Go の名前付きの型の計算で型を保ち、Go の型への変換を認める（#324 #325） (#336) (Issues: [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#336`](https://github.com/135yshr/meow/issues/336) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325) [`#330`](https://github.com/135yshr/meow/issues/330) [`#324`](https://github.com/135yshr/meow/issues/324) [`#325`](https://github.com/135yshr/meow/issues/325))
+
 # [v0.57.0](https://github.com/135yshr/meow/compare/v0.56.0...v0.57.0) (2026-12-07)
 
 ## ✨ New Features
