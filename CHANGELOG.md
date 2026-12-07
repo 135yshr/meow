@@ -1,3 +1,8 @@
+# [v0.58.1](https://github.com/135yshr/meow/compare/v0.58.0...v0.58.1) (2026-12-07)
+
+## 🐛 Bug Fixes
+- [`33c762c`](https://github.com/135yshr/meow/commit/33c762c)  fix: 深い入れ子でパーサーとインタプリタが Go のスタックを溢れさせないようにする（#321） (#334) (Issues: [`#321`](https://github.com/135yshr/meow/issues/321) [`#334`](https://github.com/135yshr/meow/issues/334) [`#321`](https://github.com/135yshr/meow/issues/321) [`#330`](https://github.com/135yshr/meow/issues/330))
+
 # [v0.58.0](https://github.com/135yshr/meow/compare/v0.57.0...v0.58.0) (2026-12-07)
 
 ## ✨ New Features
