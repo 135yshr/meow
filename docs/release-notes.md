@@ -140,6 +140,12 @@ existing programs.**
   rest.
 - `sift` (Whisker: `partition`), which splits a list of results into values and
   errors.
+- **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
+  `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
+  parenthesis of a tuple or a call. The parser reads the left of `:=` as an
+  expression and takes it for a pattern or a type once `:=` follows, instead of
+  looking ahead for it. A binding's left side that is not a name, `_` or a tuple
+  of them says so (`the left of := must be a name, _ or a tuple of them`).
 
 ### Updating a program
 
