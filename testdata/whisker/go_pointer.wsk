@@ -1,3 +1,4 @@
+// equivalent: testdata/go_pointer.nyan
 // A Go pointer to a number or text is a value of its own, not the number or
 // text: flag.int gives a *Int. It is compared with () for nil, and .deref()
 // reads what it points at now.
