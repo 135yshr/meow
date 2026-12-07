@@ -1507,7 +1507,7 @@ func nonZeroLiteral(e ast.Expr) bool {
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 	// A member call is boxed: unbox the result if the type is known
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
-		call := g.genMemberCall(member, e.Args)
+		call := g.genMemberCall(e, member, e.Args)
 		// A Go method's named result (time.Duration) is the number it is read as.
 		if t := g.getExprType(e); t != nil && !types.IsAny(t) {
 			if n := numberOf(t); n != nil {
@@ -2166,7 +2166,7 @@ func shortCircuit(l, r, stop, result string) string {
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
-		return g.genMemberCall(member, e.Args)
+		return g.genMemberCall(e, member, e.Args)
 	}
 	ident, isIdent := e.Fn.(*ast.Ident)
 	args := make([]string, len(e.Args))
@@ -2260,7 +2260,7 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)
 }
 
-func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
+func (g *Generator) genMemberCall(call *ast.CallExpr, member *ast.MemberExpr, rawArgs []ast.Expr) string {
 	args := make([]string, len(rawArgs))
 	for i, a := range rawArgs {
 		// _ is where a Go function writes its result: the checker has seen to
@@ -2279,6 +2279,12 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 	}
 	if goPkg, ok := g.resolveGoImport(obj.Name); ok {
 		g.markPackageUsed(goPkg)
+		// A Go type written as a call is converted to, as Go does (#325), not
+		// called: the type is no function value.
+		if g.typeInfo != nil && g.typeInfo.GoConversions[call] {
+			return fmt.Sprintf("meow.ConvertTo[go_%s.%s](%q, %s)",
+				goPkg, g.goMemberName(goPkg, member.Member), obj.Name+"."+member.Member, argStr)
+		}
 		return g.genGoCall(goPkg, obj.Name, member.Member, argStr)
 	}
 	if realPkg, ok := g.resolveImportName(obj.Name); ok {
