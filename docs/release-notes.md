@@ -61,6 +61,16 @@ existing programs.**
   `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
   past the largest `Int` is a number to calculate with and no longer an opaque
   value that shows as `<uint64 …>`. A `uint8` … `uint32` is still an `Int`.
+- **A Go pointer to a number or text is a value of its own.** `flag.int(...)`,
+  a `*string` field and the like are no longer read as the `Int` or `String`
+  they point at: they are typed `*Int` (meow: `*int`), held as the pointer, shown
+  as `<*Int>`, and `()` when nil, so `p == ()` asks. Read what they point at
+  with `.deref()`, which reads again each time (a defect on nil). **A program
+  that used such a result as a number or text no longer compiles**: write
+  `n.deref() + 1` where it wrote `n + 1`, and `flag.parse()` first. The error
+  names `.deref()`. A Go parameter of type `*T` takes a pointer, `()` or a
+  `T`. A pointer type cannot be written in an annotation (`*Int` is a parse
+  error that names `.deref()`).
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
   **removed**: a compile error that says what to write instead (the word stays
