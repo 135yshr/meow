@@ -74,3 +74,44 @@ func RetiredInterfaceMessage(fnType string) string {
 func RetiredReturnMessage(word, ifElse, match, fmtCmd string) string {
 	return fmt.Sprintf("%s was removed: a function gives the value of the last expression of its body; for an early exit, give each path its value with %s or %s (%s rewrites most of them)", word, ifElse, match, fmtCmd)
 }
+
+// MaxNesting is how many expressions and blocks may be written one inside
+// another. Both parsers refuse more, as a parse error at the place it passes.
+const MaxNesting = 1000
+
+// Nesting counts the expressions and blocks a parser is reading one inside
+// another. Each parser holds one, calls Enter as it starts reading an
+// expression or a block and Leave as it finishes.
+type Nesting struct{ depth int }
+
+// nestingEnd is what a parser panics with, once it has recorded the error for
+// a source nested too deeply: reading on would only spend more of Go's stack,
+// whose overflow cannot be recovered from, so the parse ends there.
+type nestingEnd struct{}
+
+// Enter notes one more level. When that is more than MaxNesting it adds the
+// error, at pos where the expression or block begins, to *errs and ends the
+// parse; a parser's Parse must call RecoverNesting from a deferred function.
+func (n *Nesting) Enter(pos token.Position, errs *[]*ParseError) {
+	if n.depth > MaxNesting {
+		*errs = append(*errs, newError(pos, "expression nested too deeply (more than %d levels)", MaxNesting))
+		panic(nestingEnd{})
+	}
+	n.depth++
+}
+
+// Leave notes one level done.
+func (n *Nesting) Leave() { n.depth-- }
+
+// RecoverNesting takes what recover returned inside a deferred function in a
+// parser's Parse. It reports whether that was the end of a parse nested too
+// deeply; any other panic it raises again.
+func RecoverNesting(r any) bool {
+	if r == nil {
+		return false
+	}
+	if _, ok := r.(nestingEnd); ok {
+		return true
+	}
+	panic(r)
+}
