@@ -1714,8 +1714,14 @@ rewritten whole: `r["url"]["host"]` becomes `r.url.host`. A `basket`, a
 every index that is not a string literal. `fmt` needs the Go packages' types to
 tell which is which, so a program with no `nab go` is never touched, and when
 the packages cannot be read (no Go toolchain, a package that will not load) nothing is
-rewritten. Other type errors in the program do not stop it. Formatting the result
-again changes nothing.
+rewritten. It reads them with the Go toolchain but never goes out to the network:
+the Go commands it runs have `GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod`
+added to `GOFLAGS`, so a module that is not in the Go module cache is a package that
+cannot be read (a build puts it there), and the toolchain's own messages are not
+shown. Other type errors in the program do not stop it. Formatting the result
+again changes nothing. `fmt -w` writes through a temporary file and a rename, so a
+failed write leaves the original, keeps its permissions, follows a symbolic link to
+the file it points to, and does not write a file whose formatted text is the same.
 
 The version is the toolchain's choice unless the program makes it, which it
 does with `@`:

@@ -768,8 +768,15 @@ Examples:
 
 Format .nyan source files. By default, prints the formatted output to stdout.
 
+In a file with nab go, fmt calls the Go toolchain to read the types of the Go
+packages, so that v["x"] on a Go struct becomes v.x. It stays off the network:
+it fetches no module and downloads no toolchain, so a module that is not in the
+Go module cache is not read, and v["x"] is left as written. The toolchain's own
+messages are not shown.
+
 Flags:
-  -w  Write the formatted output back to the file
+  -w  Write the formatted output back to the file, through a temporary file and
+      a rename. A file whose formatted text is the same is not written.
 
 Examples:
   meow fmt hello.nyan

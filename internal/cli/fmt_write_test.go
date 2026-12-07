@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -125,6 +126,22 @@ func TestFmtWriteThroughSymlink(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 2 {
 		t.Errorf("directory holds %d entries, want the link and real/", len(entries))
+	}
+}
+
+// The help of fmt says that it calls the Go toolchain, that it stays off the
+// network, and what that costs, in either dialect.
+func TestFmtHelpSaysItCallsTheGoToolchain(t *testing.T) {
+	for _, which := range []string{"meow", "whisker"} {
+		_, help, err := tool(t, which, "help", "fmt") // help is written to stderr
+		if err != nil {
+			t.Fatalf("%s help fmt: %v\n%s", which, err, help)
+		}
+		for _, want := range []string{"Go toolchain", "network", "module cache"} {
+			if !strings.Contains(help, want) {
+				t.Errorf("%s help fmt does not mention %q:\n%s", which, want, help)
+			}
+		}
 	}
 }
 
