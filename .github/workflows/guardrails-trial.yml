@@ -1,0 +1,44 @@
+# Temporary: runs the CI example of docs/guardrails.md as written, to check it
+# works on GitHub Actions. The branch is deleted once it has run.
+name: guardrails-trial
+on:
+  push:
+    branches: [claude/guardrails-ci-trial]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: guardrails-demo
+    steps:
+      # The guide's steps, unchanged.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - name: Install z3
+        run: sudo apt-get update && sudo apt-get install -y z3
+      - name: Install whisker
+        run: go install github.com/135yshr/meow/cmd/whisker@latest
+      - name: Check
+        run: whisker check -since origin/main ./...
+
+      # Beyond the guide: what the job sees, and that a loosened change fails.
+      - name: Show the environment
+        run: |
+          go version
+          z3 --version
+          git branch -a
+      - name: A change that removes an ensures is refused
+        run: |
+          git config user.email ci@example.com
+          git config user.name ci
+          sed -i '/ensures result >= 0/d' abs.wsk
+          git commit -q -am "drop ensures"
+          if whisker check -since origin/main ./...; then
+            echo "check passed a loosened change"; exit 1
+          fi
+          echo "check refused the loosened change, as it should"
