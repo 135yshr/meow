@@ -1,3 +1,8 @@
+# [v0.55.0](https://github.com/135yshr/meow/compare/v0.54.0...v0.55.0) (2026-12-07)
+
+## ✨ New Features
+- [`574f7a5`](https://github.com/135yshr/meow/commit/574f7a5)  feat: fmt の Go のコマンドをネットワークに出さずに走らせ、-w を rename で安全に書く（#326） (#333) (Issues: [`#326`](https://github.com/135yshr/meow/issues/326) [`#333`](https://github.com/135yshr/meow/issues/333) [`#326`](https://github.com/135yshr/meow/issues/326) [`#309`](https://github.com/135yshr/meow/issues/309) [`#313`](https://github.com/135yshr/meow/issues/313) [`#330`](https://github.com/135yshr/meow/issues/330) [`#330`](https://github.com/135yshr/meow/issues/330))
+
 # [v0.54.0](https://github.com/135yshr/meow/compare/v0.53.1...v0.54.0) (2026-12-07)
 
 ## ✨ New Features
