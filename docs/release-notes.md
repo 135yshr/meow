@@ -73,6 +73,16 @@ existing programs.**
   `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
   past the largest `Int` is a number to calculate with and no longer an opaque
   value that shows as `<uint64 …>`. A `uint8` … `uint32` is still an `Int`.
+- **A property's `litter[T]` is made of `T`s.** A `prop_` function (and the
+  contract check of a function with a `vow`) used to give every `litter`
+  parameter a list of ints, whatever its element type. A `litter[string]`,
+  `litter[uint]`, `litter[float]`, `litter[bool]` or `litter[litter[int]]`
+  (Whisker: `List[String]` and so on) now gets elements of that type, and a
+  failing list is shrunk by shrinking its elements. A property that passed on
+  the wrong values may now fail. A `litter` of an element that cannot be
+  generated (`litter[basket[int]]`, a tuple, a declared type) is refused, where
+  it used to run on ints. A `litter` with no type argument is still a list of
+  ints.
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
   **removed**: a compile error that says what to write instead (the word stays
@@ -109,6 +119,29 @@ existing programs.**
   built-in sum types and constructors are keywords.
 - **Contracts are unchanged**: `requires` / `ensures` / `result`
   (meow: `beg` / `vow` / `prey`).
+- **A test function gives nothing back.** A function of a test file whose name
+  starts with a test prefix (meow: `test_`, `prop_`, `fuzz_`, `catwalk_`;
+  Whisker: `testXxx`, `propXxx`, `fuzzXxx`, `exampleXxx`) with a return type
+  written, `bool` or even `unit`, is a compile error: `test function test_eq
+  returns nothing: state what it checks with judge` (Whisker: `assert`). A
+  `prop_` or `fuzz_` function that returned `false` used to pass, because only
+  an assertion or a `?` fails a test; a `test_` one failed in `go build`. Drop
+  the return type and write the check with `judge`, `expect` or `refuse`
+  (Whisker: `assert`, `assertEq`, `assertNot`).
+- **The seeds of a property or a fuzz target are checked.** A `seed(...)` in a
+  `prop_` or `fuzz_` function (Whisker: `propXxx`, `fuzzXxx`) takes one value
+  for each parameter, of exactly that parameter's type, and `Int`, `UInt` and
+  `Float` are never mixed: `seed(7)` for a `UInt` is a compile error that says
+  to write `7u`, `seed(7u)` for an `Int` says `7`, `seed(7)` for a `Float` says
+  `7.0`, and `seed(7.0)` for an `Int` says `7`. The same goes for the number of
+  values, and a property's seed still may not use a parameter or a name the body
+  binds. A fuzz seed has to be a literal (a number, a string, a bool), because
+  it becomes an entry of Go's fuzz corpus, and a fuzz parameter has to be an
+  `Int`, `UInt`, `Float`, `String` or `Bool`; a seed that was an expression used
+  to become `0` without a word, and a parameter of another type was fuzzed as an
+  `Int`. These are errors with a position when the program is checked, so
+  `meow test` finds them without `-fuzz`, where a seed of the wrong type used to
+  end as a Go build error.
 
 **Added**
 
@@ -151,7 +184,12 @@ existing programs.**
   the index of a Go struct, chains included (`r["url"]["host"]` becomes
   `r.url.host`), and leave a `Dict`, a `url.Values` and a `Dynamic` alone. They
   need the Go packages' types, so a program with no Go import is not touched and
-  nothing is rewritten when the packages cannot be read.
+  nothing is rewritten when the packages cannot be read. They read them with no
+  network (`GOPROXY=off`, `GOTOOLCHAIN=local`, `-mod=mod` added to `GOFLAGS`) and
+  without showing the toolchain's messages, so a module that is not in the module
+  cache is not read: build the program once, and `fmt` rewrites it. `fmt -w`
+  writes through a temporary file and a rename, keeps the file's permissions,
+  follows a symbolic link, and does not write a file that would not change.
 - Record update `{ u | age: 21 }` and composition `f >> g`, `f << g`.
 - Generics, with `comparable` and `ordered` constraints.
 - List patterns `[]`, `[a, b]`, `[x, ..rest]`, and tuples `(a, b)` with tuple

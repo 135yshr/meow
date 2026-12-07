@@ -12,7 +12,7 @@ import (
 func TestAPropertyOrFuzzTargetCannotCarryAContract(t *testing.T) {
 	cases := map[string]string{
 		"prop": "meow prop_a(x int)\n  beg x > 0\n{\n  judge(yarn)\n}\n",
-		"vow":  "meow prop_b(x int) int\n  vow prey > 0\n{\n  x\n}\n",
+		"vow":  "meow prop_b(x int)\n  vow x > 0\n{\n  judge(yarn)\n}\n",
 	}
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {

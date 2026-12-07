@@ -48,6 +48,10 @@ type Compiler struct {
 	// directory, so that a test can see when the directory is read from and
 	// answer without a toolchain.
 	newGoSource func(dir string) gopkg.Source
+	// offline sends the Go commands that read types (go get, go mod tidy, go
+	// list) out with no network, no toolchain download and no word on the
+	// screen. It is for `meow fmt`; builds leave it off.
+	offline bool
 	// onCheck, when set, is told of each checker the compiler makes, so that a
 	// test can see what the checker was given.
 	onCheck func(*checker.Checker)
@@ -165,9 +169,7 @@ func (c *Compiler) fetchGoPins(dir string) error {
 	sort.Strings(specs)
 
 	c.logger.Debug("fetching pinned packages", "specs", specs)
-	cmd := exec.Command("go", append([]string{"get"}, specs...)...)
-	cmd.Dir = dir
-	cmd.Stderr = os.Stderr
+	cmd := c.goCommand(dir, append([]string{"get"}, specs...)...)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Hiss! Cannot fetch %s, nya~: %w", strings.Join(specs, " "), err)
 	}
@@ -325,7 +327,7 @@ func (c *Compiler) compileTestFiles(companion *sourceFile, test sourceFile, site
 	}
 	filename := test.name
 
-	typeInfo, goSrc, err := c.check(prog, site)
+	typeInfo, goSrc, err := c.check(prog, site, checker.WithTestFile())
 	if err != nil {
 		return "", err
 	}
@@ -420,7 +422,7 @@ func (c *Compiler) compileFuzzToGo(source, filename string, site *buildSite) (he
 		return "", "", nil, perr
 	}
 
-	typeInfo, goSrc, err := c.check(prog, site)
+	typeInfo, goSrc, err := c.check(prog, site, checker.WithTestFile())
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -583,7 +585,7 @@ func (c *Compiler) RunMutationTest(sourcePath string, testPaths []string) error 
 	}
 	defer os.RemoveAll(site.dir)
 	tmpDir := site.dir
-	typeInfo, goSrc, err := c.check(combinedProg, site)
+	typeInfo, goSrc, err := c.check(combinedProg, site, checker.WithTestFile())
 	if err != nil {
 		return err
 	}

@@ -21,15 +21,28 @@ type propFunc struct {
 // false, with the reason in the string, when the parameter cannot be
 // generated.
 func (g *Generator) propTypeName(p ast.Param) (typeName, reason string) {
-	switch t := p.TypeAnn.(type) {
-	case nil:
+	if p.TypeAnn == nil {
 		return "", "has no type annotation, so there is nothing to generate it from"
-	case *ast.BasicType:
+	}
+	return g.propTypeExpr(p.TypeAnn)
+}
+
+// propTypeExpr names the generator for a type: a scalar by its name, a litter
+// by "list" (of ints) or "list[T]" with the name of its element's generator.
+func (g *Generator) propTypeExpr(texpr ast.TypeExpr) (typeName, reason string) {
+	if t, ok := texpr.(*ast.BasicType); ok {
 		switch t.Name {
 		case "int", "uint", "float", "string", "bool":
 			return t.Name, ""
 		case "litter":
-			return "list", ""
+			if len(t.Args) != 1 {
+				return "list", ""
+			}
+			elem, why := g.propTypeExpr(t.Args[0])
+			if why != "" {
+				return "", why
+			}
+			return "list[" + elem + "]", ""
 		}
 		return "", fmt.Sprintf("has a type (%s) that cannot be generated (use %s)", g.term(t.Name), g.propTypeList())
 	}
@@ -67,12 +80,12 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 	bodyNames(fn.Body, local)
 	for i, seed := range extractSeeds(fn) {
 		if len(seed) != len(fn.Params) {
-			return fmt.Errorf("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
+			return errFuzzNotChecked("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
 		}
 		for _, e := range seed {
 			for _, n := range ast.IdentNames(e) {
 				if local[n] {
-					return fmt.Errorf("Hiss! property function %s: seed %d uses %s, which the function binds; an example is worked out before the body runs, nya~", fn.Name, i+1, n)
+					return errFuzzNotChecked("property function %s: seed %d uses %s, which the function binds", fn.Name, i+1, n)
 				}
 			}
 		}
