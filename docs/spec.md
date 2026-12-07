@@ -1690,10 +1690,28 @@ Some things are held where they would otherwise be read wrongly:
   themselves — a node and its parent, a syntax tree — and reading them without
   an end would be the end of the program. What is held is still the Go value, so
   it can be called on and handed on.
-- A pointer to a plain number or text is read as that number or text, and
-  remembers the pointer. Handed back to a call it is the pointer, so it sees
-  what is there now; `.deref()` reads it again. `flag.String` is used by
-  keeping what it gave, calling `Parse`, then `name.deref()`.
+- A pointer to a plain number or text (`*int`, `*uint`, `*float64`, `*string`,
+  `*bool`, and a named kind such as `*time.Duration`) is a value of its own,
+  not the number or text it points at. It is typed `*int`, `*uint`, `*float`,
+  `*string` or `*bool`, is held as the pointer, and shows as `<*int>`
+  (`nya`, `voice` and string interpolation alike). A nil one is `()`, so `p == ()`
+  asks, as it does of any Go value. `p.deref()` reads what it points at now, every
+  time it is called, as the type it points at (`int`, `uint`, `float`, `string` or
+  `bool`); on a nil `p` it is a defect. `p + 1` and an `int`
+  binding or parameter given `p` are compile errors that point at `.deref()`. Two
+  pointers are compared only with `()`: `p == q` is a compile error that names
+  `.deref()`, because the address of a pointer is not a value. A Go
+  parameter of type `*T` takes a pointer, `()` (nil) or a value of `T`, for which a
+  pointer is made; the Go type pointed at has to match, so a `*int` is not a
+  `*int64` and `atomic.load_int64(p)` with `p` from `flag.int` is a compile error.
+  A pointer type cannot be written (`meow f(p *int)` is a parse
+  error): a function that is to take one takes a `mystery`, or `p.deref()`. A Go
+  parameter of type `any` receives the pointer itself (`fmt.sprintf("%v", p)` prints
+  an address); `json.marshal` writes what the pointer points at only because Go's
+  `encoding/json` does so for a pointer.
+  `flag.int` is used by keeping what it gave, calling `flag.parse()`, then
+  `n.deref()`. A program that used the result of `flag.int(...)` as a number
+  writes `.deref()` after it.
 
 A method with nothing of its own to say gives back a fresh reading of what it
 was called on, so the doing has somewhere to show; the checker knows it, and

@@ -105,7 +105,7 @@ func (c *Checker) checkGoCall(e *ast.CallExpr, f *types.GoFunc, name string, rec
 			continue
 		}
 		if got := c.typeOf(a); got != nil && !c.goFits(p, got) {
-			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s", i+1, p.Type, got)
+			c.addError(e.Token.Pos, "Argument %d: expected %s but got %s%s", i+1, p.Type, got, goArgNote(p.Type, got))
 		}
 	}
 	return value
@@ -128,6 +128,14 @@ func goFitsType(want, got types.Type) bool {
 		return true
 	}
 	if w, ok := want.(types.GoType); ok {
+		// A pointer to a number or text goes where one is asked for, and so
+		// does the number or text: the bridge makes the pointer.
+		if w.Pointee != nil {
+			if g, isGo := got.(types.GoType); isGo && g.Pointee != nil {
+				return w.Equals(g)
+			}
+			return goFitsType(w.Pointee, got)
+		}
 		if g, isGo := got.(types.GoType); isGo {
 			if w.Equals(g) {
 				return true
@@ -227,4 +235,24 @@ func (c *Checker) checkGoConversion(e *ast.CallExpr, m *ast.MemberExpr) (types.T
 	}
 	c.info.GoConversions[e] = true
 	return gt, true
+}
+
+// goArgNote is what a Go argument error adds: the Go types two pointers point
+// at, or, for a pointer given where something else is wanted, .deref().
+func goArgNote(want, got types.Type) string {
+	if note := pointeeNote(want, got); note != "" {
+		return note
+	}
+	return derefNote(got)
+}
+
+// pointeeNote names the Go types two pointers point at when they differ, which
+// their shared display (*int for *int and *int64) does not show.
+func pointeeNote(want, got types.Type) string {
+	w, wok := types.Unwrap(want).(types.GoType)
+	g, gok := types.Unwrap(got).(types.GoType)
+	if wok && gok && w.Pointee != nil && g.Pointee != nil && w.PointeeGo != g.PointeeGo {
+		return "; the Go type pointed at is " + g.PointeeGo + ", not " + w.PointeeGo
+	}
+	return ""
 }

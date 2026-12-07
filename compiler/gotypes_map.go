@@ -27,6 +27,12 @@ func convertGoType(t gotypes.Type) types.Type {
 	case *gotypes.Basic:
 		return convertBasic(t)
 	case *gotypes.Pointer:
+		// A pointer to a number or text stays a pointer: it can be nil, and
+		// what it points at can change, which the number or text cannot say.
+		// The others (a struct, a slice) are read through.
+		if plainPointee(t.Elem()) {
+			return convertPlainPointer(t.Elem())
+		}
 		return convertGoType(t.Elem())
 	case *gotypes.Slice:
 		return convertSequence(t.Elem())

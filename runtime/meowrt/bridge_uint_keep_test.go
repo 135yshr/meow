@@ -9,7 +9,7 @@ import (
 func TestAPointerToAUIntIsReadAndKeptAndReadAgain(t *testing.T) {
 	n := uint64(5)
 	made := meowrt.CallGo("count", func() *uint64 { return &n })
-	if made.Type() != "UInt" || made.String() != "5" {
+	if made.String() != "<*uint64>" {
 		t.Fatalf("got %s %q", made.Type(), made.String())
 	}
 	n = 9

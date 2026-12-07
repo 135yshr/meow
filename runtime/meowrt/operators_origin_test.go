@@ -138,13 +138,11 @@ func TestOperatorsOfDifferentGoTypesGiveAPlainValue(t *testing.T) {
 	}
 }
 
-// A pointer a call filled in is not a type the arithmetic carries.
+// A pointer a call filled in is a value of its own (#328), not the number it
+// points at: the arithmetic neither reads through it nor carries it.
 func TestOperatorsDoNotCarryAPointer(t *testing.T) {
 	n := 4
-	got := Add(FromGo(&n), NewInt(1))
-	if o := originOf(t, got); o != nil {
-		t.Errorf("origin %#v, want none", o)
-	}
+	expectDefect(t, "Cannot add", func() Value { return Add(FromGo(&n), NewInt(1)) })
 }
 
 // [7] A result that does not fit the type is a defect, as it is for an int.

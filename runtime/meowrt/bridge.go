@@ -230,6 +230,11 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		if v.V == nil {
 			return Defect("Hiss! Cannot call %s on nothing, nya~", name)
 		}
+		if name == "deref" && len(args) == 0 && isPlainPointer(reflect.TypeOf(v.V)) {
+			if p := reflect.ValueOf(v.V); !p.IsNil() {
+				return fromGo(p.Elem())
+			}
+		}
 		ctx, cancel := callContext()
 		return callMethodOn(ctx, cancel, v, v.V, v.String(), goMethodName(name), args)
 	case *Kitty:
@@ -256,6 +261,9 @@ func CallMember(recv Value, name string, args ...Value) Value {
 		ctx, cancel := callContext()
 		what := fmt.Sprintf("%T", o.Origin())
 		return callMethodOn(ctx, cancel, recv, o.Origin(), what, goMethodName(name), args)
+	}
+	if _, nothing := recv.(*UnitValue); nothing && name == "deref" {
+		return Defect("Hiss! Cannot deref nothing: the pointer is nil, nya~")
 	}
 	return Defect("Hiss! Cannot call %s on a %s, nya~", name, recv.Type())
 }
@@ -585,10 +593,14 @@ func readGo(rv reflect.Value, w *walk) Value {
 			}
 			return structToMap(el, w)
 		}
+		// A pointer to a plain number or text is a pointer, not the number or
+		// text: it is held, and .deref() reads what it points at now. A nil
+		// one is () above, so a program can tell the two apart.
+		//
 		// A pointer to a plain kind that has methods of its own — a hash, a
 		// counter — is state to call on, not a number to read: read, the calls
 		// would land on a copy. It is held, so they land on the thing itself.
-		if rv.Type().NumMethod() > 0 {
+		if isPlainPointer(rv.Type()) || rv.Type().NumMethod() > 0 {
 			return NewOpaque(rv.Type().String(), rv.Interface())
 		}
 		return fromGoWalk(rv.Elem(), w)
@@ -726,10 +738,15 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		if o.V != nil && ov.Type().AssignableTo(t) {
 			return ov, nil
 		}
-		// A held pointer to a plain kind goes where its pointee is asked for, as
-		// a variable goes where its value is: flag.Duration's answer is a Duration.
-		if o.V != nil && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
+		// A held pointer to a record or the like is read through where its
+		// pointee is asked for. A pointer to a plain kind is not: it is a value
+		// of its own, and only .deref() reads what it points at.
+		plain := o.V != nil && isPlainPointer(ov.Type())
+		if o.V != nil && !plain && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
 			return ov.Elem(), nil
+		}
+		if plain {
+			return reflect.Value{}, fmt.Errorf("cannot read %s as a %s; read what it points at with .deref()", o.String(), t)
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read %s as a %s", o.String(), t)
 	}
@@ -1168,6 +1185,21 @@ func GetMember(recv Value, name string) Value {
 	})
 }
 
+// isPlainPointer reports whether t is a pointer to a bool, a number or text:
+// what the checker types as a pointer, read again with deref.
+func isPlainPointer(t reflect.Type) bool {
+	if t == nil || t.Kind() != reflect.Pointer {
+		return false
+	}
+	switch t.Elem().Kind() {
+	case reflect.Bool, reflect.String, reflect.Float32, reflect.Float64,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return true
+	}
+	return false
+}
+
 // isStruct reports whether v, a Go value, is a struct or a pointer to one.
 func isStruct(v any) bool {
 	t := reflect.TypeOf(v)
@@ -1180,6 +1212,9 @@ func isStruct(v any) bool {
 // isDeref reports whether a member is deref asked of a pointer to a plain
 // number or text, which CallMember answers by reading the pointer again.
 func isDeref(recv Value, name string) bool {
+	if op, held := AsOpaque(recv); held && name == "deref" {
+		return op.V != nil && isPlainPointer(reflect.TypeOf(op.V))
+	}
 	o, ok := recv.(Origin)
 	if name != "deref" || !ok || o.Origin() == nil {
 		return false

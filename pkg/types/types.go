@@ -364,6 +364,10 @@ func Spell(t Type, spell func(string) string) string {
 		return spellWithArgs(name, t.Args, spell)
 	case KittyType:
 		return spellWithArgs(t.Name, t.Args, spell)
+	case GoType:
+		if t.Pointee != nil {
+			return "*" + Spell(t.Pointee, spell)
+		}
 	case FuncType:
 		var s strings.Builder
 		if t.Effect {

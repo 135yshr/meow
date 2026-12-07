@@ -1,0 +1,12 @@
+// equivalent: testdata/go_pointer.nyan
+// A Go pointer to a number or text is a value of its own, not the number or
+// text: flag.int gives a *Int. It is compared with () for nil, and .deref()
+// reads what it points at now.
+import go "flag"
+
+count := flag.int("n", 3, "how many")
+name := flag.string("name", "tama", "who")
+flag.parse()
+print(count == ())
+print(count.deref() + 1)
+print(name.deref())

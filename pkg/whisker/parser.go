@@ -326,7 +326,7 @@ func (p *Parser) parseStmtBody() ast.Stmt {
 			nameTok := p.advance()
 			p.advance() // :=
 			return p.finishBinding(nameTok, nil)
-		case startsType(p.peek().Type):
+		case startsType(p.peek().Type) || p.atPointerBinding():
 			nameTok := p.advance()
 			typeAnn := p.parseValueType()
 			if p.cur.Type == token.ASSIGN {
@@ -926,7 +926,7 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	// A lowercase name followed by a parenthesis is a field of a tuple type;
 	// variants are capitalised.
 	tupleField := p.peek().Type == token.LPAREN && !isCapitalised(p.cur.Literal)
-	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) && !tupleField {
+	if p.cur.Type == token.IDENT && !startsType(p.peek().Type) && p.peek().Type != token.STAR && !tupleField {
 		return &ast.KittyStmt{Token: tok, Name: typeName, Variants: p.parseVariants()}
 	}
 	var fields []ast.KittyField
@@ -941,6 +941,13 @@ func (p *Parser) parseStructBody(tok token.Token, typeName string) ast.Stmt {
 	}
 	p.expect(token.RBRACE)
 	return &ast.KittyStmt{Token: tok, Name: typeName, Fields: fields}
+}
+
+// atPointerBinding reports whether `name *Type :=` is ahead: a binding whose
+// type is written as a pointer, which is said to be refused. A * between two
+// names is otherwise a product, so the := is what tells the two apart.
+func (p *Parser) atPointerBinding() bool {
+	return p.peek().Type == token.STAR && p.peekAt(2).Type == token.IDENT && p.peekAt(3).Type == token.DEFINE
 }
 
 // startsType reports whether a token can open a type.
@@ -1031,6 +1038,13 @@ var lowercaseTypes = map[string]string{
 
 // parseType reads a type: a name, or a function type.
 func (p *Parser) parseType() ast.TypeExpr {
+	if p.cur.Type == token.STAR {
+		// Said once, then the type after the * is read as if it stood alone, so
+		// the rest of the declaration is still checked.
+		p.errorf(p.cur.Pos, "%s", parser.PointerTypeGone)
+		p.advance()
+		return p.parseType()
+	}
 	if p.cur.Type == token.FUNC {
 		return p.parseFuncType(false)
 	}
@@ -1183,7 +1197,7 @@ func (p *Parser) parseFuncType(effect bool) ast.TypeExpr {
 	}
 	p.expect(token.RPAREN)
 	var ret ast.TypeExpr
-	if startsType(p.cur.Type) {
+	if startsType(p.cur.Type) || p.cur.Type == token.STAR {
 		ret = p.parseResultUnion()
 	}
 	return &ast.FuncTypeExpr{Token: tok, Params: params, Return: ret, Effect: effect}
