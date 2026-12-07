@@ -22,10 +22,10 @@ const (
 // binding, now that `:=` follows it. It reports false when the statement is
 // not one: it began with neither a parenthesis nor a call of a name.
 func (p *Parser) coverBinding(start token.Token, expr ast.Expr) (ast.Stmt, bool) {
-	switch {
-	case start.Type == token.LPAREN:
+	switch start.Type {
+	case token.LPAREN:
 		return p.finishDestruct(start, expr), true
-	case start.Type == token.IDENT:
+	case token.IDENT:
 		if call, ok := expr.(*ast.CallExpr); ok {
 			if id, ok := call.Fn.(*ast.Ident); ok && id.Token.Pos == start.Pos {
 				return p.finishTypedBinding(start, call), true
