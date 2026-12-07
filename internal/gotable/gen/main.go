@@ -87,6 +87,10 @@ func Generate(paths []string) ([]byte, error) {
 			}
 			obj := scope.Lookup(name)
 			switch {
+			case isConvertible(path, obj):
+				// A type a program converts to, written as a call. It is held as
+				// its reflect.Type, which nothing else in the table is.
+				fmt.Fprintf(&body, "\t\t%q: reflect.ValueOf(reflect.TypeFor[%s.%s]()),\n", name, alias, name)
 			case !keep(obj):
 			case isUintConst(obj):
 				fmt.Fprintf(&body, "\t\t%q: reflect.ValueOf(uint64(%s.%s)),\n", name, alias, name)
@@ -103,11 +107,44 @@ func Generate(paths []string) ([]byte, error) {
 	src.Write(imports.Bytes())
 	src.WriteString(")\n\n")
 	src.WriteString("// Packages holds, by import path, the exported functions, constants and\n")
-	src.WriteString("// variables of each package, by Go name.\n")
+	src.WriteString("// variables of each package, by Go name, and the types a program can convert\n")
+	src.WriteString("// to by calling them, each as its reflect.Type.\n")
 	src.WriteString("var Packages = map[string]map[string]reflect.Value{\n")
 	src.Write(body.Bytes())
 	src.WriteString("}\n")
 	return format.Source(src.Bytes())
+}
+
+// readAsText names the types the checker reads as text although Go declares a
+// struct: a time is written and read back as RFC 3339.
+var readAsText = map[string]bool{"time.Time": true}
+
+// isConvertible says whether an object is a type a program can convert a value
+// to by calling it (time.Duration(5)): a named type that is read as a number,
+// text, a list or a basket. A struct has nothing it is read as, so the table
+// does not hold it, as it holds no other type.
+func isConvertible(path string, obj types.Object) bool {
+	tn, ok := obj.(*types.TypeName)
+	if !ok || tn.IsAlias() {
+		return false
+	}
+	named, ok := tn.Type().(*types.Named)
+	if !ok || named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+		return false
+	}
+	if readAsText[path+"."+tn.Name()] {
+		return true
+	}
+	switch u := named.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&(types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) != 0
+	case *types.Slice, *types.Array:
+		return true
+	case *types.Map:
+		k, ok := u.Key().Underlying().(*types.Basic)
+		return ok && k.Kind() == types.String
+	}
+	return false
 }
 
 // keep says whether an object is something a program can call or read.

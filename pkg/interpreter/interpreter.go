@@ -50,12 +50,15 @@ type Interpreter struct {
 	stepCount        int64
 	stepLimit        int64
 	exitCode         int
-	// depth counts the user functions being run, one inside another, and
-	// depthLimit is how many may be before the next call fails. Go's own stack
-	// limit is fatal and cannot be recovered from, so the interpreter has to
-	// stop first. Each Meow call takes about 2 KB of it (measured: a test
-	// binary survives about 260000 deep, because Go grows a stack by doubling
-	// and 1 GB is not reachable), so the default is kept under half of that.
+	// depth is how deep the evaluation is: each user function being run,
+	// one inside another, adds depthCallWeight, and each expression being
+	// evaluated, one inside another, adds 1. depthLimit is how many calls may
+	// be before the next one fails, so the budget is depthLimit calls' worth,
+	// depthLimit * depthCallWeight. Go's own stack limit is fatal and cannot be
+	// recovered from, so the interpreter has to stop first. Each Meow call
+	// takes about 2.7 KB of it (measured: a test binary survives about 260000
+	// deep, because Go grows a stack by doubling and 1 GB is not reachable), and
+	// the default budget is the playground's (10000 calls), well under it.
 	depth      int
 	depthLimit int
 	// topLevelFuncs holds the declarations written at the top level.
@@ -89,9 +92,38 @@ func New(w io.Writer) *Interpreter {
 		topLevelFuncs:    make(map[*ast.FuncStmt]bool),
 		topLevelBindings: make(map[string]bool),
 		stepLimit:        10_000_000,
-		depthLimit:       100_000,
+		depthLimit:       10_000,
 	}
 }
+
+// depthCallWeight is what one call is worth in the depth, where an expression
+// being evaluated inside another is worth 1. A call that sits inside deeply
+// nested expressions stacks Go frames for each of them as well as its own, so
+// the count has to see both: counting calls alone, a few thousand calls with a
+// thousand levels around each overflow the stack under the limit (#321).
+//
+// How it was chosen. Frame sizes are from `go build -gcflags=-S`, the frames
+// of a running recursion from runtime.Callers, and the stack a run really grew
+// from runtime/metrics (/memory/classes/heap/stacks:bytes).
+//   - An expression one level deeper stacks evalExpr, evalNode and the
+//     evaluator of its kind: about 500 bytes, 600 at most (a pipe).
+//   - An ordinary call, `1 + down(n - 1)` in an if else, stacks about 2.7 KB
+//     and two levels of expression (the sum, the call), so it adds
+//     depthCallWeight + 2 to the depth. A weight of 6 is what the bytes ask
+//     for, but then 9000 calls do not fit a limit of 10000: they need
+//     9000 * (weight + levels) <= 10000 * weight, so weight >= 9 * levels.
+//   - 32 lets 9000 calls through with up to 3 levels of expression to each
+//     (9000 * 35 = 315000 <= 320000, the playground's budget), which is every
+//     recursion measured but a busy one, and not with 4. The program of #321
+//     (900 levels around each call) stops at the limit with 128 MiB of stack
+//     in use, where it used to overflow Go's 512 MiB.
+//
+// The cost of a larger weight is the stack a hostile program may spend before
+// the limit: budget * 600 bytes at most, 192 MB at the default limit (10000
+// calls, the playground's too). A larger limit has to lower the weight or
+// accept that: at 100000 calls the budget is 3.2 million units, more than Go's
+// 512 MiB of usable stack can hold if the widest expressions spend it all.
+const depthCallWeight = 32
 
 // SetDepthLimit sets how deeply user functions may call one another (0 or less
 // means no limit beyond Go's own).
@@ -218,6 +250,8 @@ func (interp *Interpreter) ExitCode() int {
 func (interp *Interpreter) Run(prog *ast.Program) {
 	interp.stepCount = 0
 	interp.exitCode = 0
+	// A run that ended in a defect left the expressions it was in uncounted.
+	interp.depth = 0
 	// The playground runs one program after another in the same process, so a
 	// position left over from the last one must not be reported against this.
 	meowrt.Here("")
@@ -417,17 +451,29 @@ func (interp *Interpreter) registerFunc(fn *ast.FuncStmt, env *Environment) {
 	env.Define(fn.Name, fnVal)
 }
 
-// enter counts one more call running, failing it as a defect when that is more
-// than the limit. A lambda is counted as a function is, so recursion through
-// one meets the limit too. Every enter is paired with a deferred leave.
-func (interp *Interpreter) enter() {
-	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit {
-		meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", interp.depthLimit)
+// deepen adds weight to the depth, failing as a defect when that is more than
+// the budget: depthLimit calls, each worth depthCallWeight.
+func (interp *Interpreter) deepen(weight int) {
+	if interp.depthLimit > 0 && interp.depth >= interp.depthLimit*depthCallWeight {
+		failDepth(interp.depthLimit)
 	}
-	interp.depth++
+	interp.depth += weight
 }
 
-func (interp *Interpreter) leave() { interp.depth-- }
+// enter counts one more call running, failing it as a defect when that is more
+// than the limit, and answers the depth to give back to leave. A lambda is
+// counted as a function is, so recursion through one meets the limit too. Every
+// enter is paired with a deferred leave.
+func (interp *Interpreter) enter() int {
+	before := interp.depth
+	interp.deepen(depthCallWeight)
+	return before
+}
+
+// leave sets the depth back to what it was before the call that enter counted.
+// It is set, not counted down, because a panic that unwinds expressions on its
+// way (a defect, or the `?` that leaves a function) does not count them down.
+func (interp *Interpreter) leave(before int) { interp.depth = before }
 
 func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, closure *Environment) meowrt.Value {
 	// Where this call was made from, read before anything the function runs can
@@ -446,8 +492,9 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 		})
 	}
 
-	interp.enter()
-	defer interp.leave()
+	before := interp.enter()
+	defer interp.leave(before)
+	inside := interp.depth
 
 	// Where the call was made from. A call that comes back leaves the program
 	// here rather than inside the function it returned from, so a failure later
@@ -481,8 +528,10 @@ func (interp *Interpreter) callUserFunc(fn *ast.FuncStmt, args []meowrt.Value, c
 				if r := recover(); r != nil {
 					switch sig := r.(type) {
 					case returnSignal:
+						interp.depth = inside
 						result = sig.Value
 					case tailCallSignal:
+						interp.depth = inside
 						args = sig.Args
 						turn = true
 					default:
@@ -644,7 +693,18 @@ func nativeSig(ft types.FuncType) bool {
 
 // --- Expression Evaluation ---
 
+// evalExpr counts itself in the depth: the expression it evaluates is one level
+// deeper than the one that asked for it, and a level is worth one unit of the
+// budget (see depthCallWeight). The count is made here and the evaluation is
+// evalNode, so that no return in the switch can skip the way back up.
 func (interp *Interpreter) evalExpr(expr ast.Expr, env *Environment) meowrt.Value {
+	interp.deepen(1)
+	v := interp.evalNode(expr, env)
+	interp.depth -= 1
+	return v
+}
+
+func (interp *Interpreter) evalNode(expr ast.Expr, env *Environment) meowrt.Value {
 	interp.checkStep()
 	switch e := expr.(type) {
 	case *ast.IntLit:
@@ -982,6 +1042,9 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 func (interp *Interpreter) callGoMember(member *ast.MemberExpr, pkg map[string]reflect.Value, args []meowrt.Value) meowrt.Value {
 	wrote := member.Object.(*ast.Ident).Name
 	fn := interp.goMember(wrote, pkg, member.Member)
+	if t, isType := goTypeMember(fn); isType {
+		return convertToGoType(wrote+"."+member.Member, t, args)
+	}
 	return meowrt.CallGo(wrote+"."+member.Member, fn.Interface(), args...)
 }
 
@@ -991,8 +1054,8 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 	captured := env
 	arity := len(e.Params)
 	evalWithArgs := func(args []meowrt.Value) meowrt.Value {
-		interp.enter()
-		defer interp.leave()
+		before := interp.enter()
+		defer interp.leave(before)
 		child := captured.Child()
 		for i, p := range e.Params {
 			if i < len(args) {
@@ -1023,10 +1086,12 @@ func (interp *Interpreter) evalLambda(e *ast.LambdaExpr, env *Environment) meowr
 // returns from the lambda.
 func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (result meowrt.Value) {
 	var foreign any
+	inside := interp.depth
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
 				if sig, ok := r.(returnSignal); ok {
+					interp.depth = inside
 					result = sig.Value
 				} else {
 					foreign = r
@@ -1050,10 +1115,12 @@ func (interp *Interpreter) evalLambdaExpr(body ast.Expr, env *Environment) (resu
 func (interp *Interpreter) evalLambdaBlock(stmts []ast.Stmt, env *Environment) meowrt.Value {
 	var result meowrt.Value
 	var foreign any
+	inside := interp.depth
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
 				if sig, ok := r.(returnSignal); ok {
+					interp.depth = inside
 					result = sig.Value
 				} else {
 					foreign = r
@@ -1128,7 +1195,12 @@ func (interp *Interpreter) evalMember(e *ast.MemberExpr, env *Environment) meowr
 	if pkg, ok := interp.goPackageOf(e.Object); ok {
 		// Something a Go package holds rather than does: read it if Meow has a
 		// shape for it, hold it if not.
-		return meowrt.FromGo(interp.goMember(e.Object.(*ast.Ident).Name, pkg, e.Member).Interface())
+		wrote := e.Object.(*ast.Ident).Name
+		member := interp.goMember(wrote, pkg, e.Member)
+		if _, isType := goTypeMember(member); isType {
+			panic(meowrt.Defect("Hiss! %s.%s is a Go type, not a value, so it cannot be used as one, nya~", wrote, e.Member))
+		}
+		return meowrt.FromGo(member.Interface())
 	}
 	obj := interp.evalExpr(e.Object, env)
 	// A member read rather than called is the same question in both backends,
@@ -1460,6 +1532,11 @@ func (interp *Interpreter) importAsWritten(s *ast.FetchStmt, spec string) string
 // The failures below are kept out of the callers on purpose: a call frame that
 // carries the arguments of a message is larger for every call made, and the
 // depth limit counts on frames being small.
+
+//go:noinline
+func failDepth(limit int) {
+	meowrt.Defect("Hiss! recursion depth exceeded (%d calls deep), nya~", limit)
+}
 
 //go:noinline
 func failNotCallable(v meowrt.Value) meowrt.Value {

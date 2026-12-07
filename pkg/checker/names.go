@@ -1,12 +1,15 @@
 package checker
 
 import (
+	"errors"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/135yshr/meow/pkg/ast"
 	"github.com/135yshr/meow/pkg/dialect"
 	"github.com/135yshr/meow/pkg/token"
+	"github.com/135yshr/meow/pkg/types"
 )
 
 // checkWhiskerNames holds a Whisker program to the way it spells the names it
@@ -21,6 +24,7 @@ func (c *Checker) checkWhiskerNames(prog *ast.Program) {
 	if c.dialect == nil || !c.dialect.ShortBinding {
 		return
 	}
+	skip := map[*ast.MemberExpr]bool{}
 	for n := range ast.Preorder(prog) {
 		switch n := n.(type) {
 		case *ast.FuncStmt:
@@ -40,13 +44,52 @@ func (c *Checker) checkWhiskerNames(prog *ast.Program) {
 			for _, v := range n.Variants {
 				c.checkFieldNames(v.Token.Pos, v.Fields)
 			}
+		case *ast.CallExpr:
+			// A Go type is written as it is in Go, with a capital, and called to
+			// convert to it (time.Duration(5)). Whether the member is a type is
+			// known once the imports are, so this one is judged then.
+			if m, ok := n.Fn.(*ast.MemberExpr); ok && capitalised(m.Member) {
+				if _, onName := m.Object.(*ast.Ident); onName {
+					c.typeCalls = append(c.typeCalls, m)
+					skip[m] = true
+				}
+			}
 		case *ast.MemberExpr:
-			c.checkMemberName(n.Token.Pos, n.Member)
+			if !skip[n] {
+				c.checkMemberName(n.Token.Pos, n.Member)
+			}
 		case *ast.UpdateExpr:
 			for _, f := range n.Fields {
 				c.checkValueName(f.Pos, f.Name, "field")
 			}
 		}
+	}
+}
+
+// capitalised reports whether a name starts with a capital.
+func capitalised(name string) bool {
+	r, _ := utf8.DecodeRuneInString(name)
+	return unicode.IsUpper(r)
+}
+
+// checkTypeCalls judges the members a Whisker program wrote with a capital in
+// the place of a call, once the imports are known. One of a Go package that is
+// a type is a conversion (time.Duration(5)). Where the package cannot be read
+// the program is given the benefit of the doubt, and a backend that can read it
+// has the last word; anything else is a member written the way Go spells it.
+func (c *Checker) checkTypeCalls() {
+	for _, m := range c.typeCalls {
+		if id, _ := m.Object.(*ast.Ident); id != nil && !c.bound(id.Name) && c.goImports[id.Name] {
+			if c.goPackages == nil {
+				continue
+			}
+			path := c.info.ImportNames[id.Name]
+			member, err := c.goPackages.Member(path, m.Member)
+			if errors.Is(err, types.ErrGoUnavailable) || (err == nil && member.Kind == types.GoTypeMember) {
+				continue
+			}
+		}
+		c.checkMemberName(m.Token.Pos, m.Member)
 	}
 }
 
