@@ -3,6 +3,7 @@ package compiler
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -77,6 +78,61 @@ func TestFmtStartsGoCommandsOfflineAndQuietly(t *testing.T) {
 		if !slices.Contains(seen, sub) {
 			t.Errorf("go %s was not run; saw %v", sub, seen)
 		}
+	}
+}
+
+// [2] With the module out of reach (GOPROXY=off and nothing cached), the source
+// is answered as it came and nothing is written to stderr: go mod tidy's
+// complaint does not mix into the formatted output.
+func TestFmtOfUnresolvableModuleIsQuietAndUnchanged(t *testing.T) {
+	t.Setenv("GOPROXY", "https://proxy.invalid")
+	t.Setenv("GOMODCACHE", t.TempDir())
+	t.Setenv("GOFLAGS", "-modcacherw")
+	for name, src := range map[string]string{
+		"unpinned": "nab go \"example.com/shape\"\nnyan p = shape.origin()\nnya(p[\"x\"])\n",
+		"pinned":   "nab go \"example.com/shape@v1.0.0\"\nnyan p = shape.origin()\nnya(p[\"x\"])\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got string
+			stderr := captureStderr(t, func() {
+				got = RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow)
+			})
+			if got != src {
+				t.Errorf("got %q, want the source as it came", got)
+			}
+			if stderr != "" {
+				t.Errorf("stderr is %q, want nothing", stderr)
+			}
+		})
+	}
+}
+
+// [2b] Started green: a module already in the cache is read with no network, so
+// the rewrite of #309 still happens for a program that has been built before.
+func TestFmtRewritesFromModuleCacheWithoutNetwork(t *testing.T) {
+	cache := t.TempDir()
+	proxy := fakeModuleProxy(t, "shape", "package shape\n\ntype Point struct{ X int }\n\nfunc Origin() Point { return Point{} }\n")
+	// Fill the cache the way an earlier build would have.
+	seed := t.TempDir()
+	if err := os.WriteFile(filepath.Join(seed, "go.mod"), []byte("module seed\n\ngo 1.21\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOMODCACHE", cache)
+	t.Setenv("GOFLAGS", "-modcacherw")
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOPROXY", proxy)
+	dl := exec.Command("go", "mod", "download", "example.com/shape@v1.0.0")
+	dl.Dir = seed
+	if out, err := dl.CombinedOutput(); err != nil {
+		t.Fatalf("filling the cache: %v\n%s", err, out)
+	}
+	// The proxy is gone: only the cache is left.
+	t.Setenv("GOPROXY", "https://proxy.invalid")
+
+	src := "nab go \"example.com/shape@v1.0.0\"\nnyan p = shape.origin()\nnya(p[\"x\"])\n"
+	want := "nab go \"example.com/shape@v1.0.0\"\nnyan p = shape.origin()\nnya(p.x)\n"
+	if got := RewriteGoFieldIndexes(src, "t.nyan", dialect.Meow); got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
