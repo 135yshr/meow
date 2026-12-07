@@ -1,0 +1,11 @@
+# A Go pointer to a number or text is a value of its own, not the number or
+# text: flag.int gives a *int. It is compared with () for nil, and .deref()
+# reads what it points at now, so it sees what flag.parse() filled in.
+nab go "flag"
+
+nyan count = flag.int("n", 3, "how many")
+nyan name = flag.string("name", "tama", "who")
+flag.parse()
+nya(count == ())
+nya(count.deref() + 1)
+nya(name.deref())
