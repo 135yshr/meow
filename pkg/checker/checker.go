@@ -76,6 +76,10 @@ type TypeInfo struct {
 	// untyped constant has to be converted to its Meow type, a variable already
 	// has it.
 	GoConsts map[*ast.MemberExpr]bool
+	// GoConversions holds the calls that write a Go named type as a function,
+	// time.Duration(5): a conversion, not a call of a Go function. A backend
+	// converts there (#325).
+	GoConversions map[*ast.CallExpr]bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -89,6 +93,7 @@ func NewTypeInfo() *TypeInfo {
 		VariantSum:     make(map[string]string),
 		VariantRefs:    make(map[*ast.Ident]bool),
 		GoConsts:       make(map[*ast.MemberExpr]bool),
+		GoConversions:  make(map[*ast.CallExpr]bool),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
 		ImportNames:    make(map[string]string),
@@ -150,6 +155,9 @@ type Checker struct {
 	goPackages types.GoPackages
 	// goMembers remembers what goPackages answered, by path and name written.
 	goMembers map[string]goMemberResult
+	// typeCalls are the members a Whisker program wrote with a capital as the
+	// function of a call, which is a Go type converted to when it is one.
+	typeCalls []*ast.MemberExpr
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -744,6 +752,8 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			}
 		}
 	}
+
+	c.checkTypeCalls()
 
 	// First pass: register type/function names as placeholders
 	declaredTypes := map[string]bool{}
@@ -2137,6 +2147,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 	// Handle member call (e.g. c.name(), a field holding a function, or a Go value's method)
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
+		// A Go type written as a call is a conversion, which has no effects.
+		if t, ok := c.checkGoConversion(e, member); ok {
+			return t
+		}
 		if name, ok := c.effectfulMember(member); ok {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
