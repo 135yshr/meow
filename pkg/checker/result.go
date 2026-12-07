@@ -35,10 +35,7 @@ func (c *Checker) rejectUnused(e ast.Expr, t types.Type) {
 	if t == nil || types.IsAny(t) || isUnit(t) {
 		return
 	}
-	discard := "_ := …"
-	if c.dialect == nil || !c.dialect.ShortBinding {
-		discard = c.term("nyan") + " _ = …"
-	}
+	discard := c.term("nyan") + " _ = …"
 	c.addError(e.Pos(), "this %s is never used: use it, or write %s to discard it", c.typeName(t), discard)
 }
 
@@ -365,26 +362,12 @@ func (c *Checker) listOf(e *ast.ListLit, items []types.Type) types.Type {
 // number, so converting it gives an Option[number]; a number or a bool
 // always converts, so it gives the number. What is not known to be either is
 // left unknown.
-//
-// Whisker's toFloat is the narrow one: it takes an Int and gives the Float,
-// and reading text is parseFloat's job.
+
 func (c *Checker) convertedFrom(e *ast.CallExpr, args []ast.Expr, target types.Type) types.Type {
 	if len(args) != 1 {
 		return target
 	}
 	argType := types.Unwrap(c.typeOf(args[0]))
-	if c.dialect != nil && c.dialect.ShortBinding {
-		switch argType.(type) {
-		case types.IntType, types.UIntType, types.AnyType, nil:
-		default:
-			hint := ""
-			if _, isText := argType.(types.StringType); isText {
-				hint = ": to read text, write parseFloat"
-			}
-			c.addError(args[0].Pos(), "toFloat takes an Int or a UInt, but this is %s%s", c.typeName(argType), hint)
-		}
-		return target
-	}
 	switch argType.(type) {
 	case types.StringType:
 		return c.optionType(target)

@@ -160,9 +160,6 @@ type Checker struct {
 	goPackages types.GoPackages
 	// goMembers remembers what goPackages answered, by path and name written.
 	goMembers map[string]goMemberResult
-	// typeCalls are the members a Whisker program wrote with a capital as the
-	// function of a call, which is a Go type converted to when it is one.
-	typeCalls []*ast.MemberExpr
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -534,9 +531,6 @@ func (c *Checker) spelledHint(name string) string {
 		return c.say(hint)
 	}
 	if instead, gone := c.dialectOrMeow().Retired[name]; gone && instead != "" {
-		if c.dialect != nil && c.dialect.ShortBinding {
-			return fmt.Sprintf("; %s is not part of %s: %s", name, title(c.dialect.Name), instead)
-		}
 		return fmt.Sprintf("; %s is gone: %s", name, instead)
 	}
 	if c.dialect == nil {
@@ -559,41 +553,18 @@ func (c *Checker) spelledHint(name string) string {
 }
 
 // removedHint answers, for a name that stood for a builtin until #253 and is
-// now nothing, what to write instead, in the dialect's own words: Whisker's
-// fail, try and is_error, meow's gag and is_furball. Each is the name of
-// nothing now, so a program that defines its own is unaffected; the hint is
-// only for the one that did not. Empty for any other name, and for a word
-// that never was a builtin of the dialect (meow never had try).
+// now nothing, what to write instead, in the dialect's own words: meow's gag
+// and is_furball. Each is the name of nothing now, so a program that defines
+// its own is unaffected; the hint is only for the one that did not. Empty for
+// any other name.
 func (c *Checker) removedHint(name string) string {
-	whisker := c.dialect != nil && c.dialect.ShortBinding
-	if whisker {
-		if hint := removedNumericHint(name); hint != "" {
-			return hint
-		}
+	if now, ok := renamedBuiltins[name]; ok {
+		return fmt.Sprintf("; %s is gone: it is now %s", name, now)
 	}
-	if !whisker {
-		if now, ok := renamedBuiltins[name]; ok {
-			return fmt.Sprintf("; %s is gone: it is now %s", name, now)
-		}
-	}
-	errWord := c.term("hiss")
-	switch {
-	case whisker && name == "int":
-		return "; int(v) is gone: write parseInt(s) to read text (a Result[Int, Error]), or truncate(x) to turn a Float into an Int"
-	case whisker && name == "float":
-		return "; float(v) is gone: write parseFloat(s) to read text (a Result[Float, Error]), or toFloat(n) to turn an Int into a Float"
-	case whisker && name == "string":
-		return "; string(v) is gone: write toString(v)"
-	case whisker && name == "reduce":
-		return "; reduce is now fold: write fold(list, init, fn)"
-	case name == "hiss" || name == "err" && whisker:
-		return fmt.Sprintf("; %s is gone: write Err(\"...\") with Result[T, %s], or declare your own error type", errWord, c.typeName(types.StringType{}))
-	case whisker && name == "fail":
-		return "; fail is gone: write `return Err(...)` with Result[T, E] to fail the function"
-	case whisker && name == "recover":
-		return "; recover is gone: use unwrapOr(x, fallback), or match on Ok/Err"
-	case whisker && (name == "try" || name == "is_error"),
-		!whisker && (name == "gag" || name == "is_furball"):
+	switch name {
+	case "hiss":
+		return fmt.Sprintf("; %s is gone: write Err(\"...\") with Result[T, %s], or declare your own error type", c.term("hiss"), c.typeName(types.StringType{}))
+	case "gag", "is_furball":
 		return fmt.Sprintf("; %s is gone: a call that may fail gives a Result, so take it apart with ? or %s on Ok and Err", name, c.term("peek"))
 	}
 	return ""
@@ -615,30 +586,6 @@ var renamedBuiltins = map[string]string{
 	"to_string":   "voice",
 	"to_float":    "fluff",
 	"truncate":    "clip",
-}
-
-// removedTypeHint is removedNumericHint for a type name, in Whisker.
-func (c *Checker) removedTypeHint(name string) string {
-	if c.dialect == nil || !c.dialect.ShortBinding {
-		return ""
-	}
-	return removedNumericHint(name)
-}
-
-// removedNumericHint answers, for a numeric type name Whisker no longer has,
-// the one it has instead: every integer is an Int, except the 64-bit unsigned
-// ones, which are a UInt, and every float is a Float.
-// Empty for any other name.
-func removedNumericHint(name string) string {
-	switch name {
-	case "uint", "uint64", "uintptr":
-		return fmt.Sprintf("; %s is gone: a 64-bit unsigned integer is a UInt (an overflow is a defect), so write UInt", name)
-	case "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "byte", "rune":
-		return fmt.Sprintf("; %s is gone: every integer is an Int (64 bits, and an overflow is a defect), so write Int", name)
-	case "float32", "float64":
-		return fmt.Sprintf("; %s is gone: every floating-point number is a Float (64 bits), so write Float", name)
-	}
-	return ""
 }
 
 // known reports whether name refers to something the program can name: a
@@ -723,7 +670,6 @@ func (c *Checker) addError(pos token.Position, format string, args ...any) {
 
 // Check type-checks a program and returns type info and any errors.
 func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
-	c.checkWhiskerNames(prog)
 	// Pre-pass: note every top-level binding's name. A function may be written
 	// above a binding it reads and still be called after that binding runs —
 	// the compiler hoists them to package scope, and the interpreter runs the
@@ -772,8 +718,6 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			}
 		}
 	}
-
-	c.checkTypeCalls()
 
 	// First pass: register type/function names as placeholders
 	declaredTypes := map[string]bool{}
@@ -1150,7 +1094,7 @@ func (c *Checker) resolveTypeExpr(te ast.TypeExpr) types.Type {
 		if t.Name == c.term(decoderWord) {
 			return types.DecoderType{Elem: c.decoderArg(t)}
 		}
-		c.addError(t.Token.Pos, "Unknown type %s%s", t.Name, c.removedTypeHint(t.Name))
+		c.addError(t.Token.Pos, "Unknown type %s", t.Name)
 		return types.AnyType{}
 	case *ast.FuncTypeExpr:
 		params := make([]types.Type, len(t.Params))
@@ -1184,11 +1128,7 @@ func (c *Checker) resolveGoType(t *ast.NamedType) types.Type {
 	}
 	path, imported := c.info.ImportNames[t.Pkg]
 	if !imported || !c.goImports[t.Pkg] {
-		goImport := "nab go"
-		if c.dialectOrMeow().ShortBinding {
-			goImport = "import go"
-		}
-		c.addError(t.Token.Pos, "%s is not a Go package imported with %s, so %s is not a type", t.Pkg, goImport, written)
+		c.addError(t.Token.Pos, "%s is not a Go package imported with nab go, so %s is not a type", t.Pkg, written)
 		return types.AnyType{}
 	}
 	if len(t.Args) > 0 {
@@ -1274,8 +1214,8 @@ func (c *Checker) checkStmt(stmt ast.Stmt) {
 	}
 }
 
-// checkFetchStmt refuses one of meow's own packages in a dialect that has
-// none (Whisker), saying what to write instead.
+// checkFetchStmt refuses one of meow's own packages that is gone, saying
+// what to write instead.
 func (c *Checker) checkFetchStmt(s *ast.FetchStmt) {
 	if s.Go {
 		return
@@ -1284,14 +1224,6 @@ func (c *Checker) checkFetchStmt(s *ast.FetchStmt) {
 		c.addError(s.Token.Pos, "%s", instead)
 		return
 	}
-	if c.dialect == nil || c.dialect.GoInstead == nil {
-		return
-	}
-	if instead, ok := c.dialect.GoInstead[s.Path]; ok {
-		c.addError(s.Token.Pos, "%q is not a %s package; use %s", s.Path, title(c.dialect.Name), instead)
-		return
-	}
-	c.addError(s.Token.Pos, "%q is not a %s package; a Go package is imported by its path, as import go \"net/url\"", s.Path, title(c.dialect.Name))
 }
 
 // dialectOrMeow is the dialect the program is written in: meow when none was
@@ -1301,14 +1233,6 @@ func (c *Checker) dialectOrMeow() *dialect.Dialect {
 		return dialect.Meow
 	}
 	return c.dialect
-}
-
-// title is name with its first letter capitalised: whisker is Whisker.
-func title(name string) string {
-	if name == "" {
-		return name
-	}
-	return strings.ToUpper(name[:1]) + name[1:]
 }
 
 func (c *Checker) checkVarStmt(s *ast.VarStmt) {
@@ -1325,15 +1249,9 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 			// immutable: it declares a new variable that shadows the outer one
 			// for the rest of the block, leaving the outer value untouched.
 			// Reporting it beats silently doing nothing useful.
-			if c.dialect != nil && c.dialect.ShortBinding {
-				c.addError(s.Token.Pos,
-					"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s := ... to declare a new one",
-					s.Name, s.Name)
-			} else {
-				c.addError(s.Token.Pos,
-					"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s %s to declare a new one",
-					s.Name, c.term("nyan"), s.Name)
-			}
+			c.addError(s.Token.Pos,
+				"Variable %s is already bound and cannot be reassigned — bindings are immutable, so use %s %s to declare a new one",
+				s.Name, c.term("nyan"), s.Name)
 		}
 	}
 
@@ -2460,9 +2378,6 @@ func derefNote(ts ...types.Type) string {
 // program declares: there are none, and a function that takes the value as
 // its first argument does the same.
 func (c *Checker) methodsGone() string {
-	if d := c.dialectOrMeow(); d.ShortBinding {
-		return parser.RetiredMethodMessage("fn area(s Shape) Float", d.Pipe)
-	}
 	return parser.RetiredMethodMessage("meow area(s Shape) float", dialect.Meow.Pipe)
 }
 

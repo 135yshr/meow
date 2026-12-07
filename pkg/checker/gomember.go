@@ -37,9 +37,6 @@ func selectGo(owner types.GoType, written string) (sel types.GoSelector, candida
 // goSpelling is how a Go member's name is written in the program's dialect:
 // snake_case in meow, camelCase with an acronym lowered in Whisker.
 func (c *Checker) goSpelling(name string) string {
-	if c.dialect != nil && c.dialect.ShortBinding {
-		return lowerLeadingCapitals(name)
-	}
 	return snakeName(name)
 }
 

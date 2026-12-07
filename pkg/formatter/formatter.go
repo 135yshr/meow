@@ -60,7 +60,7 @@ func formatSource(d *dialect.Dialect, source, filename string, style bool) strin
 		source = Format(slices.Values(dropped), cfg)
 		toks = lex(source)
 	}
-	formatted := Format(slices.Values(migrateNames(d, migrateSums(d, toks))), cfg)
+	formatted := Format(slices.Values(migrateSums(d, toks)), cfg)
 	if !style {
 		return formatted
 	}
@@ -110,10 +110,6 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if tok.Type == token.EOF {
 			break
 		}
-	}
-
-	if d.ShortBinding {
-		toks = rewriteBindings(toks)
 	}
 
 	var buf strings.Builder

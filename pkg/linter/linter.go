@@ -73,7 +73,7 @@ func New() *Linter {
 // whose builtins it knows by the names that dialect gives them.
 func NewWithDialect(d *dialect.Dialect) *Linter {
 	l := New()
-	// Whisker names are camelCase, which its checker already enforces, so the
+	// A dialect other than meow need not spell its names snake_case, so the
 	// snake_case rule has nothing to say there.
 	if d != dialect.Meow {
 		kept := l.rules[:0]
@@ -90,10 +90,6 @@ func NewWithDialect(d *dialect.Dialect) *Linter {
 				l.rules[i] = &ShadowsBuiltinRule{Dialect: d}
 			}
 		}
-	}
-	// Only a dialect that binds with := can hide a name with one.
-	if d.ShortBinding {
-		l.rules = append(l.rules, &ShadowsOuterRule{})
 	}
 	return l
 }

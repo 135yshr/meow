@@ -20,7 +20,7 @@ func parseSource(d *dialect.Dialect, source, filename string) *ast.Program {
 }
 
 // migrateStyle rewrites what the language has moved off but still reads: the
-// `return` that can go (see dropReturns), and Whisker's reduce, now fold. A
+// `return` that can go (see dropReturns) and meow's old builtin names. A
 // source that does not parse is left whole.
 func migrateStyle(d *dialect.Dialect, source, filename string, toks []token.Token) []token.Token {
 	prog := parseSource(d, source, filename)
@@ -32,7 +32,6 @@ func migrateStyle(d *dialect.Dialect, source, filename string, toks []token.Toke
 		m.at[pos(t.Pos)] = i
 	}
 	m.survey(prog)
-	renameReduce(m)
 	renameCatBuiltins(m)
 	dropReturns(m, prog)
 	return m.apply()
