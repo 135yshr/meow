@@ -454,7 +454,19 @@ func (p *Parser) parseParam() ast.Param {
 	return ast.Param{Name: name.Literal, TypeAnn: typeAnn, Pos: name.Pos}
 }
 
+// PointerTypeGone is said of a type written with a leading *. A Go pointer to
+// a number or text reaches a program as a value of its own, which the program
+// never writes the type of.
+const PointerTypeGone = "a pointer type cannot be written: a Go pointer is a value, and what it points at is taken out with .deref()"
+
 func (p *Parser) parseTypeExpr() ast.TypeExpr {
+	if p.cur.Type == token.STAR {
+		// Said once, then the type after the * is read as if it stood alone, so
+		// the rest of the declaration is still checked.
+		p.errs = append(p.errs, newError(p.cur.Pos, "%s", PointerTypeGone))
+		p.advance()
+		return p.parseTypeExpr()
+	}
 	if p.cur.Type == token.LAMBDA {
 		return p.parseFuncTypeExpr(false)
 	}
@@ -624,7 +636,8 @@ func (p *Parser) isReturnTypeToken() bool {
 func (p *Parser) isTypeToken() bool {
 	switch p.cur.Type {
 	case token.TYPE_INT, token.TYPE_FLOAT, token.TYPE_UINT, token.TYPE_STRING, token.TYPE_BOOL,
-		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.LPAREN:
+		token.TYPE_ERROR, token.TYPE_LIST, token.TYPE_MAP, token.TYPE_UNIT, token.LAMBDA, token.EFFECT, token.LPAREN,
+		token.STAR:
 		return true
 	case token.IDENT:
 		// An IDENT is a type name only when it's followed by something that
