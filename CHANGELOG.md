@@ -1,3 +1,8 @@
+# [v0.56.0](https://github.com/135yshr/meow/compare/v0.55.0...v0.56.0) (2026-12-07)
+
+## ✨ New Features
+- [`f951013`](https://github.com/135yshr/meow/commit/f951013)  feat: prop の litter[T] の引数を要素の型の生成器で作る（#322） (#335) (Issues: [`#322`](https://github.com/135yshr/meow/issues/322) [`#335`](https://github.com/135yshr/meow/issues/335) [`#322`](https://github.com/135yshr/meow/issues/322) [`#330`](https://github.com/135yshr/meow/issues/330) [`#332`](https://github.com/135yshr/meow/issues/332) [`#323`](https://github.com/135yshr/meow/issues/323))
+
 # [v0.55.0](https://github.com/135yshr/meow/compare/v0.54.0...v0.55.0) (2026-12-07)
 
 ## ✨ New Features
