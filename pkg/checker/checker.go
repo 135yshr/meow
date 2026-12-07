@@ -1776,7 +1776,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
 			case types.IntType, types.UIntType, types.FloatType, types.StringType:
-				return left
+				if t, ok := arithResult(left, right); ok {
+					return t
+				}
 			}
 		}
 		c.addError(e.Token.Pos, "Cannot add %s and %s", left, right)
@@ -1784,7 +1786,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 	case token.MINUS, token.STAR, token.SLASH:
 		if uleft.Equals(uright) && types.IsNumeric(uleft) {
-			return left
+			if t, ok := arithResult(left, right); ok {
+				return t
+			}
 		}
 		op := map[token.TokenType]string{token.MINUS: "subtract", token.STAR: "multiply", token.SLASH: "divide"}
 		c.addError(e.Token.Pos, "Cannot %s %s and %s", op[e.Op], left, right)
@@ -1794,7 +1798,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
 			case types.IntType, types.UIntType:
-				return left
+				if t, ok := arithResult(left, right); ok {
+					return t
+				}
 			}
 		}
 		c.addError(e.Token.Pos, "Cannot modulo %s and %s", left, right)
@@ -1827,6 +1833,37 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	}
 
 	return types.AnyType{}
+}
+
+// arithResult is the type of an arithmetic operator on operands that are the
+// same number (or text) once a Go named type is read as what it is (#324).
+//
+// A Go named type that is read as a number (time.Duration) stays that type
+// through the arithmetic, as it does in Go, so that its methods are still
+// there: time.second * 90 is a time.Duration. Meow has no untyped constants, so
+// a plain number takes the place one has in Go, and 90 * time.second is a
+// time.Duration too. Two different named types do not meet (Duration and
+// Month), which is false here.
+func arithResult(left, right types.Type) (types.Type, bool) {
+	l, lok := goRepr(left)
+	r, rok := goRepr(right)
+	switch {
+	case lok && rok:
+		if l.Pkg != r.Pkg || l.Name != r.Name {
+			return nil, false
+		}
+		return left, true
+	case rok:
+		return right, true
+	}
+	return left, true
+}
+
+// goRepr is the Go named type t is, when the runtime reads it as something
+// else (a number, text).
+func goRepr(t types.Type) (types.GoType, bool) {
+	g, ok := types.Unwrap(t).(types.GoType)
+	return g, ok && g.Repr != nil
 }
 
 // outParamOutsideGo is said of a _ anywhere but in an argument of a Go call.
