@@ -1336,8 +1336,13 @@ be shown to hold is refused. There, calling a value whose type is not known, or
 a method of a Go value, counts as an effect: a pure function or a contract
 clause that does it is an error, and a lambda that does it is a lambda with
 effects. A value of no known type, or a builtin that has effects, may not be
-passed where a pure function type is wanted. Give the value a type, for
-instance by reading it with `decode`, or declare the function `effect fn`.
+passed, bound, returned or stored (as a field, or an element of a `List` or
+`Dict` written out) where a pure function type is wanted, or a type that holds one (a `List`,
+an `Option`, a tuple, a struct with a function field). So is a value whose
+type is only partly unknown (a `List[Dynamic]`, a tuple with a `Dynamic` member)
+where the type wanted holds a pure function at that place. Give the value a
+type, for instance by reading it with `decode`, or, where a function type is
+wanted, declare it `effect fn`.
 
 A failure is a value, not an effect: a pure function may be
 declared to fail (`fn parse(s String) Result[Int, String]`). A defect (division by
@@ -1614,7 +1619,7 @@ recursion is out of scope, and so is a list of tuples.
 | `proved: f` | no input breaks the contract | 0 |
 | `counterexample: f (x = -9223372036854775808)` | this input does; the clause it breaks follows | 1 |
 | `unknown: f (reason)` | z3 did not decide in time (`-timeout`, default 10s per obligation) | 1 |
-| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0, or 1 with `-strict` |
+| `skipped: f (reason)` | outside what is translated: recursion other than on the rest of a list, a float, a string, a list of tuples or a dict | 0, or 1 with `-strict` for a function with a contract |
 
 Without the `requires` clause, the `abs` above is disproved:
 
@@ -1624,11 +1629,12 @@ counterexample: abs (x = -9223372036854775808)
 ```
 
 since `-x` of the smallest `Int` is not an `Int` (the solver wraps it; the
-program stops with a defect). A file with no pure function
-that has a contract says so and exits 0. Without `z3` on the `PATH` the command
-says how to install it and exits 1.
+program stops with a defect). A file with no function to verify says so and
+exits 0. Without `-strict` the functions to verify are the pure ones that have a
+contract; with it, every pure function is one. Without `z3` on the `PATH` the
+command says how to install it and exits 1.
 
-`-strict` makes a skipped function a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. Without it a skip changes nothing, so a file that cannot be translated still exits 0. Use it where a silent skip would let unchecked code through, such as a CI gate. It also checks purity strictly, as described under [Pure Functions and Effects](#pure-functions-and-effects): a pure function that calls a value of no known type is an error, and the file is not verified.
+`-strict` verifies every pure function, not only those with a contract. A function with no contract is proved for the divisions it makes and for the `requires` of the functions it calls, so a division by a value that may be zero is a counterexample. Nothing is shown about its result, since it has no `ensures`. A skipped function with a contract is a failure: its line is printed as before, the exit status is 1, and the command adds a note on stderr that it refused the skipped functions. A skipped function with no contract is only reported. Without `-strict` a skip changes nothing, so a file that cannot be translated still exits 0, and a function with no contract is not verified at all. Use it where a silent skip would let unchecked code through, such as a CI gate. It also checks purity strictly, as described under [Pure Functions and Effects](#pure-functions-and-effects): a pure function that calls a value of no known type is an error, and the file is not verified.
 
 `whisker guard -since <rev> [files]` compares the declarations of each file with the ones it had at a git revision, and reports each one that was loosened: a `requires` or `ensures` clause removed or changed, a pure `fn` made `effect fn`, a function with a contract removed, or an `import go` added. It exits 1 when it reports anything. `whisker check [-since <rev>] [-timeout d] [files]` runs `verify -strict` and, when `-since` is given, `guard` on the same files, and exits 1 if either refuses. It is the one command to put in CI or an agent hook. The [guardrails guide](../guardrails.md) describes what a person reviews with them and what they do not catch yet.
 

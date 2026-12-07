@@ -51,6 +51,7 @@ func (c *Checker) inferUpdate(e *ast.UpdateExpr) types.Type {
 			c.addError(f.Pos, "%s has no field %s", kt.Name, f.Name)
 			continue
 		}
+		c.checkUnknownFuncSlot("field "+f.Name+" of "+kt.Name, "field", f.Value, want)
 		if valType != nil && !types.IsAny(valType) && want != nil && !types.IsAny(types.Unwrap(want)) && !c.assignable(want, valType) {
 			c.addError(f.Pos, "Field %s of %s expects %s but got %s%s",
 				f.Name, kt.Name, c.typeName(want), c.typeName(valType), c.fitNote(want, valType))

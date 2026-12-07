@@ -241,15 +241,22 @@ existing programs.**
   `taste_map8`, `taste_then`, `taste_serve`, `taste_spit`, `taste_any`). Every
   decoder is pure.
 - **`verify -strict`, for a CI gate.** With `-strict`, `meow verify` and
-  `whisker verify` count a skipped function (a pure function with a contract
-  that is outside what is translated) as a failure, exit status 1, where it used
-  to leave the status at 0. A function with no contract is still not verified.
-  They also check purity strictly: calling a value whose type is not known, or
+  `whisker verify` count a skipped function with a contract (one outside what is
+  translated) as a failure, exit status 1, where it used to leave the status at
+  0. A skipped function with no contract is only reported. They also check purity strictly: calling a value whose type is not known, or
   a method of a Go value, counts as an effect, so a pure function or a contract
   clause that does it is an error, and a value of no known type or a builtin
-  that has effects may not be passed as an argument where a pure function type
-  is wanted. Such a value bound, returned or stored where a pure function type
-  is wanted is not caught yet. Without `-strict` nothing changes.
+  that has effects may not be passed, bound, returned or stored (as a binding's value, a
+  result, a field or an element of a list or dict written out) where a pure
+  function type is wanted, or a type that holds one; so may a value whose type
+  is only partly unknown (a list of unknowns, a tuple with an unknown member)
+  where the type wanted holds a pure function at that place. Without `-strict`
+  nothing changes.
+- **`verify -strict` verifies every pure function.** Without `-strict` only a
+  pure function with a contract is verified, as before. With it, a function with
+  no contract is proved for its divisions and for the `requires` of the functions
+  it calls, so a division by a parameter that may be zero is a counterexample.
+  Nothing is shown about its result.
 - **`guard -since`, for the declarations a change loosened.** `meow guard` and
   `whisker guard` compare each file with the one it had at a git revision
   (`-since <rev>`) and report each declaration that was loosened: a contract
