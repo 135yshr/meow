@@ -54,3 +54,17 @@ func TestMapPointerToOtherThingsIsStillReadThrough(t *testing.T) {
 		}
 	}
 }
+
+// Two pointers are the same type only when the Go type pointed at is: a *int
+// is not a *int64, though both read as an int.
+func TestMapPointerKeepsGoIdentity(t *testing.T) {
+	if mapped(t, "", "*int").Equals(mapped(t, "", "*int64")) {
+		t.Error("*int and *int64 are the same type")
+	}
+	if mapped(t, "", "*uint").Equals(mapped(t, "", "*uint64")) {
+		t.Error("*uint and *uint64 are the same type")
+	}
+	if got := mapped(t, "", "*int64").String(); got != "*int" {
+		t.Errorf("display is %s, want *int", got)
+	}
+}

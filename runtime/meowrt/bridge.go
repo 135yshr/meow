@@ -738,10 +738,15 @@ func toGo(v Value, t reflect.Type) (reflect.Value, error) {
 		if o.V != nil && ov.Type().AssignableTo(t) {
 			return ov, nil
 		}
-		// A held pointer to a plain kind goes where its pointee is asked for, as
-		// a variable goes where its value is: flag.Duration's answer is a Duration.
-		if o.V != nil && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
+		// A held pointer to a record or the like is read through where its
+		// pointee is asked for. A pointer to a plain kind is not: it is a value
+		// of its own, and only .deref() reads what it points at.
+		plain := o.V != nil && isPlainPointer(ov.Type())
+		if o.V != nil && !plain && ov.Kind() == reflect.Pointer && !ov.IsNil() && ov.Elem().Type().AssignableTo(t) {
 			return ov.Elem(), nil
+		}
+		if plain {
+			return reflect.Value{}, fmt.Errorf("cannot read %s as a %s; read what it points at with .deref()", o.String(), t)
 		}
 		return reflect.Value{}, fmt.Errorf("cannot read %s as a %s", o.String(), t)
 	}

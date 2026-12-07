@@ -1742,7 +1742,7 @@ func (c *Checker) inferUnary(e *ast.UnaryExpr) types.Type {
 		if types.IsNumeric(types.Peel(operand)) {
 			return operand
 		}
-		c.addError(e.Token.Pos, "Cannot negate %s", operand)
+		c.addError(e.Token.Pos, "Cannot negate %s%s", operand, derefNote(operand))
 		return types.AnyType{}
 	case token.NOT:
 		// There is no truthiness: only a bool can be negated. An operand of
@@ -1852,6 +1852,11 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		// Allow comparison between different collar types (runtime handles it)
 		_, leftIsCollar := uleft.(types.CollarType)
 		_, rightIsCollar := uright.(types.CollarType)
+		if isPointer(uleft) && isPointer(uright) {
+			// The address of a pointer is not a value here: what it points at is.
+			c.addError(e.Token.Pos, "Cannot compare %s and %s; compare what they point at with .deref()", left, right)
+			return types.BoolType{}
+		}
 		canCompare := (leftIsCollar && rightIsCollar) || uleft.Equals(uright) || nilFromGo(uleft, uright)
 		if !canCompare {
 			c.addError(e.Token.Pos, "Cannot compare %s and %s%s", left, right, derefNote(left, right))
@@ -2401,6 +2406,12 @@ func (c *Checker) fitNote(dst, src types.Type) string {
 		}
 	}
 	return ""
+}
+
+// isPointer reports whether t is a Go pointer to a number or text.
+func isPointer(t types.Type) bool {
+	g, ok := types.Unwrap(t).(types.GoType)
+	return ok && g.Pointee != nil
 }
 
 // derefNote says how to get a number or text out of a pointer to one, when a

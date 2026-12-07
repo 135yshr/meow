@@ -1896,11 +1896,17 @@ levels down. A pointer to a plain number or text
 not the number or text it points at: it is typed `*Int`, `*UInt`, `*Float`,
 `*String` or `*Bool`, is held as the pointer, and shows as `<*Int>`. A nil one is
 `()`, so `p == ()` asks. `p.deref()` reads what it points at now, every time, as
-an `Int`; on a nil `p` it is a defect. `p + 1` and an `Int` binding given `p`
-are compile errors that point at `.deref()`. A Go parameter of type `*T` takes a
-pointer, `()` or a value of `T`. A pointer type cannot be written (`fn f(p *Int)`
-is a parse error); a `Dynamic` parameter takes a pointer, and a call taking one
-(`json.marshal`) is given what the pointer points at. `flag.int` is used by
+the type it points at (`Int`, `UInt`, `Float`, `String` or `Bool`); on a nil `p`
+it is a defect. `p + 1` and an `Int` binding given `p`
+are compile errors that point at `.deref()`. Two pointers are compared only with
+`()`: `p == q` is a compile error that names `.deref()`, because the address of a
+pointer is not a value. A Go parameter of type `*T` takes a
+pointer, `()` or a value of `T`; the Go type pointed at has to match, so a `*Int`
+from `flag.int` is not a `*int64`. A pointer type cannot be written (`fn f(p *Int)`
+is a parse error); a `Dynamic` parameter takes a pointer, and a Go parameter of
+type `any` receives the pointer itself (`fmt.sprintf("%v", p)` prints an address).
+`json.marshal` writes what the pointer points at only because Go's `encoding/json`
+does so for a pointer. `flag.int` is used by
 keeping what it gave, calling `flag.parse()`, then `n.deref()`.
 
 A program written before the dot was the one way to read a field can be moved by

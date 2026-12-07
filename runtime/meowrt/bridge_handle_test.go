@@ -2,6 +2,7 @@ package meowrt_test
 
 import (
 	"hash/fnv"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,14 +23,21 @@ func TestAHashIsAHandleWhoseWritesTakeEffect(t *testing.T) {
 	}
 }
 
-// flag.Duration answers a *time.Duration, held because Duration has methods.
-// Asked for a Duration, it is the Duration it points at, as in Go.
-func TestAHeldPointerGoesWhereItsPointeeIsAsked(t *testing.T) {
+// flag.Duration answers a *time.Duration, held as the pointer. Given where a
+// time.Duration is asked it is a defect that names .deref() (#328): a pointer is
+// a value of its own, read only with .deref(), which reads the current value.
+func TestAHeldPointerIsNotReadWhereItsPointeeIsAsked(t *testing.T) {
 	d := 90 * time.Minute
 	made := meowrt.CallGo("duration", func() *time.Duration { return &d })
 	d = 2 * time.Hour
-	got := meowrt.CallGo("nanos", func(x time.Duration) int64 { return int64(x) }, made)
+	nanos := func(x time.Duration) int64 { return int64(x) }
+
+	msg := defectOf(t, func() meowrt.Value { return meowrt.CallGo("nanos", nanos, made) }).String()
+	if !strings.Contains(msg, ".deref()") {
+		t.Errorf("got %q, want a defect naming .deref()", msg)
+	}
+	got := meowrt.CallGo("nanos", nanos, meowrt.CallMember(made, "deref"))
 	if got.String() != "7200000000000" {
-		t.Errorf("got %q, want the current value of the duration", got.String())
+		t.Errorf("deref gave %q, want the current value of the duration", got.String())
 	}
 }

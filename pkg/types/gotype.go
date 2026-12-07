@@ -31,6 +31,11 @@ type GoType struct {
 	// and nil (a ()) when it points at nothing. Pkg and Name are empty then, and
 	// .deref() reads what it points at now.
 	Pointee Type
+	// PointeeGo is the Go type the pointer points at, as Go spells it (int,
+	// int64, time.Duration). Pointee is what .deref() reads it as, which
+	// several Go types share; two pointers are the same type only when this
+	// agrees too.
+	PointeeGo string
 }
 
 // GoMembers is how a GoType's fields and methods are found. It is lazy on
@@ -84,7 +89,7 @@ func (g GoType) String() string {
 func (g GoType) Equals(t Type) bool {
 	if o, ok := Unwrap(t).(GoType); ok {
 		if g.Pointee != nil || o.Pointee != nil {
-			return g.Pointee != nil && o.Pointee != nil && g.Pointee.Equals(o.Pointee)
+			return g.Pointee != nil && o.Pointee != nil && g.PointeeGo == o.PointeeGo && g.Pointee.Equals(o.Pointee)
 		}
 		return g.Pkg == o.Pkg && g.Name == o.Name
 	}

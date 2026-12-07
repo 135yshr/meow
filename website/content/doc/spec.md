@@ -1700,12 +1700,19 @@ Some things are held where they would otherwise be read wrongly:
   `*string` or `*bool`, is held as the pointer, and shows as `<*int>`
   (`nya`, `voice` and string interpolation alike). A nil one is `()`, so `p == ()`
   asks, as it does of any Go value. `p.deref()` reads what it points at now, every
-  time it is called, as an `int`; on a nil `p` it is a defect. `p + 1` and an `int`
-  binding or parameter given `p` are compile errors that point at `.deref()`. A Go
+  time it is called, as the type it points at (`int`, `uint`, `float`, `string` or
+  `bool`); on a nil `p` it is a defect. `p + 1` and an `int`
+  binding or parameter given `p` are compile errors that point at `.deref()`. Two
+  pointers are compared only with `()`: `p == q` is a compile error that names
+  `.deref()`, because the address of a pointer is not a value. A Go
   parameter of type `*T` takes a pointer, `()` (nil) or a value of `T`, for which a
-  pointer is made. A pointer type cannot be written (`meow f(p *int)` is a parse
-  error): a function that is to take one takes a `mystery`, or `p.deref()`. A call
-  taking `mystery` (`json.marshal`) is given what the pointer points at.
+  pointer is made; the Go type pointed at has to match, so a `*int` is not a
+  `*int64` and `atomic.load_int64(p)` with `p` from `flag.int` is a compile error.
+  A pointer type cannot be written (`meow f(p *int)` is a parse
+  error): a function that is to take one takes a `mystery`, or `p.deref()`. A Go
+  parameter of type `any` receives the pointer itself (`fmt.sprintf("%v", p)` prints
+  an address); `json.marshal` writes what the pointer points at only because Go's
+  `encoding/json` does so for a pointer.
   `flag.int` is used by keeping what it gave, calling `flag.parse()`, then
   `n.deref()`. A program that used the result of `flag.int(...)` as a number
   writes `.deref()` after it.

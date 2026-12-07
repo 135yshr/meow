@@ -30,7 +30,7 @@ func convertPlainPointer(elem gotypes.Type) types.Type {
 		// The methods of a named kind (time.Duration) stay reachable.
 		members.inner = newGoMembers(n)
 	}
-	return types.GoType{Pointee: pointee, Members: members}
+	return types.GoType{Pointee: pointee, PointeeGo: gotypes.TypeString(elem, nil), Members: members}
 }
 
 // ptrMembers are the members of a pointer to a plain kind: deref, and the
@@ -51,6 +51,13 @@ func (m ptrMembers) Lookup(name string) (types.GoSelector, bool) {
 		return m.inner.Lookup(name)
 	}
 	return types.GoSelector{}, false
+}
+
+// AssignableTo implements types.GoAssigner: a pointer to a named kind passes
+// where an interface that the kind's methods satisfy is wanted.
+func (m ptrMembers) AssignableTo(dst types.GoType) bool {
+	a, ok := m.inner.(types.GoAssigner)
+	return ok && a.AssignableTo(dst)
 }
 
 // Names implements types.GoMembers.

@@ -80,8 +80,10 @@ existing programs.**
   with `.deref()`, which reads again each time (a defect on nil). **A program
   that used such a result as a number or text no longer compiles**: write
   `n.deref() + 1` where it wrote `n + 1`, and `flag.parse()` first. The error
-  names `.deref()`. A Go parameter of type `*T` takes a pointer, `()` or a
-  `T`. A pointer type cannot be written in an annotation (`*Int` is a parse
+  names `.deref()`. Two pointers are compared only with `()` (`p == q` is a
+  compile error that names `.deref()`). A Go parameter of type `*T` takes a
+  pointer, `()` or a `T`, and the Go type pointed at must match: a `*Int` from
+  `flag.int` is not a `*int64`. A pointer type cannot be written in an annotation (`*Int` is a parse
   error that names `.deref()`).
 - **A property's `litter[T]` is made of `T`s.** A `prop_` function (and the
   contract check of a function with a `vow`) used to give every `litter`
