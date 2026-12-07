@@ -596,7 +596,7 @@ func (r *rewriter) branching(sl slot, apply bool) bool {
 		return r.branching(slot{&n.X}, apply)
 	case *ast.IfStmt:
 		found = r.branching(slot{&n.Condition}, apply)
-		if r.done[n] || !holdsTry(n.Body, n.ElseBody) || ast.ContainsReturn(n.Body) || ast.ContainsReturn(n.ElseBody) {
+		if r.done[n] || !holdsTry(n.Body, n.ElseBody) {
 			return found
 		}
 		if apply {
@@ -626,10 +626,11 @@ func (r *rewriter) branching(sl slot, apply bool) bool {
 
 // wrapStmt makes an if that is a statement, has a `?` in a branch and is not
 // the end of the function a value of a Result, as wrapIf does, bound by a `?`
-// that is a statement of its own. An if with a return in it stays as it is.
+// that is a statement of its own. The if that ends the function stays as it
+// is: its branches end in the returns of its paths.
 func (r *rewriter) wrapStmt(s ast.Stmt, ends bool) ast.Stmt {
 	n, ok := s.(*ast.IfStmt)
-	if !ok || ends || r.done[n] || !holdsTry(n.Body, n.ElseBody) || ast.ContainsReturn(n.Body) || ast.ContainsReturn(n.ElseBody) {
+	if !ok || ends || r.done[n] || !holdsTry(n.Body, n.ElseBody) {
 		return s
 	}
 	return &ast.ExprStmt{Token: n.Token, Expr: r.wrapIf(n, true)}
