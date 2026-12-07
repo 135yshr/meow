@@ -1002,8 +1002,10 @@ func (p *Parser) infixPrec(typ token.TokenType) int {
 }
 
 func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	// The levels the chain below wraps are given back with the one entered.
+	outer := p.nesting.Depth()
 	p.nesting.Enter(p.cur.Pos, &p.errs)
-	defer p.nesting.Leave()
+	defer p.nesting.Restore(outer)
 	left := p.parsePostfix(p.parsePrefix())
 	for {
 		p.continueAcrossPipeLine(minPrec)
@@ -1011,6 +1013,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if prec <= minPrec {
 			break
 		}
+		p.nesting.Wrap(p.cur.Pos, &p.errs)
 		left = p.parseInfix(left, prec)
 	}
 	return left
@@ -1424,6 +1427,10 @@ func (p *Parser) parseUpdateRest(tok token.Token, base ast.Expr) ast.Expr {
 // a list literal rather than indexing it.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
+		switch p.cur.Type {
+		case token.LBRACKET, token.DOT, token.LPAREN, token.QUESTION:
+			p.nesting.Wrap(p.cur.Pos, &p.errs)
+		}
 		switch p.cur.Type {
 		case token.LBRACKET:
 			left = p.parseIndex(left)

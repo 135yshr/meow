@@ -1238,8 +1238,10 @@ func infixPrec(typ token.TokenType) int {
 }
 
 func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	// The levels the chain below wraps are given back with the one entered.
+	outer := p.nesting.Depth()
 	p.nesting.Enter(p.cur.Pos, &p.errs)
-	defer p.nesting.Leave()
+	defer p.nesting.Restore(outer)
 	left := p.parsePostfix(p.parsePrefix())
 	for {
 		// A line that opens with |> continues the expression above it.
@@ -1261,6 +1263,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if prec <= minPrec {
 			return left
 		}
+		p.nesting.Wrap(p.cur.Pos, &p.errs)
 		tok := p.advance()
 		right := p.parseExpr(prec)
 		switch tok.Type {
@@ -1569,6 +1572,10 @@ func (p *Parser) parseTry(left ast.Expr) ast.Expr {
 // order they are written.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
+		switch p.cur.Type {
+		case token.LBRACKET, token.DOT, token.LPAREN, token.QUESTION:
+			p.nesting.Wrap(p.cur.Pos, &p.errs)
+		}
 		switch p.cur.Type {
 		case token.LBRACKET:
 			tok := p.advance()

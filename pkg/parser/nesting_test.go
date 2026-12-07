@@ -66,3 +66,30 @@ func TestParserCountsBlocks(t *testing.T) {
 		t.Fatalf("1100 blocks: errors = %v, want the one about nesting", errs)
 	}
 }
+
+// A chain of operators nests as deep as it is long: `1 + 1 + 1` is a sum of a
+// sum, though the parser reads it in a loop. Every node that wraps the one on
+// its left counts, so a chain of 1000 terms passes and 1001 does not.
+func TestParserCountsChainsOfOperators(t *testing.T) {
+	chains := map[string]func(n int) string{
+		"sum":    func(n int) string { return "nyan x = 1" + strings.Repeat(" + 1", n-1) },
+		"pipe":   func(n int) string { return "nyan x = 1" + strings.Repeat(" |=| f", n-1) },
+		"member": func(n int) string { return "nyan x = a" + strings.Repeat(".b", n-1) },
+		"call":   func(n int) string { return "nyan x = f" + strings.Repeat("()", n-1) },
+		"index":  func(n int) string { return "nyan x = a" + strings.Repeat("[0]", n-1) },
+	}
+	for name, chain := range chains {
+		t.Run(name, func(t *testing.T) {
+			if errs := nestingErrors(chain(parser.MaxNesting)); len(errs) != 0 {
+				t.Fatalf("%d terms: %v", parser.MaxNesting, errs)
+			}
+			errs := nestingErrors(chain(parser.MaxNesting + 1))
+			if len(errs) != 1 || errs[0].Message != "expression nested too deeply (more than 1000 levels)" {
+				t.Fatalf("%d terms: errors = %v, want the one about nesting", parser.MaxNesting+1, errs)
+			}
+			if errs = nestingErrors(chain(300_000)); len(errs) != 1 {
+				t.Fatalf("300000 terms: errors = %v, want one", errs)
+			}
+		})
+	}
+}

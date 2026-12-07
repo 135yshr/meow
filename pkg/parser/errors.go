@@ -103,6 +103,26 @@ func (n *Nesting) Enter(pos token.Position, errs *[]*ParseError) {
 // Leave notes one level done.
 func (n *Nesting) Leave() { n.depth-- }
 
+// Depth answers how many levels are counted now, for Restore.
+func (n *Nesting) Depth() int { return n.depth }
+
+// Restore sets the count back to what Depth answered, which also gives up the
+// levels Wrap counted since.
+func (n *Nesting) Restore(depth int) { n.depth = depth }
+
+// Wrap notes that the expression read so far has been made the left side of a
+// node of the tree (an operator, a pipe, a call, a member, an index): a chain
+// `a + b + c` is read in a loop but is a tree as deep as the chain is long.
+// The level stays counted until the enclosing expression restores the count,
+// and one more than MaxNesting ends the parse as Enter does.
+func (n *Nesting) Wrap(pos token.Position, errs *[]*ParseError) {
+	if n.depth >= MaxNesting {
+		*errs = append(*errs, newError(pos, "expression nested too deeply (more than %d levels)", MaxNesting))
+		panic(nestingEnd{})
+	}
+	n.depth++
+}
+
 // RecoverNesting takes what recover returned inside a deferred function in a
 // parser's Parse. It reports whether that was the end of a parse nested too
 // deeply; any other panic it raises again.

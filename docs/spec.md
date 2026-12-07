@@ -528,7 +528,9 @@ sooner, instead of exhausting Go's stack.
 Nesting depth: the parser refuses a program that nests expressions and blocks
 more than 1000 levels deep, with the parse error
 `Hiss! expression nested too deeply (more than 1000 levels), nya~` at the place
-it passes, in a compiled program and in the playground alike. No program
+it passes, in a compiled program and in the playground alike. A chain of
+operators, pipes, calls, members or subscripts counts a level for each link,
+since `a + b + c` is a sum of a sum: a chain of 1000 terms is the longest. No program
 written by a person comes near it.
 
 A *self tail call* takes no depth at all. When a top-level function declares

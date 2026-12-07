@@ -648,7 +648,9 @@ calls (a call is worth 32 and an expression one level deeper is worth 1), so a
 recursion under hundreds of levels of expression meets the limit sooner. The
 parser refuses expressions and blocks nested more than 1000 levels deep, with
 `error: expression nested too deeply (more than 1000 levels)`, in a compiled
-program and in the playground alike. A *self tail call* takes no
+program and in the playground alike. A chain of operators, pipes, calls,
+members or subscripts counts a level for each link (`a + b + c` is a sum of a
+sum), so a chain of 1000 terms is the longest. A *self tail call* takes no
 depth at all: when a top-level function's body ends in a call to that same
 function with every argument, the function starts over with the new arguments instead
 of nesting a call, and runs in constant space however deep it goes:
