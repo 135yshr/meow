@@ -112,7 +112,7 @@ func (e *TypeError) Error() string {
 // Checker performs type checking on a Meow AST.
 type Checker struct {
 	// testFile is set for a test file (WithTestFile).
-	testFile bool
+	testFile          bool
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
