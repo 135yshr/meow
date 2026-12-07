@@ -26,6 +26,11 @@ type GoType struct {
 	// Members finds the fields and methods of the type by name, on demand. Nil
 	// when nothing is known of them.
 	Members GoMembers
+	// Pointee is set when this is a pointer to a plain number or text
+	// (*int, *string): a value of its own, not the number or text it points at,
+	// and nil (a ()) when it points at nothing. Pkg and Name are empty then, and
+	// .deref() reads what it points at now.
+	Pointee Type
 }
 
 // GoMembers is how a GoType's fields and methods are found. It is lazy on
@@ -67,12 +72,20 @@ func (g GoType) pkgName() string {
 	return path.Base(g.Pkg)
 }
 
-func (g GoType) String() string { return g.pkgName() + "." + g.Name }
+func (g GoType) String() string {
+	if g.Pointee != nil {
+		return "*" + g.Pointee.String()
+	}
+	return g.pkgName() + "." + g.Name
+}
 
 // Equals is the package and the name; neither Repr nor Members matter. A type
 // that has a Repr also equals what it is read as.
 func (g GoType) Equals(t Type) bool {
 	if o, ok := Unwrap(t).(GoType); ok {
+		if g.Pointee != nil || o.Pointee != nil {
+			return g.Pointee != nil && o.Pointee != nil && g.Pointee.Equals(o.Pointee)
+		}
 		return g.Pkg == o.Pkg && g.Name == o.Name
 	}
 	return g.Repr != nil && Peel(g.Repr).Equals(t)
