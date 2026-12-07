@@ -58,7 +58,7 @@ where the Meow Programming Language sits:
 | Implementation target | Go source code | Often a custom interpreter |
 | Output | Native binaries via the Go toolchain | Varies (interpreted, JS, etc.) |
 | Primary goal | Practical functional programming with cat-themed syntax | Often fun, educational, or experimental |
-| Standard library | Built-in packages such as `file` and `http` | Varies |
+| Standard library | A small core, and any Go package through `nab go` (files, HTTP and JSON are Go's own) | Varies |
 | Tooling | `meow run`, `meow build`, `meow transpile`, `meow test`, Playground | Varies |
 
 This table is intentionally neutral: it describes the Meow Programming

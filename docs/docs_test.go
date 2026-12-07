@@ -11,9 +11,23 @@ import (
 	"testing"
 )
 
-// paired names the documents that exist twice: once here, and once under
-// website/content/doc for Hugo to serve.
-var paired = []string{"spec", "reference", "stdlib", "internals", "proving-with-lean"}
+// pair names a document that exists twice: once here, and once on the website
+// for Hugo to serve.
+type pair struct {
+	doc  string // path under docs, such as "spec.md"
+	site string // path under website/content, such as "doc/spec.md"
+}
+
+// paired lists the documents that exist twice. The release notes are served
+// as a blog page, the others under website/content/doc.
+var paired = []pair{
+	{"spec.md", "doc/spec.md"},
+	{"reference.md", "doc/reference.md"},
+	{"stdlib.md", "doc/stdlib.md"},
+	{"internals.md", "doc/internals.md"},
+	{"proving-with-lean.md", "doc/proving-with-lean.md"},
+	{"release-notes.md", "blog/release-notes.md"},
+}
 
 // TestTheWebsiteSaysWhatTheDocumentsSay checks each pair line by line.
 //
@@ -28,14 +42,15 @@ var paired = []string{"spec", "reference", "stdlib", "internals", "proving-with-
 // written for a search engine rather than for a reader who already arrived.
 // Everything after that has to match.
 func TestTheWebsiteSaysWhatTheDocumentsSay(t *testing.T) {
-	for _, name := range paired {
+	for _, p := range paired {
+		name := p.doc
 		t.Run(name, func(t *testing.T) {
-			doc := readLines(t, name+".md")
-			site := readLines(t, filepath.Join("..", "website", "content", "doc", name+".md"))
+			doc := readLines(t, p.doc)
+			site := readLines(t, filepath.Join("..", "website", "content", p.site))
 
 			body, ok := afterFrontMatter(site)
 			if !ok {
-				t.Fatalf("website/content/doc/%s.md has no front matter", name)
+				t.Fatalf("website/content/%s has no front matter", p.site)
 			}
 			// The document opens with its title; the copy opens with its own
 			// first line, which is the one difference allowed after this.
@@ -49,15 +64,15 @@ func TestTheWebsiteSaysWhatTheDocumentsSay(t *testing.T) {
 			for i := range max(len(want), len(got)) {
 				switch {
 				case i >= len(want):
-					t.Fatalf("website/content/doc/%s.md has a line docs/%s.md does not, at %d: %q\n"+
+					t.Fatalf("website/content/%s has a line docs/%s does not, at %d: %q\n"+
 						"copy the document over the website's, keeping its front matter and opening line",
-						name, name, i+2, got[i])
+						p.site, name, i+2, got[i])
 				case i >= len(got):
-					t.Fatalf("docs/%s.md has a line the website copy does not, at %d: %q\n"+
+					t.Fatalf("docs/%s has a line the website copy does not, at %d: %q\n"+
 						"copy the document over the website's, keeping its front matter and opening line",
 						name, i+2, want[i])
 				case want[i] != got[i]:
-					t.Fatalf("docs/%s.md and its website copy differ at line %d:\n  docs:    %q\n  website: %q\n"+
+					t.Fatalf("docs/%s and its website copy differ at line %d:\n  docs:    %q\n  website: %q\n"+
 						"copy the document over the website's, keeping its front matter and opening line",
 						name, i+2, want[i], got[i])
 				}
