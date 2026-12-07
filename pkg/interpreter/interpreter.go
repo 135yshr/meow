@@ -982,6 +982,9 @@ func (interp *Interpreter) evalMemberCall(member *ast.MemberExpr, rawArgs []ast.
 func (interp *Interpreter) callGoMember(member *ast.MemberExpr, pkg map[string]reflect.Value, args []meowrt.Value) meowrt.Value {
 	wrote := member.Object.(*ast.Ident).Name
 	fn := interp.goMember(wrote, pkg, member.Member)
+	if t, isType := goTypeMember(fn); isType {
+		return convertToGoType(wrote+"."+member.Member, t, args)
+	}
 	return meowrt.CallGo(wrote+"."+member.Member, fn.Interface(), args...)
 }
 
@@ -1128,7 +1131,12 @@ func (interp *Interpreter) evalMember(e *ast.MemberExpr, env *Environment) meowr
 	if pkg, ok := interp.goPackageOf(e.Object); ok {
 		// Something a Go package holds rather than does: read it if Meow has a
 		// shape for it, hold it if not.
-		return meowrt.FromGo(interp.goMember(e.Object.(*ast.Ident).Name, pkg, e.Member).Interface())
+		wrote := e.Object.(*ast.Ident).Name
+		member := interp.goMember(wrote, pkg, e.Member)
+		if _, isType := goTypeMember(member); isType {
+			panic(meowrt.Defect("Hiss! %s.%s is a Go type, not a value, so it cannot be used as one, nya~", wrote, e.Member))
+		}
+		return meowrt.FromGo(member.Interface())
 	}
 	obj := interp.evalExpr(e.Object, env)
 	// A member read rather than called is the same question in both backends,

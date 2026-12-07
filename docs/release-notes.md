@@ -56,6 +56,18 @@ existing programs.**
   typed: one with no result of its own answers its receiver, one that can fail
   answers a `Result` that cannot be dropped as a statement of its own, and a
   method read without a call is a function of its signature.
+- **A Go named number keeps its Go type through arithmetic.** `time.second * 90`
+  is a `time.Duration`, as it is in Go, so `(time.second * 90).string()` works and
+  shows `1m30s`; before, the result lost the type at run time and the call failed
+  with `Cannot call string on a Int`. A plain number takes the place of Go's
+  untyped constant, so `90 * time.second`, `time.second + n` and `-time.second`
+  are a `time.Duration` too, and `time.second / time.millisecond` is one that is
+  still an `Int` where an `Int` is wanted. It prints as the number it is. The same
+  holds for a type read as a `UInt`, a `Float` or a `String`, in the compiled
+  program and the playground. **Breaking:** two different named types no longer
+  meet. `time.second + time.january` (a `Duration` and a `Month`) was accepted and
+  is now a compile error, as it is in Go. A result that does not fit a type
+  narrower than an `Int` (an `os.FileMode`) is a defect.
 - **A Go `uint`, `uint64` or `uintptr` is a `UInt`.** A parameter of that type
   takes a `UInt` and nothing else, so an `Int` there is now a compile error:
   `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
@@ -155,6 +167,17 @@ existing programs.**
   neither is still refused. `test -mutate` changes a `UInt` literal as it does an
   `Int` one (`0u` to `1u`, any other to `0u`). Limit: a Go `Float` parameter does
   not take a `UInt` (convert it with `toFloat`).
+- **Go types can be converted to.** A Go type written as a call is a conversion,
+  as in Go: `time.Duration(5)`, `time.Month(3)`, `os.FileMode(420)`. The result
+  has the type's methods, so `time.Duration(n).string()` works for a number read
+  from a file or the command line. The type is written as Go spells it, with its
+  capital, in Whisker and meow alike; `time.duration(5)` is a compile error that
+  says to write `time.Duration(5)`. The argument has to be what the type is read
+  as (`Float` is not an `Int`: `time.Duration(1.5)` is a compile error), a type
+  narrower than an `Int` is held to its range (`os.FileMode(-1)` is a defect),
+  and a struct has nothing it is read as, so `url.URL(x)` is refused when the
+  program is compiled, not by `go build`. The playground converts to the types of
+  the packages it has.
 - **Go types can be written.** A type of an imported package is written
   `pkg.Type` wherever a type may be written: `fn hostOf(u url.URL) String`.
 - **`fmt` moves `v["field"]` to `v.field`.** `meow fmt` and `whisker fmt` rewrite

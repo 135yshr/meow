@@ -196,3 +196,45 @@ func TestRefusalListsTheEightPackages(t *testing.T) {
 		t.Errorf("refusal %q lacks %q", err, want)
 	}
 }
+
+// A Go type written as a call converts to it on the interpreter too (#325),
+// with the table holding the types that can be converted to, and what is wrong
+// with a conversion is a refusal in the same words as the checker's.
+func TestRealTableConvertsToGoTypes(t *testing.T) {
+	tests := []struct{ name, src, want string }{
+		{"prints as the number", `nya(time.Duration(5))`, "5"},
+		{"has its methods", `nya(time.Duration(90000000000).string())`, "1m30s"},
+		{"after arithmetic", `nya((time.Duration(90) * time.second).string())`, "1m30s"},
+		{"a month", `nya(time.Month(3).string())`, "March"},
+		{"another type with the same representation", `nya(time.Month(time.Duration(2)).string())`, "February"},
+		{"text read as a time", `nya(time.Time("2026-01-02T03:04:05Z").year())`, "2026"},
+		{"a pipe", `nya(90000000000 |=| time.Duration |=| paw(d) { d.string() })`, "1m30s"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := run(t, "nab go \"time\"\n"+tt.src+"\n")
+			if err != nil || out != tt.want+"\n" {
+				t.Errorf("printed %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRealTableRefusesWhatCannotBeConverted(t *testing.T) {
+	tests := []struct{ name, src, want string }{
+		{"lowercase", `nya(time.duration(5))`, "time.duration is a Go type; write time.Duration(5)"},
+		{"a float", `nya(time.Duration(1.5))`, "time.Duration"},
+		{"text", `nya(time.Duration("x"))`, "time.Duration"},
+		{"no argument", `nya(time.Duration())`, "time.Duration converts one value but got 0"},
+		{"two arguments", `nya(time.Duration(1, 2))`, "time.Duration converts one value but got 2"},
+		{"the type itself", `nya(time.Duration)`, "time.Duration is a Go type, not a value, so it cannot be used as one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := run(t, "nab go \"time\"\n"+tt.src+"\n")
+			if out != "" || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("printed %q, error %v; want a refusal containing %q", out, err, tt.want)
+			}
+		})
+	}
+}

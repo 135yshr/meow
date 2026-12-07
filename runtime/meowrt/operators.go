@@ -6,19 +6,19 @@ func Add(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(AddInt(a.Val, b.Val))
+			return carry(NewInt(AddInt(a.Val, b.Val)), a, b)
 		}
 	case *UInt:
 		if b, ok := b.(*UInt); ok {
-			return NewUInt(AddUInt(a.Val, b.Val))
+			return carry(NewUInt(AddUInt(a.Val, b.Val)), a, b)
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
-			return NewFloat(a.Val + b.Val)
+			return carry(NewFloat(a.Val+b.Val), a, b)
 		}
 	case *String:
 		if b, ok := b.(*String); ok {
-			return NewString(a.Val + b.Val)
+			return carry(NewString(a.Val+b.Val), a, b)
 		}
 	}
 	return Defect("Hiss! Cannot add %s and %s, nya~", a.Type(), b.Type())
@@ -30,15 +30,15 @@ func Sub(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(SubInt(a.Val, b.Val))
+			return carry(NewInt(SubInt(a.Val, b.Val)), a, b)
 		}
 	case *UInt:
 		if b, ok := b.(*UInt); ok {
-			return NewUInt(SubUInt(a.Val, b.Val))
+			return carry(NewUInt(SubUInt(a.Val, b.Val)), a, b)
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
-			return NewFloat(a.Val - b.Val)
+			return carry(NewFloat(a.Val-b.Val), a, b)
 		}
 	}
 	return Defect("Hiss! Cannot subtract %s and %s, nya~", a.Type(), b.Type())
@@ -50,15 +50,15 @@ func Mul(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(MulInt(a.Val, b.Val))
+			return carry(NewInt(MulInt(a.Val, b.Val)), a, b)
 		}
 	case *UInt:
 		if b, ok := b.(*UInt); ok {
-			return NewUInt(MulUInt(a.Val, b.Val))
+			return carry(NewUInt(MulUInt(a.Val, b.Val)), a, b)
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
-			return NewFloat(a.Val * b.Val)
+			return carry(NewFloat(a.Val*b.Val), a, b)
 		}
 	}
 	return Defect("Hiss! Cannot multiply %s and %s, nya~", a.Type(), b.Type())
@@ -70,18 +70,18 @@ func Div(a, b Value) Value {
 	switch a := a.(type) {
 	case *Int:
 		if b, ok := b.(*Int); ok {
-			return NewInt(DivInt(a.Val, b.Val))
+			return carry(NewInt(DivInt(a.Val, b.Val)), a, b)
 		}
 	case *UInt:
 		if b, ok := b.(*UInt); ok {
-			return NewUInt(DivUInt(a.Val, b.Val))
+			return carry(NewUInt(DivUInt(a.Val, b.Val)), a, b)
 		}
 	case *Float:
 		if b, ok := b.(*Float); ok {
 			if b.Val == 0 {
 				return Defect("Hiss! Division by zero, nya~")
 			}
-			return NewFloat(a.Val / b.Val)
+			return carry(NewFloat(a.Val/b.Val), a, b)
 		}
 	}
 	return Defect("Hiss! Cannot divide %s and %s, nya~", a.Type(), b.Type())
@@ -91,12 +91,12 @@ func Div(a, b Value) Value {
 func Mod(a, b Value) Value {
 	if ai, aok := a.(*Int); aok {
 		if bi, bok := b.(*Int); bok {
-			return NewInt(ModInt(ai.Val, bi.Val))
+			return carry(NewInt(ModInt(ai.Val, bi.Val)), ai, bi)
 		}
 	}
 	if au, aok := a.(*UInt); aok {
 		if bu, bok := b.(*UInt); bok {
-			return NewUInt(ModUInt(au.Val, bu.Val))
+			return carry(NewUInt(ModUInt(au.Val, bu.Val)), au, bu)
 		}
 	}
 	return Defect("Hiss! Cannot modulo %s and %s, nya~", a.Type(), b.Type())
@@ -106,9 +106,9 @@ func Mod(a, b Value) Value {
 func Negate(v Value) Value {
 	switch v := v.(type) {
 	case *Int:
-		return NewInt(NegInt(v.Val))
+		return carry(NewInt(NegInt(v.Val)), v, v)
 	case *Float:
-		return NewFloat(-v.Val)
+		return carry(NewFloat(-v.Val), v, v)
 	case *UInt:
 		return Defect("Hiss! Cannot negate %s, an unsigned integer has no negative, nya~", v.Type())
 	default:

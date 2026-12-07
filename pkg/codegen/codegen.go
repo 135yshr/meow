@@ -1013,6 +1013,11 @@ func (g *Generator) genTypedVarStmt(s *ast.VarStmt) string {
 		// Generate the value before rebinding, so that `nyan x = x + 1` reads
 		// the old binding.
 		value := g.genTypedExpr(s.Value)
+		// A Go named number is held boxed, which is what keeps its type (and its
+		// methods); the typed expression is the bare number.
+		if numberOf(t) != nil && !isNativeType(types.Unwrap(t)) {
+			value = g.genExpr(s.Value)
+		}
 		code := fmt.Sprintf("var %s %s = %s\n_ = %s", goIdent(s.Name), goTypeString(t), value, goIdent(s.Name))
 		g.bindNativeVar(s.Name, t)
 		return code
@@ -1199,6 +1204,25 @@ func (g *Generator) genTypedExpr(expr ast.Expr) string {
 	}
 }
 
+// goNumberResult is the native type a binary expression is read as when its
+// result is a Go named number: an arithmetic operator on one. It is nil for
+// anything else, a comparison included, which is a bool.
+func (g *Generator) goNumberResult(e *ast.BinaryExpr) types.Type {
+	switch e.Op {
+	case token.PLUS, token.MINUS, token.STAR, token.SLASH, token.PERCENT:
+	default:
+		return nil
+	}
+	t := g.getExprType(e)
+	if t == nil {
+		return nil
+	}
+	if gt, ok := types.Unwrap(t).(types.GoType); !ok || gt.Repr == nil {
+		return nil
+	}
+	return numberOf(t)
+}
+
 // numberOf is t when it is a native type, the native type a Go named type is
 // read as, and nil for anything else.
 func numberOf(t types.Type) types.Type {
@@ -1374,6 +1398,14 @@ func (g *Generator) genTypedBinary(e *ast.BinaryExpr) string {
 			return fmt.Sprintf("meow.%s(%s, %s).(*meow.Bool).Val", fn, g.boxValue(e.Left), g.boxValue(e.Right))
 		}
 	}
+	// A Go named number (time.Duration) stays that type through arithmetic, and
+	// only a meow.Value can say so: native int64 arithmetic would drop the type
+	// and with it the type's methods (#324). The boxed operator carries it, and
+	// the result is read as the number it is for whatever native context it
+	// feeds. A binding of it is boxed again by genTypedVarStmt.
+	if n := g.goNumberResult(e); n != nil {
+		return unboxToNative(g.genBinary(e), n)
+	}
 	// An int does not wrap around and does not divide by zero: its arithmetic
 	// goes through the runtime's checked helpers, which end the program with
 	// a defect where Go would wrap, or panic with a bare runtime error.
@@ -1475,7 +1507,7 @@ func nonZeroLiteral(e ast.Expr) bool {
 func (g *Generator) genTypedCall(e *ast.CallExpr) string {
 	// A member call is boxed: unbox the result if the type is known
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
-		call := g.genMemberCall(member, e.Args)
+		call := g.genMemberCall(e, member, e.Args)
 		// A Go method's named result (time.Duration) is the number it is read as.
 		if t := g.getExprType(e); t != nil && !types.IsAny(t) {
 			if n := numberOf(t); n != nil {
@@ -2134,7 +2166,7 @@ func shortCircuit(l, r, stop, result string) string {
 
 func (g *Generator) genCall(e *ast.CallExpr) string {
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
-		return g.genMemberCall(member, e.Args)
+		return g.genMemberCall(e, member, e.Args)
 	}
 	ident, isIdent := e.Fn.(*ast.Ident)
 	args := make([]string, len(e.Args))
@@ -2228,7 +2260,7 @@ func (g *Generator) genCallOfBoundName(ident *ast.Ident, rawArgs []ast.Expr, arg
 	return fmt.Sprintf("%s(%s)", goIdent(ident.Name), argStr)
 }
 
-func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) string {
+func (g *Generator) genMemberCall(call *ast.CallExpr, member *ast.MemberExpr, rawArgs []ast.Expr) string {
 	args := make([]string, len(rawArgs))
 	for i, a := range rawArgs {
 		// _ is where a Go function writes its result: the checker has seen to
@@ -2247,6 +2279,12 @@ func (g *Generator) genMemberCall(member *ast.MemberExpr, rawArgs []ast.Expr) st
 	}
 	if goPkg, ok := g.resolveGoImport(obj.Name); ok {
 		g.markPackageUsed(goPkg)
+		// A Go type written as a call is converted to, as Go does (#325), not
+		// called: the type is no function value.
+		if g.typeInfo != nil && g.typeInfo.GoConversions[call] {
+			return fmt.Sprintf("meow.ConvertTo[go_%s.%s](%q, %s)",
+				goPkg, g.goMemberName(goPkg, member.Member), obj.Name+"."+member.Member, argStr)
+		}
 		return g.genGoCall(goPkg, obj.Name, member.Member, argStr)
 	}
 	if realPkg, ok := g.resolveImportName(obj.Name); ok {
