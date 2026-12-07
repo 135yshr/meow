@@ -642,7 +642,13 @@ binding hides a built-in.
 
 **Recursion.** A compiled program recurses as deep as Go's stack allows; the
 playground, which runs programs without a Go toolchain, bounds the depth, and a
-call nested deeper than its limit is an error. A *self tail call* takes no
+call nested deeper than its limit is an error. The playground counts the
+expressions being evaluated, one inside another, in the same budget as the
+calls (a call is worth 32 and an expression one level deeper is worth 1), so a
+recursion under hundreds of levels of expression meets the limit sooner. The
+parser refuses expressions and blocks nested more than 1000 levels deep, with
+`error: expression nested too deeply (more than 1000 levels)`, in a compiled
+program and in the playground alike. A *self tail call* takes no
 depth at all: when a top-level function's body ends in a call to that same
 function with every argument, the function starts over with the new arguments instead
 of nesting a call, and runs in constant space however deep it goes:

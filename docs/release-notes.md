@@ -73,6 +73,13 @@ existing programs.**
   stack with room to spare; a deeper one is the `recursion depth exceeded`
   defect it always was. A self tail call takes no depth, and a compiled program
   is not limited.
+- **Deeply nested source no longer overflows the stack.** The parsers (meow and
+  Whisker) refuse expressions and blocks nested more than 1000 levels deep, as
+  a parse error at the place it passes. The interpreter behind the playground
+  counts the expressions being evaluated in the same budget as the calls (a
+  call is worth 32, an expression one level deeper 1), so a recursion under
+  hundreds of levels of expression ends in `recursion depth exceeded` instead
+  of taking the tab down. A program written by a person is not affected.
 - **Pure by default.** A function that prints, reads the clock or calls Go has to
   be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
   top level, may call one.

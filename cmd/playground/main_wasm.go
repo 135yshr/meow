@@ -87,6 +87,8 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	interp.SetStepLimit(10_000_000)
 	// WASM goroutine stacks are small, so cap recursion well below the default
 	// (100000) to get a catchable "recursion depth exceeded" rather than a crash.
+	// The interpreter counts nested expressions against this too (a call is worth
+	// 32 of them; see depthCallWeight), so the real budget is 320000 units.
 	interp.SetDepthLimit(10_000)
 	if err := interp.RunSafe(prog); err != nil {
 		f := interpreter.Describe(err, d)
