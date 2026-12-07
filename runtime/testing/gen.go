@@ -3,6 +3,7 @@ package meowtest
 import (
 	"math"
 	"math/rand/v2"
+	"strings"
 
 	"github.com/135yshr/meow/runtime/meowrt"
 )
@@ -40,9 +41,21 @@ func NewRand(seed uint64) *rand.Rand {
 }
 
 // GenFor returns the generator of a type by name: int, uint, float, bool, string,
-// or list (of int). The bool result
-// is false for a type it does not know.
+// list (of int), or list[T] for a list whose elements are T, which may itself
+// be a list: "list[string]", "list[list[uint]]". The bool result is false for
+// a type it does not know.
 func GenFor(typeName string) (Gen, bool) {
+	if elem, ok := strings.CutPrefix(typeName, "list["); ok {
+		inner, ok := strings.CutSuffix(elem, "]")
+		if !ok {
+			return Gen{}, false
+		}
+		eg, ok := GenFor(inner)
+		if !ok {
+			return Gen{}, false
+		}
+		return ListGen(eg), true
+	}
 	switch typeName {
 	case "int":
 		return IntGen(), true

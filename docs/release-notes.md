@@ -61,6 +61,16 @@ existing programs.**
   `strconv.formatUint(5, 10)` is written `strconv.formatUint(5u, 10)`. A result
   past the largest `Int` is a number to calculate with and no longer an opaque
   value that shows as `<uint64 …>`. A `uint8` … `uint32` is still an `Int`.
+- **A property's `litter[T]` is made of `T`s.** A `prop_` function (and the
+  contract check of a function with a `vow`) used to give every `litter`
+  parameter a list of ints, whatever its element type. A `litter[string]`,
+  `litter[uint]`, `litter[float]`, `litter[bool]` or `litter[litter[int]]`
+  (Whisker: `List[String]` and so on) now gets elements of that type, and a
+  failing list is shrunk by shrinking its elements. A property that passed on
+  the wrong values may now fail. A `litter` of an element that cannot be
+  generated (`litter[basket[int]]`, a tuple, a declared type) is refused, where
+  it used to run on ints. A `litter` with no type argument is still a list of
+  ints.
 - **Everything is an expression.** A function gives its last expression, and
   `if`/`else`, `match` and blocks have values. `return` (meow: `bring`) is
   **removed**: a compile error that says what to write instead (the word stays

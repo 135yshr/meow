@@ -2320,8 +2320,12 @@ In a `*_test.wsk` file, a function named `propXxx` is a property. `whisker test`
 runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
-  types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
-  (of ints), and `UInt` (a fuzz function takes the same except `List`). The generated ints include the smallest and the largest `Int`, so a
+  types that can be generated are `Int`, `Float`, `Bool`, `String`, `UInt` and
+  `List`. A `List[T]` is made of elements of type `T`, which may be any of these
+  types, a `List` included (`List[String]`, `List[List[UInt]]`), and a failing list is shrunk
+  by shrinking its elements too; a `List` with no type argument is a list of
+  Ints. A `List` of any other element type (`Dict`, a declared type, a tuple) is
+  refused. A fuzz function takes the same except `List`. The generated ints include the smallest and the largest `Int`, so a
   property that adds or multiplies them meets the overflow defect; the generated `UInt`s cover 0 to 2^64-1, with the largest as an edge.
 - An input passes when the body returns with no failed assertion or error that
   `?` passed up to it. A defect and a panic fail it too.
