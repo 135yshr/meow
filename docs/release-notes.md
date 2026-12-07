@@ -115,6 +115,9 @@ existing programs.**
   call is worth 32, an expression one level deeper 1), so a recursion under
   hundreds of levels of expression ends in `recursion depth exceeded` instead
   of taking the tab down. A program written by a person is not affected.
+- **An overflow names the type the way the program writes it.** In Whisker the
+  defect reads `does not fit in an Int` (or `a UInt`); meow still says `int`
+  and `uint`.
 - **Pure by default.** A function that prints, reads the clock or calls Go has to
   be marked `effect fn` (meow: `pounce meow`). Only an effect function, or the
   top level, may call one.

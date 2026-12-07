@@ -10,9 +10,10 @@ import (
 // these for native int arithmetic, and the boxed operators call them too, so
 // every path says the same thing.
 
-// overflow ends the program: the result of op does not fit in an int.
+// overflow ends the program: the result of op does not fit in an int. The
+// message names the type in the program's dialect: int in meow, Int in Whisker.
 func overflow(a int64, op string, b int64) {
-	Defect("Hiss! Integer overflow: %d %s %d does not fit in an int, nya~", a, op, b)
+	Defect("Hiss! Integer overflow: %d %s %d does not fit in an %s, nya~", a, op, b, Word("int"))
 }
 
 // AddInt returns a + b, or ends the program when the sum does not fit.
@@ -73,7 +74,7 @@ func ModInt(a, b int64) int64 {
 // does not fit.
 func NegInt(a int64) int64 {
 	if a == math.MinInt64 {
-		Defect("Hiss! Integer overflow: negating %d does not fit in an int, nya~", a)
+		Defect("Hiss! Integer overflow: negating %d does not fit in an %s, nya~", a, Word("int"))
 	}
 	return -a
 }
@@ -82,7 +83,7 @@ func NegInt(a int64) int64 {
 // a defect, said the way an int's is.
 
 func overflowU(a uint64, op string, b uint64) {
-	Defect("Hiss! Integer overflow: %d %s %d does not fit in a uint, nya~", a, op, b)
+	Defect("Hiss! Integer overflow: %d %s %d does not fit in a %s, nya~", a, op, b, Word("uint"))
 }
 
 // AddUInt returns a + b, or ends the program when the sum does not fit.

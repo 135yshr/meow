@@ -73,3 +73,23 @@ func TestADefectHasAHeadingInTheDialectsVoice(t *testing.T) {
 		t.Errorf("a division by zero is described as %+v", oops)
 	}
 }
+
+// An overflow names the type in the dialect's spelling: Int and UInt in
+// Whisker, int and uint in meow.
+func TestAnOverflowNamesTheTypeInTheDialectsSpelling(t *testing.T) {
+	tests := []struct {
+		d    *dialect.Dialect
+		src  string
+		want string
+	}{
+		{dialect.Whisker, "x := 9223372036854775806\nprint(x + 2)\n", "playground.wsk:2:1: error: Integer overflow: 9223372036854775806 + 2 does not fit in an Int"},
+		{dialect.Whisker, "u := 1u\nprint(u - 2u)\n", "playground.wsk:2:1: error: Integer overflow: 1 - 2 does not fit in a UInt"},
+		{dialect.Meow, "nyan x = 9223372036854775806\nnya(x + 2)\n", "does not fit in an int, nya~"},
+	}
+	for _, tt := range tests {
+		f := failureOf(t, tt.d, tt.src)
+		if !f.Defect || !strings.Contains(f.Message, tt.want) {
+			t.Errorf("message = %q (defect %v), want it to contain %q", f.Message, f.Defect, tt.want)
+		}
+	}
+}

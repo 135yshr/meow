@@ -70,3 +70,28 @@ func TestIntDivisionByZeroIsStillADefect(t *testing.T) {
 	expectDefect(t, "Division by zero", func() Value { return Div(NewInt(1), NewInt(0)) })
 	expectDefect(t, "Division by zero", func() Value { return Mod(NewInt(1), NewInt(0)) })
 }
+
+// An overflow names the type the way the program's dialect writes it: int and
+// uint in meow, Int and UInt in Whisker.
+func TestOverflowNamesTheTypeInTheProgramsDialect(t *testing.T) {
+	defer UseWords(nil)
+	cases := []struct {
+		name  string
+		words map[string]string
+		fn    func() Value
+		want  string
+	}{
+		{"meow int", nil, func() Value { return NewInt(AddInt(math.MaxInt64, 2)) }, "does not fit in an int"},
+		{"meow negate", nil, func() Value { return NewInt(NegInt(math.MinInt64)) }, "does not fit in an int"},
+		{"meow uint", nil, func() Value { return NewUInt(SubUInt(1, 2)) }, "does not fit in a uint"},
+		{"whisker int", map[string]string{"int": "Int"}, func() Value { return NewInt(AddInt(math.MaxInt64, 2)) }, "does not fit in an Int"},
+		{"whisker negate", map[string]string{"int": "Int"}, func() Value { return NewInt(NegInt(math.MinInt64)) }, "does not fit in an Int"},
+		{"whisker uint", map[string]string{"uint": "UInt"}, func() Value { return NewUInt(SubUInt(1, 2)) }, "does not fit in a UInt"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			UseWords(c.words)
+			expectDefect(t, c.want, c.fn)
+		})
+	}
+}
