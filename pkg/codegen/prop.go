@@ -67,12 +67,12 @@ func (g *Generator) addPropFunc(fn *ast.FuncStmt) error {
 	bodyNames(fn.Body, local)
 	for i, seed := range extractSeeds(fn) {
 		if len(seed) != len(fn.Params) {
-			return fmt.Errorf("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
+			return errFuzzNotChecked("property function %s: seed %d has %d values but function takes %d parameters", fn.Name, i+1, len(seed), len(fn.Params))
 		}
 		for _, e := range seed {
 			for _, n := range ast.IdentNames(e) {
 				if local[n] {
-					return fmt.Errorf("Hiss! property function %s: seed %d uses %s, which the function binds; an example is worked out before the body runs, nya~", fn.Name, i+1, n)
+					return errFuzzNotChecked("property function %s: seed %d uses %s, which the function binds", fn.Name, i+1, n)
 				}
 			}
 		}

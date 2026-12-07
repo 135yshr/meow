@@ -97,6 +97,20 @@ existing programs.**
   built-in sum types and constructors are keywords.
 - **Contracts are unchanged**: `requires` / `ensures` / `result`
   (meow: `beg` / `vow` / `prey`).
+- **The seeds of a property or a fuzz target are checked.** A `seed(...)` in a
+  `prop_` or `fuzz_` function (Whisker: `propXxx`, `fuzzXxx`) takes one value
+  for each parameter, of exactly that parameter's type, and `Int`, `UInt` and
+  `Float` are never mixed: `seed(7)` for a `UInt` is a compile error that says
+  to write `7u`, `seed(7u)` for an `Int` says `7`, `seed(7)` for a `Float` says
+  `7.0`, and `seed(7.0)` for an `Int` says `7`. The same goes for the number of
+  values, and a property's seed still may not use a parameter or a name the body
+  binds. A fuzz seed has to be a literal (a number, a string, a bool), because
+  it becomes an entry of Go's fuzz corpus, and a fuzz parameter has to be an
+  `Int`, `UInt`, `Float`, `String` or `Bool`; a seed that was an expression used
+  to become `0` without a word, and a parameter of another type was fuzzed as an
+  `Int`. These are errors with a position when the program is checked, so
+  `meow test` finds them without `-fuzz`, where a seed of the wrong type used to
+  end as a Go build error.
 
 **Added**
 
