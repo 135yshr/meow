@@ -43,3 +43,26 @@ func TestParserRefusesNestingPastTheLimit(t *testing.T) {
 		t.Errorf("position = %v, want where the too-deep expression begins", e.Pos)
 	}
 }
+
+// A million parentheses, which would be a million frames of Go's stack and
+// more, is a parse error like any other, and the parser comes back from it.
+func TestParserSurvivesAMillionLevels(t *testing.T) {
+	errs := nestingErrors(nestedParens(1_000_000))
+	if len(errs) != 1 || !strings.Contains(errs[0].Message, "nested too deeply") {
+		t.Fatalf("errors = %v, want the one about nesting", errs)
+	}
+}
+
+// Blocks count as well as expressions: an if inside an if inside an if.
+func TestParserCountsBlocks(t *testing.T) {
+	nested := func(n int) string {
+		return strings.Repeat("sniff (true) {\n", n) + "nya(1)\n" + strings.Repeat("}\n", n)
+	}
+	if errs := nestingErrors(nested(900)); len(errs) != 0 {
+		t.Fatalf("900 blocks: %v", errs)
+	}
+	errs := nestingErrors(nested(1100))
+	if len(errs) != 1 || !strings.Contains(errs[0].Message, "nested too deeply") {
+		t.Fatalf("1100 blocks: errors = %v, want the one about nesting", errs)
+	}
+}
