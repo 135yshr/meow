@@ -1,3 +1,8 @@
+# [v0.62.0](https://github.com/135yshr/meow/compare/v0.61.0...v0.62.0) (2026-12-07)
+
+## ✨ New Features
+- [`422c5e9`](https://github.com/135yshr/meow/commit/422c5e9)  feat: strict モードの残りの穴を塞ぐ（束縛・戻り値・フィールドと、契約のない関数の検証） (#346) (Issues: [`#346`](https://github.com/135yshr/meow/issues/346) [`135yshr/meow#344`](https://github.com/135yshr/meow/issues/344) [`135yshr/meow#345`](https://github.com/135yshr/meow/issues/345))
+
 # [v0.61.0](https://github.com/135yshr/meow/compare/v0.60.0...v0.61.0) (2026-12-07)
 
 ## ✨ New Features
