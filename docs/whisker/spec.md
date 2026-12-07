@@ -1773,6 +1773,32 @@ the program runs.
 - A type of an imported package is written `pkg.Type`, anywhere a type may be
   written: `fn hostOf(x u.URL) String { x.host }`, with `u` the name the package
   goes by. `url.URL` stands for `*url.URL` as well.
+- A named type that is read as a number or text keeps its Go type through
+  arithmetic, as it does in Go, so its methods are still there: `time.second * 90`
+  is a `time.Duration`, and `(time.second * 90).string()` is `1m30s`. Whisker has
+  no untyped constants, so a plain number takes the place of Go's: `90 * time.second`
+  and `time.second + n` are a `time.Duration` too, and so is `-time.second`. Two
+  different named types do not meet, as in Go: `time.second + time.january` is a
+  compile error (`Cannot add time.Duration and time.Month`). A comparison is a
+  `Bool`, as it was. A Go number is still a number where one is wanted, so
+  `n Int := time.second / time.millisecond` is `1000`, and it prints as the number
+  (`print(time.second * 90)` shows `90000000000`). The same holds for a type read
+  as a `UInt`, a `Float` or a `String`; a result that does not fit the type (an
+  `os.FileMode` past 32 bits) is a defect, as an overflow is for an `Int`.
+- A Go type is converted to by writing it as a call, `time.Duration(5)`, as in Go,
+  and the result has the type's methods: `time.Duration(90000000000).string()` is
+  `1m30s`, `time.Month(3).string()` is `March`. The type is written as Go spells
+  it, with its capital, so it reads the same in Whisker and Meow (a capital is a
+  type everywhere in Whisker); the lowercase spelling every function has is a
+  compile error that says to write `time.Duration(5)`. Only a type that is read as
+  a number, text, a `List` or a `Dict` can be converted to, and the argument has to
+  be what it is read as: `time.Duration(1.5)` and `time.Duration("x")` are compile
+  errors, a `UInt`-based type takes a `UInt`, and another Go type with the same
+  representation goes (`time.Month(time.second)`). A struct has nothing it is read
+  as, so `url.URL(x)` is a compile error (`url.URL is a Go type, not a value, so
+  it cannot be used as one`). A type narrower than an `Int` is held to its range:
+  `os.FileMode(-1)` is a defect, not a wrapped number. The playground converts to
+  the types of the packages it has (`time.Duration`, `time.Month`, and so on).
 - A member of a Go value is typed too. A field has the type Go gives it; a method
   is checked like a function, and a method that has no result of its own answers
   its receiver. A member that is read rather than called is a function of the
@@ -1875,8 +1901,15 @@ name the program reads it under, and the dot is spelled in the dialect's own way
 indexed by key and are left as they are, as is every index that is not a string
 literal. `fmt` needs the Go packages' types to tell which is which, so a program
 with no `import go` is never touched, and when the packages cannot be read (no
-Go toolchain, a package that will not load) nothing is rewritten. Other type errors
-in the program do not stop it. Formatting the result again changes nothing.
+Go toolchain, a package that will not load) nothing is rewritten. It reads them with
+the Go toolchain but never goes out to the network: the Go commands it runs have
+`GOPROXY=off` and `GOTOOLCHAIN=local`, and `-mod=mod` added to `GOFLAGS`, so a module
+that is not in the Go module cache is a package that cannot be read (a build puts it
+there), and the toolchain's own messages are not shown. Other type errors in the
+program do not stop it. Formatting the result again changes nothing. `fmt -w` writes
+through a temporary file and a rename, so a failed write leaves the original, keeps its
+permissions, follows a symbolic link to the file it points to, and does not write a
+file whose formatted text is the same.
 
 **Arguments.** A function taking an empty interface — `fmt.sprintf`,
 `json.marshal` — gets the plain Go value behind the Whisker one: what was read
@@ -2315,14 +2348,26 @@ The members of an imported Go package are named after the package:
 with its word (`time.rfc3339`, `json.htmlEscape`): the compiler matches the spelling against
 the package's exported names.
 
+A test function gives nothing back. A function of a test file whose name starts
+with `test`, `prop`, `fuzz` or `example` (followed by a capital or a digit) fails
+through `assert`, `assertEq`, `assertNot` or an error that `?` passes up, never
+through a value it returns, so writing a return type on it (`Bool`, or even
+`Unit`) is a compile error: `test function testEq returns nothing: state what it
+checks with assert`. Without a return type, a last value that is not used is the
+usual "never used" error.
+
 ### Property tests
 
 In a `*_test.wsk` file, a function named `propXxx` is a property. `whisker test`
 runs it on generated inputs and reports the first that makes it fail.
 
 - Every parameter needs a type annotation, and there must be at least one. The
-  types that can be generated are `Int`, `Float`, `Bool`, `String` and `list`
-  (of ints), and `UInt` (a fuzz function takes the same except `List`). The generated ints include the smallest and the largest `Int`, so a
+  types that can be generated are `Int`, `Float`, `Bool`, `String`, `UInt` and
+  `List`. A `List[T]` is made of elements of type `T`, which may be any of these
+  types, a `List` included (`List[String]`, `List[List[UInt]]`), and a failing list is shrunk
+  by shrinking its elements too; a `List` with no type argument is a list of
+  Ints. A `List` of any other element type (`Dict`, a declared type, a tuple) is
+  refused. A fuzz function takes the same except `List`. The generated ints include the smallest and the largest `Int`, so a
   property that adds or multiplies them meets the overflow defect; the generated `UInt`s cover 0 to 2^64-1, with the largest as an edge.
 - An input passes when the body returns with no failed assertion or error that
   `?` passed up to it. A defect and a panic fail it too.
@@ -2335,6 +2380,25 @@ runs it on generated inputs and reports the first that makes it fail.
   and is not counted. It is worked out before the generated inputs and before
   the body, so its values may not use a parameter or a name the body binds at
   its top level; a top-level name of the file may be used.
+- A seed takes one value for each parameter, of exactly that parameter's
+  type: `Int`, `UInt` and `Float` are never mixed, so `seed(7)` for a `UInt` is
+  an error that says to write `7u`, and `seed(7.0)` for an `Int` says to
+  write `7`. These are checked when the program is checked, so `whisker test`
+  finds them without `-fuzz`.
+
+### Fuzz targets
+
+A function named `fuzzXxx` is a target for `whisker test -fuzz`, which hands it
+to Go's fuzzer.
+
+- There must be at least one parameter, and each needs a type annotation of
+  `Int`, `UInt`, `Float`, `String` or `Bool`: the types Go's fuzzer makes. Any
+  other type, including `List`, is an error.
+- `seed(values...)` as a statement of the body adds an entry to the corpus.
+  The corpus is fixed before the fuzzer starts, so every value must be a
+  literal: a number (with a leading `-` where it has one), a string, `true` or
+  `false`. `seed(x)` and `seed(1 + 2)` are errors. Each value has exactly its
+  parameter's type, as in a property.
 
 ## Error Model
 

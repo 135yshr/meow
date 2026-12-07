@@ -1202,3 +1202,24 @@ func goBehind(v Value) (target any, what string, fromGo bool) {
 	}
 	return nil, "", false
 }
+
+// ConvertTo converts a Meow value to the Go type T, which a program writes as a
+// call: time.Duration(5). what is the type as the program wrote it, for what is
+// said when the value is not one T can be.
+//
+// The conversion is the one a call into Go makes of an argument, so the same
+// values go: a whole number to an integer type, held to its range, and a UInt
+// to an unsigned 64-bit one. What comes back is read as any value from Go is,
+// and kept as the Go value it is, which is what gives it the type's methods.
+func ConvertTo[T any](what string, v Value) Value {
+	return Convert(what, v, reflect.TypeFor[T]())
+}
+
+// Convert is ConvertTo for a type known only at run time.
+func Convert(what string, v Value, t reflect.Type) Value {
+	gv, err := toGo(v, t)
+	if err != nil {
+		return Defect("Hiss! %s: %v, nya~", what, err)
+	}
+	return fromGo(gv)
+}

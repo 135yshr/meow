@@ -848,6 +848,15 @@ what comes back has the type Go gives it. A field of a Go struct is read with a
 dot, `parsed.host`; indexing one, `parsed["host"]`, is a compile error, and
 `meow fmt` rewrites it. See [Types from Go](spec.md#types-from-go).
 
+In a file with `nab go`, `meow fmt` calls the Go toolchain to read those types.
+It does not go out to the network: it fetches no module and downloads no
+toolchain, so the types of a module that is not in the Go module cache are not
+read, and `parsed["host"]` is then left as written instead of becoming
+`parsed.host` (build the program once and the module is in the cache). The
+toolchain's own messages are not shown. `meow fmt -w` writes the result to a
+temporary file and renames it over the original, and leaves a file alone when
+the formatted text is the same.
+
 ### Member Access
 
 The `.` operator accesses fields on `kitty` instances, reads fields that hold functions, and calls functions on imported packages and methods of values from Go (the language has no methods of its own):

@@ -354,7 +354,7 @@ func Format(tokens func(func(token.Token) bool), cfg Config) string {
 		if prevForUnary == token.COMMENT {
 			prevForUnary = previousNonTriviaType(toks, i-1)
 		}
-		if tok.Type == token.MINUS && (prevClause || !isExpressionEnd(prevForUnary)) {
+		if tok.Type == token.MINUS && (prevClause || (!isExpressionEnd(prevForUnary) && !followsMemberName(toks, i))) {
 			afterUnaryMinus = true
 		} else {
 			afterUnaryMinus = false
@@ -442,6 +442,36 @@ func previousNonTriviaType(toks []token.Token, idx int) token.TokenType {
 		}
 	}
 	return token.EOF
+}
+
+// followsMemberName reports whether the token before toks[idx] is a type
+// keyword written straight after a dot. There it is a member's name (a Go
+// value's `int`, `uint`, ...), so what follows it is a binary operator; a
+// type keyword anywhere else is a type, and a `-` after it stays unary.
+func followsMemberName(toks []token.Token, idx int) bool {
+	prev := previousNonTriviaIndex(toks, idx-1)
+	if prev < 0 || !isTypeKeyword(toks[prev].Type) {
+		return false
+	}
+	dot := previousNonTriviaIndex(toks, prev-1)
+	return dot >= 0 && toks[dot].Type == token.DOT
+}
+
+func isTypeKeyword(t token.TokenType) bool {
+	switch t {
+	case token.TYPE_INT, token.TYPE_UINT, token.TYPE_FLOAT, token.TYPE_STRING, token.TYPE_BOOL:
+		return true
+	}
+	return false
+}
+
+func previousNonTriviaIndex(toks []token.Token, idx int) int {
+	for i := idx; i >= 0; i-- {
+		if toks[i].Type != token.NEWLINE && toks[i].Type != token.COMMENT {
+			return i
+		}
+	}
+	return -1
 }
 
 func isExpressionEnd(t token.TokenType) bool {

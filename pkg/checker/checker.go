@@ -76,6 +76,10 @@ type TypeInfo struct {
 	// untyped constant has to be converted to its Meow type, a variable already
 	// has it.
 	GoConsts map[*ast.MemberExpr]bool
+	// GoConversions holds the calls that write a Go named type as a function,
+	// time.Duration(5): a conversion, not a call of a Go function. A backend
+	// converts there (#325).
+	GoConversions map[*ast.CallExpr]bool
 }
 
 // NewTypeInfo creates an empty TypeInfo.
@@ -89,6 +93,7 @@ func NewTypeInfo() *TypeInfo {
 		VariantSum:     make(map[string]string),
 		VariantRefs:    make(map[*ast.Ident]bool),
 		GoConsts:       make(map[*ast.MemberExpr]bool),
+		GoConversions:  make(map[*ast.CallExpr]bool),
 		AliasTypes:     make(map[string]types.AliasType),
 		CollarTypes:    make(map[string]types.CollarType),
 		ImportNames:    make(map[string]string),
@@ -111,6 +116,8 @@ func (e *TypeError) Error() string {
 
 // Checker performs type checking on a Meow AST.
 type Checker struct {
+	// testFile is set for a test file (WithTestFile).
+	testFile          bool
 	info              *TypeInfo
 	errors            []*TypeError
 	scopes            []map[string]types.Type
@@ -150,6 +157,9 @@ type Checker struct {
 	goPackages types.GoPackages
 	// goMembers remembers what goPackages answered, by path and name written.
 	goMembers map[string]goMemberResult
+	// typeCalls are the members a Whisker program wrote with a capital as the
+	// function of a call, which is a Go type converted to when it is one.
+	typeCalls []*ast.MemberExpr
 	// builtinIdents are the identifiers that reached a builtin, rewritten to
 	// its canonical name once checking is done.
 	builtinIdents map[*ast.Ident]bool
@@ -225,6 +235,13 @@ type Option func(*Checker)
 // program imports. Without it, nothing that comes from Go is known.
 func WithGoPackages(p types.GoPackages) Option {
 	return func(c *Checker) { c.goPackages = p }
+}
+
+// WithTestFile tells the checker the program is a test file: its functions
+// whose names begin with a test prefix are test functions, and are held to the
+// rules of one (see checkTestFunc).
+func WithTestFile() Option {
+	return func(c *Checker) { c.testFile = true }
 }
 
 // GoPackages answers the Go packages the checker was given, or nil.
@@ -744,6 +761,8 @@ func (c *Checker) check(prog *ast.Program) (*TypeInfo, []*TypeError) {
 			}
 		}
 	}
+
+	c.checkTypeCalls()
 
 	// First pass: register type/function names as placeholders
 	declaredTypes := map[string]bool{}
@@ -1328,6 +1347,12 @@ func (c *Checker) checkVarStmt(s *ast.VarStmt) {
 }
 
 func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
+	// The seed calls of a property or a fuzz target are read where the test is
+	// declared, not inside another function.
+	seeds := notSeeded
+	if c.fn == nil {
+		seeds = c.seedKindOf(fn.Name)
+	}
 	// The body runs when the function is called, wherever that is, so what
 	// encloses the declaration does not reach into it.
 	defer c.enterBody()()
@@ -1340,6 +1365,8 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 
 	// The type parameters are nameable throughout the signature and the body.
 	defer c.withTypeVars(c.typeVarsOf(fn, fn.TypeParams))()
+
+	c.checkTestFunc(fn)
 
 	// Enforce type annotations on all parameters
 	for _, p := range fn.Params {
@@ -1379,7 +1406,22 @@ func (c *Checker) checkFuncStmt(fn *ast.FuncStmt) {
 			c.define(nested.Name, c.funcSignatureType(nested))
 		}
 	}
+	var seedScope *seedScope
+	if seeds != notSeeded {
+		if seeds == fuzzSeeds {
+			c.checkFuzzParams(fn)
+		}
+		seedScope = c.newSeedScope(fn, seeds)
+	}
 	for _, stmt := range fn.Body {
+		if call := seedCallOf(stmt); call != nil && seedScope != nil {
+			if !c.beforeSeed(seedScope, call) {
+				continue
+			}
+			c.checkStmt(stmt)
+			c.afterSeed(seedScope, call)
+			continue
+		}
 		c.checkStmt(stmt)
 	}
 	c.popScope()
@@ -1776,7 +1818,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
 			case types.IntType, types.UIntType, types.FloatType, types.StringType:
-				return left
+				if t, ok := arithResult(left, right); ok {
+					return t
+				}
 			}
 		}
 		c.addError(e.Token.Pos, "Cannot add %s and %s", left, right)
@@ -1784,7 +1828,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 
 	case token.MINUS, token.STAR, token.SLASH:
 		if uleft.Equals(uright) && types.IsNumeric(uleft) {
-			return left
+			if t, ok := arithResult(left, right); ok {
+				return t
+			}
 		}
 		op := map[token.TokenType]string{token.MINUS: "subtract", token.STAR: "multiply", token.SLASH: "divide"}
 		c.addError(e.Token.Pos, "Cannot %s %s and %s", op[e.Op], left, right)
@@ -1794,7 +1840,9 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 		if uleft.Equals(uright) {
 			switch uleft.(type) {
 			case types.IntType, types.UIntType:
-				return left
+				if t, ok := arithResult(left, right); ok {
+					return t
+				}
 			}
 		}
 		c.addError(e.Token.Pos, "Cannot modulo %s and %s", left, right)
@@ -1827,6 +1875,37 @@ func (c *Checker) inferBinary(e *ast.BinaryExpr) types.Type {
 	}
 
 	return types.AnyType{}
+}
+
+// arithResult is the type of an arithmetic operator on operands that are the
+// same number (or text) once a Go named type is read as what it is (#324).
+//
+// A Go named type that is read as a number (time.Duration) stays that type
+// through the arithmetic, as it does in Go, so that its methods are still
+// there: time.second * 90 is a time.Duration. Meow has no untyped constants, so
+// a plain number takes the place one has in Go, and 90 * time.second is a
+// time.Duration too. Two different named types do not meet (Duration and
+// Month), which is false here.
+func arithResult(left, right types.Type) (types.Type, bool) {
+	l, lok := goRepr(left)
+	r, rok := goRepr(right)
+	switch {
+	case lok && rok:
+		if l.Pkg != r.Pkg || l.Name != r.Name {
+			return nil, false
+		}
+		return left, true
+	case rok:
+		return right, true
+	}
+	return left, true
+}
+
+// goRepr is the Go named type t is, when the runtime reads it as something
+// else (a number, text).
+func goRepr(t types.Type) (types.GoType, bool) {
+	g, ok := types.Unwrap(t).(types.GoType)
+	return g, ok && g.Repr != nil
 }
 
 // outParamOutsideGo is said of a _ anywhere but in an argument of a Go call.
@@ -2100,6 +2179,10 @@ func (c *Checker) inferCall(e *ast.CallExpr) types.Type {
 
 	// Handle member call (e.g. c.name(), a field holding a function, or a Go value's method)
 	if member, ok := e.Fn.(*ast.MemberExpr); ok {
+		// A Go type written as a call is a conversion, which has no effects.
+		if t, ok := c.checkGoConversion(e, member); ok {
+			return t
+		}
 		if name, ok := c.effectfulMember(member); ok {
 			c.noteEffect(e.Token.Pos, fmt.Sprintf("call %s, which has side effects", name))
 		}
