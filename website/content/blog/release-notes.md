@@ -228,6 +228,18 @@ existing programs.**
   rest.
 - `sift` (Whisker: `partition`), which splits a list of results into values and
   errors.
+- **Decoders, as in Elm.** A value of no known type, such as what
+  `json.unmarshal(text, _)` gives back (a `Dynamic`, meow: `mystery`), is read
+  into your own types by a `Decoder[T]` (meow: `palate[T]`), applied with
+  `decode` (meow: `taste`), which gives a `Result[T, String]` (meow:
+  `landing[T, string]`). The failure says where the value did not fit
+  (`at .age: expected Int, found String`). Decoders are built from `asInt`,
+  `asFloat`, `asString`, `asBool`, `asList`, `asDict`, `field` and
+  `optionalField`, and combined with `decodeMap` … `decodeMap8`,
+  `decodeAndThen`, `decodeSucceed`, `decodeFail` and `decodeOneOf` (meow:
+  `taste_int` … `taste_basket`, `sniff_out`, `sniff_maybe`, `taste_map` …
+  `taste_map8`, `taste_then`, `taste_serve`, `taste_spit`, `taste_any`). Every
+  decoder is pure.
 - **Whisker bindings may span lines.** `(\n  c,\n  d\n) := q` and
   `q (\n  Int,\n  Int\n) := (3, 4)` now work, as does a line break inside any
   parenthesis of a tuple or a call. The parser reads the left of `:=` as an
@@ -303,8 +315,6 @@ existing programs.**
 - `verify` skips a list of tuples and any recursion other than on the rest of
   a list; `export lean` skips a range or a compared name inside a list or
   tuple pattern. Each is reported as `skipped`, with the reason.
-- How to read JSON into your own types with decoders, as Elm does, is undecided;
-  for now use `json.unmarshal(text, _)` from Go's `encoding/json`.
 
 ---
 
