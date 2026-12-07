@@ -85,8 +85,11 @@ func runIn(d *dialect.Dialect, args []js.Value) any {
 	interp.SetGoPackages(gotable.Packages)
 	// Explicit playground step limit — adjust here if playground limit should differ from default
 	interp.SetStepLimit(10_000_000)
-	// WASM goroutine stacks are small, so cap recursion well below the default
-	// (100000) to get a catchable "recursion depth exceeded" rather than a crash.
+	// WASM goroutine stacks are small, so cap recursion to get a catchable
+	// "recursion depth exceeded" rather than a crash. This is the interpreter's
+	// default too; it is set here so the playground's limit is written down.
+	// The interpreter counts nested expressions against this too (a call is worth
+	// 32 of them; see depthCallWeight), so the real budget is 320000 units.
 	interp.SetDepthLimit(10_000)
 	if err := interp.RunSafe(prog); err != nil {
 		f := interpreter.Describe(err, d)

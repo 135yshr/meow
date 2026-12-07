@@ -46,6 +46,8 @@ type Parser struct {
 	i    int
 	cur  token.Token
 	errs []*parser.ParseError
+	// nesting counts the expressions and blocks being read, one inside another.
+	nesting parser.Nesting
 
 	// scopes holds, innermost last, the names bound in each enclosing scope.
 	// Only one question is asked of it: whether a predeclared constant has
@@ -201,8 +203,13 @@ func (p *Parser) boundFrom(name string, depth int) bool {
 // --- program and statements ---
 
 // Parse parses the token stream into a Program.
-func (p *Parser) Parse() (*ast.Program, []*parser.ParseError) {
-	prog := &ast.Program{}
+func (p *Parser) Parse() (prog *ast.Program, errs []*parser.ParseError) {
+	defer func() {
+		if parser.RecoverNesting(recover()) {
+			prog, errs = nil, p.errs
+		}
+	}()
+	prog = &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
 		prog.Stmts = appendStmt(prog.Stmts, p.parseStmt())
@@ -718,6 +725,8 @@ func (p *Parser) refuseUnion() {
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Leave()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	outer := p.inHeader
@@ -1229,6 +1238,10 @@ func infixPrec(typ token.TokenType) int {
 }
 
 func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	// The levels the chain below wraps are given back with the one entered.
+	outer := p.nesting.Depth()
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Restore(outer)
 	left := p.parsePostfix(p.parsePrefix())
 	for {
 		// A line that opens with |> continues the expression above it.
@@ -1250,6 +1263,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if prec <= minPrec {
 			return left
 		}
+		p.nesting.Wrap(p.cur.Pos, &p.errs)
 		tok := p.advance()
 		right := p.parseExpr(prec)
 		switch tok.Type {
@@ -1558,6 +1572,10 @@ func (p *Parser) parseTry(left ast.Expr) ast.Expr {
 // order they are written.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
+		switch p.cur.Type {
+		case token.LBRACKET, token.DOT, token.LPAREN, token.QUESTION:
+			p.nesting.Wrap(p.cur.Pos, &p.errs)
+		}
 		switch p.cur.Type {
 		case token.LBRACKET:
 			tok := p.advance()

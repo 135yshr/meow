@@ -520,8 +520,22 @@ interpreter behind the playground bounds it instead of crashing: a call nested
 deeper than its limit fails with `Hiss! recursion depth exceeded (N calls
 deep), nya~`, which is a defect: it ends the program with exit status 3 and
 nothing catches it. The limit
-is 100000 calls for the interpreter by default and 10000 in the playground, so
-a deeply recursive program can succeed when compiled and fail there.
+is 10000 calls, the default of the interpreter and the playground's alike, so
+a deeply recursive program can succeed when compiled and fail there. The
+interpreter counts the expressions being evaluated, one inside another, in the
+same budget as the calls: a call is worth 32 and an expression one level
+deeper is worth 1, and the limit is the limit of calls times 32. A recursion
+whose call sits in a few levels of expression gets as many calls as the limit
+says; one whose call sits under hundreds of levels reaches the same defect
+sooner, instead of exhausting Go's stack.
+
+Nesting depth: the parser refuses a program that nests expressions and blocks
+more than 1000 levels deep, with the parse error
+`Hiss! expression nested too deeply (more than 1000 levels), nya~` at the place
+it passes, in a compiled program and in the playground alike. A chain of
+operators, pipes, calls, members or subscripts counts a level for each link,
+since `a + b + c` is a sum of a sum: a chain of 1000 terms is the longest. No program
+written by a person comes near it.
 
 A *self tail call* takes no depth at all. When a top-level function declares
 a result type (other than `unit`) and the last expression of its body is a

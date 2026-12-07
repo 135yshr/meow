@@ -44,6 +44,9 @@ type Parser struct {
 	// lastRead is the type of the token read from the stream before the one
 	// being read.
 	lastRead token.TokenType
+	// nesting is how many expressions and blocks are being read, one inside
+	// another; see enterNesting.
+	nesting Nesting
 }
 
 // predeclaredName is the name the shared AST gives each of the reserved words
@@ -146,9 +149,14 @@ func (p *Parser) skipNewlines() {
 }
 
 // Parse parses the token stream into a Program AST.
-func (p *Parser) Parse() (*ast.Program, []*ParseError) {
+func (p *Parser) Parse() (prog *ast.Program, errs []*ParseError) {
 	defer p.stop()
-	prog := &ast.Program{}
+	defer func() {
+		if RecoverNesting(recover()) {
+			prog, errs = nil, p.errs
+		}
+	}()
+	prog = &ast.Program{}
 	p.skipNewlines()
 	for p.cur.Type != token.EOF {
 		stmt := p.parseStmt()
@@ -639,6 +647,8 @@ func (p *Parser) isTypeToken() bool {
 }
 
 func (p *Parser) parseBlock() []ast.Stmt {
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Leave()
 	p.skipNewlines()
 	p.expect(token.LBRACE)
 	outer := p.inContract
@@ -992,6 +1002,10 @@ func (p *Parser) infixPrec(typ token.TokenType) int {
 }
 
 func (p *Parser) parseExpr(minPrec int) ast.Expr {
+	// The levels the chain below wraps are given back with the one entered.
+	outer := p.nesting.Depth()
+	p.nesting.Enter(p.cur.Pos, &p.errs)
+	defer p.nesting.Restore(outer)
 	left := p.parsePostfix(p.parsePrefix())
 	for {
 		p.continueAcrossPipeLine(minPrec)
@@ -999,6 +1013,7 @@ func (p *Parser) parseExpr(minPrec int) ast.Expr {
 		if prec <= minPrec {
 			break
 		}
+		p.nesting.Wrap(p.cur.Pos, &p.errs)
 		left = p.parseInfix(left, prec)
 	}
 	return left
@@ -1412,6 +1427,10 @@ func (p *Parser) parseUpdateRest(tok token.Token, base ast.Expr) ast.Expr {
 // a list literal rather than indexing it.
 func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
+		switch p.cur.Type {
+		case token.LBRACKET, token.DOT, token.LPAREN, token.QUESTION:
+			p.nesting.Wrap(p.cur.Pos, &p.errs)
+		}
 		switch p.cur.Type {
 		case token.LBRACKET:
 			left = p.parseIndex(left)
